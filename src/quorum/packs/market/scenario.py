@@ -15,7 +15,7 @@ from quorum.core.contracts import (
     ValidationResult,
 )
 from quorum.core.registry import Registry
-from quorum.packs.market import broker, types
+from quorum.packs.market import book, broker, types
 from quorum.packs.market.accounting import assert_journal
 from quorum.packs.market.config import MarketConfig
 from quorum.packs.market.types import (
@@ -41,6 +41,7 @@ def setup(config: MarketConfig, interval_us: int) -> MarketSetup:
         sample_interval_us=interval_us,
         max_order_quantity=config.broker.max_order_quantity,
         max_open_orders=config.broker.max_open_orders,
+        protection_bps=config.exchange.protection_bps,
     )
 
 
@@ -79,9 +80,17 @@ class MarketScenario:
         current = cast(MarketState, state)
         if command.kind != "market.sample":
             updated, outcome = broker.apply(current, command)
+            if command.kind in {"market.submit", "market.replace"}:
+                updated, reason = book.match(updated, outcome.order.order_id, command.due_time_us, command.command_id)
+                final_order = next(o for o in updated.orders if o.order_id == outcome.order.order_id)
+                outcome = types.OrderOutcome(order=final_order, reason=outcome.reason if reason == "open" else reason)
+            trades = updated.trades[len(current.trades):]
             return TransitionResult(next_state=updated,
-                                    events=(DomainEvent(kind="market.order", payload=outcome),))
-        samples = tuple(PriceSample(time_us=command.due_time_us, symbol=i.symbol, price=i.reference_price)
+                events=(DomainEvent(kind="market.order", payload=outcome),) +
+                       tuple(DomainEvent(kind="market.trade", payload=t) for t in trades))
+        samples = tuple(PriceSample(time_us=command.due_time_us, symbol=i.symbol, price=book.reference(current, i.symbol),
+                            volume=sum(t.quantity for t in current.trades if t.symbol == i.symbol
+                                and command.due_time_us - current.setup.sample_interval_us < t.time_us <= command.due_time_us))
                         for i in current.setup.instruments)
         return TransitionResult(next_state=replace(current, samples=current.samples + samples),
                                 events=tuple(DomainEvent(kind="market.sampled", payload=s) for s in samples))
@@ -109,8 +118,8 @@ class MarketScenario:
 
     def metrics(self, state: Record, events: tuple[EventEnvelope, ...]) -> Record:
         current = cast(MarketState, state)
-        return MarketMetrics(sample_count=len(current.samples), traded_volume=0,
-                             no_trade_samples=len(current.samples),
+        return MarketMetrics(sample_count=len(current.samples), traded_volume=sum(t.quantity for t in current.trades),
+                             no_trade_samples=sum(s.volume == 0 for s in current.samples),
                              total_cash=sum(a.cash for a in current.accounts))
 
     def serialize_state(self, state: Record) -> Record:
@@ -128,3 +137,4 @@ def register(registry: Registry) -> None:
     registry.action("market.cancel", types.Cancel)
     registry.action("market.replace", types.Replace)
     registry.event("market.order", types.OrderOutcome)
+    registry.event("market.trade", types.Trade)

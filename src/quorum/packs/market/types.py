@@ -36,6 +36,7 @@ class MarketSetup(Record):
     sample_interval_us: int
     max_order_quantity: int = 1000
     max_open_orders: int = 100
+    protection_bps: int = 1000
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -108,12 +109,26 @@ class JournalEntry(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Trade(Record):
+    trade_id: str
+    symbol: str
+    quantity: int
+    price: int
+    buyer: str
+    seller: str
+    buy_order_id: str
+    sell_order_id: str
+    time_us: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class MarketState(Record):
     setup: MarketSetup
     accounts: tuple[Account, ...]
     samples: tuple[PriceSample, ...] = ()
     orders: tuple[Order, ...] = ()
     journal: tuple[JournalEntry, ...] = ()
+    trades: tuple[Trade, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
