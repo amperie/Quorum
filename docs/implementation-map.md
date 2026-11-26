@@ -33,3 +33,5 @@ M0 implemented: packs/market/{config,types,scenario}.py; runner.py composition; 
 M1-M5: market/{accounting,broker,book,controls,sessions,auction,advanced,clearing,corporate}.py; tests/market/test_{broker,matching,sessions,clearing,corporate}.py. M4 adds generic terminal diagnostic transitions to core contracts/engine. Detailed gates and verification: progress.md.
 
 M6-M7: market/{margin,risk,data,agents,diagnostics}.py, latency-aware core delivery/receipts; tests/market/test_{margin,feeds_agents}.py; mandatory trading/full profiles and docs/reports/m7-* diagnostics. Gates: progress.md.
+
+M8: market/artifacts.py, runner export/replay integration, core recorder finalization and metadata; tests/market/test_market_replay.py plus existing M2-M7 replay fixtures. Full CLI replay hash and both sweep records: progress.md.

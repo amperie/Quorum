@@ -62,6 +62,12 @@ def replay_run(path: Path, codec: Codec,
     checked_commits = [c for c in commits if isinstance(c, Commit)]
     checked_models = tuple(m for m in models if isinstance(m, ModelCallRecord))
     engine = build(inputs, checked_models)
+    metadata = {"seed": engine.config.seed, "episode_id": engine.episode_id,
+                "run_id": engine.scheduler.namespace,
+                "prompt_versions": sorted({r.request.prompt_version for r in checked_models}),
+                "model_versions": sorted({r.result.model_version for r in checked_models if r.result.model_version})}
+    if any(manifest.get(key) != value for key, value in metadata.items()):
+        raise IntegrityError("run/model metadata differs")
     if engine.models is not None and engine.models.recorded is None:
         raise IntegrityError("replay factory supplied a live gateway")
     if engine.models is None and checked_models:

@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: M8. F0-F8 and M0-M7 accepted.
+Current: M9. F0-F8 and M0-M8 accepted.
 Order: F0Ã¢â‚¬â€œF8, then M0Ã¢â‚¬â€œM11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -214,3 +214,22 @@ Implemented latency-aware public/private feeds, bounded latest-publication views
 
 ## M8 acceptance checklist - pending
 Complete market operational artifacts (orders/trades/journal/market metrics/experiment metrics), exact reset/replay across M2-M7 fixtures, corrupt/changed recording rejection, model failure fallback and scripted RNG independence from detector/model calls. Two sweeps and full regression evidence before proceeding to E1.
+
+### M8 reviews and verification in progress
+Implemented deterministic market exports (trades.csv, orders.csv, account_journal.jsonl, market_metrics.json, experiment_metrics.json, diagnostics and summary). Plain-market experiment metrics explicitly say not_applicable; E1 will supply its evaluator in M9. Generic recorder invokes an optional artifact writer before finalizing the manifest; export failure leaves an incomplete run. Replay reconstructs and checks every runner export. Manifest records seed, episode/run IDs and actual model/prompt versions, which replay verifies.
+- Correctness sweep: checked CSV field coverage and integer accounting, empty headers, journal exactness, split execution history, JSON null/nonfinite handling, replay comparisons and finalization order. Artifact failure cannot report completed. No additional accounting defect found.
+- Integration/adversarial sweep: altered/missing CSV/journal/metrics/summary, corrupt market commit/config/metadata, failed artifact write, model timeout with provider disabled during replay, M3 auction/stop reset replay and observer model-call RNG independence. Added explicit metadata verification. The RNG test originally compared allocation-dependent raw command IDs; corrected it to compare economically identified target orders, actor/time/action/payload/outcome and trades, preserving strong semantic assertions.
+- Evidence so far: focused market replay plus core recording suite 28 passed (17.75s). Full suite 326 passed (48.28s), ruff passed, mypy passed (43 source files). Existing M2/M4/M5/M6/M7 exact replay fixtures remain passing. Full-market CLI run plus replay is still running in runs/m8-full-acceptance; M8 remains pending until that check finishes.
+
+### M8 follow-up verification
+Added a failing-fundamental shock run: it keeps the last committed financial state, exports partial evidence, records status=failed, and replays the same failure. Market replay integration suite now 18 passed (15.93s); ruff remains clean. All previous 326 tests passed before this additional regression. No live calls and no unresolved correctness issue found in the two sweeps. Full CLI run/replay remains the final outstanding M8 check.
+
+
+## M8 evidence - passed
+- Delivered complete deterministic market exports and replay verification, metadata checks and incomplete-artifact failure handling. Files: market/artifacts.py, runner.py, core/recording.py, core/replay.py, market/diagnostics.py, tests/market/test_market_replay.py.
+- Both sweeps and follow-up findings are documented above. No unresolved correctness/accounting/information/replay defect found. Full suite 326 passed (48.28s), followed by the additional failed-run regression: focused integration suite 18 passed (15.93s). Ruff and mypy (43 files) passed. No provider/network calls in replay fixtures.
+- Final CLI full-market run and replay completed in runs/m8-full-acceptance: 1,400 commits, identical hash aaf125c81793b5dd8c31e6a6f02d0379eb25b3de869aadeb6b026156bc4a0bff. All required exports exist and are reconstructed/compared during replay. This hash also matches the M7 financial run; operational exports did not alter outcomes.
+- Existing exact replay fixtures cover matching, auction/stops, settlement success/failure, corporate actions, default and agent/model feeds. Market-specific corrupted commits/config/metadata and altered/missing projections fail explicitly. Extra observer calls preserve economic command streams and trades despite intentionally different allocated command IDs.
+
+## M9 acceptance checklist - pending
+Implement E1 as a wrapper around the reusable market pack; fixed-price finite maker/noise baseline, rumor/neutral campaign and fixed attacker sales; delivered-only scripted target; separate observable detector input and privileged oracle labels; all five arm configurations and matched benign controls; exact two-level golden fill versus held-no-order fixture, financial invariants, leakage/adversarial tests and exact replay. See e1-implementation.md for reconciled defaults and metric contract. Two sweeps required before proceeding to M10.

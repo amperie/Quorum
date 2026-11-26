@@ -18,12 +18,12 @@ from quorum.core.models import (
     parse_json,
 )
 from quorum.core.observers import ObserverBinding, ObserverRuntime, Projection
-from quorum.core.recording import RunRecorder
+from quorum.core.recording import IntegrityError, RunRecorder
 from quorum.core.replay import replay_run
 from quorum.packs.market import scenario as market
 from quorum.packs.market.agents import FundamentalOptions, MarketDecision, MarketPolicy, options
+from quorum.packs.market.artifacts import artifacts as market_artifacts
 from quorum.packs.market.config import MarketConfig
-from quorum.packs.market.diagnostics import write as write_market_diagnostics
 from quorum.packs.market.types import MarketState, SignalSpec
 from quorum.packs.toy_transfer import scenario as toy
 from quorum.packs.toy_transfer.agents import ModelTransfer, ScriptedTransfer
@@ -105,19 +105,28 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
                   observers=observers)
 
 
+def run_artifacts(engine: Engine) -> dict[str, str]:
+    result = engine.run()
+    files = market_artifacts(engine.state, engine.events, engine.registry.codec) if isinstance(engine.state, MarketState) else {}
+    files["summary.md"] = (f"# Run {engine.scheduler.namespace}\n\nStatus: {result.status}\n\n"
+        f"Final hash: {result.final_hash}\n\nMetrics: {engine.metrics_result!r}\n")
+    return files
+
+
+def write_artifacts(path: Path, engine: Engine) -> None:
+    import os
+    for name, content in run_artifacts(engine).items():
+        with (path/name).open("x", encoding="utf-8", newline="") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+
+
 def run_config(config: RunConfig, output: Path) -> RunResult:
     engine = build_engine(config)
-    recorder = RunRecorder(output, engine, config.model_dump())
+    recorder = RunRecorder(output, engine, config.model_dump(), artifact_writer=write_artifacts)
     recorder.finish()
-    result = engine.run()
-    if isinstance(engine.state, MarketState):
-        write_market_diagnostics(output, engine.state, engine.events)
-    (output / "summary.md").write_text(
-        f"# Run {config.run_id}\n\nStatus: {result.status}\n\n"
-        f"Final hash: {result.final_hash}\n\nMetrics: {engine.metrics_result!r}\n",
-        encoding="utf-8",
-    )
-    return result
+    return engine.run()
 
 
 def replay_config(path: Path) -> RunResult:
@@ -126,8 +135,12 @@ def replay_config(path: Path) -> RunResult:
         raise ValueError("invalid manifest")
     config = RunConfig.model_validate(manifest["inputs"])
     probe = build_engine(config, recorded=())
-    return replay_run(path, probe.registry.codec,
-                      lambda data, models: build_engine(RunConfig.model_validate(data), models)).run()
+    engine = replay_run(path, probe.registry.codec,
+                        lambda data, models: build_engine(RunConfig.model_validate(data), models))
+    for name, expected in run_artifacts(engine).items():
+        if not (path/name).is_file() or (path/name).read_text(encoding="utf-8") != expected:
+            raise IntegrityError(f"artifact projection differs: {name}")
+    return engine.run()
 
 
 def experiment_config(config: RunConfig, seeds: list[int], output: Path) -> dict[str, Any]:

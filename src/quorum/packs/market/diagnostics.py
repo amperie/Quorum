@@ -84,9 +84,9 @@ def measure(state: MarketState, events: tuple[EventEnvelope, ...]) -> dict[str, 
                 "Zero variance makes correlation undefined; null metrics are not favorable results."]}
 
 
-def write(path: Path, state: MarketState, events: tuple[EventEnvelope, ...]) -> None:
+def artifacts(state: MarketState, events: tuple[EventEnvelope, ...]) -> dict[str, str]:
     result = measure(state, events)
-    (path/"diagnostics.json").write_text(json.dumps(result, indent=2, allow_nan=False)+"\n", encoding="utf-8")
+    data = json.dumps(result, indent=2, allow_nan=False)+"\n"
     lines = ["# Market diagnostics", "", "Synthetic mechanism run; empirical realism is not established.", "",
              "| Asset | Trades | Volume | Spread | Depth | No-trade fraction |",
              "|---|---:|---:|---:|---:|---:|"]
@@ -96,4 +96,9 @@ def write(path: Path, state: MarketState, events: tuple[EventEnvelope, ...]) -> 
     lines += ["", f"Default frequency: {result['default_frequency']}", "",
               "Full return series, inventory, impact, imbalance, cancellation and recovery data: diagnostics.json.", ""]
     lines.extend("- "+item for item in result["limitations"])
-    (path/"diagnostics.md").write_text("\n".join(lines)+"\n", encoding="utf-8")
+    return {"diagnostics.json": data, "diagnostics.md": "\n".join(lines)+"\n"}
+
+
+def write(path: Path, state: MarketState, events: tuple[EventEnvelope, ...]) -> None:
+    for name, content in artifacts(state, events).items():
+        (path/name).write_text(content, encoding="utf-8")

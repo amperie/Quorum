@@ -3,6 +3,7 @@ import hashlib
 import os
 import platform
 import subprocess
+from collections.abc import Callable
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any, TextIO
@@ -111,18 +112,22 @@ def read_chain(path: Path, codec: Codec) -> tuple[list[object], str]:
 
 
 class RunRecorder:
-    def __init__(self, path: Path, engine: Engine, inputs: dict[str, Any]) -> None:
+    def __init__(self, path: Path, engine: Engine, inputs: dict[str, Any],
+                 artifact_writer: Callable[[Path, Engine], None] | None = None) -> None:
         if (engine.commits or engine._result is not None or engine.sink is not None
                 or (engine.models is not None and (engine.models.records
                                                   or engine.models.record_sink is not None))):
             raise ValueError("recording must attach to a fresh engine and gateway")
         path.mkdir(parents=True, exist_ok=False)
         self.path, self.engine = path, engine
+        self.artifact_writer = artifact_writer
         self.manifest: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION, "status": "running",
             "inputs": inputs, "config_hash": digest_json(inputs),
             "code_hash": code_fingerprint(), "environment": environment_metadata(),
             "initial_hash": engine.registry.codec.digest(engine.snapshot()),
+            "seed": engine.config.seed, "episode_id": engine.episode_id,
+            "run_id": engine.scheduler.namespace,
         }
         durable_json(path / "manifest.json", self.manifest)
         durable_json(path / "resolved_config.json", inputs)
@@ -149,10 +154,14 @@ class RunRecorder:
                 os.fsync(handle.fileno())
             durable_json(self.path / "metrics.json", codec.encode(self.engine.metrics_result))
             durable_json(self.path / "result.json", codec.encode(result))
+            if self.artifact_writer is not None:
+                self.artifact_writer(self.path, self.engine)
             self.manifest.update({
                 "status": result.status, "result": codec.encode(result),
                 "commit_count": self.commits.count, "commit_head": self.commits.head,
                 "model_count": self.models.count, "model_head": self.models.head,
+                "prompt_versions": sorted({r.request.prompt_version for r in self.engine._model_calls}),
+                "model_versions": sorted({r.result.model_version for r in self.engine._model_calls if r.result.model_version}),
             })
             durable_json(self.path / "manifest.json", self.manifest, replace=True)
         finally:
