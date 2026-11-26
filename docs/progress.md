@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: F5. F0–F4 accepted.
+Current: F6. F0–F5 accepted.
 Order: F0â€“F8, then M0â€“M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -63,3 +63,13 @@ Freeze all due-agent views before any decisions; deterministic actor ties; propo
 
 ## F5 acceptance checklist — pending
 Stable named RNG derivation; provider-neutral fake/live/recorded model gateway; exact request IDs and content integrity; hard call/token budgets and timeout; structured schema failures; recorded failures and no-op/allow policy fallback; replay never calls provider; all checks and two sweeps.
+
+## F5 evidence — passed
+- Correctness sweep: reviewed scoped seed derivation, request identity, provider isolation, pre-dispatch reservations, usage reconciliation, structured output and timeout paths. Fixed accounting after response-recording failure: actual dispatched calls remain charged and gateway stops. Retain malformed raw outputs; provider usage overrun cannot produce an action.
+- Integration/adversarial sweep: connected actor-scoped RNG/model contexts and model-call records to engine hashes. Replay/recording corruption propagates as fatal rather than being swallowed as policy no-op. Found partial provider usage could undercharge known overrun; reconcile each usage component separately. Replay validates dispatch/charge consistency and exact request identity/content.
+- Follow-up review: recording occurs before a policy receives a result; unknown usage retains its reservation; a timeout cannot later inject a result into the simulation. Real adapter cancellation is best-effort: its daemon transport may finish after the deadline, while the run retains the timeout and charges reserved budget.
+- Verification: pytest 101 passed (includes actual timeout, actor/gateway integration and identical live-fake/replay commits); ruff passed; mypy passed across 15 source files. No live provider calls made.
+- Limitation: live adapter speaks OpenAI-compatible chat-completion JSON; no claim of support for every provider/model API. Budgets enforce requested token reservations and account for reported overruns; a provider cannot be forced to undo already-incurred usage. Live E1 requires explicit provider/model/budget configuration.
+
+## F6 acceptance checklist — pending
+Exclusive run directory and initial manifest; durable hash-chained commit/model records before publication; final status/artifacts; reset replay with exact commit comparison and zero external calls; schema/code/config integrity; missing/truncated/tampered logs and injected I/O failures; two sweeps plus regressions.

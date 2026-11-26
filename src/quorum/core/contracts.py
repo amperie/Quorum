@@ -2,9 +2,14 @@
 import math
 from dataclasses import dataclass, fields
 from enum import IntEnum
-from typing import ClassVar, Protocol, get_type_hints
+from typing import TYPE_CHECKING, ClassVar, Protocol, get_type_hints
 
 from pydantic import TypeAdapter
+
+if TYPE_CHECKING:
+    import random
+
+    from quorum.core.models import ModelRequest, ModelResult
 
 
 def immutable(value: object) -> None:
@@ -130,11 +135,19 @@ class InitialContext(Record):
     end_time_us: int
 
 
+class ModelClient(Protocol):
+    def complete(self, request: "ModelRequest") -> "ModelResult": ...
+
+
 class DecisionContext(Protocol):
     @property
     def time_us(self) -> int: ...
     @property
     def decision_index(self) -> int: ...
+    @property
+    def rng(self) -> "random.Random": ...
+    @property
+    def models(self) -> ModelClient | None: ...
 
 
 class AgentPolicy(Protocol):

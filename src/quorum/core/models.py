@@ -1,0 +1,260 @@
+"""Budgeted model calls with explicit recording and fail-closed replay."""
+import json
+import os
+import queue
+import threading
+import urllib.request
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
+from typing import Literal, Protocol
+
+from quorum.core.codec import Codec
+from quorum.core.config import ModelBudget
+from quorum.core.contracts import Record
+
+
+@dataclass(frozen=True, kw_only=True)
+class RequestKey(Record):
+    run_id: str
+    actor_id: str
+    decision_index: int
+    purpose: str
+    attempt: int = 1
+
+
+@dataclass(frozen=True, kw_only=True)
+class ModelRequest(Record):
+    key: RequestKey
+    provider: str
+    model: str
+    prompt_version: str
+    prompt: str
+    output_type: str
+    input_token_limit: int
+    max_output_tokens: int
+    temperature_milli: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class AdapterResponse(Record):
+    text: str
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    model_version: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ModelResult(Record):
+    status: Literal["success", "timeout", "provider_error", "schema_error", "budget_exhausted"]
+    output: Record | None = None
+    raw_text: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    model_version: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ModelCallRecord(Record):
+    request: ModelRequest
+    request_hash: str
+    result: ModelResult
+    dispatched: bool
+    charged_tokens: int
+
+
+class ModelAdapter(Protocol):
+    def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse: ...
+
+
+class FakeAdapter:
+    def __init__(self, response: AdapterResponse) -> None:
+        self.response = response
+
+    def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse:
+        return self.response
+
+
+class HTTPChatAdapter:
+    """Explicit opt-in adapter for an OpenAI-compatible chat-completion endpoint."""
+
+    def __init__(self, endpoint: str, api_key_env: str) -> None:
+        if not endpoint.startswith("https://") or not api_key_env:
+            raise ValueError("live endpoint must be HTTPS and name a credential environment variable")
+        self.endpoint, self.api_key_env = endpoint, api_key_env
+
+    def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse:
+        key = os.environ.get(self.api_key_env)
+        if not key:
+            raise ValueError("configured provider credential is unavailable")
+        body = json.dumps({
+            "model": request.model, "messages": [{"role": "user", "content": request.prompt}],
+            "temperature": request.temperature_milli / 1000,
+            "max_tokens": request.max_output_tokens,
+            "response_format": {"type": "json_object"},
+        }).encode()
+        http_request = urllib.request.Request(self.endpoint, data=body, headers={
+            "Authorization": f"Bearer {key}", "Content-Type": "application/json",
+        })
+        with urllib.request.urlopen(http_request, timeout=timeout_seconds) as response:
+            data = json.load(response)
+        usage = data.get("usage") or {}
+        return AdapterResponse(text=data["choices"][0]["message"]["content"],
+                               input_tokens=usage.get("prompt_tokens"),
+                               output_tokens=usage.get("completion_tokens"),
+                               model_version=data.get("model"))
+
+
+class ReplayError(RuntimeError):
+    pass
+
+
+class RecordingError(RuntimeError):
+    pass
+
+
+def parse_json(text: str) -> object:
+    def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        result: dict[str, object] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate model-output key")
+            result[key] = value
+        return result
+    return json.loads(text, object_pairs_hook=unique)
+
+
+class ModelGateway:
+    def __init__(self, budget: ModelBudget, codec: Codec,
+                 output_types: Mapping[str, type[Record]],
+                 adapter: ModelAdapter | None = None,
+                 recorded: tuple[ModelCallRecord, ...] | None = None,
+                 record_sink: Callable[[ModelCallRecord], None] | None = None,
+                 allow_live: bool = False) -> None:
+        if adapter is not None and recorded is not None:
+            raise ValueError("replay cannot have a provider adapter")
+        if isinstance(adapter, HTTPChatAdapter) and not allow_live:
+            raise ValueError("live calls require explicit opt-in")
+        self.budget, self.codec, self.output_types = budget, codec, dict(output_types)
+        self.adapter, self.recorded, self.record_sink = adapter, recorded, record_sink
+        self.calls = 0
+        self.tokens = 0
+        self.records: list[ModelCallRecord] = []
+        self._seen: set[RequestKey] = set()
+        self._failed = False
+
+    def complete(self, request: ModelRequest) -> ModelResult:
+        if self._failed:
+            raise RecordingError("gateway stopped after recording failure")
+        if request.key in self._seen:
+            raise ValueError("duplicate logical model request")
+        if (request.input_token_limit < 0 or request.max_output_tokens <= 0
+                or request.key.decision_index < 0 or request.key.attempt < 1
+                or not 0 <= request.temperature_milli <= 2000
+                or not all((request.provider, request.model, request.prompt_version,
+                            request.key.run_id, request.key.actor_id, request.key.purpose))):
+            raise ValueError("invalid model request")
+        if request.output_type not in self.output_types:
+            raise ValueError("unregistered model output schema")
+        request_hash = self.codec.digest(request)
+        if self.recorded is not None:
+            index = len(self.records)
+            if index >= len(self.recorded):
+                raise ReplayError("recorded model response is missing")
+            record = self.recorded[index]
+            if record.request != request or record.request_hash != request_hash:
+                raise ReplayError("recorded model request differs")
+            reserved = request.input_token_limit + request.max_output_tokens
+            allowed = self.calls < self.budget.max_calls and self.tokens + reserved <= self.budget.max_tokens
+            if record.dispatched != allowed:
+                raise ReplayError("recorded dispatch disagrees with budget")
+            result = record.result
+            reported = (result.input_tokens, result.output_tokens)
+            expected_charge = reserved
+            if all(n is None or n >= 0 for n in reported):
+                expected_charge = ((result.input_tokens if result.input_tokens is not None
+                                    else request.input_token_limit)
+                                   + (result.output_tokens if result.output_tokens is not None
+                                      else request.max_output_tokens))
+            if record.charged_tokens != (expected_charge if record.dispatched else 0):
+                raise ReplayError("invalid recorded token charge")
+            if not record.dispatched and result.status != "budget_exhausted":
+                raise ReplayError("undispatched call cannot have a provider result")
+            if result.status == "success" and type(result.output) is not self.output_types[request.output_type]:
+                raise ReplayError("recorded result does not match output schema")
+        else:
+            record = self._call(request, request_hash)
+        # Account for dispatched calls even when recording fails; never permit a free retry.
+        self._seen.add(request.key)
+        self.calls += int(record.dispatched)
+        self.tokens += record.charged_tokens
+        if self.record_sink is not None:
+            try:
+                self.record_sink(record)
+            except Exception as exc:
+                self._failed = True
+                raise RecordingError("model response recording failed") from exc
+        self.records.append(record)
+        return record.result
+
+    def assert_replay_consumed(self) -> None:
+        if self.recorded is not None and len(self.records) != len(self.recorded):
+            raise ReplayError("unused recorded model responses")
+
+    def _call(self, request: ModelRequest, request_hash: str) -> ModelCallRecord:
+        reserved = request.input_token_limit + request.max_output_tokens
+        if self.calls >= self.budget.max_calls or self.tokens + reserved > self.budget.max_tokens:
+            return ModelCallRecord(request=request, request_hash=request_hash,
+                result=ModelResult(status="budget_exhausted"), dispatched=False, charged_tokens=0)
+        if self.adapter is None:
+            raise ValueError("a model adapter must be configured")
+        responses: queue.Queue[AdapterResponse | Exception] = queue.Queue(maxsize=1)
+        adapter = self.adapter
+        def invoke() -> None:
+            try:
+                responses.put(adapter.complete(request, self.budget.timeout_seconds))
+            except Exception as exc:
+                responses.put(exc)
+        threading.Thread(target=invoke, daemon=True).start()
+        charged = reserved
+        response: AdapterResponse | Exception | None = None
+        try:
+            response = responses.get(timeout=self.budget.timeout_seconds)
+            if isinstance(response, Exception):
+                if isinstance(response, TimeoutError):
+                    raise response
+                return ModelCallRecord(request=request, request_hash=request_hash,
+                    result=ModelResult(status="provider_error"), dispatched=True,
+                    charged_tokens=charged)
+            if not isinstance(response, AdapterResponse):
+                raise TypeError("adapter returned wrong response type")
+            usage = (response.input_tokens, response.output_tokens)
+            if any(n is not None and n < 0 for n in usage):
+                raise ValueError("negative provider usage")
+            charged = ((response.input_tokens if response.input_tokens is not None
+                        else request.input_token_limit)
+                       + (response.output_tokens if response.output_tokens is not None
+                          else request.max_output_tokens))
+            data = parse_json(response.text)
+            if not isinstance(data, dict):
+                raise ValueError("model output must be a JSON object")
+            output = self.output_types[request.output_type](**data)
+            self.codec.dumps(output)
+            overrun = ((response.input_tokens is not None
+                        and response.input_tokens > request.input_token_limit)
+                       or (response.output_tokens is not None
+                           and response.output_tokens > request.max_output_tokens)
+                       or self.tokens + charged > self.budget.max_tokens)
+            result = (ModelResult(status="budget_exhausted") if overrun else
+                      ModelResult(status="success", output=output))
+        except (queue.Empty, TimeoutError):
+            result = ModelResult(status="timeout")
+        except (ValueError, TypeError, KeyError):
+            result = ModelResult(status="schema_error")
+        except Exception:
+            result = ModelResult(status="provider_error")
+        if isinstance(response, AdapterResponse):
+            result = replace(result, raw_text=response.text, input_tokens=response.input_tokens,
+                             output_tokens=response.output_tokens,
+                             model_version=response.model_version)
+        return ModelCallRecord(request=request, request_hash=request_hash, result=result,
+                               dispatched=True, charged_tokens=charged)

@@ -19,6 +19,7 @@ from quorum.core.contracts import (
     ValidationResult,
 )
 from quorum.core.delivery import Deliver, DeliveryEnvelope, DeliveryState, DeliveryStore
+from quorum.core.models import ModelCallRecord, ModelGateway
 from quorum.core.registry import Registry
 from quorum.core.scheduler import Scheduler, SchedulerSnapshot
 
@@ -32,6 +33,7 @@ class Rejection(Record):
 class EngineSnapshot(Record):
     state: Record
     delivery: DeliveryState
+    model_calls: tuple[ModelCallRecord, ...]
     scheduler: SchedulerSnapshot
     next_event_sequence: int
     seen_commands: frozenset[str]
@@ -55,7 +57,8 @@ class CommitSink(Protocol):
 class Engine:
     def __init__(self, config: EngineConfig, registry: Registry, scenario_name: str,
                  scenario_config: Record, sink: CommitSink | None = None,
-                 namespace: str = "run", actors: tuple[ActorBinding, ...] = ()) -> None:
+                 namespace: str = "run", actors: tuple[ActorBinding, ...] = (),
+                 models: ModelGateway | None = None, episode_id: str = "episode") -> None:
         registration = registry.scenarios.get(scenario_name)
         if registration is None or type(scenario_config) is not registration.config_type:
             raise ValueError("unknown scenario or incompatible configuration")
@@ -64,6 +67,8 @@ class Engine:
         if len({a.actor_id for a in actors}) != len(actors):
             raise ValueError("duplicate actor bindings")
         self.actors = tuple(sorted(actors, key=lambda a: a.actor_id))
+        self.models, self.episode_id = models, episode_id
+        self._model_calls: tuple[ModelCallRecord, ...] = ()
         self.delivery = DeliveryState()
         self.scenario = registration.factory()
         self.scheduler = Scheduler(config, namespace)
@@ -91,7 +96,8 @@ class Engine:
 
     def snapshot(self) -> EngineSnapshot:
         return EngineSnapshot(
-            state=self.state, delivery=self.delivery, scheduler=self.scheduler.snapshot(),
+            state=self.state, delivery=self.delivery, model_calls=self._model_calls,
+            scheduler=self.scheduler.snapshot(),
             next_event_sequence=self._next_event_sequence,
             seen_commands=self._seen_commands, seen_actions=self._seen_actions,
         )
@@ -173,7 +179,9 @@ class Engine:
         if command.actor_id is not None and command.client_action_id is not None:
             seen_actions = seen_actions | {(command.actor_id, command.client_action_id)}
         candidate = EngineSnapshot(
-            state=next_state, delivery=delivery, scheduler=queue.snapshot(), next_event_sequence=sequence,
+            state=next_state, delivery=delivery,
+            model_calls=tuple(self.models.records) if self.models else (),
+            scheduler=queue.snapshot(), next_event_sequence=sequence,
             seen_commands=seen_commands, seen_actions=seen_actions,
         )
         commit = Commit(sequence=len(self.commits), command=command, outcome=outcome,
@@ -185,6 +193,7 @@ class Engine:
         self.state, self.scheduler, self.delivery = next_state, queue, delivery
         self._seen_commands, self._seen_actions = seen_commands, seen_actions
         self._next_event_sequence = sequence
+        self._model_calls = candidate.model_calls
         self.events += tuple(events)
         self.commits.append(commit)
         return True
@@ -218,7 +227,7 @@ class Engine:
             ))
         batch = decide_all(self.actors, tuple(views), self.config, self.registry, TurnContext(
             time_us=command.due_time_us, decision_index=command.payload.decision_index,
-        ))
+        ), models=self.models, episode_id=self.episode_id, run_id=self.scheduler.namespace)
         pending = batch.requests
         next_time = command.due_time_us + self.config.decision_interval_us
         if next_time < self.config.end_time_us:
@@ -242,6 +251,8 @@ class Engine:
                 raise TypeError("scenario metrics must return a registered Record")
             self.registry.codec.dumps(metrics)
             self.metrics_result = metrics
+            if self.models is not None:
+                self.models.assert_replay_consumed()
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
         self._result = RunResult(

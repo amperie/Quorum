@@ -1,5 +1,5 @@
 """Frozen-view agent execution and authenticated proposal scheduling."""
-import hashlib
+import random
 from copy import deepcopy
 from dataclasses import dataclass, fields
 
@@ -8,11 +8,14 @@ from quorum.core.contracts import (
     AgentPolicy,
     AgentView,
     DomainEvent,
+    ModelClient,
     Phase,
     Proposal,
     Record,
     ScheduledRequest,
 )
+from quorum.core.models import ModelGateway, ModelRequest, ModelResult, RecordingError, ReplayError
+from quorum.core.randomness import stream
 from quorum.core.registry import Registry
 
 
@@ -36,6 +39,31 @@ class DecisionTick(Record):
 class TurnContext:
     time_us: int
     decision_index: int
+    rng: random.Random | None = None
+    models: ModelClient | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ActorContext:
+    time_us: int
+    decision_index: int
+    rng: random.Random
+    models: ModelClient | None
+
+
+@dataclass(frozen=True)
+class BoundGateway:
+    gateway: ModelGateway
+    actor_id: str
+    decision_index: int
+    run_id: str
+
+    def complete(self, request: ModelRequest) -> ModelResult:
+        if (request.key.actor_id != self.actor_id
+                or request.key.decision_index != self.decision_index
+                or request.key.run_id != self.run_id):
+            raise ValueError("model request identity does not match its actor turn")
+        return self.gateway.complete(request)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -55,16 +83,16 @@ class DecisionBatch(Record):
 
 
 def decide_all(bindings: tuple[ActorBinding, ...], views: tuple[AgentView, ...],
-               config: EngineConfig, registry: Registry, context: TurnContext) -> DecisionBatch:
+               config: EngineConfig, registry: Registry, context: TurnContext,
+               models: ModelGateway | None = None, episode_id: str = "episode",
+               run_id: str = "run") -> DecisionBatch:
     by_id = {binding.actor_id: binding for binding in bindings}
     if (len(by_id) != len(bindings) or len(views) != len(bindings)
             or {v.actor_id for v in views} != set(by_id)):
         raise ValueError("actor/view identity mismatch")
-    # Stable hash ranks form a seeded actor permutation independent of call completion.
-    order = tuple(sorted(by_id, key=lambda actor: (
-        hashlib.sha256(f"{config.seed}:actors:{context.decision_index}:{actor}".encode()).digest(),
-        actor,
-    )))
+    order_list = sorted(by_id)
+    stream(config.seed, episode_id, "actor_order", "", context.decision_index).shuffle(order_list)
+    order = tuple(order_list)
     if any(v.as_of_time_us != context.time_us for v in views):
         raise ValueError("view timestamp mismatch")
     view_map = {view.actor_id: view for view in views}
@@ -78,7 +106,15 @@ def decide_all(bindings: tuple[ActorBinding, ...], views: tuple[AgentView, ...],
                 reason_code=reason, proposal_index=index,
             )))
         try:
-            proposals = binding.policy.decide(deepcopy(view_map[actor_id]), context)
+            actor_context = ActorContext(
+                time_us=context.time_us, decision_index=context.decision_index,
+                rng=stream(config.seed, episode_id, "policy", actor_id, context.decision_index),
+                models=(BoundGateway(models, actor_id, context.decision_index, run_id)
+                        if models is not None else None),
+            )
+            proposals = binding.policy.decide(deepcopy(view_map[actor_id]), actor_context)
+        except (ReplayError, RecordingError):
+            raise
         except Exception:
             issue("policy_error")
             continue
