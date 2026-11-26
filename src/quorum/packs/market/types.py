@@ -34,6 +34,8 @@ class MarketSetup(Record):
     instruments: tuple[Instrument, ...]
     accounts: tuple[Account, ...]
     sample_interval_us: int
+    max_order_quantity: int = 1000
+    max_open_orders: int = 100
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -50,10 +52,68 @@ class PriceSample(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Submit(Record):
+    symbol: str
+    side: str
+    price: int
+    quantity: int
+    order_type: str = "limit"
+    time_in_force: str = "GTC"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Cancel(Record):
+    order_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Replace(Record):
+    order_id: str
+    price: int
+    quantity: int  # Desired unfilled residual, not original order quantity.
+
+
+@dataclass(frozen=True, kw_only=True)
+class Order(Record):
+    order_id: str
+    account_id: str
+    symbol: str
+    side: str
+    price: int
+    remaining: int
+    priority: int
+    order_type: str = "limit"
+    time_in_force: str = "GTC"
+    status: str = "open"
+
+
+@dataclass(frozen=True, kw_only=True)
+class OrderOutcome(Record):
+    order: Order
+    reason: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Posting(Record):
+    account_id: str
+    asset: str
+    bucket: str
+    amount: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class JournalEntry(Record):
+    transaction_id: str
+    postings: tuple[Posting, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
 class MarketState(Record):
     setup: MarketSetup
     accounts: tuple[Account, ...]
     samples: tuple[PriceSample, ...] = ()
+    orders: tuple[Order, ...] = ()
+    journal: tuple[JournalEntry, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)

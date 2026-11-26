@@ -15,7 +15,8 @@ from quorum.core.contracts import (
     ValidationResult,
 )
 from quorum.core.registry import Registry
-from quorum.packs.market import types
+from quorum.packs.market import broker, types
+from quorum.packs.market.accounting import assert_journal
 from quorum.packs.market.config import MarketConfig
 from quorum.packs.market.types import (
     Account,
@@ -38,6 +39,8 @@ def setup(config: MarketConfig, interval_us: int) -> MarketSetup:
             positions=tuple(Position(symbol=i.symbol, quantity=a.positions.get(i.symbol, 0))
                             for i in config.instruments)) for a in config.accounts),
         sample_interval_us=interval_us,
+        max_order_quantity=config.broker.max_order_quantity,
+        max_open_orders=config.broker.max_open_orders,
     )
 
 
@@ -58,14 +61,26 @@ class MarketScenario:
     def view_for(self, state: Record, actor_id: str, as_of: int) -> AgentView:
         current = cast(MarketState, state)
         account = next(a for a in current.accounts if a.account_id == actor_id)
-        return AgentView(actor_id=actor_id, as_of_time_us=as_of, private_data=(account,))
+        return AgentView(actor_id=actor_id, as_of_time_us=as_of,
+                         private_data=(account,) + tuple(o for o in current.orders if o.account_id == actor_id))
 
     def validate(self, state: Record, command: CommandEnvelope) -> ValidationResult:
-        return ValidationResult(accepted=command.kind == "market.sample" and command.actor_id is None,
-                                reason_code="unsupported_action")
+        if command.kind == "market.sample":
+            return ValidationResult(accepted=command.actor_id is None, reason_code="system_only")
+        if command.kind not in {"market.submit", "market.cancel", "market.replace"}:
+            return ValidationResult(accepted=False, reason_code="unsupported_action")
+        try:
+            broker.apply(cast(MarketState, state), command)
+        except ValueError as error:
+            return ValidationResult(accepted=False, reason_code=str(error))
+        return ValidationResult(accepted=True)
 
     def transition(self, state: Record, command: CommandEnvelope) -> TransitionResult:
         current = cast(MarketState, state)
+        if command.kind != "market.sample":
+            updated, outcome = broker.apply(current, command)
+            return TransitionResult(next_state=updated,
+                                    events=(DomainEvent(kind="market.order", payload=outcome),))
         samples = tuple(PriceSample(time_us=command.due_time_us, symbol=i.symbol, price=i.reference_price)
                         for i in current.setup.instruments)
         return TransitionResult(next_state=replace(current, samples=current.samples + samples),
@@ -89,6 +104,9 @@ class MarketScenario:
                    if p.symbol == instrument.symbol) != instrument.issued_shares:
                 raise ValueError("share conservation violated")
 
+        assert_journal(current)
+        broker.assert_reservations(current)
+
     def metrics(self, state: Record, events: tuple[EventEnvelope, ...]) -> Record:
         current = cast(MarketState, state)
         return MarketMetrics(sample_count=len(current.samples), traded_volume=0,
@@ -106,3 +124,7 @@ def register(registry: Registry) -> None:
     registry.scenario("market", MarketSetup, MarketScenario)
     registry.action("market.sample", Sample)
     registry.event("market.sampled", PriceSample)
+    registry.action("market.submit", types.Submit)
+    registry.action("market.cancel", types.Cancel)
+    registry.action("market.replace", types.Replace)
+    registry.event("market.order", types.OrderOutcome)
