@@ -11,6 +11,8 @@ Latest [E1 results](reports/e1-e2e-results.md) and [machine-readable metrics/pro
 - [Next implementation and research steps](next-steps-plan.md)
 - [Configuration and CLI](config-reference.md)
 - [End-to-end suites and result artifacts](end-to-end-tests.md)
+- [Create a pack: interfaces, custom schedulers and optional defaults](creating-a-pack.md)
+- [Generic extension refactor and verification](framework-extension-refactor.md)
 - [Framework, scenario and agent API](agent-api.md)
 - [Market policies, data and limits](market-agents.md)
 - [E1 contract and interpretation](e1-implementation.md)

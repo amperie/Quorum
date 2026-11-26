@@ -12,6 +12,11 @@ dependencies = ["pydantic>=2.10,<3", "PyYAML>=6,<7"]
 [project.scripts]
 quorum = "quorum.cli:main"
 
+[project.entry-points."quorum.scenarios"]
+toy_transfer = "quorum.packs.toy_transfer.plugin:ToyPlugin"
+market = "quorum.packs.market.plugin:MarketPlugin"
+e1 = "quorum.experiments.e1.plugin:E1Plugin"
+
 [dependency-groups]
 dev = ["pytest>=8,<10", "ruff>=0.9,<1", "mypy>=1.14,<2", "types-PyYAML>=6"]
 

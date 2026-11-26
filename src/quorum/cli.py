@@ -10,6 +10,7 @@ import yaml
 from quorum.core.config import RunConfig, check_output, load_config
 from quorum.core.recording import IntegrityError
 from quorum.runner import (
+    analysis_config,
     experiment_config,
     replay_config,
     report_experiment,
@@ -22,11 +23,13 @@ from quorum.runner import (
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="quorum")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("validate", "run", "experiment", "sensitivity"):
+    for name in ("validate", "run", "experiment", "sensitivity", "analyze"):
         command = sub.add_parser(name)
         command.add_argument("--config", type=Path, required=True)
         command.add_argument("--output", type=Path)
         command.add_argument("--seed", type=int)
+        if name == "analyze":
+            command.add_argument("--analysis", required=True)
         if name == "experiment":
             command.add_argument("--seeds", required=True, help="start:end, end exclusive")
     replay = sub.add_parser("replay")
@@ -55,6 +58,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         check_output(output)
         if args.command == "validate":
             print(json.dumps({"valid": True, "scenario": config.scenario}, sort_keys=True))
+            return 0
+        if args.command == "analyze":
+            print(analysis_config(config, args.analysis, output))
             return 0
         if args.command == "sensitivity":
             print(sensitivity_config(config, output))

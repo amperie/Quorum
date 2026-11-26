@@ -1,6 +1,8 @@
 """Single-threaded discrete-event scheduling on integer simulated time."""
 import heapq
+from copy import copy, deepcopy
 from dataclasses import dataclass
+from typing import Protocol
 
 from quorum.core.config import EngineConfig
 from quorum.core.contracts import CommandEnvelope, Phase, Record, ScheduledRequest
@@ -13,6 +15,21 @@ class SchedulerSnapshot(Record):
     next_sequence: int
     processed_events: int
     pending: tuple[CommandEnvelope, ...]
+
+
+class SchedulerProtocol(Protocol):
+    config: EngineConfig
+    namespace: str
+    time_us: int
+    phase: Phase
+    next_sequence: int
+    processed_events: int
+
+    def schedule(self, request: ScheduledRequest) -> CommandEnvelope: ...
+    def peek(self) -> CommandEnvelope | None: ...
+    def pop(self) -> CommandEnvelope | None: ...
+    def snapshot(self) -> SchedulerSnapshot: ...
+    def fork(self) -> "SchedulerProtocol": ...
 
 
 class Scheduler:
@@ -62,9 +79,8 @@ class Scheduler:
 
     def fork(self) -> "Scheduler":
         """Copy candidate queue state for a transaction, not a persisted run fork."""
-        result = Scheduler(self.config, self.namespace)
-        result.time_us, result.phase = self.time_us, self.phase
-        result.next_sequence = self.next_sequence
-        result.processed_events = self.processed_events
+        if type(self) is not Scheduler:
+            return deepcopy(self)
+        result = copy(self)
         result._queue = self._queue.copy()
         return result

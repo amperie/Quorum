@@ -10,7 +10,6 @@
           "type": "string"
         },
         "policy": {
-          "default": "scripted",
           "minLength": 1,
           "pattern": "^[A-Za-z0-9_-]+$",
           "title": "Policy",
@@ -36,7 +35,8 @@
         }
       },
       "required": [
-        "actor_id"
+        "actor_id",
+        "policy"
       ],
       "title": "ActorConfig",
       "type": "object"
@@ -93,7 +93,7 @@
           "type": "integer"
         },
         "recording_path": {
-          "default": "runs/toy",
+          "default": "runs/run",
           "title": "Recording Path",
           "type": "string"
         },

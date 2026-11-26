@@ -134,6 +134,7 @@ class RunRecorder:
             "schema_version": SCHEMA_VERSION, "status": "running",
             "inputs": inputs, "config_hash": digest_json(inputs),
             "code_hash": code_fingerprint(), "environment": environment_metadata(),
+            "implementation": engine.implementation,
             "initial_hash": engine.registry.codec.digest(engine.snapshot()),
             "seed": engine.config.seed, "episode_id": engine.episode_id,
             "run_id": engine.scheduler.namespace,

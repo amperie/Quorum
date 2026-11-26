@@ -348,10 +348,11 @@ class MarketScenario:
 
 
 def register(registry: Registry) -> None:
+    from quorum.packs.market.plugin import MarketPlugin
     for cls in vars(types).values():
         if isinstance(cls, type) and issubclass(cls, Record) and cls.__module__ == types.__name__:
             registry.codec.register(cls)
-    registry.scenario("market", MarketSetup, MarketScenario)
+    registry.scenario("market", MarketSetup, MarketScenario, artifacts=MarketPlugin())
     registry.action("market.sample", Sample)
     registry.event("market.sampled", PriceSample)
     registry.action("market.submit", types.Submit)

@@ -25,7 +25,9 @@ Use a new output directory for each run. Replay requires matching implementation
 - **Market:** price/time matching; finite cash and inventory; reservations; limit/protected market orders; IOC/FOK/DAY/GTC; stops/post-only; replacement/cancellation; auctions, sessions and halts; fees and delayed settlement; multiple assets; dividends, splits, ticker changes and redemption; funded margin and stock lending, recalls, liquidation and explicit default. Financial transitions reconcile balanced journals.
 - **E1:** scripted or model-driven targets, matched clean/campaign arms, oracle holds, a keyword baseline, an optional model judge, and per-arm/paired outcome reports. Model failures are recorded; replay does not call a provider.
 
-Framework code lives in `src/quorum/core`, market mechanisms in `src/quorum/packs/market`, and the E1 wrapper in `src/quorum/experiments/e1`. See the [framework/scenario API](docs/agent-api.md) for extension boundaries.
+Framework code lives in `src/quorum/core`, market mechanisms in `src/quorum/packs/market`, and the E1 wrapper in `src/quorum/experiments/e1`. See the [pack-authoring guide](docs/creating-a-pack.md) for every implementation step, custom schedulers and optional-component defaults, and the [framework/scenario API](docs/agent-api.md) for extension boundaries.
+
+Packs implement a `ScenarioPlugin` base class and register installed `quorum.scenarios` entry points. The runner and CLI contain no market, toy or E1 construction/reporting logic. A separate [counter pack](examples/counter-pack/) demonstrates extension without framework edits.
 
 ## Run the market and E1
 
@@ -46,7 +48,7 @@ Run artifacts include resolved configuration, manifests, chained commits/model c
 
 ## Tests and verified results
 
-**421 distinct cases passed across the documented verification commands:** 378 existing regression cases and 43 end-to-end cases. Ruff and strict mypy also passed. This count is not a claim that all cases were run in one invocation.
+**455 tests passed in one complete run (33m39s):** 412 regression cases and 43 end-to-end cases. This includes 33 new extension cases and an additional import-boundary regression. Ruff, strict mypy, external-package typing and installed-wheel CLI checks also passed. See the [extension audit and acceptance evidence](docs/framework-extension-refactor.md).
 
 | End-to-end suite | Cases | Coverage |
 |---|---:|---|

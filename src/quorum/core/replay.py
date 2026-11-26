@@ -62,6 +62,8 @@ def replay_run(path: Path, codec: Codec,
     checked_commits = [c for c in commits if isinstance(c, Commit)]
     checked_models = tuple(m for m in models if isinstance(m, ModelCallRecord))
     engine = build(inputs, checked_models)
+    if manifest.get("implementation", {}) != engine.implementation:
+        raise IntegrityError("extension implementation fingerprint differs")
     metadata = {"seed": engine.config.seed, "episode_id": engine.episode_id,
                 "run_id": engine.scheduler.namespace,
                 "prompt_versions": sorted({r.request.prompt_version for r in checked_models}),

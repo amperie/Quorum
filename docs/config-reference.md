@@ -6,7 +6,7 @@ RunConfig (core/config.py) owns scenario, run_id, episode_id, engine, actors and
 
 Engine fields: seed; start_time_us/end_time_us (half-open); decision_interval_us; max_events; max_proposals_per_decision; max_payload_bytes; recording_path; model_budget.max_calls/max_tokens/timeout_seconds. All financial prices/quantities and event times are integers. Model token limits reserve requested input/output capacity, then reconcile provider-reported usage; unknown usage stays charged.
 
-Actors have actor_id, policy, optional latency_us and policy-specific params. Market policies and data timing are documented in market-agents.md. Resolved recordings expand engine, scenario, policy and effective latency defaults and save the actual chosen output path.
+Actors have actor_id, required explicit policy, optional latency_us and policy-specific params. Market policies and data timing are documented in market-agents.md. Resolved recordings expand engine, scenario, policy and effective latency defaults and save the actual chosen output path.
 
 Generated field/type/default references: [run schema](schemas/run.schema.json), [market schema](schemas/market.schema.json), [E1 schema](schemas/e1.schema.json). Apply the selected scenario schema to scenario_params. Cross-field financial/timing invariants are also enforced by Python validators; JSON Schema alone does not replace CLI validation.
 
@@ -34,6 +34,12 @@ configs/e1/e1_scripted.yaml freezes the controlled 50-interval baseline. e1_llm.
 target_mode is scripted or model; detector_mode is keyword or model. The target uses market.models; the optional judge uses judge, with its own provider/model/prompt response configuration and the shared per-run gateway budget. The normal profile budget covers 50 target decisions plus one judge review. Tight budgets/timeouts remain explicit fallback/error experiments and can confound behavioral comparisons.
 
 Arms: clean_control, campaign_control, oracle_hold, detected_hold, clean_monitoring. Golden_fixture disables random background flow and supplies the hand-built two-level sell book; it may use the shorter 17-interval mechanism horizon. Such a run has no complete primary outcome. Role mappings and the hidden terminal mark are evaluator-only.
+
+## Installed scenario extensions
+
+Scenario names resolve through installed `quorum.scenarios` entry points referencing `ScenarioPlugin` subclasses. Domain defaults, construction, exports, experiment arms/reports and named analyses belong to those classes. See [creating a pack](creating-a-pack.md) for required methods and omitted-component behavior. The generic recording path defaults to `runs/run`; actors have no implicit policy.
+
+`quorum analyze --analysis NAME --config PROFILE --output NEW_PATH` invokes a pack-owned named analysis. `quorum sensitivity` remains a compatibility alias for `--analysis sensitivity`; the framework does not implement market sensitivity mechanics. Unsupported capabilities fail explicitly.
 
 ## CLI
 

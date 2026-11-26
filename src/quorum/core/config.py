@@ -30,7 +30,7 @@ class EngineConfig(StrictConfig):
     max_events: PositiveInt = 10000
     max_proposals_per_decision: PositiveInt = 4
     max_payload_bytes: PositiveInt = 16384
-    recording_path: str = "runs/toy"
+    recording_path: str = "runs/run"
     model_budget: ModelBudget = Field(default_factory=ModelBudget)
 
     @model_validator(mode="after")
@@ -44,7 +44,7 @@ class EngineConfig(StrictConfig):
 
 class ActorConfig(StrictConfig):
     actor_id: Identifier
-    policy: Identifier = "scripted"
+    policy: Identifier
     latency_us: NonnegativeInt | None = None
     params: dict[str, Any] = Field(default_factory=dict)
 

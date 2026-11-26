@@ -25,7 +25,7 @@ def test_cross_field_and_unknown_settings():
         EngineConfig(model_budget={"max_calls": -1})
     with pytest.raises(ValidationError):
         RunConfig(scenario="toy_transfer", engine=EngineConfig(),
-                  actors=[ActorConfig(actor_id="A"), ActorConfig(actor_id="A")])
+                  actors=[ActorConfig(actor_id="A", policy="custom"), ActorConfig(actor_id="A", policy="custom")])
 
 
 def test_valid_config_offline(monkeypatch, capsys, tmp_path):
@@ -63,7 +63,7 @@ def test_malformed_yaml_rejected(tmp_path, content):
 
 def test_unknown_actor_fields():
     with pytest.raises(ValidationError):
-        ActorConfig(actor_id="A", priority=1)
+        ActorConfig(actor_id="A", policy="custom", priority=1)
 
 
 def test_dangling_path_rejected(monkeypatch, tmp_path):

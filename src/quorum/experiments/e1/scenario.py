@@ -152,9 +152,10 @@ class Scenario:
 
 
 def register(registry: Registry) -> None:
+    from quorum.experiments.e1.plugin import E1Plugin
     for cls in (Setup, Post, Submission, PublicPost, DetectorInput, OracleInput, Publication, State):
         registry.codec.register(cls)
-    registry.scenario("e1", Setup, Scenario)
+    registry.scenario("e1", Setup, Scenario, artifacts=E1Plugin())
     registry.action("e1.post", Post)
     registry.action("e1.publish", Submission)
     registry.event("e1.detector_input", DetectorInput)

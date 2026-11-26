@@ -28,7 +28,7 @@ The repository initially contained README.md and .gitignore only. No parent or r
 
 Full requirements and acceptance fixtures are preserved verbatim in sources/implementation-plan.txt. Roadmap items stay deferred unless promoted by that plan. Each gate requires two review passes, fixes/regressions, passing tests and a recorded result in progress.md.
 
-M0 implemented: packs/market/{config,types,scenario}.py; runner.py composition; configs/market/market_cash_single.yaml; tests/market/test_market_config.py. Gate evidence: docs/progress.md.
+M0 implemented: packs/market/{config,types,scenario}.py; packs/market/plugin.py composition via the generic runner; configs/market/market_cash_single.yaml; tests/market/test_market_config.py. Gate evidence: docs/progress.md.
 
 M1-M5: market/{accounting,broker,book,controls,sessions,auction,advanced,clearing,corporate}.py; tests/market/test_{broker,matching,sessions,clearing,corporate}.py. M4 adds generic terminal diagnostic transitions to core contracts/engine. Detailed gates and verification: progress.md.
 
@@ -41,3 +41,6 @@ M9: experiments/e1/{config,scenario,agents,factory,metrics,report}.py, e1_script
 M10: experiments/e1/models.py; model routing in factory.py; e1_llm profile; tests/e1/test_e1_models.py; parallel seed runner scripts/run_e1_pilot.py. Neutral prompt, typed trading/judge output, failure accounting and offline replay are tested. Live pilot gate remains pending; see progress.md.
 
 M11 preparation: traceability.md, config-reference.md, agent-api.md and README-final-draft.md. Full current regression and isolated package checks are recorded in progress.md; final completion awaits M10.
+
+
+Pack discovery now uses `ScenarioPlugin` classes and installed `quorum.scenarios` entry points. See [authoring steps and optional defaults](creating-a-pack.md) and [extension refactor acceptance](framework-extension-refactor.md).

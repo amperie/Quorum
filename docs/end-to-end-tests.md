@@ -78,3 +78,10 @@ Executed verification (separate commands; 421 distinct cases covered):
 - Final inventory: 43 E2E cases collected (21 framework, 19 market, 3 E1); no skipped tests, weakened assertions or stubs. Final Ruff, strict mypy and patch whitespace checks passed.
 
 The production implementation remains unchanged from `a2841c9`. [Verified E1 results](reports/e1-e2e-results.md) and [machine-readable metrics/provenance](reports/e1-e2e-results.json) are committed separately from the large raw runs. Scripted campaign targets bought 20 shares in each seed and lost 4,135/4,616 cents; oracle/keyword holds prevented those responses. Mean-deviation rumor effects were 0.294118/0.176471 cents. The fake hold profile produced zero target trades and zero paired effects. Required live-provider acceptance remains separate and pending; these offline results do not satisfy it.
+
+
+## Generic extension refactor re-verification — 2026-11-26
+
+After replacing domain-specific runner wiring with installed `ScenarioPlugin` classes, the complete suite passed **455 tests in 2019.91s (33m39s)**. The 43 E2E cases remain included: all 15 full E1 runs and their fresh-process, network-blocked replays passed. Both generated E1 profiles exactly match the previously accepted metrics and paired results. The additional 34 regression cases cover external extension contracts and the corrected generic-experiment import boundary.
+
+Command: `uv run --locked pytest -q tests/core tests/toy tests/market tests/e1 tests/e2e --e2e-output runs/extensions-final-e2e`. Evidence: `runs/extensions-final-tests.log` and `runs/extensions-final-e2e`. See [refactor acceptance and bug sweeps](framework-extension-refactor.md); earlier sections retain their original source/revision attribution.

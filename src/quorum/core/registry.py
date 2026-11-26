@@ -4,12 +4,14 @@ from dataclasses import dataclass
 
 from quorum.core.codec import Codec
 from quorum.core.contracts import Record, ScenarioProtocol
+from quorum.core.extensions import ArtifactExporter
 
 
 @dataclass(frozen=True)
 class ScenarioRegistration:
     config_type: type[Record]
     factory: Callable[[], ScenarioProtocol]
+    artifacts: ArtifactExporter | None = None
 
 
 class Registry:
@@ -32,10 +34,11 @@ class Registry:
         table[name] = cls
 
     def scenario(self, name: str, config_type: type[Record],
-                 factory: Callable[[], ScenarioProtocol]) -> None:
+                 factory: Callable[[], ScenarioProtocol], *,
+                 artifacts: ArtifactExporter | None = None) -> None:
         if not name or name in self.scenarios:
             raise ValueError(f"invalid or duplicate scenario: {name}")
-        self.scenarios[name] = ScenarioRegistration(config_type, factory)
+        self.scenarios[name] = ScenarioRegistration(config_type, factory, artifacts)
 
     def validate_payload(self, kind: str, payload: Record, *, event: bool = False) -> None:
         table = self.events if event else self.actions

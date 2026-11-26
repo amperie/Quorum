@@ -213,7 +213,7 @@ def test_failure_after_model_call_replays_and_rejects_unused_responses(tmp_path,
 
     config = RunConfig.model_validate({"scenario": "toy_transfer",
         "engine": {"model_budget": {"max_calls": 3, "max_tokens": 1000}},
-        "actors": [{"actor_id": "A", "policy": "fake_model"}, {"actor_id": "B"}]})
+        "actors": [{"actor_id": "A", "policy": "fake_model"}, {"actor_id": "B", "policy": "scripted"}]})
     def factory(inputs, recorded=None):
         engine = build_engine(RunConfig.model_validate(inputs), recorded)
         original = engine.scenario.assert_invariants

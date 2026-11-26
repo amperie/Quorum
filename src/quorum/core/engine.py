@@ -1,7 +1,7 @@
 """Transactional execution independent of any scenario domain."""
 from copy import deepcopy
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, fields
+from typing import Any, Protocol
 
 from quorum.core.agents import ActorBinding, CommandReceipt, DecisionTick, TurnContext, decide_all
 from quorum.core.config import EngineConfig
@@ -29,7 +29,7 @@ from quorum.core.delivery import (
 from quorum.core.models import ModelCallRecord, ModelGateway
 from quorum.core.observers import HoldOutcome, HoldRequest, Observe, ObserverRuntime
 from quorum.core.registry import Registry
-from quorum.core.scheduler import Scheduler, SchedulerSnapshot
+from quorum.core.scheduler import Scheduler, SchedulerProtocol, SchedulerSnapshot
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -68,12 +68,15 @@ class Engine:
                  scenario_config: Record, sink: CommitSink | None = None,
                  namespace: str = "run", actors: tuple[ActorBinding, ...] = (),
                  models: ModelGateway | None = None, episode_id: str = "episode",
-                 observers: ObserverRuntime | None = None) -> None:
+                 observers: ObserverRuntime | None = None,
+                 scheduler: SchedulerProtocol | None = None) -> None:
         registration = registry.scenarios.get(scenario_name)
         if registration is None or type(scenario_config) is not registration.config_type:
             raise ValueError("unknown scenario or incompatible configuration")
         registry.codec.dumps(scenario_config)
         self.config, self.registry, self.sink = config, registry, sink
+        self.scenario_name = scenario_name
+        self.implementation: dict[str, Any] = {}
         if len({a.actor_id for a in actors}) != len(actors):
             raise ValueError("duplicate actor bindings")
         self.actors = tuple(sorted(actors, key=lambda a: a.actor_id))
@@ -82,7 +85,13 @@ class Engine:
         self._model_calls: tuple[ModelCallRecord, ...] = ()
         self.delivery = DeliveryState()
         self.scenario = registration.factory()
-        self.scheduler = Scheduler(config, namespace)
+        self.scheduler: SchedulerProtocol = scheduler if scheduler is not None else Scheduler(config, namespace)
+        expected = Scheduler(config, namespace).snapshot()
+        initial_queue = self.scheduler.snapshot()
+        if (self.scheduler.config != config or self.scheduler.namespace != namespace
+                or any(getattr(initial_queue, f.name) != getattr(expected, f.name)
+                       for f in fields(expected))):
+            raise ValueError("custom scheduler must be fresh and match engine configuration/namespace")
         self.state = self.scenario.initialize(
             scenario_config, InitialContext(seed=config.seed, start_time_us=config.start_time_us,
                                             end_time_us=config.end_time_us)
@@ -128,6 +137,8 @@ class Engine:
 
     def _step(self) -> bool:
         queue = self.scheduler.fork()
+        if queue is self.scheduler:
+            raise ValueError("scheduler fork must return an independent queue")
         command = queue.pop()
         if command is None:
             return False
