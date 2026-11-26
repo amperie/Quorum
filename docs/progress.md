@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: F4. F0–F3 accepted.
+Current: F5. F0–F4 accepted.
 Order: F0â€“F8, then M0â€“M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -54,3 +54,12 @@ Generic registered scenario execution; current-state validation; atomic state/ev
 
 ## F4 acceptance checklist — pending
 Freeze all due-agent views before any decisions; deterministic actor ties; proposal identity/budgets/schema and arrival revalidation; typed delayed delivery, public/private projections and immutable views; engine integration and rollback; two bug sweeps and accumulated checks.
+
+## F4 evidence — passed
+- Correctness sweep: reviewed actor authentication, proposal schema/count/byte limits, arrival-time revalidation, frozen views and recurring decision scheduling. Policies receive independent immutable views; valid declared prefixes survive excess-action rejection. Core actions cannot be proposed by actors.
+- Integration/adversarial sweep: tested spoofed identities, reserved actions, exceptions, malformed batches, oversized payloads, duplicate/wrong-time views, delayed private/public delivery, and publication rollback. Found actor binding order affected recorded view order and late delivery lacked its actual timestamp; canonicalized actor order and recorded delivered_at.
+- Follow-up review: reversed actor registration now gives identical commits, not merely matching final state; historical views exclude messages before actual delivery. Invalid publication rolls back both domain state and delivery changes. Stateless policies are supported; hidden mutable policy memory is not a supported contract.
+- Verification: pytest 80 passed; ruff passed; mypy passed across 13 source files. No remaining required F4 defect identified.
+
+## F5 acceptance checklist — pending
+Stable named RNG derivation; provider-neutral fake/live/recorded model gateway; exact request IDs and content integrity; hard call/token budgets and timeout; structured schema failures; recorded failures and no-op/allow policy fallback; replay never calls provider; all checks and two sweeps.

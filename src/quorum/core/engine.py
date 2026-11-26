@@ -3,17 +3,22 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Protocol
 
+from quorum.core.agents import ActorBinding, DecisionTick, TurnContext, decide_all
 from quorum.core.config import EngineConfig
 from quorum.core.contracts import (
+    AgentView,
     CommandEnvelope,
     DomainEvent,
     EventEnvelope,
     InitialContext,
+    Phase,
     Record,
     RunResult,
+    ScheduledRequest,
     TransitionResult,
     ValidationResult,
 )
+from quorum.core.delivery import Deliver, DeliveryEnvelope, DeliveryState, DeliveryStore
 from quorum.core.registry import Registry
 from quorum.core.scheduler import Scheduler, SchedulerSnapshot
 
@@ -26,6 +31,7 @@ class Rejection(Record):
 @dataclass(frozen=True, kw_only=True)
 class EngineSnapshot(Record):
     state: Record
+    delivery: DeliveryState
     scheduler: SchedulerSnapshot
     next_event_sequence: int
     seen_commands: frozenset[str]
@@ -49,12 +55,16 @@ class CommitSink(Protocol):
 class Engine:
     def __init__(self, config: EngineConfig, registry: Registry, scenario_name: str,
                  scenario_config: Record, sink: CommitSink | None = None,
-                 namespace: str = "run") -> None:
+                 namespace: str = "run", actors: tuple[ActorBinding, ...] = ()) -> None:
         registration = registry.scenarios.get(scenario_name)
         if registration is None or type(scenario_config) is not registration.config_type:
             raise ValueError("unknown scenario or incompatible configuration")
         registry.codec.dumps(scenario_config)
         self.config, self.registry, self.sink = config, registry, sink
+        if len({a.actor_id for a in actors}) != len(actors):
+            raise ValueError("duplicate actor bindings")
+        self.actors = tuple(sorted(actors, key=lambda a: a.actor_id))
+        self.delivery = DeliveryState()
         self.scenario = registration.factory()
         self.scheduler = Scheduler(config, namespace)
         self.state = self.scenario.initialize(
@@ -66,6 +76,11 @@ class Engine:
         for request in self.scenario.initial_schedule(deepcopy(self.state)):
             registry.validate_payload(request.kind, request.payload)
             self.scheduler.schedule(request)
+        if actors:
+            self.scheduler.schedule(ScheduledRequest(
+                due_time_us=config.start_time_us, phase=Phase.DECISION,
+                kind="core.decide", payload=DecisionTick(decision_index=0),
+            ))
         self.events: tuple[EventEnvelope, ...] = ()
         self.commits: list[Commit] = []
         self._seen_commands: frozenset[str] = frozenset()
@@ -76,7 +91,7 @@ class Engine:
 
     def snapshot(self) -> EngineSnapshot:
         return EngineSnapshot(
-            state=self.state, scheduler=self.scheduler.snapshot(),
+            state=self.state, delivery=self.delivery, scheduler=self.scheduler.snapshot(),
             next_event_sequence=self._next_event_sequence,
             seen_commands=self._seen_commands, seen_actions=self._seen_actions,
         )
@@ -106,11 +121,12 @@ class Engine:
         duplicate = (command.actor_id is not None and command.client_action_id is not None
                      and action_key in self._seen_actions)
         outcome = (ValidationResult(accepted=False, reason_code="duplicate_action") if duplicate
-                   else self.scenario.validate(deepcopy(self.state), command))
+                   else self._validate(command))
         next_state = self.state
+        delivery = self.delivery
         scheduled: tuple[CommandEnvelope, ...] = ()
         if outcome.accepted:
-            transition = self.scenario.transition(deepcopy(self.state), command)
+            transition = self._transition(command)
             if not isinstance(transition, TransitionResult):
                 raise TypeError("scenario must return TransitionResult")
             next_state = transition.next_state
@@ -121,6 +137,22 @@ class Engine:
             for request in transition.scheduled_requests:
                 self.registry.validate_payload(request.kind, request.payload)
                 pending.append(queue.schedule(request))
+            if command.kind == "core.deliver":
+                assert isinstance(command.payload, Deliver)
+                delivery = DeliveryStore.deliver(delivery, command.payload.message_id,
+                                                 command.due_time_us)
+            for event in domain_events:
+                if event.kind == "core.publish":
+                    if not isinstance(event.payload, DeliveryEnvelope):
+                        raise TypeError("publish requires DeliveryEnvelope")
+                    message = event.payload
+                    delivery = DeliveryStore.publish(delivery, message,
+                                                     frozenset(a.actor_id for a in self.actors))
+                    pending.append(queue.schedule(ScheduledRequest(
+                        due_time_us=message.available_at, phase=Phase.DELIVERY,
+                        kind="core.deliver", payload=Deliver(message_id=message.message_id),
+                        causal_id=command.command_id,
+                    )))
             scheduled = tuple(pending)
         else:
             domain_events = (DomainEvent(kind="rejected", payload=Rejection(
@@ -141,7 +173,7 @@ class Engine:
         if command.actor_id is not None and command.client_action_id is not None:
             seen_actions = seen_actions | {(command.actor_id, command.client_action_id)}
         candidate = EngineSnapshot(
-            state=next_state, scheduler=queue.snapshot(), next_event_sequence=sequence,
+            state=next_state, delivery=delivery, scheduler=queue.snapshot(), next_event_sequence=sequence,
             seen_commands=seen_commands, seen_actions=seen_actions,
         )
         commit = Commit(sequence=len(self.commits), command=command, outcome=outcome,
@@ -150,12 +182,53 @@ class Engine:
         # A sink must accept the complete transaction before it becomes visible.
         if self.sink is not None:
             self.sink.append(commit)
-        self.state, self.scheduler = next_state, queue
+        self.state, self.scheduler, self.delivery = next_state, queue, delivery
         self._seen_commands, self._seen_actions = seen_commands, seen_actions
         self._next_event_sequence = sequence
         self.events += tuple(events)
         self.commits.append(commit)
         return True
+
+    def _validate(self, command: CommandEnvelope) -> ValidationResult:
+        if command.kind.startswith("core."):
+            if command.actor_id is not None:
+                return ValidationResult(accepted=False, reason_code="reserved_action")
+            return ValidationResult(accepted=True)
+        return self.scenario.validate(deepcopy(self.state), command)
+
+    def _transition(self, command: CommandEnvelope) -> TransitionResult:
+        if command.kind == "core.deliver":
+            return TransitionResult(next_state=self.state, events=(
+                DomainEvent(kind="core.delivered", payload=command.payload),
+            ))
+        if command.kind != "core.decide":
+            return self.scenario.transition(deepcopy(self.state), command)
+        if command.phase != Phase.DECISION or not isinstance(command.payload, DecisionTick):
+            raise ValueError("invalid decision event")
+        views = []
+        for binding in self.actors:
+            view = self.scenario.view_for(deepcopy(self.state), binding.actor_id, command.due_time_us)
+            if view.actor_id != binding.actor_id or view.as_of_time_us != command.due_time_us:
+                raise ValueError("scenario returned mismatched view identity/time")
+            delivered = DeliveryStore.view(self.delivery, binding.actor_id, command.due_time_us)
+            views.append(AgentView(
+                actor_id=binding.actor_id, as_of_time_us=command.due_time_us,
+                public_data=view.public_data + delivered.public_data,
+                private_data=view.private_data + delivered.private_data,
+            ))
+        batch = decide_all(self.actors, tuple(views), self.config, self.registry, TurnContext(
+            time_us=command.due_time_us, decision_index=command.payload.decision_index,
+        ))
+        pending = batch.requests
+        next_time = command.due_time_us + self.config.decision_interval_us
+        if next_time < self.config.end_time_us:
+            pending += (ScheduledRequest(
+                due_time_us=next_time, phase=Phase.DECISION, kind="core.decide",
+                payload=DecisionTick(decision_index=command.payload.decision_index + 1),
+                causal_id=command.command_id,
+            ),)
+        return TransitionResult(next_state=self.state, scheduled_requests=pending,
+            events=(DomainEvent(kind="core.decided", payload=batch),) + batch.events)
 
     def run(self) -> RunResult:
         if self._result is not None:

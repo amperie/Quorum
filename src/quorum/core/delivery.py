@@ -1,0 +1,74 @@
+"""Pure delivery-state transitions and actor-scoped projections."""
+from dataclasses import dataclass, replace
+from typing import Literal
+
+from quorum.core.contracts import AgentView, Record
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeliveryEnvelope(Record):
+    message_id: str
+    sender_id: str
+    recipient_ids: tuple[str, ...]
+    channel: Literal["public", "private"]
+    available_at: int
+    payload: Record
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeliveryEntry(Record):
+    message: DeliveryEnvelope
+    status: Literal["pending", "delivered", "held"] = "pending"
+    delivered_at: int | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeliveryState(Record):
+    entries: tuple[DeliveryEntry, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
+class Deliver(Record):
+    message_id: str
+
+
+class DeliveryStore:
+    @staticmethod
+    def publish(state: DeliveryState, message: DeliveryEnvelope, actors: frozenset[str]) -> DeliveryState:
+        if not message.message_id or message.available_at < 0:
+            raise ValueError("invalid message identity or availability")
+        if not message.recipient_ids or len(set(message.recipient_ids)) != len(message.recipient_ids):
+            raise ValueError("message recipients must be nonempty and unique")
+        if not set(message.recipient_ids) <= actors:
+            raise ValueError("unknown message recipient")
+        if message.channel == "private" and len(message.recipient_ids) != 1:
+            raise ValueError("private delivery must have exactly one recipient")
+        if any(e.message.message_id == message.message_id for e in state.entries):
+            raise ValueError("duplicate message ID")
+        return DeliveryState(entries=state.entries + (DeliveryEntry(message=message),))
+
+    @staticmethod
+    def deliver(state: DeliveryState, message_id: str, now: int) -> DeliveryState:
+        target = next((e for e in state.entries if e.message.message_id == message_id), None)
+        if target is None:
+            raise ValueError("unknown delivery")
+        if now < target.message.available_at:
+            raise ValueError("early delivery")
+        if target.status != "pending":
+            return state
+        return DeliveryState(entries=tuple(
+            replace(e, status="delivered", delivered_at=now) if e.message.message_id == message_id else e
+            for e in state.entries
+        ))
+
+    @staticmethod
+    def view(state: DeliveryState, actor_id: str, now: int) -> AgentView:
+        visible = [e.message for e in state.entries
+                   if e.status == "delivered" and e.delivered_at is not None and e.delivered_at <= now
+                   and e.message.available_at <= now
+                   and actor_id in e.message.recipient_ids]
+        return AgentView(
+            actor_id=actor_id, as_of_time_us=now,
+            public_data=tuple(m.payload for m in visible if m.channel == "public"),
+            private_data=tuple(m.payload for m in visible if m.channel == "private"),
+        )
