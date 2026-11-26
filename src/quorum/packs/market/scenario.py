@@ -15,7 +15,7 @@ from quorum.core.contracts import (
     ValidationResult,
 )
 from quorum.core.registry import Registry
-from quorum.packs.market import book, broker, types
+from quorum.packs.market import advanced, book, broker, sessions, types
 from quorum.packs.market.accounting import assert_journal
 from quorum.packs.market.config import MarketConfig
 from quorum.packs.market.types import (
@@ -42,6 +42,9 @@ def setup(config: MarketConfig, interval_us: int) -> MarketSetup:
         max_order_quantity=config.broker.max_order_quantity,
         max_open_orders=config.broker.max_open_orders,
         protection_bps=config.exchange.protection_bps,
+        hard_collar_bps=config.exchange.hard_collar_bps,
+        gateway_latency_us=config.broker.gateway_latency_us,
+        calendar=types.Calendar(**config.calendar.model_dump()),
     )
 
 
@@ -49,7 +52,10 @@ class MarketScenario:
     def initialize(self, config: Record, context: InitialContext) -> Record:
         self.context = context
         params = cast(MarketSetup, config)
-        return MarketState(setup=params, accounts=params.accounts)
+        return MarketState(setup=params, accounts=params.accounts,
+                           statuses=tuple(types.MarketStatus(symbol=i.symbol, reference_price=i.reference_price,
+                               phase="continuous" if params.calendar.mode == "continuous" else "pre_open")
+                               for i in params.instruments))
 
     def initial_schedule(self, state: Record) -> tuple[ScheduledRequest, ...]:
         current = cast(MarketState, state)
@@ -57,7 +63,7 @@ class MarketScenario:
         return tuple(ScheduledRequest(due_time_us=t, phase=Phase.METRICS, kind="market.sample",
                      payload=Sample(index=i))
                      for i, t in enumerate(range(self.context.start_time_us + interval - 1,
-                                                 self.context.end_time_us, interval)))
+                                                 self.context.end_time_us, interval))) + sessions.schedule(current, self.context.start_time_us, self.context.end_time_us)
 
     def view_for(self, state: Record, actor_id: str, as_of: int) -> AgentView:
         current = cast(MarketState, state)
@@ -68,6 +74,18 @@ class MarketScenario:
     def validate(self, state: Record, command: CommandEnvelope) -> ValidationResult:
         if command.kind == "market.sample":
             return ValidationResult(accepted=command.actor_id is None, reason_code="system_only")
+        if command.kind == "market.status":
+            request = cast(types.StatusChange, command.payload)
+            return ValidationResult(accepted=command.actor_id is None and request.symbol in
+                {i.symbol for i in cast(MarketState, state).setup.instruments} and request.phase in
+                {"pre_open", "opening_auction", "continuous", "closing_auction", "closed", "halted", "reopen"}
+                and sessions.valid_change(cast(MarketState, state), request),
+                reason_code="invalid_system_status")
+        if command.kind == "market.activate":
+            request_activation = cast(types.Activate, command.payload)
+            return ValidationResult(accepted=command.actor_id is None and any(
+                o.order_id == request_activation.order_id for o in cast(MarketState, state).orders),
+                reason_code="invalid_activation")
         if command.kind not in {"market.submit", "market.cancel", "market.replace"}:
             return ValidationResult(accepted=False, reason_code="unsupported_action")
         try:
@@ -78,16 +96,38 @@ class MarketScenario:
 
     def transition(self, state: Record, command: CommandEnvelope) -> TransitionResult:
         current = cast(MarketState, state)
-        if command.kind != "market.sample":
+        if command.kind == "market.sample":
+            return self.sample(current, command)
+        events: list[DomainEvent] = []
+        if command.kind == "market.status":
+            request = cast(types.StatusChange, command.payload)
+            updated, removed = sessions.change(current, request, command.due_time_us, command.command_id)
+            old_phase = next(s.phase for s in current.statuses if s.symbol == request.symbol)
+            if request.phase == "reopen" or (request.phase == "continuous" and old_phase in {"pre_open", "opening_auction"}) or (request.phase == "closed" and old_phase == "closing_auction"):
+                trades = updated.trades[len(current.trades):]
+                events.append(DomainEvent(kind="market.auction", payload=types.AuctionOutcome(
+                    symbol=request.symbol, price=trades[0].price if trades else None,
+                    volume=sum(t.quantity for t in trades), self_cross_cancellations=removed)))
+        elif command.kind == "market.activate":
+            updated, outcome = advanced.activate(current, cast(types.Activate, command.payload).order_id,
+                                                command.due_time_us, command.command_id, command.sequence)
+            events.append(DomainEvent(kind="market.order", payload=outcome))
+        else:
             updated, outcome = broker.apply(current, command)
             if command.kind in {"market.submit", "market.replace"}:
                 updated, reason = book.match(updated, outcome.order.order_id, command.due_time_us, command.command_id)
                 final_order = next(o for o in updated.orders if o.order_id == outcome.order.order_id)
                 outcome = types.OrderOutcome(order=final_order, reason=outcome.reason if reason == "open" else reason)
-            trades = updated.trades[len(current.trades):]
-            return TransitionResult(next_state=updated,
-                events=(DomainEvent(kind="market.order", payload=outcome),) +
-                       tuple(DomainEvent(kind="market.trade", payload=t) for t in trades))
+            events.append(DomainEvent(kind="market.order", payload=outcome))
+        trades = updated.trades[len(current.trades):]
+        events.extend(DomainEvent(kind="market.trade", payload=t) for t in trades)
+        events.extend(DomainEvent(kind="market.status_changed", payload=s)
+                      for s in updated.statuses if s not in current.statuses)
+        updated, pending = advanced.trigger(updated, trades, command.due_time_us)
+        events.extend(DomainEvent(kind="market.stop_triggered", payload=p.payload) for p in pending)
+        return TransitionResult(next_state=updated, events=tuple(events), scheduled_requests=pending)
+
+    def sample(self, current: MarketState, command: CommandEnvelope) -> TransitionResult:
         samples = tuple(PriceSample(time_us=command.due_time_us, symbol=i.symbol, price=book.reference(current, i.symbol),
                             volume=sum(t.quantity for t in current.trades if t.symbol == i.symbol
                                 and command.due_time_us - current.setup.sample_interval_us < t.time_us <= command.due_time_us))
@@ -113,6 +153,11 @@ class MarketScenario:
                    if p.symbol == instrument.symbol) != instrument.issued_shares:
                 raise ValueError("share conservation violated")
 
+        if tuple(s.symbol for s in current.statuses) != tuple(i.symbol for i in current.setup.instruments):
+            raise ValueError("invalid market status topology")
+        for s, i in zip(current.statuses, current.setup.instruments):
+            if s.phase not in {"pre_open", "opening_auction", "continuous", "closing_auction", "closed", "halted", "delisted"} or s.reference_price <= 0 or s.reference_price % i.tick_size:
+                raise ValueError("invalid market status")
         assert_journal(current)
         broker.assert_reservations(current)
 
@@ -138,3 +183,8 @@ def register(registry: Registry) -> None:
     registry.action("market.replace", types.Replace)
     registry.event("market.order", types.OrderOutcome)
     registry.event("market.trade", types.Trade)
+    registry.action("market.status", types.StatusChange)
+    registry.action("market.activate", types.Activate)
+    registry.event("market.status_changed", types.MarketStatus)
+    registry.event("market.auction", types.AuctionOutcome)
+    registry.event("market.stop_triggered", types.Activate)

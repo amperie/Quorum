@@ -30,6 +30,33 @@ class Account(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Calendar(Record):
+    mode: str = "continuous"
+    session_length_us: int = 50_000_000
+    opening_auction_us: int = 1_000_000
+    closing_auction_us: int = 1_000_000
+    closed_us: int = 1_000_000
+
+
+@dataclass(frozen=True, kw_only=True)
+class MarketStatus(Record):
+    symbol: str
+    phase: str
+    reference_price: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class StatusChange(Record):
+    symbol: str
+    phase: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Activate(Record):
+    order_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class MarketSetup(Record):
     instruments: tuple[Instrument, ...]
     accounts: tuple[Account, ...]
@@ -37,6 +64,9 @@ class MarketSetup(Record):
     max_order_quantity: int = 1000
     max_open_orders: int = 100
     protection_bps: int = 1000
+    hard_collar_bps: int = 2000
+    gateway_latency_us: int = 0
+    calendar: Calendar = Calendar()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -60,6 +90,8 @@ class Submit(Record):
     quantity: int
     order_type: str = "limit"
     time_in_force: str = "GTC"
+    stop_price: int = 0
+    post_only: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -83,8 +115,11 @@ class Order(Record):
     price: int
     remaining: int
     priority: int
+    arrival_time_us: int = 0
     order_type: str = "limit"
     time_in_force: str = "GTC"
+    stop_price: int = 0
+    post_only: bool = False
     status: str = "open"
 
 
@@ -129,6 +164,7 @@ class MarketState(Record):
     orders: tuple[Order, ...] = ()
     journal: tuple[JournalEntry, ...] = ()
     trades: tuple[Trade, ...] = ()
+    statuses: tuple[MarketStatus, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -137,3 +173,11 @@ class MarketMetrics(Record):
     traded_volume: int
     no_trade_samples: int
     total_cash: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class AuctionOutcome(Record):
+    symbol: str
+    price: int | None
+    volume: int
+    self_cross_cancellations: tuple[str, ...]

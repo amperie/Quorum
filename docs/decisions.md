@@ -14,3 +14,5 @@ Sources: implementation plan v0.2; technical design v0.7.2; market spec v0.1; ro
 - D010: F0 explicit unsupported-stage execution errors are allowed by the plan until F3â€“F8; this does not satisfy engine acceptance and must be removed before F8.
 
 M1: Cancel/replace quantity is the desired remaining quantity. Resource reservations are balanced movements between available/reserved buckets; settled balances include reserves. Matching begins only at M2.
+
+M3: hard collars use the configured reference, reset on a successful auction; market protection uses latest trade/reference. Stops reserve resources while dormant; activation recomputes market protection and expires on risk failure or non-continuous status. Cancel remains permitted while pending. A halted instrument needs explicit reopen; calendar boundaries cannot clear the halt. Arrival priority is (arrival time, engine sequence), not enqueue sequence alone.

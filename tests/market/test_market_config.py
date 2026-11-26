@@ -35,7 +35,6 @@ def test_reject_invalid_market_config_before_artifacts(tmp_path, change):
 
 
 @pytest.mark.parametrize("change", [
-    {"calendar": {"mode": "sessions"}},
     {"broker": {"margin_enabled": True}},
     {"broker": {"short_selling": True}},
     {"clearing": {"settlement_lag_sessions": 1}},

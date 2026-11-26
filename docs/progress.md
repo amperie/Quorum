@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: M3. F0-F8 and M0-M2 accepted.
+Current: M4. F0-F8 and M0-M3 accepted.
 Order: F0Ã¢â‚¬â€œF8, then M0Ã¢â‚¬â€œM11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -17,7 +17,7 @@ Read the complete implementation plan and three linked specification documents. 
 - [x] Tests, lint and type checks pass
 
 ## Remaining milestones
-M3-M11 are pending. F0-F8 and M0-M2 are accepted with evidence below.
+M4-M11 are pending. F0-F8 and M0-M3 are accepted with evidence below.
 
 ## F0 evidence â€” passed
 - Editable installation: uv sync --python 3.12 succeeded; Python 3.12.10; dependencies pinned in uv.lock.
@@ -133,3 +133,14 @@ Price-time book, resting-price fills, limit GTC/DAY/IOC/FOK, protected market IO
 
 ## M3 acceptance checklist — pending
 Session auctions with volume/imbalance/reference/lower-price tie rules; self-cross removal; DAY expiry/GTC persistence; halts/reopen; pre-fill hard collar; stop latency; post-only; two sweeps and regressions.
+
+## M3 evidence — passed
+- Implemented controls, sessions, auction and advanced modules; calendar scheduling; status transitions; opening/closing/reopening auctions; hard collars; DAY expiry; post-only and trade-triggered queued stops.
+- Correctness sweep: reviewed session eligibility, auction volume/imbalance/reference/lower-price ordering, self-cross removal, price allocation, stops and reserved resources. Found M2 priority used scheduling sequence without arrival time; corrected book/auction/replacement/activation priority to actual arrival time plus engine sequence. Regression schedules the later arrival first and verifies the earlier arrival fills first.
+- Integration/adversarial sweep: inspected FOK across collar violations, stop cancellation during latency, halt before activation, unauthorized status changes, invalid transitions and calendar boundaries during a halt. Fixed self-trade prevention to precede collar checks (blocked self-trades cannot cause execution halts), enforced transition graph, and kept no-trigger/no-op transitions unchanged.
+- Follow-up review: calendar boundaries preserve halts until explicit reopen; FOK crossing a collar produces zero fills; IOC releases residual; DAY expires on close even during halt. Auction breakpoint optimization agrees with independent full-tick-grid fixtures; isolated equal-score fixture verifies lower-price tie order. Stop activation has fresh arrival priority and cannot trade while halted.
+- Verification: uv run --locked pytest -q: 225 passed (48.78s); ruff check . passed; mypy src passed (35 files). Opening fixture clears 5 at 10,000. Stop fixture triggers at time 2 and fills at time 12 with configured latency 10.
+- Decisions: synthetic hard collar anchors to configured reference and resets to auction clearing price; market protection uses latest valid trade/reference. Stops reserve resources while dormant; stop-market becomes IOC on activation and rechecks affordability. Halted/closed activation expires explicitly, rather than waiting indefinitely. Continuous mode has no implicit DAY close; session profiles supply close boundaries.
+
+## M4 acceptance checklist — pending
+Explicit execution obligations, economic versus settled balances, lag-0 post-execution transition, lag-1 trading-date settlement including closed gaps, maker/taker/auction fees rounded up and versioned, fee account, conservative unsettled-resource restrictions, exact-once settlement, two sweeps and full regression.

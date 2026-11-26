@@ -4,6 +4,7 @@ from typing import cast
 
 from quorum.core.contracts import CommandEnvelope
 from quorum.packs.market.accounting import update_accounts
+from quorum.packs.market.controls import status
 from quorum.packs.market.types import (
     Account,
     Cancel,
@@ -16,7 +17,7 @@ from quorum.packs.market.types import (
 
 
 def reserved_accounts(accounts: tuple[Account, ...], orders: tuple[Order, ...]) -> tuple[Account, ...]:
-    active = tuple(o for o in orders if o.status == "open")
+    active = tuple(o for o in orders if o.status in {"open", "dormant", "pending"})
     return tuple(replace(a,
         reserved_cash=sum(o.remaining * o.price for o in active if o.account_id == a.account_id and o.side == "buy"),
         positions=tuple(replace(p, reserved=sum(o.remaining for o in active
@@ -39,9 +40,40 @@ def check_order(state: MarketState, order: Order) -> None:
         raise ValueError("invalid_price")
     if order.side not in {"buy", "sell"}:
         raise ValueError("invalid_side")
-    if (order.order_type not in {"limit", "market"} or order.time_in_force not in {"GTC", "DAY", "IOC", "FOK"}
+    if (order.order_type not in {"limit", "market", "stop_limit", "stop_market"} or order.time_in_force not in {"GTC", "DAY", "IOC", "FOK"}
             or order.order_type == "market" and order.time_in_force != "IOC"):
         raise ValueError("unsupported_order_type")
+
+    if order.order_type.startswith("stop_") and order.time_in_force not in {"GTC", "DAY"}:
+        raise ValueError("stop_requires_day_or_gtc")
+    if order.order_type.startswith("stop_") and (order.stop_price <= 0 or order.stop_price % instrument.tick_size):
+        raise ValueError("invalid_stop_price")
+    if order.post_only and order.order_type != "limit":
+        raise ValueError("post_only_requires_limit")
+
+
+def protection_price(state: MarketState, symbol: str, side: str) -> int:
+    from quorum.packs.market.book import reference
+    instrument = next((i for i in state.setup.instruments if i.symbol == symbol), None)
+    if instrument is None:
+        raise ValueError("unknown_symbol")
+    ref, tick = reference(state, symbol), instrument.tick_size
+    if ref <= 0:
+        raise ValueError("no_safe_reference")
+    rate = 10000 + state.setup.protection_bps if side == "buy" else 10000 - state.setup.protection_bps
+    return (ref * rate // (10000 * tick) * tick if side == "buy" else
+            (ref * rate + 10000 * tick - 1) // (10000 * tick) * tick)
+
+
+def check_session(state: MarketState, order: Order) -> None:
+    from quorum.packs.market.book import candidates
+    phase = status(state, order.symbol).phase
+    if phase in {"closed", "halted", "delisted"}:
+        raise ValueError("market_not_open")
+    if phase != "continuous" and (order.order_type != "limit" or order.time_in_force not in {"GTC", "DAY"} or order.post_only):
+        raise ValueError("auction_requires_resting_limit")
+    if order.post_only and candidates(state, order):
+        raise ValueError("post_only_would_trade")
 
 
 def apply(state: MarketState, command: CommandEnvelope) -> tuple[MarketState, OrderOutcome]:
@@ -53,30 +85,24 @@ def apply(state: MarketState, command: CommandEnvelope) -> tuple[MarketState, Or
             raise ValueError("duplicate_order")
         order = Order(order_id=command.command_id, account_id=command.actor_id,
             symbol=request.symbol, side=request.side, price=request.price, remaining=request.quantity,
-            priority=command.sequence, order_type=request.order_type, time_in_force=request.time_in_force)
-        if request.order_type == "market":
-            from quorum.packs.market.book import reference
+            priority=command.sequence, arrival_time_us=command.due_time_us,
+            order_type=request.order_type, time_in_force=request.time_in_force,
+            stop_price=request.stop_price, post_only=request.post_only,
+            status="dormant" if request.order_type.startswith("stop_") else "open")
+        if request.order_type in {"market", "stop_market"}:
             if request.price != 0:
                 raise ValueError("market_price_must_be_zero")
-            instrument = next((i for i in state.setup.instruments if i.symbol == request.symbol), None)
-            if instrument is None:
-                raise ValueError("unknown_symbol")
-            ref, tick = reference(state, request.symbol), instrument.tick_size
-            if ref <= 0:
-                raise ValueError("no_safe_reference")
-            rate = 10000 + state.setup.protection_bps if order.side == "buy" else 10000 - state.setup.protection_bps
-            price = (ref * rate // (10000 * tick) * tick if order.side == "buy" else
-                     (ref * rate + 10000 * tick - 1) // (10000 * tick) * tick)
-            order = replace(order, price=price)
+            order = replace(order, price=protection_price(state, request.symbol, request.side))
         check_order(state, order)
-        if sum(o.account_id == order.account_id and o.status == "open" for o in state.orders) >= state.setup.max_open_orders:
+        check_session(state, order)
+        if sum(o.account_id == order.account_id and o.status in {"open", "dormant", "pending"} for o in state.orders) >= state.setup.max_open_orders:
             raise ValueError("too_many_orders")
         return reserve(state, state.orders + (order,), command.command_id), OrderOutcome(order=order, reason="accepted")
     request_change = cast(Cancel | Replace, command.payload)
     old = next((o for o in state.orders if o.order_id == request_change.order_id), None)
     if old is None or old.account_id != command.actor_id:
         raise ValueError("unknown_owned_order")
-    if old.status != "open":
+    if old.status not in {"open", "dormant", "pending"}:
         if isinstance(request_change, Cancel):
             return state, OrderOutcome(order=old, reason="already_terminal")
         raise ValueError("terminal_order")
@@ -84,10 +110,14 @@ def apply(state: MarketState, command: CommandEnvelope) -> tuple[MarketState, Or
         new = replace(old, remaining=0, status="cancelled")
         reason = "cancelled"
     else:
-        new = replace(old, price=request_change.price, remaining=request_change.quantity,
+        if old.status == "pending":
+            raise ValueError("stop_activation_pending")
+        new = replace(old, arrival_time_us=(old.arrival_time_us if request_change.price == old.price and
+                      request_change.quantity <= old.remaining else command.due_time_us), price=request_change.price, remaining=request_change.quantity,
             priority=(old.priority if request_change.price == old.price and request_change.quantity <= old.remaining
                       else command.sequence))
         check_order(state, new)
+        check_session(state, new)
         reason = "replaced"
     orders = tuple(new if o.order_id == old.order_id else o for o in state.orders)
     return reserve(state, orders, command.command_id), OrderOutcome(order=new, reason=reason)
@@ -98,12 +128,12 @@ def assert_reservations(state: MarketState) -> None:
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate order ID")
     for a in state.accounts:
-        if sum(o.status == "open" and o.account_id == a.account_id for o in state.orders) > state.setup.max_open_orders:
+        if sum(o.status in {"open", "dormant", "pending"} and o.account_id == a.account_id for o in state.orders) > state.setup.max_open_orders:
             raise ValueError("too many open orders")
     for o in state.orders:
         if o.account_id not in {a.account_id for a in state.accounts}:
             raise ValueError("unknown order owner")
-        if o.status == "open":
+        if o.status in {"open", "dormant", "pending"}:
             check_order(state, o)
         elif o.remaining != 0 or o.status not in {"cancelled", "filled", "expired"}:
             raise ValueError("invalid terminal order")

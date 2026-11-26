@@ -46,6 +46,7 @@ class BrokerConfig(StrictConfig):
     short_selling: bool = False
     max_order_quantity: PositiveInt = 1000
     max_open_orders: PositiveInt = 100
+    gateway_latency_us: NonnegativeInt = 0
 
 
 class ExchangeConfig(StrictConfig):
@@ -98,8 +99,6 @@ class MarketConfig(StrictConfig):
         return self
 
     def check_capabilities(self) -> None:
-        if self.calendar.mode != "continuous":
-            raise ValueError("session transitions require milestone M3")
         if self.broker.margin_enabled or self.broker.short_selling:
             raise ValueError("margin and shorting require milestone M6")
         if any((self.clearing.settlement_lag_sessions, self.clearing.maker_fee_bps,
