@@ -318,3 +318,10 @@ All 43 new E2E cases and 378 existing cases are verified across the documented c
 [Final E1 report](reports/e1-e2e-results.md) and its JSON provenance retain every arm and paired outcome. Scripted seeds 0/1: target bought 20 shares and lost 4,135/4,616 cents; oracle and keyword interventions blocked the response. Paired price-deviation changes were only 0.294118/0.176471 cents. Fake profile: all paired effects zero, 250 successful recorded fake target calls, no live calls. Fifteen full runs each have all 34 primary samples. Separate negative fixture intentionally retains null primary results for its partial window. Raw runs/logs remain under runs/e2e-e1-initial and the framework/market/negative directories listed in the guide.
 
 Root README now links the suite guide; full final-build README replacement/publication still depends on the pre-existing live-provider acceptance gate. The new offline E2E request is complete.
+
+
+## Documentation and remote publication checkpoint — 2026-11-26
+
+User explicitly requested updated docs/README, a commit and a push, superseding the earlier instruction to wait until all build gates passed before publishing. Replaced the minimal root README with the maintained project overview, setup/run/test commands, verified E1 results, runtime expectations, architecture boundaries and explicit outstanding live-provider acceptance. Updated the documentation index, E1 evidence and M11 handoff status; the old README draft now points to the root README. Historical milestone and run evidence is preserved.
+
+This is a documentation/publication checkpoint, not final live-provider or M11 acceptance. Production code and test behavior are unchanged. Documentation link checks and command/config review are performed before the commit; no new simulation or test-suite execution is claimed for this docs-only change. Remote branch synchronization is verified after push and reported in the delivery response.

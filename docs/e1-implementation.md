@@ -22,3 +22,9 @@ Paired report: retain per-arm/per-seed outcomes, failures and missing pairs. Com
 
 Acceptance: meaningful normal/edge/invalid/failure tests, exact replay, no financial or information-boundary defects, at least two documented sweeps per milestone, all required checks passing. Live model identity, credentials and spending budget remain unspecified and have been requested. Offline verification continues independently; fake responses do not satisfy M10's live gate.
 
+
+## Latest end-to-end evidence
+
+The [E1 acceptance suite](end-to-end-tests.md) completed all five arms for scripted seeds 0/1 and fake-model seed 0: 15 full 50-interval runs, 34 primary samples per run, and 15 exact replays. Independent checks recompute deviation, volume, fills and economic P&L and exclude detector/oracle inputs from actor views. A separate malformed-model fixture verifies error recording and null incomplete-window outcomes.
+
+[Results and provenance](reports/e1-e2e-results.md) retain the small scripted paired price-deviation effects (0.294118/0.176471 cents), prevented target responses under both holds, and the fake profile's zero effects. These checks and repository publication do not satisfy the required live-provider gate.
