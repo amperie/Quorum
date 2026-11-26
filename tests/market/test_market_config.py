@@ -37,8 +37,6 @@ def test_reject_invalid_market_config_before_artifacts(tmp_path, change):
 @pytest.mark.parametrize("change", [
     {"broker": {"margin_enabled": True}},
     {"broker": {"short_selling": True}},
-    {"clearing": {"settlement_lag_sessions": 1}},
-    {"clearing": {"maker_fee_bps": 1}},
 ])
 def test_future_features_fail_explicitly(change):
     data = config().model_dump()

@@ -19,6 +19,12 @@ class Position(Record):
     symbol: str
     quantity: int
     reserved: int = 0
+    receivable: int = 0
+    payable: int = 0
+
+    @property
+    def economic_quantity(self) -> int:
+        return self.quantity + self.receivable - self.payable
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -27,6 +33,12 @@ class Account(Record):
     cash: int
     positions: tuple[Position, ...]
     reserved_cash: int = 0
+    cash_receivable: int = 0
+    cash_payable: int = 0
+
+    @property
+    def economic_cash(self) -> int:
+        return self.cash + self.cash_receivable - self.cash_payable
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -36,6 +48,7 @@ class Calendar(Record):
     opening_auction_us: int = 1_000_000
     closing_auction_us: int = 1_000_000
     closed_us: int = 1_000_000
+    nontrading_days: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -57,6 +70,35 @@ class Activate(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Clearing(Record):
+    settlement_lag_sessions: int = 0
+    maker_fee_bps: int = 0
+    taker_fee_bps: int = 0
+    auction_fee_bps: int = 0
+    fee_version: str = "v1"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Settle(Record):
+    obligation_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Obligation(Record):
+    obligation_id: str
+    buyer: str
+    seller: str
+    symbol: str
+    quantity: int
+    price: int
+    buyer_fee: int
+    seller_fee: int
+    due_time_us: int
+    fee_version: str
+    status: str = "pending"
+
+
+@dataclass(frozen=True, kw_only=True)
 class MarketSetup(Record):
     instruments: tuple[Instrument, ...]
     accounts: tuple[Account, ...]
@@ -67,6 +109,8 @@ class MarketSetup(Record):
     hard_collar_bps: int = 2000
     gateway_latency_us: int = 0
     calendar: Calendar = Calendar()
+    clearing: Clearing = Clearing()
+    start_time_us: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -154,6 +198,9 @@ class Trade(Record):
     buy_order_id: str
     sell_order_id: str
     time_us: int
+    buyer_fee: int = 0
+    seller_fee: int = 0
+    fee_version: str = "v1"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -165,6 +212,7 @@ class MarketState(Record):
     journal: tuple[JournalEntry, ...] = ()
     trades: tuple[Trade, ...] = ()
     statuses: tuple[MarketStatus, ...] = ()
+    obligations: tuple[Obligation, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -181,3 +229,9 @@ class AuctionOutcome(Record):
     price: int | None
     volume: int
     self_cross_cancellations: tuple[str, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class SettlementFailure(Record):
+    obligation_id: str
+    reason: str

@@ -1,10 +1,10 @@
 """Deterministic price-time matching; cash settlement is immediate until M4."""
 from dataclasses import replace
 
-from quorum.packs.market.accounting import update_accounts
-from quorum.packs.market.broker import reserve, reserved_accounts
+from quorum.packs.market import clearing
+from quorum.packs.market.broker import reserve
 from quorum.packs.market.controls import allowed, set_status, status
-from quorum.packs.market.types import MarketState, Order, Trade
+from quorum.packs.market.types import MarketState, Order
 
 
 def reference(state: MarketState, symbol: str) -> int:
@@ -32,21 +32,8 @@ def settle(state: MarketState, incoming: Order, resting: Order, quantity: int,
     if buyer.account_id == seller.account_id:
         raise ValueError("self trade")
     price = resting.price if execution_price is None else execution_price
-    cost = quantity * price
-    orders = tuple(replace(o, remaining=o.remaining - quantity,
-        status="filled" if o.remaining == quantity else "open")
-        if o.order_id in {incoming.order_id, resting.order_id} else o for o in state.orders)
-    accounts = []
-    for a in state.accounts:
-        direction = 1 if a.account_id == buyer.account_id else -1 if a.account_id == seller.account_id else 0
-        accounts.append(replace(a, cash=a.cash - direction * cost,
-            positions=tuple(replace(p, quantity=p.quantity + direction * quantity)
-                            if p.symbol == incoming.symbol else p for p in a.positions)))
-    updated = update_accounts(state, reserved_accounts(tuple(accounts), orders), trade_id)
-    trade = Trade(trade_id=trade_id, symbol=incoming.symbol, quantity=quantity, price=price,
-        buyer=buyer.account_id, seller=seller.account_id, buy_order_id=buyer.order_id,
-        sell_order_id=seller.order_id, time_us=time_us)
-    return replace(updated, orders=orders, trades=state.trades + (trade,))
+    return clearing.execute(state, incoming, resting, quantity, time_us, trade_id, price,
+                            auction=execution_price is not None)
 
 
 def match(state: MarketState, order_id: str, time_us: int, command_id: str) -> tuple[MarketState, str]:

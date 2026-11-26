@@ -10,7 +10,9 @@ def schedule(state: MarketState, start: int, end: int) -> tuple[ScheduledRequest
     if calendar.mode == "continuous":
         return ()
     result: list[ScheduledRequest] = []
-    for day_start in range(start, end, calendar.session_length_us + calendar.closed_us):
+    for day, day_start in enumerate(range(start, end, calendar.session_length_us + calendar.closed_us)):
+        if day in calendar.nontrading_days:
+            continue
         boundaries = [(day_start, "pre_open"),
             (day_start + calendar.opening_auction_us, "continuous"),
             (day_start + calendar.session_length_us - calendar.closing_auction_us, "closing_auction"),

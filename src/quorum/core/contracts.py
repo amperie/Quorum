@@ -110,6 +110,7 @@ class TransitionResult(Record):
     next_state: Record
     events: tuple[DomainEvent, ...] = ()
     scheduled_requests: tuple[ScheduledRequest, ...] = ()
+    failure_reason: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

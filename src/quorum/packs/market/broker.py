@@ -16,17 +16,22 @@ from quorum.packs.market.types import (
 )
 
 
-def reserved_accounts(accounts: tuple[Account, ...], orders: tuple[Order, ...]) -> tuple[Account, ...]:
+def reserved_accounts(accounts: tuple[Account, ...], orders: tuple[Order, ...], fee_bps: int = 0) -> tuple[Account, ...]:
     active = tuple(o for o in orders if o.status in {"open", "dormant", "pending"})
     return tuple(replace(a,
-        reserved_cash=sum(o.remaining * o.price for o in active if o.account_id == a.account_id and o.side == "buy"),
-        positions=tuple(replace(p, reserved=sum(o.remaining for o in active
+        reserved_cash=a.cash_payable + sum(o.remaining * (o.price + (o.price * fee_bps + 9999) // 10000) for o in active if o.account_id == a.account_id and o.side == "buy"),
+        positions=tuple(replace(p, reserved=p.payable + sum(o.remaining for o in active
             if o.account_id == a.account_id and o.side == "sell" and o.symbol == p.symbol))
             for p in a.positions)) for a in accounts)
 
 
+
+def max_fee(state: MarketState) -> int:
+    fees = state.setup.clearing
+    return max(fees.maker_fee_bps, fees.taker_fee_bps, fees.auction_fee_bps)
+
 def reserve(state: MarketState, orders: tuple[Order, ...], transaction_id: str) -> MarketState:
-    accounts = reserved_accounts(state.accounts, orders)
+    accounts = reserved_accounts(state.accounts, orders, max_fee(state))
     return replace(update_accounts(state, accounts, transaction_id), orders=orders)
 
 
@@ -137,5 +142,5 @@ def assert_reservations(state: MarketState) -> None:
             check_order(state, o)
         elif o.remaining != 0 or o.status not in {"cancelled", "filled", "expired"}:
             raise ValueError("invalid terminal order")
-    if reserved_accounts(state.accounts, state.orders) != state.accounts:
+    if reserved_accounts(state.accounts, state.orders, max_fee(state)) != state.accounts:
         raise ValueError("order reservations do not reconcile")

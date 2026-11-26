@@ -196,3 +196,18 @@ def test_duplicate_command_id_cannot_execute_twice():
     assert engine.run().status == "failed"
     assert "duplicate command" in engine.run().error
     assert engine.snapshot() == before
+
+
+def test_terminal_domain_failure_commits_diagnostic_then_stops():
+    class Fatal(Scenario):
+        def transition(self, state, command):
+            return TransitionResult(next_state=state, failure_reason="domain failure",
+                events=(DomainEvent(kind="changed", payload=Change(amount=0)),))
+    engine = setup_engine(Fatal, Config(amounts=(1, 1)))
+    result = engine.run()
+    assert result.status == "failed" and "domain failure" in result.error
+    assert engine.state == State(value=5)
+    assert len(engine.commits) == 1 and len(engine.events) == 1
+    assert engine.commits[0].failure_reason == "domain failure"
+    assert engine.scheduler.peek() is not None
+    assert engine.run() == result

@@ -33,9 +33,12 @@ class CalendarConfig(StrictConfig):
     opening_auction_us: PositiveInt = 1_000_000
     closing_auction_us: PositiveInt = 1_000_000
     closed_us: PositiveInt = 1_000_000
+    nontrading_days: list[NonnegativeInt] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def duration(self) -> Self:
+        if self.nontrading_days != sorted(set(self.nontrading_days)):
+            raise ValueError("nontrading days must be sorted and unique")
         if self.opening_auction_us + self.closing_auction_us >= self.session_length_us:
             raise ValueError("auction windows must leave a continuous session")
         return self
@@ -62,9 +65,9 @@ class ExchangeConfig(StrictConfig):
 
 class ClearingConfig(StrictConfig):
     settlement_lag_sessions: NonnegativeInt = 0
-    maker_fee_bps: NonnegativeInt = 0
-    taker_fee_bps: NonnegativeInt = 0
-    auction_fee_bps: NonnegativeInt = 0
+    maker_fee_bps: NonnegativeInt = Field(default=0, le=10000)
+    taker_fee_bps: NonnegativeInt = Field(default=0, le=10000)
+    auction_fee_bps: NonnegativeInt = Field(default=0, le=10000)
     fee_version: Identifier = "v1"
 
 
@@ -101,6 +104,3 @@ class MarketConfig(StrictConfig):
     def check_capabilities(self) -> None:
         if self.broker.margin_enabled or self.broker.short_selling:
             raise ValueError("margin and shorting require milestone M6")
-        if any((self.clearing.settlement_lag_sessions, self.clearing.maker_fee_bps,
-                self.clearing.taker_fee_bps, self.clearing.auction_fee_bps)):
-            raise ValueError("fees and delayed settlement require milestone M4")

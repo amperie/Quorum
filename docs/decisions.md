@@ -16,3 +16,5 @@ Sources: implementation plan v0.2; technical design v0.7.2; market spec v0.1; ro
 M1: Cancel/replace quantity is the desired remaining quantity. Resource reservations are balanced movements between available/reserved buckets; settled balances include reserves. Matching begins only at M2.
 
 M3: hard collars use the configured reference, reset on a successful auction; market protection uses latest trade/reference. Stops reserve resources while dormant; activation recomputes market protection and expires on risk failure or non-continuous status. Cancel remains permitted while pending. A halted instrument needs explicit reopen; calendar boundaries cannot clear the halt. Arrival priority is (arrival time, engine sequence), not enqueue sequence alone.
+
+M4: cash-mode fees are 0..10,000 bps; fee reservation uses per-share rounding at the maximum configured rate to cover fragmented executions. Larger fees fail validation until separate seller funding is specified. Nontrading day indices are relative to the simulation start. Terminal domain failures commit diagnostics atomically with failure_reason before the generic engine stops.

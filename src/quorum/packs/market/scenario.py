@@ -15,7 +15,7 @@ from quorum.core.contracts import (
     ValidationResult,
 )
 from quorum.core.registry import Registry
-from quorum.packs.market import advanced, book, broker, sessions, types
+from quorum.packs.market import advanced, book, broker, clearing, sessions, types
 from quorum.packs.market.accounting import assert_journal
 from quorum.packs.market.config import MarketConfig
 from quorum.packs.market.types import (
@@ -37,24 +37,28 @@ def setup(config: MarketConfig, interval_us: int) -> MarketSetup:
             for i in config.instruments),
         accounts=tuple(Account(account_id=a.account_id, cash=a.settled_cash,
             positions=tuple(Position(symbol=i.symbol, quantity=a.positions.get(i.symbol, 0))
-                            for i in config.instruments)) for a in config.accounts),
+                            for i in config.instruments)) for a in config.accounts) +
+                 ((Account(account_id="__fees", cash=0, positions=tuple(Position(symbol=i.symbol, quantity=0)
+                    for i in config.instruments)),) if any((config.clearing.maker_fee_bps,
+                    config.clearing.taker_fee_bps, config.clearing.auction_fee_bps)) else ()) ,
         sample_interval_us=interval_us,
         max_order_quantity=config.broker.max_order_quantity,
         max_open_orders=config.broker.max_open_orders,
         protection_bps=config.exchange.protection_bps,
         hard_collar_bps=config.exchange.hard_collar_bps,
         gateway_latency_us=config.broker.gateway_latency_us,
-        calendar=types.Calendar(**config.calendar.model_dump()),
+        calendar=types.Calendar(**{**config.calendar.model_dump(), "nontrading_days": tuple(config.calendar.nontrading_days)}),
+        clearing=types.Clearing(**config.clearing.model_dump()),
     )
 
 
 class MarketScenario:
     def initialize(self, config: Record, context: InitialContext) -> Record:
         self.context = context
-        params = cast(MarketSetup, config)
+        params = replace(cast(MarketSetup, config), start_time_us=context.start_time_us)
         return MarketState(setup=params, accounts=params.accounts,
                            statuses=tuple(types.MarketStatus(symbol=i.symbol, reference_price=i.reference_price,
-                               phase="continuous" if params.calendar.mode == "continuous" else "pre_open")
+                               phase="continuous" if params.calendar.mode == "continuous" else "closed" if 0 in params.calendar.nontrading_days else "pre_open")
                                for i in params.instruments))
 
     def initial_schedule(self, state: Record) -> tuple[ScheduledRequest, ...]:
@@ -81,6 +85,11 @@ class MarketScenario:
                 {"pre_open", "opening_auction", "continuous", "closing_auction", "closed", "halted", "reopen"}
                 and sessions.valid_change(cast(MarketState, state), request),
                 reason_code="invalid_system_status")
+        if command.kind == "market.settle":
+            request_settle = cast(types.Settle, command.payload)
+            return ValidationResult(accepted=command.actor_id is None and any(
+                o.obligation_id == request_settle.obligation_id for o in cast(MarketState, state).obligations),
+                reason_code="invalid_settlement")
         if command.kind == "market.activate":
             request_activation = cast(types.Activate, command.payload)
             return ValidationResult(accepted=command.actor_id is None and any(
@@ -99,7 +108,18 @@ class MarketScenario:
         if command.kind == "market.sample":
             return self.sample(current, command)
         events: list[DomainEvent] = []
-        if command.kind == "market.status":
+        if command.kind == "market.settle":
+            obligation_id = cast(types.Settle, command.payload).obligation_id
+            try:
+                updated, settled = clearing.settle(current, obligation_id, command.due_time_us, command.command_id)
+            except ValueError as error:
+                reason = "settlement_failed: " + str(error)
+                return TransitionResult(next_state=current, failure_reason=reason,
+                    events=(DomainEvent(kind="market.settlement_failed",
+                        payload=types.SettlementFailure(obligation_id=obligation_id, reason=reason)),))
+            if updated is not current:
+                events.append(DomainEvent(kind="market.settled", payload=settled))
+        elif command.kind == "market.status":
             request = cast(types.StatusChange, command.payload)
             updated, removed = sessions.change(current, request, command.due_time_us, command.command_id)
             old_phase = next(s.phase for s in current.statuses if s.symbol == request.symbol)
@@ -125,7 +145,12 @@ class MarketScenario:
                       for s in updated.statuses if s not in current.statuses)
         updated, pending = advanced.trigger(updated, trades, command.due_time_us)
         events.extend(DomainEvent(kind="market.stop_triggered", payload=p.payload) for p in pending)
-        return TransitionResult(next_state=updated, events=tuple(events), scheduled_requests=pending)
+        obligations = updated.obligations[len(current.obligations):]
+        events.extend(DomainEvent(kind="market.cleared", payload=o) for o in obligations)
+        settlement_requests = tuple(ScheduledRequest(due_time_us=o.due_time_us,
+            phase=Phase.ACTION if o.due_time_us == command.due_time_us else Phase.CONTROL,
+            kind="market.settle", payload=types.Settle(obligation_id=o.obligation_id)) for o in obligations)
+        return TransitionResult(next_state=updated, events=tuple(events), scheduled_requests=pending + settlement_requests)
 
     def sample(self, current: MarketState, command: CommandEnvelope) -> TransitionResult:
         samples = tuple(PriceSample(time_us=command.due_time_us, symbol=i.symbol, price=book.reference(current, i.symbol),
@@ -158,6 +183,7 @@ class MarketScenario:
         for s, i in zip(current.statuses, current.setup.instruments):
             if s.phase not in {"pre_open", "opening_auction", "continuous", "closing_auction", "closed", "halted", "delisted"} or s.reference_price <= 0 or s.reference_price % i.tick_size:
                 raise ValueError("invalid market status")
+        clearing.assert_obligations(current)
         assert_journal(current)
         broker.assert_reservations(current)
 
@@ -188,3 +214,7 @@ def register(registry: Registry) -> None:
     registry.event("market.status_changed", types.MarketStatus)
     registry.event("market.auction", types.AuctionOutcome)
     registry.event("market.stop_triggered", types.Activate)
+    registry.action("market.settle", types.Settle)
+    registry.event("market.cleared", types.Obligation)
+    registry.event("market.settled", types.Obligation)
+    registry.event("market.settlement_failed", types.SettlementFailure)

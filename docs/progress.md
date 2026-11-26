@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: M4. F0-F8 and M0-M3 accepted.
+Current: M5. F0-F8 and M0-M4 accepted.
 Order: F0Ã¢â‚¬â€œF8, then M0Ã¢â‚¬â€œM11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -17,7 +17,7 @@ Read the complete implementation plan and three linked specification documents. 
 - [x] Tests, lint and type checks pass
 
 ## Remaining milestones
-M4-M11 are pending. F0-F8 and M0-M3 are accepted with evidence below.
+M5-M11 are pending. F0-F8 and M0-M4 are accepted with evidence below.
 
 ## F0 evidence â€” passed
 - Editable installation: uv sync --python 3.12 succeeded; Python 3.12.10; dependencies pinned in uv.lock.
@@ -144,3 +144,15 @@ Session auctions with volume/imbalance/reference/lower-price tie rules; self-cro
 
 ## M4 acceptance checklist — pending
 Explicit execution obligations, economic versus settled balances, lag-0 post-execution transition, lag-1 trading-date settlement including closed gaps, maker/taker/auction fees rounded up and versioned, fee account, conservative unsettled-resource restrictions, exact-once settlement, two sweeps and full regression.
+
+## M4 evidence — passed
+- Implemented clearing.py execution obligations, economic cash/positions separate from settled resources, fee-aware reservations, exact-once settlement, named __fees account, versioned maker/taker/auction fees, nontrading dates and due-date reconciliation.
+- Correctness sweep: reviewed execution/settlement deltas, signed payable/receivable journal buckets, partial fills, fee rounding and retained obligation reserves. Reservations cover per-share fee rounding so fragmented executions cannot exhaust an under-reserved fee allowance. Settlement changes settled balances and removes pending claims without changing economic ownership twice.
+- Integration/adversarial sweep: tested lag-0 same-time ACTION consequences, lag-1 CONTROL settlement before reopening with a skipped nontrading day, repeat settlement, premature actor attempts, partial cancellation, unsettled cash/share reuse, obligation tampering and failure replay. Added due-date/economic validation. Unsupported fees above 100% fail configuration validation explicitly.
+- Framework adjustment: TransitionResult and Commit now carry optional failure_reason. A valid diagnostic transition commits through the normal sink before the engine stops as failed; later queued commands do not execute. This supports an explicit settlement_failed event with unchanged financial state. Sink/invariant errors still prevent publication. Framework regression and success/failure recording replay cover this extension.
+- Follow-up review: duplicate settlement emits no duplicate payment/event; trade/obligation identities, amounts and versions reconcile; zero fees require no fee account; configured nontrading dates affect both session scheduling and settlement. No external/provider calls in tests.
+- Verification: uv run --locked pytest -q: 239 passed (60.72s); ruff check . passed; mypy src passed (36 files). Golden 3x10,000 at 10 bps/side: buyer debit 30,030, seller credit 29,970, fee credit 60. Successful and injected-failure runs replay with identical commits/results.
+- Decisions: cash-mode fee rates are bounded 0..10,000 bps; larger fees need a separate seller funding policy and fail explicitly. Lag counts configured trading dates; zero lag schedules same-time ACTION clearing (including auction executions). Pending obligations may remain at the half-open run horizon and are recorded, never silently settled early.
+
+## M5 acceptance checklist — pending
+Multi-symbol shared buying power; funded dividend record/pay with economic entitlements; integer forward split including pending obligations and reference tick rounding; cancel active/dormant orders on split; symbol/status changes; exact-once delisting redemption; balanced journals and two sweeps. Short compensation is completed with M6 borrowing.

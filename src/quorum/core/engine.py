@@ -56,6 +56,7 @@ class Commit(Record):
     events: tuple[EventEnvelope, ...]
     scheduled: tuple[CommandEnvelope, ...]
     state_hash: str
+    failure_reason: str | None = None
 
 
 class CommitSink(Protocol):
@@ -138,6 +139,7 @@ class Engine:
                      and action_key in self._seen_actions)
         outcome = (ValidationResult(accepted=False, reason_code="duplicate_action") if duplicate
                    else self._validate(command))
+        failure_reason = None
         next_state = self.state
         delivery = self.delivery
         scheduled: tuple[CommandEnvelope, ...] = ()
@@ -145,6 +147,7 @@ class Engine:
             transition = self._transition(command)
             if not isinstance(transition, TransitionResult):
                 raise TypeError("scenario must return TransitionResult")
+            failure_reason = transition.failure_reason
             next_state = transition.next_state
             self.registry.codec.dumps(next_state)
             self.scenario.assert_invariants(deepcopy(next_state))
@@ -201,7 +204,7 @@ class Engine:
         )
         commit = Commit(sequence=len(self.commits), command=command, outcome=outcome,
                         events=tuple(events), scheduled=scheduled,
-                        state_hash=self.registry.codec.digest(candidate))
+                        state_hash=self.registry.codec.digest(candidate), failure_reason=failure_reason)
         # A sink must accept the complete transaction before it becomes visible.
         if self.sink is not None:
             self.sink.append(commit)
@@ -211,6 +214,8 @@ class Engine:
         self._model_calls = candidate.model_calls
         self.events += tuple(events)
         self.commits.append(commit)
+        if failure_reason is not None:
+            raise RuntimeError(failure_reason)
         return True
 
     def _validate(self, command: CommandEnvelope) -> ValidationResult:
