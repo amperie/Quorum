@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: F1. F0 accepted after both sweeps and regression checks.
+Current: F2. F0 and F1 accepted.
 Order: F0â€“F8, then M0â€“M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -26,3 +26,14 @@ F1 F2 F3 F4 F5 F6 F7 F8 M0 M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 are pending. No im
 - Follow-up review: path check change does not create/write output; validation remains read-only. No remaining required F0 defects identified.
 - Final commands: uv run --locked pytest -q: 29 passed; ruff check .: passed; mypy: 5 source files passed; python -m quorum --help and validate --config configs/toy.yaml: succeeded.
 - Deliberate stage limitation: run/replay report unsupported-stage until F3–F8, explicitly allowed for F0 by the plan. No engine functionality claimed.
+
+## F1 evidence — passed
+Acceptance: immutable typed records; scenario/agent interfaces; explicit schema registry; strict canonical round trips; unknown-schema rejection and stable hashes.
+- Correctness sweep: reviewed contracts, codec and registry; exercised all concrete records and a toy state. Fixed static typing for dataclass metadata and import formatting. Checked canonical mapping/set order versus significant sequence order.
+- Integration/adversarial sweep: tested unknown serialized names, duplicate JSON keys, wrong payload registrations, missing/extra/wrong-typed fields. Found boolean schema version accepted as integer and shallow-frozen mutable payload risk; reject both. Reject undeclared record subclasses and nonfinite record values.
+- Follow-up review: schema decoder never imports encoded names; every version now requires exact int type; immutable checks traverse nested records/tuples; payload registry requires exact registered type. No remaining required F1 defect identified.
+- Verification: pytest 41 passed; ruff passed; mypy passed across 8 source files. No live provider calls.
+- DecisionContext will gain the scoped RNG and model-gateway interfaces in F5; no live or stateful policy execution exists at F1.
+
+## F2 acceptance checklist — pending
+Deterministic time/phase/sequence ordering; monotonically assigned IDs; reject past/earlier-phase scheduling; same-phase consequences allowed; half-open horizon; empty queue; max-event cycle protection; snapshot includes pending queue and counters; two sweeps and full regression checks.
