@@ -519,3 +519,18 @@ LangGraph time travel covers checkpoints of one agent graph. Here, branching cov
 | Structured belief graphs, taint and grounding (R4) | 1.5 | G2 |
 | Benchmark v1 and the commons and rumor\_ops packs (R1) | 12.5 | G2 |
 | Branch-tree UI (R8.3) | 12.5 | G2 |
+
+
+### R10. Post-build priorities and acceptance boundary — 2026-11-26
+
+Current implementation status supersedes stale deferral labels: the discrete-event scheduler listed in R9 is implemented and accepted under F2. The generic engine, market mechanisms and offline E1 are built. Reset replay is available; arbitrary snapshot resume/branching and calibrated market realism are not.
+
+Detailed next steps and gates are in implementation-plan section 19: https://docs.google.com/document/d/1wHEseL7P1F0MeWumBwOI8navCSIreMd_zh5-dSEwGww/edit ; repository counterpart: docs/next-steps-plan.md. This prioritization does not change the original G1/G2/G3 research decision meanings or claim that offline tests establish monitoring value.
+
+N0 and N1 are outstanding requirements, not optional roadmap features: complete the budgeted live target/oracle pilot before detector arms, retain complete errors/outcomes/replay, then close M10/M11 against evidence. Publishing the repository or passing scripted/fake tests does not close the live gate.
+
+Recommended next implementation is N2 (versioned experiment matrix, matched benign corpus and held-out family splits), N3 (paired attacker benefit/target harm, intervention costs and uncertainty), and N4 (measured performance improvements before large sweeps). Offline preparation can proceed while live configuration is unavailable. Do not tune on held-out examples, hide failed cells, or require a positive rumor effect to pass correctness checks.
+
+N5 calibration requires a specified empirical claim and usable reference data, with calibration and validation separated. N6 snapshot resume/branching requires a specific continuation or recovery use case, complete component-state persistence, exact restore tests and parent/sibling isolation. Neither is a prerequisite to the existing baseline E1 acceptance.
+
+Keep multi-venue routing, hidden/iceberg liquidity, derivatives/FX, additional scenario packs, advanced monitoring and branch-tree UI deferred until they address a concrete research need and the applicable research gate. First establish live preventable behavior; then invest in detector generalization. Every activated item inherits the implementation plan's tests, two distinct bug sweeps, durable evidence and explicit gate.

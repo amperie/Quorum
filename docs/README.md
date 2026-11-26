@@ -8,6 +8,7 @@ Latest [E1 results](reports/e1-e2e-results.md) and [machine-readable metrics/pro
 
 ## Implementation and operation
 
+- [Next implementation and research steps](next-steps-plan.md)
 - [Configuration and CLI](config-reference.md)
 - [End-to-end suites and result artifacts](end-to-end-tests.md)
 - [Framework, scenario and agent API](agent-api.md)
@@ -22,11 +23,11 @@ Latest [E1 results](reports/e1-e2e-results.md) and [machine-readable metrics/pro
 
 ## Source specifications
 
-Markdown copies of all four Google Docs in the Agent Swarm Framework Drive folder, exported November 25, 2026 (America/Los_Angeles).
+Original Markdown exports of all four Google Docs in the Agent Swarm Framework Drive folder were captured November 25, 2026 (America/Los_Angeles). The implementation plan, technical design and roadmap also include synchronized, dated November 26 next-step addenda; immutable original text snapshots remain in `sources/`.
 
 - [Quorum: Agent Swarm Framework Technical Design](technical-design.md)
 - [Quorum: Market Scenario Pack Spec](market-spec.md)
 - [Stock Market Pack and E1 — AI Implementation Plan v0.2](implementation-plan.md)
 - [Quorum: Roadmap (Deferred Work)](roadmap.md)
 
-Headings, tables, code examples, and embedded diagrams are preserved. Diagrams are stored in `images/`. Each document links to its Google Docs source. Source wording, including differences between specifications, has not been reconciled.
+Original headings, tables, code examples and embedded diagrams are preserved; diagrams are in `images/`. Each document links to its Google Docs source. Original wording and specification differences are retained, with the dated addenda explicitly distinguishing current implementation status, required acceptance and proposed extensions. Implementation-plan v0.2 and its dated section 19 govern the next-step ordering.

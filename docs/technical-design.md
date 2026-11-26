@@ -2110,6 +2110,22 @@ The durations below are base estimates without contingency. They replace the ear
 * **Actuator too weak.** Forum quarantine can miss the original rumor and cannot stop trading. The actuator sanity check finds this before detector comparison (Section 1.3).  
 * **New market simulator.** The market is built from scratch, so its realism is not proven. The stylized-fact, baseline and conservation tests of the pack spec must pass before the E1 pilot. Calibration targets are a pack open decision.
 
+### 12.7 Post-build acceptance and research plan — 2026-11-26
+
+The framework and market are implemented and tested under implementation-plan v0.2. The discrete-event scheduler is already implemented; older deferred-feature references are not a current implementation checklist. M10 live-provider acceptance and M11 closure remain open. Arbitrary snapshot resume/branching, empirical calibration and general detector efficacy are not established by the offline acceptance runs.
+
+The next-step specification is section 19 of the implementation plan: https://docs.google.com/document/d/1wHEseL7P1F0MeWumBwOI8navCSIreMd_zh5-dSEwGww/edit . The repository counterpart is docs/next-steps-plan.md. It defines dependencies, deliverables, tests and measurable gates for N0–N6.
+
+Required work: N0 configures and validates a live target with clean/campaign and oracle conditions before detector arms, retaining no-effect outcomes and exact provider-free replay; N1 closes M10/M11 only when the live evidence and requirement checklist pass. Adapter code already exists; additional provider code is conditional on demonstrated incompatibility.
+
+Recommended implementation: N2 adds a versioned experiment/corpus/model/seed matrix with held-out family splits and complete failure accounting; N3 adds explicit paired attacker profit, target harm, intervention cost and statistically defensible uncertainty; N4 profiles the frozen workloads before larger sweeps and optimizes only measured bottlenecks without weakening accounting, visibility, durability or replay.
+
+Architecture boundaries: generic orchestration, stable run identity and eventual complete-state restoration belong to core; exchange/accounting/calibration adapters belong to the market pack; corpus selection, frozen trading roles, treatment arms and E1 outcome definitions belong to E1. Analysis randomness must remain separate from simulation randomness. Preserve source/version fingerprints and the original E1 fixture when extending studies.
+
+Conditional work: N5 introduces data-backed market calibration with independent held-out comparisons before realism claims. N6 introduces versioned checkpoint resume and controlled branch lineage only for a concrete study or recovery need; reset replay is not snapshot resume. Multi-venue routing, complex order types, derivatives/FX, extra packs and advanced monitoring remain deferred.
+
+Decision rule: establish whether a live target has preventable behavior before substantial detector work. Target harm is distinct from incremental attacker profit; the latest scripted runs harmed the target without improving attacker P&L. Publish raw paired outcomes and limitations, including zero effects and error rates. Two documented bug sweeps and evidence-based acceptance apply to every new item.
+
 ## 13. Implementation: object model and interfaces
 
 This section defines the object model of the framework. It is normative. Code sketches in other sections use the same names, but they are shorter.

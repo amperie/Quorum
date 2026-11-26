@@ -48,3 +48,20 @@ Three requested codebase-wide bug sweeps, ten resolved findings and eleven added
 Two additional passes resolved delayed-settlement recall sizing and replay status integrity defects; nine new cases and final verification are documented in [two-more-bug-sweeps.md](two-more-bug-sweeps.md).
 
 Separate [end-to-end suites](end-to-end-tests.md) verify the framework (21 cases), market (19), and E1 (3), including 15 full paired runs and 15 exact replays. [E1 results and provenance](reports/e1-e2e-results.md) retain zero/small effects and distinguish scripted/fake behavior from live-provider acceptance.
+
+
+## Planned next work (not implemented by the planning addendum)
+
+[Next-steps plan](next-steps-plan.md), mirrored in implementation-plan section 19, records:
+
+| Item | Classification | Dependency / acceptance boundary |
+|---|---|---|
+| N0: live E1 pilot | Required validation/configuration; wrappers exist | Explicit provider/model/endpoint/credential environment and budget; target/oracle before detector arms; full evidence and provider-free replay |
+| N1: M10/M11 closure | Required acceptance review | N0 plus requirement coverage, required checks and documented bug sweeps |
+| N2: versioned experiment matrix | Recommended new implementation | Preserve baseline E1; freeze family/seed splits and retain every outcome; live expansion follows N0 and budget authorization |
+| N3: attribution and uncertainty | Recommended new implementation | N2 identities for grouped studies; paired attacker benefit/target harm, costs, independent-unit uncertainty and missingness |
+| N4: profiling and performance | Recommended before larger sweeps | Measured baselines and a concrete target; preserve invariants, visibility, durability, canonical behavior and replay |
+| N5: empirical calibration | Conditional extension | Specific research claim and suitable reference data; separate calibration/held-out evidence before realism claims |
+| N6: snapshot resume/branching | Deferred conditional extension | Concrete recovery/continuation use case; complete state, exact restore, lineage and sibling isolation |
+
+These entries do not expand the original acceptance gate retroactively, claim implementations that do not exist, or initiate live spending. Additional venues, complex orders, derivatives, scenario packs and advanced monitors remain need-driven roadmap work.

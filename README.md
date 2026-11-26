@@ -79,6 +79,8 @@ This is a configurable synthetic market, not a calibrated replica of a trading v
 
 F0–F8 and M0–M9 are accepted. M10 is implemented and verified offline; its required live pilot still needs an explicit provider/model, HTTPS endpoint, credential environment variable and spending budget. M11 final acceptance remains contingent on that gate. No credential values belong in configuration files. See [requirements and evidence](docs/traceability.md) and [E1 interpretation](docs/e1-implementation.md).
 
+The [next-steps plan](docs/next-steps-plan.md) separates required live acceptance and final review from proposed experiment-matrix, reporting and performance work, with calibration and snapshot branching conditional on a concrete need. Live-call wrappers already exist; live-provider execution remains unverified.
+
 ## Documentation
 
 Start at the [documentation index](docs/README.md), or go directly to [configuration/CLI](docs/config-reference.md), [market policies and data](docs/market-agents.md), [design decisions](docs/decisions.md), and [source specifications](docs/README.md#source-specifications).
