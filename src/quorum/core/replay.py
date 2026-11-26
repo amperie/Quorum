@@ -84,6 +84,8 @@ def replay_run(path: Path, codec: Codec,
             raise IntegrityError(str(error)) from error
     if verifier.index != len(checked_commits):
         raise IntegrityError(f"replay stopped before commit {verifier.index}")
+    if result.status != manifest["status"]:
+        raise IntegrityError("manifest status differs from replay result")
     if codec.encode(result) != manifest.get("result"):
         raise IntegrityError(f"replay result differs: {result.error}")
     if parse_json((path / "result.json").read_text(encoding="utf-8")) != manifest["result"]:

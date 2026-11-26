@@ -9,6 +9,7 @@
 - [Requirement traceability](traceability.md)
 - [Milestone gates, bug sweeps and evidence](progress.md)
 - [Three codebase bug sweeps](three-bug-sweeps.md)
+- [Two additional bug sweeps](two-more-bug-sweeps.md)
 - [Design decisions](decisions.md)
 - [Diagnostic and paired reports](reports/)
 

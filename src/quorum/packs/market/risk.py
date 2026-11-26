@@ -67,7 +67,7 @@ def liquidate(state: MarketState, request: Liquidate, command: CommandEnvelope) 
     quantity = position.economic_quantity
     if request.loan_id is not None:
         loan = next(loan for loan in state.stock_loans if loan.loan_id == request.loan_id)
-        quantity = -loan.quantity
+        quantity = -min(loan.quantity, max(0, position.borrowed-position.receivable))
     if not quantity:
         return state, ()
     side = "sell" if quantity > 0 else "buy"

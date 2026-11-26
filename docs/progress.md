@@ -298,3 +298,12 @@ Implemented versioned normal portfolio prompt e1-portfolio-v1, semantic TradingD
 ## Requested three codebase bug sweeps — 2026-11-26
 All three manual passes and follow-up review are documented in three-bug-sweeps.md. Ten defects reproduced and fixed, with eleven new regression cases: queued-command and metrics-event mutation, repeated liquidation recovery, double-counted maker collateral, stop activation risk checks, sensitivity partial failures, failed-run model metadata, unused failed-replay responses, HTTP redirects, and E1 failed-transaction call metrics.
 Final checks: 369 tests passed (97.64s), Ruff passed, strict mypy passed (52 files). Full-market run and exact replay passed at runs/three-sweeps-market: 1,400 commits and all derived exports matched, final hash aaf125c81793b5dd8c31e6a6f02d0379eb25b3de869aadeb6b026156bc4a0bff. Wheel/source build, isolated installation and toy run/replay also passed. All ten sweep findings are resolved. Previous 50-arm pilot evidence belongs to commit 11236d6, not this changed source; no live-provider call was made. Required live acceptance remains pending.
+
+
+## Two additional requested bug sweeps — complete
+
+Starting from local commit `63c1bb8`, completed distinct timing/lifecycle and malformed-input/failure-recovery passes. Evidence: [two-more-bug-sweeps.md](two-more-bug-sweeps.md).
+
+Fixed two reproduced defects: recall buy-ins ignored pending cover receipts and could buy shares twice; replay accepted manifest status labels inconsistent with the actual result. Added nine regression cases, including multi-loan delayed-settlement scenarios with exact network-disabled replay and both directions of status corruption. Re-reviewed both changes; no finding from these passes remains unresolved.
+
+Final verification: 378 tests passed in 100.90s; focused recording/margin suite 56 passed; Ruff, strict mypy (52 source files), and patch whitespace checks passed. Historical full-market/wheel/pilot evidence retains its original source attribution. No live calls were made; the required live-provider gate and final README/publication remain pending.

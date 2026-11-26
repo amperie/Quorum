@@ -246,3 +246,30 @@ def test_failure_after_model_call_replays_and_rejects_unused_responses(tmp_path,
         restored = replay_run(path, engine.registry.codec, factory)
         assert restored.run() == engine.run()
         assert restored.models.adapter is None and restored.models.calls == 1
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_replay_rejects_manifest_status_that_disagrees_with_result(tmp_path, failed):
+    from test_engine import Scenario
+
+    class Fixture(Scenario):
+        def transition(self, state, command):
+            if failed:
+                raise RuntimeError("fixture failure")
+            return super().transition(state, command)
+
+    def factory(inputs, models):
+        return setup_engine(scenario=Fixture)
+
+    engine = factory({}, ())
+    path = tmp_path / "status"
+    RunRecorder(path, engine, {}).finish()
+    expected = "failed" if failed else "completed"
+    assert engine.run().status == expected
+    assert replay_run(path, engine.registry.codec, factory).run() == engine.run()
+    manifest_path = path / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["status"] = "completed" if failed else "failed"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(IntegrityError, match="status"):
+        replay_run(path, engine.registry.codec, factory)

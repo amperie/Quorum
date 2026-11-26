@@ -9,11 +9,12 @@ from quorum.packs.market.config import MarketConfig
 from quorum.packs.market.types import Cancel
 
 
-def margin_engine(bank_cash=1000000, short=True, rates=None, end=100, corporate_actions=None, owned=0):
+def margin_engine(bank_cash=1000000, short=True, rates=None, end=100, corporate_actions=None, owned=0, settlement_lag=0):
     config = MarketConfig.model_validate({
         "calendar": {"mode": "continuous", "session_length_us": 100,
                      "opening_auction_us": 10, "closing_auction_us": 10, "closed_us": 20},
         "corporate_actions": corporate_actions or [],
+        "clearing": {"settlement_lag_sessions": settlement_lag},
         "instruments": [{"symbol": "ACME", "issued_shares": 20+owned}],
         "accounts": [
             {"account_id": "bank", "settled_cash": bank_cash},
@@ -395,3 +396,60 @@ def test_stop_activation_rechecks_initial_margin_at_new_protection_price():
     assert sum(t.quantity for t in state.trades if t.buyer == "A") == 8
     assert next(o for o in state.orders if o.order_id == stop.command_id).status == "expired"
     assert any(v.kind == "market.order" and v.payload.reason == "activation_risk" for v in e.events)
+
+
+@pytest.mark.parametrize("covered", [0, 3, 5])
+def test_recall_does_not_buy_again_when_cover_is_awaiting_settlement(covered):
+    from test_clearing import advance
+
+    from quorum.core.contracts import Phase, ScheduledRequest
+    from quorum.packs.market.types import Recall
+
+    e = margin_engine(settlement_lag=1, end=121)
+    submit(e, "A", "sell", 5)
+    submit(e, "B", "buy", 5)
+    advance(e, 1)
+    loan = e.state.stock_loans[0]
+    e.scheduler.schedule(ScheduledRequest(due_time_us=1, phase=Phase.ACTION, actor_id="lender",
+        kind="market.recall", payload=Recall(loan_id=loan.loan_id)))
+    submit(e, "lender", "sell", 10, time=2)
+    if covered:
+        submit(e, "A", "buy", covered, time=2)
+    state = run(e)
+    assert sum(t.quantity for t in state.trades if t.buyer == "A") == 5
+    assert state.accounts[2].positions[0].economic_quantity == 0
+    assert state.stock_loans[0].quantity == 0
+
+
+@pytest.mark.parametrize("covered", [0, 3, 5, 10])
+def test_multiple_recalls_share_pending_covers_and_replay(tmp_path, monkeypatch, covered):
+    import socket
+
+    from quorum.core.contracts import Phase, ScheduledRequest
+    from quorum.core.recording import RunRecorder
+    from quorum.core.replay import replay_run
+    from quorum.packs.market.types import Recall
+
+    monkeypatch.setattr(socket, "socket", lambda *a, **k: pytest.fail("network"))
+
+    def build(data, models):
+        e = margin_engine(settlement_lag=1, end=121)
+        for index in range(2):
+            order = submit(e, "A", "sell", 5)
+            submit(e, "B", "buy", 5)
+            e.scheduler.schedule(ScheduledRequest(due_time_us=1, phase=Phase.ACTION, actor_id="lender",
+                kind="market.recall", payload=Recall(loan_id=f"{order.command_id}:loan:{index}")))
+        submit(e, "lender", "sell", 10, time=2)
+        if covered:
+            submit(e, "A", "buy", covered, time=2)
+        return e
+
+    original = build({}, ())
+    path = tmp_path / "recalls"
+    RunRecorder(path, original, {}).finish()
+    state = run(original)
+    assert sum(t.quantity for t in state.trades if t.buyer == "A") == 10
+    assert state.accounts[2].positions[0].economic_quantity == 0
+    assert all(loan.quantity == 0 for loan in state.stock_loans)
+    replayed = replay_run(path, original.registry.codec, build)
+    assert replayed.run() == original.run() and replayed.commits == original.commits
