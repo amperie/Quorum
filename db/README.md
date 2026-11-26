@@ -41,7 +41,7 @@ The runner holds a PostgreSQL advisory lock for the schema and executes each SQL
 
 ## Adding migrations
 
-Add an ordered SQL file such as `0002_runs.sql` and append its ID/file to `db/migrations/catalog.yaml`. Catalog order is authoritative. Use unqualified application table names; the runner quotes and sets the configured schema search path. Set `store_metadata.schema_version` explicitly when the logical record format changes; SQL migration count is not that version.
+Add an ordered SQL file such as `0003_extension.sql` and append its ID/file to `db/migrations/catalog.yaml`. Catalog order is authoritative. Use unqualified application table names; the runner quotes and sets the configured schema search path. Set `store_metadata.schema_version` explicitly when the logical record format changes; SQL migration count is not that version.
 
 Scripts are trusted, reviewed repository code. They must contain only transactional PostgreSQL SQL, without transaction-control statements, session-setting changes, ledger writes, or external side effects. A tokenizer rejects direct transaction/session commands while allowing procedural function bodies and string literals; it is not a security boundary against malicious SQL. Nontransactional operations such as concurrent index creation are not supported yet. Do not add live network lookups, application callbacks, or runtime credentials to scripts. There is no automatic downgrade; use reviewed forward repairs or a verified backup restore.
 
@@ -80,4 +80,4 @@ Unit tests cover history/checksum validation, partial/gapped histories, repeated
 uv run --extra postgres python -m tests.postgres_integration --config data/migration-tests/config.yaml -v
 ```
 
-The suite creates the configured test database if needed, uses uniquely named test schemas, and removes those schemas afterward. It tests rollback, concurrent runners, lock timeout, setup/idempotency, transaction-sensitive enum migrations, interrupted baseline resume, and adoption without repeated data writes. It is deliberately excluded from ordinary unit-test discovery. PostgreSQL 16 was exercised in the bug sweep; other server versions still need deployment validation. The file-backend migration mechanism is deferred until its journal is implemented and must follow the equivalent storage-design contract.
+The suite creates the configured test database if needed, uses uniquely named test schemas, and removes those schemas afterward. It tests rollback, concurrent runners, lock timeout, setup/idempotency, transaction-sensitive enum migrations, interrupted baseline resume, and adoption without repeated data writes. It is deliberately excluded from ordinary unit-test discovery. PostgreSQL 16 was exercised in the bug sweep; other server versions still need deployment validation. The file backend has a separate versioned journal upgrade path, tested in the storage suite; it does not execute SQL migrations.

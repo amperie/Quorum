@@ -83,10 +83,15 @@ def main():
             return result.returncode
         return subprocess.run([sys.executable, "-m", "pytest", "--remote-config", str(config), *(tests or ["-q"])]).returncode
     finally:
-        for name in reversed(started):
-            subprocess.run([*docker, "stop", name], check=True, timeout=60)
-        if keepalive is not None:
-            keepalive.communicate(input=b"done\n", timeout=30)
+        try:
+            for name in reversed(started):
+                try:
+                    subprocess.run([*docker, "stop", name], check=False, timeout=60)
+                except (OSError, subprocess.TimeoutExpired):
+                    print(f"Could not stop fixture container {name}", file=sys.stderr)
+        finally:
+            if keepalive is not None:
+                keepalive.communicate(input=b"done\n", timeout=30)
 
 
 if __name__ == "__main__":

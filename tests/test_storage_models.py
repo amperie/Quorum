@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from core.storage import StorageBackend, load_config
 from core.storage.models import ArtifactSpec, EventQuery, MetricResult, Owner, RunQuery, canonical, uid
 from core.storage.models import ModelCall
+from core.storage.models import Event, validate_artifact_bytes
 from core.storage.config import PostgresConfig
 
 
@@ -55,3 +56,19 @@ def test_schema_and_model_call_guards():
         ModelCall(**args)
     with pytest.raises(ValidationError):
         ModelCall(**args, response_artifact_id=uid(), cost="NaN", currency="USD")
+
+
+def test_duplicate_dependencies_and_mutated_instances_are_rejected():
+    id = uid()
+    with pytest.raises(ValidationError):
+        ArtifactSpec(owner=Owner(kind="run", id=uid()), logical_name="manifest", dependencies=[id, id])
+    event = Event(sim_time_us=0, type="tick", source_event_ids=[id])
+    event.source_event_ids.append(id)
+    with pytest.raises(ValidationError):
+        Event.model_validate(event)
+
+
+@pytest.mark.parametrize("content", [b'[]', b'{"schema_version":1,"artifacts":[123]}', b'{"schema_version":1,"artifacts":[]}'])
+def test_manifest_must_register_valid_dependency_ids(content):
+    with pytest.raises(ValueError):
+        validate_artifact_bytes({"kind": "checkpoint_manifest", "dependencies": [uid()]}, content)

@@ -39,3 +39,16 @@ Implemented backend-neutral results, maintenance, replay, and paired-analysis se
 - Sweep 2: checked canonical replay, event index integrity, deletion-protecting graph bindings, checkpoint manifests, configuration boundaries, and duplicate analysis pairs. Imports now reject omitted canonical bindings before publishing metadata.
 
 Validation: live PostgreSQL/MinIO suite passed 78 tests and 20 subtests, plus 13 PostgreSQL migration integration tests. The final additional import-binding regression and adapter checks passed 9 tests (one remote-only test skipped in that targeted local run).
+
+## Final system sweeps and end-to-end suites
+
+After all four phase commits, two additional system sweeps covered the complete implementation:
+
+- Sweep 1: reviewed transfer graphs, reference cleanup, comparison compatibility, and independent writers. Fixed unreferenced blob imports, duplicate dependency acceptance, and pooling reversed/incompatible comparison arms. Added a three-process file-lock regression and a complete batch lifecycle parametrized over file and PostgreSQL/MinIO stores.
+- Sweep 2: reviewed migration boundaries, schema compatibility after startup, mutated input models, and test-service teardown. Older file schemas now reject ordinary writes until upgraded; remote reads/writes reject changed logical schemas. Models are revalidated at the boundary, including aliased fields. Failed connection setup closes its connection, and fixture teardown attempts every owned container even if one stop fails. Versioned cleanup tests include historical PUT versions and a delete marker.
+
+The batch suites record six completed runs across two episodes and three paired continuations, plus an incomplete checkpoint branch. They verify equal episode weighting, recorded-response replay without provider calls, UI queries/downloads, state/metric provenance, atomic transfer, dependency-protected deletion, cleanup completion, and idempotent delete retries. Shared contract tests and backend-specific failure tests cover additional races and interrupted publication.
+
+Final acceptance on November 26, 2026: `uv run --extra postgres python -m tests.run_services --config data/services.yaml -q` passed **88 tests and 20 subtests**, with **13 additional real PostgreSQL migration integration tests** passing before pytest. Both end-to-end backend cases ran; none were skipped in this gate. The strengthened consumer-layer architecture check also passed separately. `python -m db.migrate validate` validated both checked-in migrations. Disposable service containers were stopped successfully.
+
+Remaining integration/deployment work is explicit in [usage and scope](storage-usage.md): actual engine/frontend integration, engine leases and restoration, representative workload measurements, and production backup/security provisioning. The storage foundation is implemented; this is not a claim of production-scale performance certification.

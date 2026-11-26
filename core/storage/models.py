@@ -50,7 +50,7 @@ def validate_artifact_bytes(spec, content):
         manifest = json.loads(content)
         if manifest["schema_version"] != 1 or set(manifest) - {"schema_version", "artifacts", "components"}:
             raise ValueError()
-        references = [str(UUID(value)) for value in manifest["artifacts"]]
+        references = [str(UUID(str(value))) for value in manifest["artifacts"]]
         if len(references) != len(set(references)) or set(references) != set(spec["dependencies"]):
             raise ValueError()
     except (ValueError, KeyError, TypeError, UnicodeError):
@@ -58,7 +58,8 @@ def validate_artifact_bytes(spec, content):
 
 
 class Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", validate_assignment=True, allow_inf_nan=False)
+    model_config = ConfigDict(extra="forbid", validate_assignment=True, revalidate_instances="always",
+                              populate_by_name=True, allow_inf_nan=False)
 
 
 class Record(Model):
@@ -138,6 +139,13 @@ class ArtifactSpec(Record):
     metadata_json: dict = Field(default_factory=dict)
     dependencies: list[str] = Field(default_factory=list)
 
+    @field_validator("dependencies")
+    @classmethod
+    def unique_dependencies(cls, values):
+        if len(values) != len(set(values)):
+            raise ValueError("Artifact dependencies must be unique")
+        return values
+
     @model_validator(mode="after")
     def private_subject(self):
         if self.access_class == "agent-private" and not self.subject_id:
@@ -162,6 +170,13 @@ class Event(Record):
     payload_json: dict = Field(default_factory=dict)
     payload_artifact_id: str | None = None
     source_event_ids: list[str] = Field(default_factory=list)
+
+    @field_validator("source_event_ids")
+    @classmethod
+    def unique_sources(cls, values):
+        if len(values) != len(set(values)):
+            raise ValueError("Event sources must be unique")
+        return values
 
 
 class CommitBatch(Model):

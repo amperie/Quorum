@@ -15,4 +15,5 @@ def test_application_layers_do_not_import_persistence_details():
                 names = []
             assert not any(n.split(".")[0] in forbidden or n.startswith(("core.storage.file", "core.storage.postgres_minio", "core.storage.common")) for n in names), path
             if isinstance(node, ast.Attribute):
-                assert node.attr not in {"_transaction", "_client", "_connect", "_read_blob", "_write_blob", "_delete_blob"}, path
+                assert node.attr not in {"_transaction", "_client", "_connect", "_read_blob", "_write_blob",
+                                         "_delete_blob", "_key", "object_key", "blob_id", "config", "root"}, path

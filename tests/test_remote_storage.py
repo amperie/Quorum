@@ -21,13 +21,20 @@ def test_remote_shared_versioned_objects_and_deletion(remote_backend):
     first = artifact(backend, run, "first")
     second = artifact(backend, run, "second")
     assert backend.get_artifact(first.id).blob_id == backend.get_artifact(second.id).blob_id
+    config = backend.config.postgres_minio.minio
+    with backend._transaction() as state:
+        blob = next(iter(state["blobs"].values()))
+        object_key = backend._key(blob)
+    # Simulate ambiguous historical PUTs and a delete marker on the same managed key.
+    for _ in range(2):
+        backend._client.put_object(Bucket=config.bucket, Key=object_key, Body=b"hello")
+    backend._client.delete_object(Bucket=config.bucket, Key=object_key)
     backend.delete_artifact(first.id, key="first-delete")
     backend.process_pending_operations()
     assert backend.read_artifact(second.id) == b"hello"
     backend.delete_run(run.id, key="run-delete")
     backend.process_pending_operations()
     assert backend.get_operation("run-delete").state == "succeeded"
-    config = backend.config.postgres_minio.minio
     listing = backend._client.list_object_versions(Bucket=config.bucket, Prefix=config.prefix)
     assert not listing.get("Versions") and not listing.get("DeleteMarkers")
 
@@ -60,3 +67,15 @@ def test_database_trigger_preserves_cleanup_intent(remote_backend):
             sql.Identifier(backend.config.postgres_minio.postgres.schema_name, "artifacts")), (spec.id,))
     backend.process_pending_operations()
     assert backend.health()["pending_jobs"] == 0
+
+
+def test_running_backend_rejects_changed_logical_schema(remote_backend):
+    from psycopg import sql
+    backend = remote_backend
+    table = sql.Identifier(backend.config.postgres_minio.postgres.schema_name, "store_metadata")
+    with backend._connect() as conn:
+        conn.execute(sql.SQL("UPDATE {} SET schema_version=2").format(table))
+    with pytest.raises(IntegrityError):
+        backend.health()
+    with pytest.raises(IntegrityError):
+        backend.list_runs(RunQuery())

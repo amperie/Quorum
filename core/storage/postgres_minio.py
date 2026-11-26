@@ -52,6 +52,7 @@ class PostgresMinioStorageBackend(TransactionalBackend):
     def _connect(self):
         import psycopg
         pg = self.config.postgres_minio.postgres
+        conn = None
         try:
             conn = psycopg.connect(host=pg.host, port=pg.port, dbname=pg.database,
                 user=self._credentials[pg.username_env], password=self._credentials[pg.password_env],
@@ -61,6 +62,8 @@ class PostgresMinioStorageBackend(TransactionalBackend):
             conn.execute("SET synchronous_commit TO on")
             return conn
         except psycopg.Error:
+            if conn is not None:
+                conn.close()
             raise Unavailable("PostgreSQL connection unavailable") from None
 
     @contextmanager
@@ -79,6 +82,8 @@ class PostgresMinioStorageBackend(TransactionalBackend):
                 row = conn.execute("SELECT store_id, schema_version, revision FROM store_metadata WHERE singleton").fetchone()
                 if row is None:
                     raise IntegrityError("Store metadata has not been initialized")
+                if row[1] != 1:
+                    raise IntegrityError("Unsupported logical schema")
                 state = empty_state(str(row[0]))
                 state["meta"].update(schema_version=row[1], revision=row[2])
                 for table in TABLES:
@@ -190,6 +195,9 @@ class PostgresMinioStorageBackend(TransactionalBackend):
             with self._connect() as conn, conn.transaction():
                 conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
                 conn.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
+                version = conn.execute("SELECT schema_version FROM store_metadata WHERE singleton").fetchone()
+                if version is None or version[0] != 1:
+                    raise IntegrityError("Unsupported logical schema")
                 yield conn
         except psycopg.Error:
             raise Unavailable("PostgreSQL query unavailable") from None

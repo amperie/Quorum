@@ -125,11 +125,13 @@ class FileStorageBackend(TransactionalBackend):
             raise IntegrityError("Malformed file-store journal or snapshot") from exc
 
     @contextmanager
-    def _transaction(self, write=False):
+    def _transaction(self, write=False, *, migration=False):
         if not self._opened:
             raise Unavailable("Storage backend is closed")
         with self._locked():
             state, previous = self._load()
+            if write and not migration and state["meta"]["schema_version"] != 1:
+                raise IntegrityError("Migrate the file schema before writing")
             before = deepcopy(state) if write else None
             yield state
             if write and state != before:
@@ -183,7 +185,7 @@ class FileStorageBackend(TransactionalBackend):
 
     def migrate_schema(self):
         self._researcher()
-        with self._transaction(write=True) as state:
+        with self._transaction(write=True, migration=True) as state:
             version = state["meta"]["schema_version"]
             if version == 0:
                 for run in state["runs"].values():

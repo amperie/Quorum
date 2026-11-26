@@ -40,3 +40,5 @@ def test_analysis_is_episode_weighted_and_rejects_duplicates(store):
     assert result["uncertainty"] is None
     with pytest.raises(Conflict):
         service.paired_summary([(baseline.id, treatment.id)] * 2, "score")
+    with pytest.raises(Conflict):
+        service.paired_summary([(baseline.id, treatment.id), (treatment.id, baseline.id)], "score")

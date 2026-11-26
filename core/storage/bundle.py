@@ -110,7 +110,7 @@ def validate_graph(tables):
             raise DependencyConflict("Missing or duplicate canonical commit bindings")
     expected = {(r["id"], source) for r in tables["events"].values() for source in r["source_event_ids"]}
     actual = {(r["target_event_id"], r["source_event_id"]) for r in tables["event_links"].values()}
-    if expected != actual:
+    if expected != actual or len(actual) != len(tables["event_links"]):
         raise DependencyConflict("Event source links are not registered")
     expected = {(a["id"], run_id, seq) for a in tables["analyses"].values() for run_id, seq in a["inputs"].items()}
     actual = {(r["analysis_id"], r["run_id"], tables["run_commits"][r["commit_id"]]["seq"]) for r in tables["analysis_runs"].values()}
@@ -130,6 +130,8 @@ def validate_graph(tables):
         actual[edge["artifact_id"]].add(edge["required_artifact_id"])
     if edges != actual:
         raise DependencyConflict("Manifest dependencies are not registered")
+    if sum(map(len, actual.values())) != len(tables["artifact_dependencies"]):
+        raise DependencyConflict("Duplicate artifact dependencies")
     def acyclic(graph):
         remaining = {k: set(v) for k, v in graph.items()}
         while remaining:
@@ -239,6 +241,14 @@ def read_bundle(backend, path):
             if manifest.get("format") != 1 or set(manifest) != {"format", "source_store_id", "source_revision", "tables"}:
                 raise IntegrityError("Unsupported bundle format")
             validate_graph(manifest["tables"])
+            tables = manifest["tables"]
+            if set(tables["blobs"]) != {a["blob_id"] for a in tables["artifacts"].values()}:
+                raise IntegrityError("Bundle contains unreferenced blobs")
+            if set(tables["operations"]) != {c["operation_id"] for c in tables["run_commits"].values()}:
+                raise IntegrityError("Bundle contains unrelated operations")
+            for table in ("experiments", "episodes", "runs", "analyses"):
+                for row in tables[table].values():
+                    backend._metadata(row["metadata_json"])
             expected = {"manifest.json"} | {"blobs/" + b["sha256"] for b in manifest["tables"]["blobs"].values()}
             if set(names) != expected:
                 raise IntegrityError("Bundle inventory mismatch")

@@ -10,7 +10,7 @@ class AnalysisService:
 
     def paired_summary(self, pairs, metric_key):
         episodes, exclusions, definition = {}, [], None
-        seen = set()
+        seen, comparison = set(), None
         for baseline_id, treatment_id in pairs:
             baseline, treatment = self.storage.get_run(baseline_id), self.storage.get_run(treatment_id)
             if baseline["episode_id"] != treatment["episode_id"] or baseline["continuation_seed"] != treatment["continuation_seed"]:
@@ -23,6 +23,10 @@ class AnalysisService:
             seen.add(identity)
             if any(baseline[field] != treatment[field] for field in ("experiment_id", "horizon", "models_json", "clock_json")):
                 raise Conflict("Run configurations are not compatible for pooling")
+            signature = [baseline[field] for field in ("experiment_id", "horizon", "models_json", "clock_json", "arm")] + [treatment["arm"]]
+            if comparison is not None and signature != comparison:
+                raise Conflict("All pairs must belong to the same configured comparison")
+            comparison = signature
             lineage = [self.storage.get_lineage(run["id"]) for run in (baseline, treatment)]
             if [row["checkpoint_id"] for row in lineage[0]] != [row["checkpoint_id"] for row in lineage[1]]:
                 raise Conflict("Paired runs must share their checkpoint history")

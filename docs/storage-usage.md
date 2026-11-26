@@ -76,3 +76,15 @@ uv run --extra postgres python -m tests.run_services --config data/services.yaml
 ```
 
 For service tests, copy `tests/services.example.yaml` to `data/services.yaml` and set its Docker command for the host. On Windows with Docker inside WSL, use `[wsl, -d, Ubuntu, --, docker]`. Tests create fresh secrets, containers, database schemas, and private object prefixes; all containers are stopped afterward. An isolated Docker configuration can be supplied in that command if saved registry credentials prevent public pulls. No existing application database is used. The pinned MinIO image is a test fixture, not a production deployment recommendation.
+
+`tests/test_storage_e2e.py` runs the same complete batch lifecycle against both backends: multiple episodes/continuations, recorded model calls, durable commits, state, metrics, checkpoint branching, UI reads, deterministic replay, portable transfer, dependency protection, and whole-batch deletion. To run just these suites with fresh services:
+
+```powershell
+uv run --extra postgres python -m tests.run_services --config data/services.yaml tests/test_storage_e2e.py -q
+```
+
+Without service configuration, pytest explicitly skips the PostgreSQL/MinIO cases. A local-only pass is not the remote acceptance gate. The service harness always also checks migration initialization, rollback, concurrency, and squashed-history adoption/resume.
+
+## Scope of this implementation
+
+The four storage phases provide the persistence foundation and consumer adapters. The repository still needs its actual engine and frontend. Engine restore/fencing, automatic abandoned-run detection, workload sizing/latency targets, production grants/backups, streaming imports, and derived legacy F6 export files remain separate integration/deployment work. Mark interrupted runs explicitly as `incomplete`; storage cannot infer that a remote runner has died without an engine lease protocol. Apply database migrations during exclusive maintenance, before serving traffic. The file upgrader rejects ordinary writes until its older logical schema is upgraded.

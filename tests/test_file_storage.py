@@ -172,6 +172,9 @@ def test_file_schema_upgrade_preserves_identity(backend):
         state["meta"]["schema_version"] = 0
         del state["runs"][run.id]["metadata_json"]
         backend._save_snapshot(state, last_hash)
+    with pytest.raises(IntegrityError):
+        backend.update_run_metadata(run.id, {}, expected_revision=1, key="before-upgrade")
+    assert backend.migrate_schema() == {"schema_version": 1}
     assert backend.migrate_schema() == {"schema_version": 1}
     assert backend.health()["store_id"] == store_id
     assert backend.get_run(run.id)["metadata_json"] == {}
@@ -225,3 +228,27 @@ def test_snapshot_published_before_compaction_cleanup_is_recoverable(backend, mo
         backend.compact()
     assert backend.get_run(run.id)["last_commit_seq"] == 1
     commit(backend, run, 2)
+
+
+def test_separate_processes_serialize_the_same_request(backend):
+    import subprocess
+    import sys
+    _, _, run = seed(backend)
+    script = """
+import sys
+from core.storage import create_backend, StorageConfig
+with create_backend(StorageConfig(file={'root':sys.argv[1]})) as store:
+    store.update_run_metadata(sys.argv[2], {'user':{'notes':'processes'}}, expected_revision=1, key='process-update')
+"""
+    processes = [subprocess.Popen([sys.executable, "-c", script, str(backend.config.file.root), run.id],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(3)]
+    try:
+        for process in processes:
+            _, error = process.communicate(timeout=30)
+            assert process.returncode == 0, error.decode()
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    assert backend.get_run(run.id)["revision"] == 2

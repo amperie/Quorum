@@ -124,3 +124,22 @@ def test_import_requires_deletion_protecting_bindings(source, tmp_path):
         with pytest.raises(DependencyConflict):
             target.import_bundle(changed, key="invalid")
         assert target.list_runs(RunQuery()).items == []
+
+
+def test_import_rejects_unreferenced_blob_inventory(source, tmp_path):
+    from core.storage.models import uid
+    _, _, run = seed(source)
+    artifact(source, run)
+    commit(source, run)
+    original, changed = tmp_path / "original.zip", tmp_path / "changed.zip"
+    source.export_bundle(original)
+    with ZipFile(original) as reader, ZipFile(changed, "w") as writer:
+        manifest = json.loads(reader.read("manifest.json"))
+        blob = dict(next(iter(manifest["tables"]["blobs"].values())), id=uid())
+        manifest["tables"]["blobs"][blob["id"]] = blob
+        for name in reader.namelist():
+            writer.writestr(name, json.dumps(manifest) if name == "manifest.json" else reader.read(name))
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as target:
+        with pytest.raises(IntegrityError):
+            target.import_bundle(changed, key="invalid")
+        assert target.list_runs(RunQuery()).items == []
