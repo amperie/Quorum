@@ -48,6 +48,7 @@ def check(state: MarketState, actor: str, time: int, command_id: str) -> tuple[M
         current = next(a for a in state.accounts if a.account_id == actor)
         if gross == 0 and current.margin_debt == 0 and equity >= 0:
             status = "active"
+            state = replace(state, liquidation_accounts=state.liquidation_accounts - {actor})
         state = replace(state, accounts=tuple(replace(a, account_status=status) if a.account_id == actor else a
                                               for a in state.accounts))
     elif not breach and account.account_status == "restricted" and not any(

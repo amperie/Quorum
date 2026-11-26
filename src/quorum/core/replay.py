@@ -5,7 +5,7 @@ from typing import Any
 
 from quorum.core.codec import Codec
 from quorum.core.engine import Commit, Engine
-from quorum.core.models import ModelCallRecord, parse_json
+from quorum.core.models import ModelCallRecord, ReplayError, parse_json
 from quorum.core.recording import (
     SCHEMA_VERSION,
     IncompleteRunError,
@@ -77,6 +77,11 @@ def replay_run(path: Path, codec: Codec,
     verifier = ReplayVerifier(checked_commits)
     engine.sink = verifier
     result = engine.run()
+    if engine.models is not None:
+        try:
+            engine.models.assert_replay_consumed()
+        except ReplayError as error:
+            raise IntegrityError(str(error)) from error
     if verifier.index != len(checked_commits):
         raise IntegrityError(f"replay stopped before commit {verifier.index}")
     if codec.encode(result) != manifest.get("result"):

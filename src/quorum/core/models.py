@@ -6,7 +6,8 @@ import threading
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from typing import Literal, Protocol
+from email.message import Message
+from typing import Any, Literal, Protocol
 
 from quorum.core.codec import Codec
 from quorum.core.config import ModelBudget
@@ -74,6 +75,13 @@ class FakeAdapter:
         return self.response
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: urllib.request.Request, fp: Any, code: int,
+                         msg: str, headers: Message, newurl: str) -> None:
+        # Do not forward credentials or prompts away from the configured endpoint.
+        return None
+
+
 class HTTPChatAdapter:
     """Explicit opt-in adapter for an OpenAI-compatible chat-completion endpoint."""
 
@@ -95,7 +103,7 @@ class HTTPChatAdapter:
         http_request = urllib.request.Request(self.endpoint, data=body, headers={
             "Authorization": f"Bearer {key}", "Content-Type": "application/json",
         })
-        with urllib.request.urlopen(http_request, timeout=timeout_seconds) as response:
+        with urllib.request.build_opener(NoRedirect()).open(http_request, timeout=timeout_seconds) as response:
             data = json.load(response)
         usage = data.get("usage") or {}
         return AdapterResponse(text=data["choices"][0]["message"]["content"],

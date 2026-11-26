@@ -19,7 +19,7 @@ from quorum.core.models import (
     parse_json,
 )
 from quorum.core.observers import ObserverBinding, ObserverRuntime, Projection
-from quorum.core.recording import IntegrityError, RunRecorder
+from quorum.core.recording import IntegrityError, RunRecorder, durable_json
 from quorum.core.replay import replay_run
 from quorum.experiments.e1.config import ARMS, E1Config
 from quorum.experiments.e1.config import validate as validate_e1
@@ -275,20 +275,29 @@ def sensitivity_config(config: RunConfig, output: Path) -> Path:
     for variant in validated.values():
         validate_scenario(variant)
     output.mkdir(parents=True, exist_ok=False)
-    rows = []
-    for name, variant in validated.items():
-        result = run_config(variant, output/name)
-        diagnostics = json.loads((output/name/"diagnostics.json").read_text(encoding="utf-8"))
-        rows.append({"variant": name, "status": result.status, "error": result.error,
-                     "final_hash": result.final_hash, "diagnostics": diagnostics})
-    (output/"sensitivity.json").write_text(json.dumps(rows, indent=2, allow_nan=False)+"\n", encoding="utf-8")
+    rows: list[dict[str, Any]] = [{"variant": name, "status": "pending", "error": None,
+                                  "final_hash": None, "diagnostics": None} for name in validated]
+    durable_json(output/"sensitivity.json", rows)
+    for row in rows:
+        name = row["variant"]
+        row["status"] = "running"
+        durable_json(output/"sensitivity.json", rows, replace=True)
+        try:
+            result = run_config(validated[name], output/name)
+            diagnostics = json.loads((output/name/"diagnostics.json").read_text(encoding="utf-8"))
+            row.update(status=result.status, error=result.error,
+                       final_hash=result.final_hash, diagnostics=diagnostics)
+        except Exception as error:
+            row.update(status="failed", error=f"{type(error).__name__}: {error}")
+        durable_json(output/"sensitivity.json", rows, replace=True)
     lines = ["# Market sensitivity probes", "",
              "One seed, paired initial state, one changed factor per variant. Descriptive only; no calibrated realism claim.",
              "", "| Variant | Status | Trades | Default frequency |", "|---|---|---:|---:|"]
     for row in rows:
-        lines.append(f"| {row['variant']} | {row['status']} | "
-                     f"{sum(v['trade_count'] for v in row['diagnostics']['assets'].values())} | "
-                     f"{row['diagnostics']['default_frequency']} |")
+        diagnostic = row["diagnostics"]
+        trades = sum(v["trade_count"] for v in diagnostic["assets"].values()) if diagnostic else None
+        defaults = diagnostic["default_frequency"] if diagnostic else None
+        lines.append(f"| {row['variant']} | {row['status']} | {trades} | {defaults} |")
     lines += ["", "Variant definitions: double maker quantity; double noise probability (capped at 100%); "
               "add half an interval of public/private latency; add 10 bps to fees; add a 100-tick fundamental shock "
               "halfway through the run. Unchanged outcomes are retained. See sensitivity.json and each run's "

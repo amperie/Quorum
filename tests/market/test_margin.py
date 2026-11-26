@@ -339,3 +339,59 @@ def test_account_permissions_cannot_change_after_reset():
     accounts = tuple(replace(a, margin_enabled=False) if a.account_id == "A" else a for a in state.accounts)
     with pytest.raises(ValueError, match="permissions changed"):
         e.scenario.assert_invariants(replace(state, accounts=accounts))
+
+
+def test_recovered_account_can_enter_a_second_liquidation_cycle():
+    from dataclasses import replace
+
+    from test_clearing import advance
+
+    from quorum.packs.market import risk
+
+    e = margin_engine()
+    # A flat, debt-free account after a completed liquidation must be rearmed.
+    e.state = replace(e.state, liquidation_accounts=frozenset({"A"}))
+    e.state, pending, outcome = risk.check(e.state, "A", 0, "recovered")
+    assert outcome.status == "active" and not pending
+    submit(e, "lender", "sell", 20)
+    submit(e, "A", "buy", 20)
+    advance(e, 1)
+    submit(e, "B", "buy", 20, price=6000, time=2)
+    advance(e, 3)
+    assert sum(c.command.kind == "market.liquidate" for c in e.commits) == 1
+
+
+def test_maker_does_not_deduct_short_collateral_twice():
+    from types import SimpleNamespace
+
+    from quorum.core.contracts import AgentView
+    from quorum.packs.market.agents import MakerOptions, MarketPolicy
+    from quorum.packs.market.config import MarketModelConfig
+    from quorum.packs.market.data import private_snapshot, public_snapshot
+
+    e = margin_engine()
+    submit(e, "A", "sell", 10)
+    submit(e, "B", "buy", 10)
+    state = run(e)
+    view = AgentView(actor_id="A", as_of_time_us=10,
+        public_data=(public_snapshot(state, 10),), private_data=(private_snapshot(state, "A", 10),))
+    policy = MarketPolicy("market_maker", MakerOptions(quantity=10, skew_ticks=0), "run", MarketModelConfig())
+    proposals = policy.decide(view, SimpleNamespace(decision_index=1))
+    buys = [p.payload for p in proposals if getattr(p.payload, "side", None) == "buy"]
+    assert len(buys) == 1 and buys[0].quantity == 10
+
+
+def test_stop_activation_rechecks_initial_margin_at_new_protection_price():
+    from quorum.packs.market.types import Submit
+
+    e = margin_engine()
+    stop = schedule(e, "A", Submit(symbol="ACME", side="buy", price=0, quantity=10,
+        order_type="stop_market", stop_price=11000))
+    submit(e, "lender", "sell", 8)
+    submit(e, "A", "buy", 8)
+    submit(e, "lender", "sell", 12, price=11000, time=2)
+    submit(e, "B", "buy", 1, price=11000, time=2)
+    state = run(e)
+    assert sum(t.quantity for t in state.trades if t.buyer == "A") == 8
+    assert next(o for o in state.orders if o.order_id == stop.command_id).status == "expired"
+    assert any(v.kind == "market.order" and v.payload.reason == "activation_risk" for v in e.events)

@@ -2,7 +2,7 @@
 from dataclasses import replace
 
 from quorum.core.contracts import Phase, ScheduledRequest
-from quorum.packs.market import book, broker
+from quorum.packs.market import book, broker, margin
 from quorum.packs.market.controls import status
 from quorum.packs.market.types import Activate, MarketState, OrderOutcome, Trade
 
@@ -34,9 +34,12 @@ def activate(state: MarketState, order_id: str, time: int, command_id: str, sequ
         new = replace(new, time_in_force="IOC", price=broker.protection_price(state, new.symbol, new.side))
     orders = tuple(new if o.order_id == order_id else o for o in state.orders)
     try:
-        state = broker.reserve(state, orders, command_id + ":reserve")
+        if next(a for a in state.accounts if a.account_id == old.account_id).account_status != "active":
+            raise ValueError("account_restricted")
+        candidate = broker.reserve(state, orders, command_id + ":reserve")
+        margin.initial_check(candidate, old.account_id)
     except ValueError:
         state = book.terminal(state, order_id, "expired", command_id + ":risk")
         return state, OrderOutcome(order=next(o for o in state.orders if o.order_id == order_id), reason="activation_risk")
-    state, reason = book.match(state, order_id, time, command_id)
+    state, reason = book.match(candidate, order_id, time, command_id)
     return state, OrderOutcome(order=next(o for o in state.orders if o.order_id == order_id), reason=reason)

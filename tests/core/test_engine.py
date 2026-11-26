@@ -211,3 +211,34 @@ def test_terminal_domain_failure_commits_diagnostic_then_stops():
     assert engine.commits[0].failure_reason == "domain failure"
     assert engine.scheduler.peek() is not None
     assert engine.run() == result
+
+
+@pytest.mark.parametrize("hook", ["validate", "transition"])
+def test_scenario_cannot_mutate_queued_command_on_failure(hook):
+    class Mutating(Scenario):
+        def validate(self, state, command):
+            if hook == "validate":
+                object.__setattr__(command.payload, "amount", 999)
+                raise ValueError("bad extension")
+            return super().validate(state, command)
+
+        def transition(self, state, command):
+            object.__setattr__(command.payload, "amount", 999)
+            raise ValueError("bad extension")
+
+    engine = setup_engine(Mutating)
+    before = engine.registry.codec.dumps(engine.snapshot())
+    assert engine.run().status == "failed"
+    assert engine.registry.codec.dumps(engine.snapshot()) == before
+
+
+def test_metrics_cannot_mutate_committed_events():
+    class Mutating(Scenario):
+        def metrics(self, state, events):
+            object.__setattr__(events[0].payload, "amount", 999)
+            return state
+
+    engine = setup_engine(Mutating)
+    assert engine.run().status == "completed"
+    assert engine.events[0].payload.amount == -2
+    assert engine.commits[0].events[0].payload.amount == -2

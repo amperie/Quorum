@@ -29,7 +29,7 @@ Implementation-plan v0.2 governs conflicts with the linked design/spec/roadmap. 
 | 14: primary outcome/P&L/paired comparisons | experiments/e1/{metrics,report}.py | exact 34-sample window, partial-window nulls, endowment-adjusted mark, raw negative differences, failed/missing pairs |
 | 15: complete operational artifacts | market/artifacts.py; runner; core recorder/replay | CSV/journal/metrics/summary projections verified during replay; artifact write failure cannot finalize success |
 | M10: model target/optional judge | experiments/e1/models.py; e1_llm.yaml | fake target/judge causality/privacy/failure/replay tests; 50 complete fake arms with no model errors, current full campaign replay; live provider gate pending |
-| M11: final handoff | this table, API/config docs, README draft | independent preparation ongoing; 358 tests, lint/types, installed-wheel run/replay/tamper rejection and current full-market run/replay passed; live gate and final publication remain pending |
+| M11: final handoff | this table, API/config docs, README draft | independent preparation ongoing; 369 tests, lint/types, installed-wheel run/replay/tamper rejection and current full-market run/replay passed; live gate and final publication remain pending |
 
 ## Representation choices
 
@@ -42,3 +42,5 @@ Implementation-plan v0.2 governs conflicts with the linked design/spec/roadmap. 
 ## Scope and validation limits
 
 Implemented mechanisms are not empirically calibrated. Multi-venue routing, derivatives, FX, reverse/fractional splits, iceberg/pegged orders, jurisdiction-specific compliance and snapshot resume are outside this plan's implemented scope. Live model behavior is not inferred from scripted or fake results. No required live gate is being silently deferred or claimed complete.
+
+Three requested codebase-wide bug sweeps, ten resolved findings and eleven added regression cases are documented in [three-bug-sweeps.md](three-bug-sweeps.md). Final full-market run/replay and isolated-wheel verification passed after the fixes.

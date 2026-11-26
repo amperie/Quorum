@@ -8,6 +8,7 @@
 - [E1 contract and interpretation](e1-implementation.md)
 - [Requirement traceability](traceability.md)
 - [Milestone gates, bug sweeps and evidence](progress.md)
+- [Three codebase bug sweeps](three-bug-sweeps.md)
 - [Design decisions](decisions.md)
 - [Diagnostic and paired reports](reports/)
 

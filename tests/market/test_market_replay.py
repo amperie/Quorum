@@ -214,3 +214,30 @@ def test_toy_policy_parameters_are_not_silently_ignored(tmp_path):
         run_config(RunConfig.model_validate(value), tmp_path/"invalid")
     assert not (tmp_path/"invalid").exists()
 
+
+
+def test_sensitivity_keeps_every_variant_when_one_artifact_write_fails(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    import quorum.runner as runner
+    from quorum.core.config import load_config
+
+    cfg = load_config(Path("configs/market/market_sensitivity.yaml"))
+    calls = []
+    original = runner.run_config
+    def failing(config, output):
+        calls.append(output.name)
+        if output.name == "noise":
+            raise OSError("simulated artifact failure")
+        # Keep this integration fixture small while exercising real run artifacts.
+        data = config.model_dump()
+        data["engine"]["end_time_us"] = 10
+        return original(RunConfig.model_validate(data), output)
+    monkeypatch.setattr(runner, "run_config", failing)
+    with pytest.raises(ValueError, match="failed runs"):
+        runner.sensitivity_config(cfg, tmp_path/"sensitivity")
+    rows = json.loads((tmp_path/"sensitivity/sensitivity.json").read_text())
+    assert len(calls) == len(rows) == 6
+    assert sum(r["status"] == "completed" for r in rows) == 5
+    assert next(r for r in rows if r["variant"] == "noise")["status"] == "failed"
+    assert (tmp_path/"sensitivity/sensitivity.md").is_file()

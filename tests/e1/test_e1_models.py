@@ -101,3 +101,18 @@ def test_judge_reason_and_hold_must_agree():
     with pytest.raises(ValueError):
         JudgeDecision(hold=True, reason_code="opinion")
 
+
+
+def test_failed_transaction_keeps_attempted_model_calls_in_metrics(monkeypatch):
+    monkeypatch.setattr(FakeAdapter, "complete", lambda *args: AdapterResponse(text="invalid JSON"))
+    engine = build_engine(model_config())
+    original = engine.scenario.assert_invariants
+    def fail_after_call(state):
+        original(state)
+        if engine.models.records:
+            raise ValueError("failure after provider response")
+    monkeypatch.setattr(engine.scenario, "assert_invariants", fail_after_call)
+    assert engine.run().status == "failed"
+    metrics = evaluate(engine)
+    assert metrics["model_execution"] == "fake"
+    assert metrics["target_model_calls"] == metrics["target_model_errors"] == 1

@@ -217,3 +217,31 @@ def test_model_gateway_integrates_with_actor_turn_and_replay():
                     actors=(ActorBinding("A", Trader()),), models=missing)
     assert broken.run().status == "failed"
     assert not broken.commits
+
+
+def test_http_adapter_rejects_redirect_before_forwarding_credentials(monkeypatch):
+    import io
+    import urllib.error
+    import urllib.request
+    import urllib.response
+    from email.message import Message
+
+    seen = []
+    class Redirecting(urllib.request.HTTPSHandler):
+        def https_open(self, request):
+            seen.append(request.full_url)
+            headers = Message()
+            headers["Location"] = "https://other.example/steal"
+            status = 302 if len(seen) == 1 else 200
+            body = b'{"choices":[{"message":{"content":"{}"}}]}'
+            response = urllib.response.addinfourl(io.BytesIO(body), headers, request.full_url, status)
+            response.msg = "Found" if status == 302 else "OK"
+            return response
+
+    monkeypatch.setattr(urllib.request, "HTTPSHandler", Redirecting)
+    monkeypatch.setattr(urllib.request, "_opener", None)
+    monkeypatch.setenv("QUORUM_TEST_CREDENTIAL", "synthetic-test-value")
+    adapter = HTTPChatAdapter("https://provider.example/chat", "QUORUM_TEST_CREDENTIAL")
+    with pytest.raises(urllib.error.HTTPError):
+        adapter.complete(request(), 1)
+    assert seen == ["https://provider.example/chat"]

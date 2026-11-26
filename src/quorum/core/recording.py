@@ -165,12 +165,13 @@ class RunRecorder:
             durable_json(self.path / "result.json", codec.encode(result))
             if self.artifact_writer is not None:
                 self.artifact_writer(self.path, self.engine)
+            model_records = self.engine.models.records if self.engine.models is not None else ()
             self.manifest.update({
                 "status": result.status, "result": codec.encode(result),
                 "commit_count": self.commits.count, "commit_head": self.commits.head,
                 "model_count": self.models.count, "model_head": self.models.head,
-                "prompt_versions": sorted({r.request.prompt_version for r in self.engine._model_calls}),
-                "model_versions": sorted({r.result.model_version for r in self.engine._model_calls if r.result.model_version}),
+                "prompt_versions": sorted({r.request.prompt_version for r in model_records}),
+                "model_versions": sorted({r.result.model_version for r in model_records if r.result.model_version}),
             })
             durable_json(self.path / "manifest.json", self.manifest, replace=True)
         finally:

@@ -229,7 +229,7 @@ class Engine:
             if command.actor_id is not None:
                 return ValidationResult(accepted=False, reason_code="reserved_action")
             return ValidationResult(accepted=True)
-        return self.scenario.validate(deepcopy(self.state), command)
+        return self.scenario.validate(deepcopy(self.state), deepcopy(command))
 
     def _transition(self, command: CommandEnvelope) -> TransitionResult:
         if command.kind == "core.observe":
@@ -254,7 +254,7 @@ class Engine:
                 payload=DeliveryOutcome(message_id=command.payload.message_id, delivered=actual,
                     reason_code="delivered" if actual else target.status)),))
         if command.kind != "core.decide":
-            return self.scenario.transition(deepcopy(self.state), command)
+            return self.scenario.transition(deepcopy(self.state), deepcopy(command))
         if command.phase != Phase.DECISION or not isinstance(command.payload, DecisionTick):
             raise ValueError("invalid decision event")
         views = []
@@ -289,7 +289,7 @@ class Engine:
         try:
             while self.step():
                 pass
-            metrics = self.scenario.metrics(deepcopy(self.state), self.events)
+            metrics = self.scenario.metrics(deepcopy(self.state), deepcopy(self.events))
             if not isinstance(metrics, Record):
                 raise TypeError("scenario metrics must return a registered Record")
             self.registry.codec.dumps(metrics)

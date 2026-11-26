@@ -202,3 +202,47 @@ def test_checkout_fingerprint_includes_dependency_lock_and_source(tmp_path):
     second = code_fingerprint(tmp_path)
     module.write_text("implementation = 2", encoding="utf-8")
     assert code_fingerprint(tmp_path) != second
+
+
+@pytest.mark.parametrize("extra_response", [False, True])
+def test_failure_after_model_call_replays_and_rejects_unused_responses(tmp_path, extra_response):
+    from dataclasses import replace
+
+    from quorum.core.config import RunConfig
+    from quorum.runner import build_engine
+
+    config = RunConfig.model_validate({"scenario": "toy_transfer",
+        "engine": {"model_budget": {"max_calls": 3, "max_tokens": 1000}},
+        "actors": [{"actor_id": "A", "policy": "fake_model"}, {"actor_id": "B"}]})
+    def factory(inputs, recorded=None):
+        engine = build_engine(RunConfig.model_validate(inputs), recorded)
+        original = engine.scenario.assert_invariants
+        def fail_after_call(state):
+            original(state)
+            if engine.models.records:
+                raise ValueError("failure after provider response")
+        engine.scenario.assert_invariants = fail_after_call
+        return engine
+
+    engine = factory(config.model_dump())
+    path = tmp_path/"failed-model"
+    RunRecorder(path, engine, config.model_dump()).finish()
+    assert engine.run().status == "failed" and len(engine.models.records) == 1
+    if extra_response:
+        record = engine.models.records[0]
+        request = replace(record.request, key=replace(record.request.key, decision_index=99))
+        extra = replace(record, request=request, request_hash=engine.registry.codec.digest(request))
+        (path/"model_calls.jsonl").unlink()
+        writer = ChainWriter(path/"model_calls.jsonl", engine.registry.codec)
+        writer.append(record)
+        writer.append(extra)
+        writer.close()
+        manifest = json.loads((path/"manifest.json").read_text())
+        manifest.update(model_count=writer.count, model_head=writer.head)
+        (path/"manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        with pytest.raises(IntegrityError, match="unused"):
+            replay_run(path, engine.registry.codec, factory)
+    else:
+        restored = replay_run(path, engine.registry.codec, factory)
+        assert restored.run() == engine.run()
+        assert restored.models.adapter is None and restored.models.calls == 1

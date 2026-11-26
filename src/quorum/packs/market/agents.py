@@ -155,7 +155,7 @@ class MarketPolicy:
                 for side, price in (("buy", mid-p.spread_ticks*tick), ("sell", mid+p.spread_ticks*tick)):
                     price = max(tick, price//tick*tick)
                     resting = next((o for o in own if o.side == side), None)
-                    cash = private.account.cash-private.account.reserved_cash-private.account.collateral_cash
+                    cash = private.account.cash-private.account.reserved_cash
                     available = ((cash + (resting.price*resting.remaining if resting else 0))//price
                         if side == "buy" else position.quantity-position.reserved + (resting.remaining if resting else 0))
                     size = max(0, min(quantity, available)//lot*lot)
