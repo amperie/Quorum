@@ -14,6 +14,7 @@ from quorum.runner import (
     replay_config,
     report_experiment,
     run_config,
+    sensitivity_config,
     validate_scenario,
 )
 
@@ -21,7 +22,7 @@ from quorum.runner import (
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="quorum")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("validate", "run", "experiment"):
+    for name in ("validate", "run", "experiment", "sensitivity"):
         command = sub.add_parser(name)
         command.add_argument("--config", type=Path, required=True)
         command.add_argument("--output", type=Path)
@@ -54,6 +55,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         check_output(output)
         if args.command == "validate":
             print(json.dumps({"valid": True, "scenario": config.scenario}, sort_keys=True))
+            return 0
+        if args.command == "sensitivity":
+            print(sensitivity_config(config, output))
             return 0
         if args.command == "experiment":
             start, end = (int(v) for v in args.seeds.split(":"))

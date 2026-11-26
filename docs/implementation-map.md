@@ -31,3 +31,5 @@ Full requirements and acceptance fixtures are preserved verbatim in sources/impl
 M0 implemented: packs/market/{config,types,scenario}.py; runner.py composition; configs/market/market_cash_single.yaml; tests/market/test_market_config.py. Gate evidence: docs/progress.md.
 
 M1-M5: market/{accounting,broker,book,controls,sessions,auction,advanced,clearing,corporate}.py; tests/market/test_{broker,matching,sessions,clearing,corporate}.py. M4 adds generic terminal diagnostic transitions to core contracts/engine. Detailed gates and verification: progress.md.
+
+M6-M7: market/{margin,risk,data,agents,diagnostics}.py, latency-aware core delivery/receipts; tests/market/test_{margin,feeds_agents}.py; mandatory trading/full profiles and docs/reports/m7-* diagnostics. Gates: progress.md.

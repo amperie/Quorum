@@ -56,7 +56,9 @@ def execute(state: MarketState, incoming: Order, resting: Order, quantity: int,
         sell_order_id=seller.order_id, time_us=time, buyer_fee=bf, seller_fee=sf, fee_version=rates.fee_version,
         maker_order_id=None if auction else resting.order_id, taker_order_id=None if auction else incoming.order_id,
         auction_id=trade_id.rsplit(":auction:", 1)[0] if auction else None,
-        settlement_time_us=obligation.due_time_us)
+        settlement_time_us=obligation.due_time_us,
+        ticker=next(i.ticker or i.symbol for i in state.instruments if i.symbol == incoming.symbol),
+        unit_factor=next(i.unit_factor for i in state.instruments if i.symbol == incoming.symbol))
     pending = replace(state, trades=state.trades + (trade,), obligations=state.obligations + (obligation,),
                       statuses=tuple(replace(s, last_price=price) if s.symbol == incoming.symbol else s for s in state.statuses))
     return reserve(pending, orders, trade_id, tuple(accounts), allow_default=True)

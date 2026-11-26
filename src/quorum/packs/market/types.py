@@ -13,6 +13,7 @@ class Instrument(Record):
     reference_price: int
     issued_shares: int
     ticker: str = ""
+    unit_factor: int = 1
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -253,6 +254,59 @@ class RiskOutcome(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class DataSettings(Record):
+    public_latency_us: int = 0
+    private_latency_us: int = 0
+    depth_levels: int = 5
+    history_limit: int = 50
+
+
+@dataclass(frozen=True, kw_only=True)
+class SignalSpec(Record):
+    actor_id: str
+    noise_ticks: int
+    symbols: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
+class FundamentalValue(Record):
+    symbol: str
+    price: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class FundamentalShock(Record):
+    symbol: str
+    delta_minor: int
+    public_text: str = ""
+
+
+@dataclass(frozen=True, kw_only=True)
+class ShockSchedule(Record):
+    time_us: int
+    payload: FundamentalShock
+
+
+@dataclass(frozen=True, kw_only=True)
+class FeedTick(Record):
+    index: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class PrivateRevision(Record):
+    actor_id: str
+    revision: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class PublicAnnouncement(Record):
+    time_us: int
+    asset_id: str
+    kind: str
+    text: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class MarketSetup(Record):
     instruments: tuple[Instrument, ...]
     accounts: tuple[Account, ...]
@@ -267,6 +321,13 @@ class MarketSetup(Record):
     start_time_us: int = 0
     corporate_actions: tuple[CorporateSchedule, ...] = ()
     margin: Margin = Margin()
+    data: DataSettings = DataSettings()
+    actor_ids: tuple[str, ...] = ()
+    actor_latencies: tuple[tuple[str, int], ...] = ()
+    signal_specs: tuple[SignalSpec, ...] = ()
+    fundamentals: tuple[FundamentalValue, ...] = ()
+    shocks: tuple[ShockSchedule, ...] = ()
+    episode_id: str = "episode"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -280,6 +341,7 @@ class PriceSample(Record):
     symbol: str
     price: int
     volume: int = 0
+    unit_factor: int = 1
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -320,6 +382,7 @@ class Order(Record):
     authorized_quantity: int = 0
     filled_quantity: int = 0
     borrowed_remaining: int = 0
+    client_action_id: str | None = None
     order_type: str = "limit"
     time_in_force: str = "GTC"
     stop_price: int = 0
@@ -365,6 +428,8 @@ class Trade(Record):
     taker_order_id: str | None = None
     auction_id: str | None = None
     settlement_time_us: int = 0
+    ticker: str = ""
+    unit_factor: int = 1
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -386,6 +451,9 @@ class MarketState(Record):
     cash_loans: tuple[CashLoan, ...] = ()
     accrued_days: frozenset[int] = frozenset()
     liquidation_accounts: frozenset[str] = frozenset()
+    fundamentals: tuple[FundamentalValue, ...] = ()
+    private_revisions: tuple[PrivateRevision, ...] = ()
+    announcements: tuple[PublicAnnouncement, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -415,3 +483,85 @@ class AccrualOutcome(Record):
     day: int
     interest: int
     borrow_fees: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class DepthLevel(Record):
+    price: int
+    quantity: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class PublicAsset(Record):
+    asset_id: str
+    ticker: str
+    phase: str
+    tick_size: int
+    lot_size: int
+    unit_factor: int
+    last_price: int
+    bids: tuple[DepthLevel, ...]
+    asks: tuple[DepthLevel, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PublicTrade(Record):
+    time_us: int
+    asset_id: str
+    ticker: str
+    price: int
+    quantity: int
+    unit_factor: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class PublicSnapshot(Record):
+    time_us: int
+    assets: tuple[PublicAsset, ...]
+    trades: tuple[PublicTrade, ...]
+    samples: tuple[PriceSample, ...]
+    announcements: tuple[PublicAnnouncement, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class OwnOrder(Record):
+    order_id: str
+    client_action_id: str | None
+    asset_id: str
+    side: str
+    price: int
+    remaining: int
+    filled_quantity: int
+    status: str
+    order_type: str
+    time_in_force: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class OwnVolume(Record):
+    asset_id: str
+    bought: int
+    sold: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class PrivateSnapshot(Record):
+    time_us: int
+    revision: int
+    account: Account
+    orders: tuple[OwnOrder, ...]
+    volumes: tuple[OwnVolume, ...]
+    stock_loans: tuple[StockLoan, ...]
+    cash_loans: tuple[CashLoan, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class ValueSignal(Record):
+    time_us: int
+    values: tuple[FundamentalValue, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class Reenter(Record):
+    cancel_order_id: str
+    order: Submit

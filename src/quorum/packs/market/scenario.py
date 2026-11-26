@@ -21,6 +21,7 @@ from quorum.packs.market import (
     broker,
     clearing,
     corporate,
+    data,
     margin,
     risk,
     sessions,
@@ -40,7 +41,9 @@ from quorum.packs.market.types import (
 )
 
 
-def setup(config: MarketConfig, interval_us: int) -> MarketSetup:
+def setup(config: MarketConfig, interval_us: int, actor_ids: tuple[str, ...] = (),
+          signal_specs: tuple[types.SignalSpec, ...] = (), episode_id: str = "episode",
+          actor_latencies: tuple[tuple[str, int], ...] = ()) -> MarketSetup:
     corporate_types: dict[str, type[Record]] = {"dividend_record": types.DividendRecord,
         "split": types.Split, "delist": types.Delist, "symbol_change": types.SymbolChange, "status": types.StatusChange}
     corporate_actions = []
@@ -69,6 +72,12 @@ def setup(config: MarketConfig, interval_us: int) -> MarketSetup:
         calendar=types.Calendar(**{**config.calendar.model_dump(), "nontrading_days": tuple(config.calendar.nontrading_days)}),
         clearing=types.Clearing(**config.clearing.model_dump()),
         corporate_actions=tuple(corporate_actions),
+        data=types.DataSettings(**config.data.model_dump()), actor_ids=tuple(sorted(actor_ids)),
+        signal_specs=signal_specs, episode_id=episode_id, actor_latencies=actor_latencies,
+        fundamentals=tuple(types.FundamentalValue(symbol=i.symbol, price=i.fundamental_price_minor or i.reference_price_minor)
+                           for i in config.instruments),
+        shocks=tuple(types.ShockSchedule(time_us=shock.time_us,
+            payload=types.FundamentalShock(**shock.model_dump(exclude={"time_us"}))) for shock in config.fundamental_shocks),
         margin=types.Margin(enabled=config.broker.margin_enabled, short_selling=config.broker.short_selling,
             cash_lender_id=config.broker.cash_lender_id, interest_annual_bps=config.broker.interest_annual_bps,
             borrow_fee_annual_bps=config.broker.borrow_fee_annual_bps, recall_grace_us=config.broker.recall_grace_us),
@@ -80,6 +89,8 @@ class MarketScenario:
         self.context = context
         params = replace(cast(MarketSetup, config), start_time_us=context.start_time_us)
         return MarketState(setup=params, instruments=params.instruments, accounts=params.accounts,
+                           fundamentals=params.fundamentals,
+                           private_revisions=tuple(types.PrivateRevision(actor_id=a) for a in params.actor_ids),
                            statuses=tuple(types.MarketStatus(symbol=i.symbol, reference_price=i.reference_price, last_price=i.reference_price,
                                phase="continuous" if params.calendar.mode == "continuous" else "closed" if 0 in params.calendar.nontrading_days else "pre_open")
                                for i in params.instruments))
@@ -93,17 +104,30 @@ class MarketScenario:
                                                  self.context.end_time_us, interval))) + sessions.schedule(current, self.context.start_time_us, self.context.end_time_us) + tuple(
             ScheduledRequest(due_time_us=a.time_us, phase=Phase.SESSION if a.kind == "market.status" else Phase.CONTROL,
                              kind=a.kind, payload=a.payload)
-            for a in current.setup.corporate_actions) + risk.schedule(current, self.context.start_time_us, self.context.end_time_us)
+            for a in current.setup.corporate_actions) + risk.schedule(current, self.context.start_time_us, self.context.end_time_us) + tuple(
+            ScheduledRequest(due_time_us=shock.time_us, phase=Phase.CONTROL, kind="market.shock", payload=shock.payload)
+            for shock in current.setup.shocks) + ((ScheduledRequest(due_time_us=self.context.start_time_us,
+                phase=Phase.CONTROL, kind="market.feed", payload=types.FeedTick()),) if current.setup.actor_ids else ())
 
     def view_for(self, state: Record, actor_id: str, as_of: int) -> AgentView:
-        current = cast(MarketState, state)
-        account = next(a for a in current.accounts if a.account_id == actor_id)
-        return AgentView(actor_id=actor_id, as_of_time_us=as_of,
-                         private_data=(account,) + tuple(o for o in current.orders if o.account_id == actor_id) +
-                         tuple(loan for loan in current.stock_loans if actor_id in {loan.lender, loan.borrower}) +
-                         tuple(loan for loan in current.cash_loans if actor_id in {loan.lender, loan.borrower}))
+        if actor_id not in {a.account_id for a in cast(MarketState, state).accounts}:
+            raise ValueError("unknown account")
+        # All observations, including private account changes, arrive via core delivery.
+        return AgentView(actor_id=actor_id, as_of_time_us=as_of)
 
     def validate(self, state: Record, command: CommandEnvelope) -> ValidationResult:
+        if command.kind in {"market.feed", "market.shock"}:
+            valid = command.actor_id is None
+            if isinstance(command.payload, types.FundamentalShock):
+                valid = valid and command.payload.symbol in {i.symbol for i in cast(MarketState, state).instruments}
+            return ValidationResult(accepted=valid, reason_code="invalid_environment_command")
+        if command.kind == "market.reenter":
+            reentry = cast(types.Reenter, command.payload)
+            try:
+                broker.apply(cast(MarketState, state), replace(command, kind="market.cancel", payload=types.Cancel(order_id=reentry.cancel_order_id)))
+            except ValueError as error:
+                return ValidationResult(accepted=False, reason_code=str(error))
+            return ValidationResult(accepted=True)
         if command.kind == "market.recall":
             request_recall = cast(types.Recall, command.payload)
             loan = next((v for v in cast(MarketState, state).stock_loans if v.loan_id == request_recall.loan_id), None)
@@ -158,7 +182,26 @@ class MarketScenario:
         current = cast(MarketState, state)
         events: list[DomainEvent] = []
         extra_requests: tuple[ScheduledRequest, ...] = ()
-        if command.kind == "market.sample":
+        if command.kind == "market.feed":
+            updated = current
+        elif command.kind == "market.shock":
+            shock = cast(types.FundamentalShock, command.payload)
+            values = tuple(replace(v, price=v.price+shock.delta_minor) if v.symbol == shock.symbol else v for v in current.fundamentals)
+            if any(v.price <= 0 for v in values):
+                raise ValueError("nonpositive fundamental value")
+            news = (types.PublicAnnouncement(time_us=command.due_time_us, asset_id=shock.symbol,
+                kind="official_news", text=shock.public_text),) if shock.public_text else ()
+            updated = replace(current, fundamentals=values, announcements=current.announcements+news)
+        elif command.kind == "market.reenter":
+            reentry = cast(types.Reenter, command.payload)
+            updated, cancellation = broker.apply(current, replace(command, kind="market.cancel", payload=types.Cancel(order_id=reentry.cancel_order_id)))
+            events.append(DomainEvent(kind="market.order", payload=cancellation))
+            # A committed cancellation and its private receipt precede the new arrival.
+            latency = next((v for actor, v in current.setup.actor_latencies if actor == command.actor_id), current.setup.gateway_latency_us)
+            due = command.due_time_us + max(1, current.setup.data.private_latency_us) + max(1, latency)
+            extra_requests = (ScheduledRequest(due_time_us=due, phase=Phase.ACTION, kind="market.submit",
+                payload=reentry.order, actor_id=command.actor_id, client_action_id=command.command_id+":reentry"),)
+        elif command.kind == "market.sample":
             sampled = self.sample(current, command)
             updated = cast(MarketState, sampled.next_state)
             events.extend(sampled.events)
@@ -188,6 +231,10 @@ class MarketScenario:
                 else:
                     updated, outcome_corporate = corporate.apply(current, command.payload, command.due_time_us)
                     events.append(DomainEvent(kind="market.corporate", payload=outcome_corporate))
+                    if outcome_corporate.detail != "already_applied":
+                        updated = replace(updated, announcements=updated.announcements + (types.PublicAnnouncement(
+                            time_us=command.due_time_us, asset_id=outcome_corporate.symbol,
+                            kind=outcome_corporate.kind, text=outcome_corporate.detail),))
             except ValueError as error:
                 reason = "corporate_action_failed: " + str(error)
                 return TransitionResult(next_state=current, failure_reason=reason,
@@ -244,11 +291,12 @@ class MarketScenario:
             due = command.due_time_us + (1 if command.phase > Phase.ACTION else 0)
             extra_requests += tuple(ScheduledRequest(due_time_us=due, phase=Phase.ACTION, kind="market.risk",
                 payload=types.RiskCheck(account_id=a.account_id)) for a in updated.accounts if a.margin_enabled)
-        return TransitionResult(next_state=updated, events=tuple(events),
+        updated, publications = data.publish(current, updated, command, self.context.seed)
+        return TransitionResult(next_state=updated, events=tuple(events) + publications,
                                 scheduled_requests=pending + settlement_requests + claim_requests + extra_requests)
 
     def sample(self, current: MarketState, command: CommandEnvelope) -> TransitionResult:
-        samples = tuple(PriceSample(time_us=command.due_time_us, symbol=i.symbol, price=book.reference(current, i.symbol),
+        samples = tuple(PriceSample(time_us=command.due_time_us, symbol=i.symbol, price=book.reference(current, i.symbol), unit_factor=i.unit_factor,
                             volume=sum(t.quantity for t in current.trades if t.symbol == i.symbol
                                 and command.due_time_us - current.setup.sample_interval_us < t.time_us <= command.due_time_us))
                         for i in current.instruments)
@@ -338,3 +386,6 @@ def register(registry: Registry) -> None:
     registry.event("market.accrued", types.AccrualOutcome)
     registry.event("market.risk_outcome", types.RiskOutcome)
     registry.event("market.claim_defaulted", types.CashClaim)
+    registry.action("market.feed", types.FeedTick)
+    registry.action("market.shock", types.FundamentalShock)
+    registry.action("market.reenter", types.Reenter)

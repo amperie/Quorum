@@ -103,5 +103,6 @@ def test_private_view_contains_only_own_account():
     engine = build_engine(RunConfig.model_validate(data))
     view = engine.scenario.view_for(engine.state, "owner", 0)
     assert view.public_data == ()
-    assert len(view.private_data) == 1
-    assert view.private_data[0].account_id == "owner"
+    assert view.private_data == ()  # Nothing bypasses the delivery router.
+    from quorum.packs.market.data import private_snapshot
+    assert private_snapshot(engine.state, "owner").account.account_id == "owner"

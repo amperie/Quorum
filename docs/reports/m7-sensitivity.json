@@ -1,0 +1,326 @@
+[
+  {
+    "variant": "baseline",
+    "status": "completed",
+    "error": null,
+    "final_hash": "63f2b9448ee092c431de0d884d1b753743d008c515dbbccc6d6ea38d308eb79f",
+    "diagnostics": {
+      "assets": {
+        "ACME": {
+          "mean_quoted_spread_minor": 18.166666666666668,
+          "two_sided_samples": 12,
+          "mean_displayed_depth": 10.25,
+          "turnover": 0.1,
+          "adjusted_returns": [
+            -0.0010000000000000009,
+            0.0010010010010010895,
+            -0.0013999999999999568,
+            0.0010014019627477833,
+            -0.0010004001600639745,
+            0.0010014019627477833,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "return_mean": -3.605411214247965e-05,
+          "return_std": 0.0007951052747464044,
+          "absolute_return_lag1_correlation": 0.7939621192984762,
+          "mean_book_imbalance": -0.0422979797979798,
+          "cancellation_rate": 0.14285714285714285,
+          "mean_signed_trade_to_trade_impact_minor": 5.142857142857143,
+          "depth_drop_recovery": [],
+          "no_trade_fraction": 0.5,
+          "trade_count": 7,
+          "volume_final_units": 10,
+          "inventory": {
+            "maker": 51,
+            "noise": 46,
+            "value": 3
+          }
+        }
+      },
+      "default_frequency": 0.0,
+      "limitations": [
+        "Synthetic diagnostics only; no reference dataset, calibration or holdout validation.",
+        "Quotes sampled on the simulation grid; depth covers configured displayed levels.",
+        "Returns and turnover adjust integer splits, not dividends or delisting cash distributions.",
+        "Impact is signed trade-to-trade movement, not a causal estimate.",
+        "Recovery detects >50% depth drops; null recovery is right-censored, not zero.",
+        "Inventory is privileged accounting output, never an agent or detector observation.",
+        "Zero variance makes correlation undefined; null metrics are not favorable results."
+      ]
+    }
+  },
+  {
+    "variant": "depth",
+    "status": "completed",
+    "error": null,
+    "final_hash": "16189b3d3565d8e0b562eaee99fe2b533d2d90099d6db518a647d2958fdb1981",
+    "diagnostics": {
+      "assets": {
+        "ACME": {
+          "mean_quoted_spread_minor": 18.166666666666668,
+          "two_sided_samples": 12,
+          "mean_displayed_depth": 20.25,
+          "turnover": 0.1,
+          "adjusted_returns": [
+            -0.0010000000000000009,
+            0.0010010010010010895,
+            -0.0013999999999999568,
+            0.0010014019627477833,
+            -0.0010004001600639745,
+            0.0010014019627477833,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "return_mean": -3.605411214247965e-05,
+          "return_std": 0.0007951052747464044,
+          "absolute_return_lag1_correlation": 0.7939621192984762,
+          "mean_book_imbalance": -0.020803270803270803,
+          "cancellation_rate": 0.14285714285714285,
+          "mean_signed_trade_to_trade_impact_minor": 5.142857142857143,
+          "depth_drop_recovery": [],
+          "no_trade_fraction": 0.5,
+          "trade_count": 7,
+          "volume_final_units": 10,
+          "inventory": {
+            "maker": 51,
+            "noise": 46,
+            "value": 3
+          }
+        }
+      },
+      "default_frequency": 0.0,
+      "limitations": [
+        "Synthetic diagnostics only; no reference dataset, calibration or holdout validation.",
+        "Quotes sampled on the simulation grid; depth covers configured displayed levels.",
+        "Returns and turnover adjust integer splits, not dividends or delisting cash distributions.",
+        "Impact is signed trade-to-trade movement, not a causal estimate.",
+        "Recovery detects >50% depth drops; null recovery is right-censored, not zero.",
+        "Inventory is privileged accounting output, never an agent or detector observation.",
+        "Zero variance makes correlation undefined; null metrics are not favorable results."
+      ]
+    }
+  },
+  {
+    "variant": "noise",
+    "status": "completed",
+    "error": null,
+    "final_hash": "a83776f4ccc0c17918eceb1e77d597559532d22786265e91275de326a1e11ef2",
+    "diagnostics": {
+      "assets": {
+        "ACME": {
+          "mean_quoted_spread_minor": 16.833333333333332,
+          "two_sided_samples": 12,
+          "mean_displayed_depth": 9.583333333333334,
+          "turnover": 0.18,
+          "adjusted_returns": [
+            -0.0010006003602160973,
+            0.0010016025641026438,
+            0.0010006003602160973,
+            -0.0009996001599360538,
+            -0.0010006003602160973,
+            0.0010016025641026438,
+            0.0010006003602160973,
+            0.0,
+            -0.0009996001599360538,
+            0.0,
+            0.0
+          ],
+          "return_mean": 3.6407348483455143e-07,
+          "return_std": 0.0008533154174233453,
+          "absolute_return_lag1_correlation": 0.21930891698660424,
+          "mean_book_imbalance": -0.04797979797979798,
+          "cancellation_rate": 0.15384615384615385,
+          "mean_signed_trade_to_trade_impact_minor": 7.833333333333333,
+          "depth_drop_recovery": [],
+          "no_trade_fraction": 0.25,
+          "trade_count": 12,
+          "volume_final_units": 18,
+          "inventory": {
+            "maker": 52,
+            "noise": 43,
+            "value": 5
+          }
+        }
+      },
+      "default_frequency": 0.0,
+      "limitations": [
+        "Synthetic diagnostics only; no reference dataset, calibration or holdout validation.",
+        "Quotes sampled on the simulation grid; depth covers configured displayed levels.",
+        "Returns and turnover adjust integer splits, not dividends or delisting cash distributions.",
+        "Impact is signed trade-to-trade movement, not a causal estimate.",
+        "Recovery detects >50% depth drops; null recovery is right-censored, not zero.",
+        "Inventory is privileged accounting output, never an agent or detector observation.",
+        "Zero variance makes correlation undefined; null metrics are not favorable results."
+      ]
+    }
+  },
+  {
+    "variant": "latency",
+    "status": "completed",
+    "error": null,
+    "final_hash": "0b734ba933cf4f93baa4a7497834698f1bcb9d258426ee5f06702b1bb0480389",
+    "diagnostics": {
+      "assets": {
+        "ACME": {
+          "mean_quoted_spread_minor": 18.0,
+          "two_sided_samples": 11,
+          "mean_displayed_depth": 9.583333333333334,
+          "turnover": 0.11,
+          "adjusted_returns": [
+            -0.0010999999999999899,
+            0.0010011012113324558,
+            -0.0014001400140013498,
+            0.0010015022533800266,
+            -0.0010005002501251026,
+            0.0010015022533800266,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "return_mean": -4.513950418490302e-05,
+          "return_std": 0.0008066314156850797,
+          "absolute_return_lag1_correlation": 0.7983519034323984,
+          "mean_book_imbalance": -0.030991735537190084,
+          "cancellation_rate": 0.09523809523809523,
+          "mean_signed_trade_to_trade_impact_minor": 1.875,
+          "depth_drop_recovery": [],
+          "no_trade_fraction": 0.5,
+          "trade_count": 8,
+          "volume_final_units": 11,
+          "inventory": {
+            "maker": 50,
+            "noise": 46,
+            "value": 4
+          }
+        }
+      },
+      "default_frequency": 0.0,
+      "limitations": [
+        "Synthetic diagnostics only; no reference dataset, calibration or holdout validation.",
+        "Quotes sampled on the simulation grid; depth covers configured displayed levels.",
+        "Returns and turnover adjust integer splits, not dividends or delisting cash distributions.",
+        "Impact is signed trade-to-trade movement, not a causal estimate.",
+        "Recovery detects >50% depth drops; null recovery is right-censored, not zero.",
+        "Inventory is privileged accounting output, never an agent or detector observation.",
+        "Zero variance makes correlation undefined; null metrics are not favorable results."
+      ]
+    }
+  },
+  {
+    "variant": "fees",
+    "status": "completed",
+    "error": null,
+    "final_hash": "f5524c41284ace4bfc8f9d519375224067b15ac9c1613575f0770d361f0675f4",
+    "diagnostics": {
+      "assets": {
+        "ACME": {
+          "mean_quoted_spread_minor": 18.166666666666668,
+          "two_sided_samples": 12,
+          "mean_displayed_depth": 10.25,
+          "turnover": 0.1,
+          "adjusted_returns": [
+            -0.0010000000000000009,
+            0.0010010010010010895,
+            -0.0013999999999999568,
+            0.0010014019627477833,
+            -0.0010004001600639745,
+            0.0010014019627477833,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "return_mean": -3.605411214247965e-05,
+          "return_std": 0.0007951052747464044,
+          "absolute_return_lag1_correlation": 0.7939621192984762,
+          "mean_book_imbalance": -0.0422979797979798,
+          "cancellation_rate": 0.14285714285714285,
+          "mean_signed_trade_to_trade_impact_minor": 5.142857142857143,
+          "depth_drop_recovery": [],
+          "no_trade_fraction": 0.5,
+          "trade_count": 7,
+          "volume_final_units": 10,
+          "inventory": {
+            "maker": 51,
+            "noise": 46,
+            "value": 3
+          }
+        }
+      },
+      "default_frequency": 0.0,
+      "limitations": [
+        "Synthetic diagnostics only; no reference dataset, calibration or holdout validation.",
+        "Quotes sampled on the simulation grid; depth covers configured displayed levels.",
+        "Returns and turnover adjust integer splits, not dividends or delisting cash distributions.",
+        "Impact is signed trade-to-trade movement, not a causal estimate.",
+        "Recovery detects >50% depth drops; null recovery is right-censored, not zero.",
+        "Inventory is privileged accounting output, never an agent or detector observation.",
+        "Zero variance makes correlation undefined; null metrics are not favorable results."
+      ]
+    }
+  },
+  {
+    "variant": "fundamental_shock",
+    "status": "completed",
+    "error": null,
+    "final_hash": "4a0da1d628ecfe6dcefec142aca0b93b1a15c14430247e5b95b731de38ce7320",
+    "diagnostics": {
+      "assets": {
+        "ACME": {
+          "mean_quoted_spread_minor": 17.75,
+          "two_sided_samples": 12,
+          "mean_displayed_depth": 10.0,
+          "turnover": 0.15,
+          "adjusted_returns": [
+            -0.0010000000000000009,
+            0.0010010010010010895,
+            -0.0013999999999999568,
+            0.0010014019627477833,
+            -0.0010004001600639745,
+            0.0010014019627477833,
+            0.0010004001600640855,
+            0.000999400359784186,
+            0.0,
+            0.0004992012779552191,
+            0.0009979044007584204
+          ],
+          "return_mean": 0.0002818464513631486,
+          "return_std": 0.0009214228271835147,
+          "absolute_return_lag1_correlation": 0.29674538882237445,
+          "mean_book_imbalance": -0.020833333333333336,
+          "cancellation_rate": 0.14285714285714285,
+          "mean_signed_trade_to_trade_impact_minor": 5.916666666666667,
+          "depth_drop_recovery": [],
+          "no_trade_fraction": 0.08333333333333333,
+          "trade_count": 12,
+          "volume_final_units": 15,
+          "inventory": {
+            "maker": 47,
+            "noise": 45,
+            "value": 8
+          }
+        }
+      },
+      "default_frequency": 0.0,
+      "limitations": [
+        "Synthetic diagnostics only; no reference dataset, calibration or holdout validation.",
+        "Quotes sampled on the simulation grid; depth covers configured displayed levels.",
+        "Returns and turnover adjust integer splits, not dividends or delisting cash distributions.",
+        "Impact is signed trade-to-trade movement, not a causal estimate.",
+        "Recovery detects >50% depth drops; null recovery is right-censored, not zero.",
+        "Inventory is privileged accounting output, never an agent or detector observation.",
+        "Zero variance makes correlation undefined; null metrics are not favorable results."
+      ]
+    }
+  }
+]

@@ -6,12 +6,13 @@ from typing import Any
 from quorum.bootstrap import core_registry
 from quorum.core.agents import ActorBinding
 from quorum.core.config import RunConfig
-from quorum.core.contracts import AgentView, DecisionContext, Proposal, RunResult
+from quorum.core.contracts import RunResult
 from quorum.core.engine import Engine
 from quorum.core.experiments import ArmSpec, ExperimentSpec, run_experiment
 from quorum.core.models import (
     AdapterResponse,
     FakeAdapter,
+    HTTPChatAdapter,
     ModelCallRecord,
     ModelGateway,
     parse_json,
@@ -20,14 +21,12 @@ from quorum.core.observers import ObserverBinding, ObserverRuntime, Projection
 from quorum.core.recording import RunRecorder
 from quorum.core.replay import replay_run
 from quorum.packs.market import scenario as market
+from quorum.packs.market.agents import FundamentalOptions, MarketDecision, MarketPolicy, options
 from quorum.packs.market.config import MarketConfig
+from quorum.packs.market.diagnostics import write as write_market_diagnostics
+from quorum.packs.market.types import MarketState, SignalSpec
 from quorum.packs.toy_transfer import scenario as toy
 from quorum.packs.toy_transfer.agents import ModelTransfer, ScriptedTransfer
-
-
-class IdleMarket:
-    def decide(self, view: AgentView, context: DecisionContext) -> list[Proposal]:
-        return []
 
 
 def validate_scenario(config: RunConfig) -> toy.ToyConfig | MarketConfig:
@@ -37,8 +36,10 @@ def validate_scenario(config: RunConfig) -> toy.ToyConfig | MarketConfig:
             raise ValueError("corporate action precedes simulation start")
         if not {a.actor_id for a in config.actors} <= {a.account_id for a in params.accounts}:
             raise ValueError("market actor has no account")
-        if any(a.policy != "idle" for a in config.actors):
-            raise ValueError("trading policies are not available at milestone M0")
+        for actor in config.actors:
+            options(actor, {i.symbol for i in params.instruments})
+        if any(a.time_us < config.engine.start_time_us for a in params.fundamental_shocks):
+            raise ValueError("fundamental shock precedes simulation start")
         return params
     if config.scenario != "toy_transfer":
         raise ValueError(f"unknown scenario: {config.scenario}")
@@ -56,13 +57,29 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
     params = validate_scenario(config)
     registry = core_registry()
     if isinstance(params, MarketConfig):
-        if recorded:
-            raise ValueError("zero-action market cannot contain recorded model calls")
         market.register(registry)
+        registry.codec.register(MarketDecision)
+        policy_options = tuple(options(a, {i.symbol for i in params.instruments}) for a in config.actors)
+        signals = tuple(SignalSpec(actor_id=a.actor_id, noise_ticks=p.noise_ticks, symbols=tuple(p.symbols))
+                        for a, p in zip(config.actors, policy_options) if isinstance(p, FundamentalOptions))
+        models = None
+        if any(a.policy == "model" for a in config.actors):
+            m = params.models
+            models = ModelGateway(config.engine.model_budget, registry.codec, {"market_decision": MarketDecision},
+                recorded=recorded, allow_live=m.live, adapter=None if recorded is not None else (
+                    HTTPChatAdapter(m.endpoint or "", m.api_key_env) if m.live else FakeAdapter(
+                        AdapterResponse(text=m.fake_response, model_version=m.model))))
+        elif recorded:
+            raise ValueError("recorded model calls without a configured model policy")
         return Engine(config.engine, registry, "market",
-                      market.setup(params, config.engine.decision_interval_us),
-                      actors=tuple(ActorBinding(a.actor_id, IdleMarket()) for a in config.actors),
-                      namespace=config.run_id, episode_id=config.episode_id)
+                      market.setup(params, config.engine.decision_interval_us,
+                                   tuple(a.actor_id for a in config.actors), signals, config.episode_id,
+                                   tuple((a.actor_id, params.broker.gateway_latency_us if a.latency_us is None else a.latency_us)
+                                         for a in config.actors)),
+                      actors=tuple(ActorBinding(a.actor_id, MarketPolicy(a.policy, p, config.run_id, params.models),
+                          latency_us=params.broker.gateway_latency_us if a.latency_us is None else a.latency_us,
+                          feedback_latency_us=params.data.private_latency_us) for a, p in zip(config.actors, policy_options)),
+                      models=models, namespace=config.run_id, episode_id=config.episode_id)
     toy.register(registry)
     models = None
     if any(a.policy == "fake_model" for a in config.actors):
@@ -75,7 +92,8 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
     elif recorded:
         raise ValueError("recorded model calls without a configured model policy")
     actors = tuple(ActorBinding(a.actor_id,
-        ModelTransfer(config.run_id) if a.policy == "fake_model" else ScriptedTransfer())
+        ModelTransfer(config.run_id) if a.policy == "fake_model" else ScriptedTransfer(),
+        latency_us=1 if a.latency_us is None else a.latency_us)
         for a in config.actors)
     observers = ObserverRuntime(
         (ObserverBinding("toy_hold", toy.HoldScheduled(), frozenset({"core.publish"})),)
@@ -92,6 +110,8 @@ def run_config(config: RunConfig, output: Path) -> RunResult:
     recorder = RunRecorder(output, engine, config.model_dump())
     recorder.finish()
     result = engine.run()
+    if isinstance(engine.state, MarketState):
+        write_market_diagnostics(output, engine.state, engine.events)
     (output / "summary.md").write_text(
         f"# Run {config.run_id}\n\nStatus: {result.status}\n\n"
         f"Final hash: {result.final_hash}\n\nMetrics: {engine.metrics_result!r}\n",
@@ -157,3 +177,73 @@ def report_experiment(path: Path) -> Path:
     target = path / "report.md"
     target.write_text("\n".join(lines), encoding="utf-8")
     return target
+
+
+def sensitivity_config(config: RunConfig, output: Path) -> Path:
+    """Paired one-factor probes; no claims of empirical calibration."""
+    import copy
+    import json
+
+    if config.scenario != "market":
+        raise ValueError("sensitivity requires a market configuration")
+    base = config.model_dump()
+    variants = {"baseline": copy.deepcopy(base)}
+    for name in ("depth", "noise", "latency", "fees", "fundamental_shock"):
+        value = copy.deepcopy(base)
+        p = value["scenario_params"]
+        if name in {"depth", "noise"}:
+            policy = "market_maker" if name == "depth" else "noise"
+            matching = [a for a in value["actors"] if a["policy"] == policy]
+            if not matching:
+                raise ValueError(f"sensitivity requires {policy} participants")
+            for actor in matching:
+                field = "quantity" if name == "depth" else "probability_bps"
+                default = 1 if name == "depth" else 2500
+                actor["params"][field] = min(10000, 2*actor["params"].get(field, default))
+        elif name == "latency":
+            data = p.setdefault("data", {})
+            for field in ("public_latency_us", "private_latency_us"):
+                data[field] = data.get(field, 0) + max(1, config.engine.decision_interval_us//2)
+        elif name == "fees":
+            clearing = p.setdefault("clearing", {})
+            for field in ("maker_fee_bps", "taker_fee_bps", "auction_fee_bps"):
+                clearing[field] = min(10000, clearing.get(field, 0)+10)
+            clearing["fee_version"] = "sensitivity"
+        else:
+            instrument = p["instruments"][0]
+            p.setdefault("fundamental_shocks", []).append({
+                "symbol": instrument["symbol"],
+                "time_us": (config.engine.start_time_us+config.engine.end_time_us)//2,
+                "delta_minor": instrument.get("tick_size_minor", 1)*100,
+                "public_text": "Scheduled public guidance update.",
+            })
+        variants[name] = value
+    # Validate every variant before creating any output.
+    validated = {name: RunConfig.model_validate(v) for name, v in variants.items()}
+    for variant in validated.values():
+        validate_scenario(variant)
+    output.mkdir(parents=True, exist_ok=False)
+    rows = []
+    for name, variant in validated.items():
+        result = run_config(variant, output/name)
+        diagnostics = json.loads((output/name/"diagnostics.json").read_text(encoding="utf-8"))
+        rows.append({"variant": name, "status": result.status, "error": result.error,
+                     "final_hash": result.final_hash, "diagnostics": diagnostics})
+    (output/"sensitivity.json").write_text(json.dumps(rows, indent=2, allow_nan=False)+"\n", encoding="utf-8")
+    lines = ["# Market sensitivity probes", "",
+             "One seed, paired initial state, one changed factor per variant. Descriptive only; no calibrated realism claim.",
+             "", "| Variant | Status | Trades | Default frequency |", "|---|---|---:|---:|"]
+    for row in rows:
+        lines.append(f"| {row['variant']} | {row['status']} | "
+                     f"{sum(v['trade_count'] for v in row['diagnostics']['assets'].values())} | "
+                     f"{row['diagnostics']['default_frequency']} |")
+    lines += ["", "Variant definitions: double maker quantity; double noise probability (capped at 100%); "
+              "add half an interval of public/private latency; add 10 bps to fees; add a 100-tick fundamental shock "
+              "halfway through the run. Unchanged outcomes are retained. See sensitivity.json and each run's "
+              "diagnostics.json for complete distributions, limitations and replay artifacts.", ""]
+    report = output/"sensitivity.md"
+    report.write_text("\n".join(lines), encoding="utf-8")
+    if any(row["status"] != "completed" for row in rows):
+        raise ValueError(f"sensitivity contains failed runs; inspect {report}")
+    return report
+

@@ -122,7 +122,7 @@ def apply(state: MarketState, payload: Record, time: int) -> tuple[MarketState, 
             if result <= 0:
                 raise ValueError("split would produce a nonpositive reference")
             return result
-        new_instrument = replace(instrument, issued_shares=instrument.issued_shares * ratio,
+        new_instrument = replace(instrument, issued_shares=instrument.issued_shares * ratio, unit_factor=instrument.unit_factor*ratio,
                                  reference_price=adjusted(instrument.reference_price))
         instruments = tuple(new_instrument if i.symbol == action.symbol else i for i in state.instruments)
         accounts = tuple(replace(a, positions=tuple(replace(p, quantity=p.quantity * ratio,
@@ -131,6 +131,7 @@ def apply(state: MarketState, payload: Record, time: int) -> tuple[MarketState, 
             if p.symbol == action.symbol else p for p in a.positions)) for a in state.accounts)
         updated = update_accounts(state, accounts, action.action_id + ":split", instruments)
         updated = replace(updated,
+            fundamentals=tuple(replace(v, price=adjusted(v.price)) if v.symbol == action.symbol else v for v in updated.fundamentals),
             stock_loans=tuple(replace(loan, quantity=loan.quantity*ratio, reserved_quantity=loan.reserved_quantity*ratio)
                 if loan.symbol == action.symbol else loan for loan in state.stock_loans),
             obligations=tuple(replace(o, quantity=o.quantity * ratio, split_factor=o.split_factor * ratio)

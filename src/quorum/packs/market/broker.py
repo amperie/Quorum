@@ -102,7 +102,7 @@ def apply(state: MarketState, command: CommandEnvelope, *, liquidation: bool = F
         order = Order(order_id=command.command_id, account_id=command.actor_id,
             symbol=instrument.symbol, side=request.side, price=request.price, remaining=request.quantity,
             priority=command.sequence, arrival_time_us=command.due_time_us,
-            original_quantity=request.quantity, authorized_quantity=request.quantity,
+            original_quantity=request.quantity, authorized_quantity=request.quantity, client_action_id=command.client_action_id,
             order_type=request.order_type, time_in_force=request.time_in_force,
             stop_price=request.stop_price, post_only=request.post_only,
             status="dormant" if request.order_type.startswith("stop_") else "open")

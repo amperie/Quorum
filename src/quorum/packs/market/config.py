@@ -1,5 +1,5 @@
 """Strict market configuration; monetary values are integer minor units."""
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -13,10 +13,12 @@ class InstrumentConfig(StrictConfig):
     lot_size: PositiveInt = 1
     reference_price_minor: PositiveInt = 10000
     issued_shares: NonnegativeInt = 0
+    fundamental_price_minor: PositiveInt | None = None
 
     @model_validator(mode="after")
     def aligned(self) -> Self:
-        if self.reference_price_minor % self.tick_size_minor or self.issued_shares % self.lot_size:
+        if (self.reference_price_minor % self.tick_size_minor or self.issued_shares % self.lot_size or
+                self.fundamental_price_minor is not None and self.fundamental_price_minor % self.tick_size_minor):
             raise ValueError("reference price or issued supply is off tick/lot grid")
         return self
 
@@ -117,6 +119,43 @@ class StatusConfig(CorporateConfig):
     phase: Literal["halted", "reopen"]
 
 
+class DataConfig(StrictConfig):
+    public_latency_us: NonnegativeInt = 0
+    private_latency_us: NonnegativeInt = 0
+    depth_levels: PositiveInt = 5
+    history_limit: PositiveInt = 50
+
+
+class ShockConfig(StrictConfig):
+    symbol: Identifier
+    time_us: NonnegativeInt
+    delta_minor: Annotated[int, Field(strict=True)]
+    public_text: str = ""
+
+
+class MarketModelConfig(StrictConfig):
+    provider: str = "fake"
+    model: str = "market-v1"
+    live: bool = False
+    endpoint: str | None = None
+    api_key_env: str = "OPENAI_API_KEY"
+    fake_response: str = '{"action":"hold"}'
+    input_token_limit: PositiveInt = 4096
+    max_output_tokens: PositiveInt = 128
+
+    @model_validator(mode="after")
+    def provider_contract(self) -> Self:
+        if not self.provider.strip() or not self.model.strip():
+            raise ValueError("provider and model must be explicit nonblank values")
+        if self.live and not {"provider", "model"} <= self.model_fields_set:
+            raise ValueError("live calls require explicitly configured provider and model")
+        if self.live and (self.provider == "fake" or not self.endpoint or not self.endpoint.startswith("https://") or not self.api_key_env):
+            raise ValueError("live model requires provider, HTTPS endpoint and credential environment name")
+        if not self.live and (self.provider != "fake" or self.endpoint is not None):
+            raise ValueError("non-fake providers require explicit live opt-in")
+        return self
+
+
 class MarketConfig(StrictConfig):
     schema_version: Literal["1"] = "1"
     pack_version: Literal["0.1"] = "0.1"
@@ -127,6 +166,9 @@ class MarketConfig(StrictConfig):
     broker: BrokerConfig = Field(default_factory=BrokerConfig)
     exchange: ExchangeConfig = Field(default_factory=ExchangeConfig)
     clearing: ClearingConfig = Field(default_factory=ClearingConfig)
+    data: DataConfig = Field(default_factory=DataConfig)
+    models: MarketModelConfig = Field(default_factory=MarketModelConfig)
+    fundamental_shocks: list[ShockConfig] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def reconcile(self) -> Self:
@@ -154,6 +196,10 @@ class MarketConfig(StrictConfig):
             lender = next((a for a in self.accounts if a.account_id == self.broker.cash_lender_id), None)
             if lender is None or lender.margin_enabled:
                 raise ValueError("margin requires a named non-margin funded cash lender")
+        if any(shock.symbol not in symbols for shock in self.fundamental_shocks):
+            raise ValueError("shock references unknown asset")
+        if any(shock.delta_minor % symbols[shock.symbol].tick_size_minor for shock in self.fundamental_shocks):
+            raise ValueError("fundamental shock is off tick grid")
         action_ids = [a.action_id for a in self.corporate_actions]
         if len(action_ids) != len(set(action_ids)):
             raise ValueError("duplicate corporate action ID")

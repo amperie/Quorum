@@ -103,6 +103,13 @@ engine:
     timeout_seconds: 30
 actors:
 - actor_id: maker
-  policy: idle
+  policy: market_maker
+  params:
+    quantity: 10
+    skew_ticks: 0
 - actor_id: trader
-  policy: idle
+  policy: noise
+  params:
+    probability_bps: 10000
+    quantity: 2
+    range_ticks: 30

@@ -33,11 +33,20 @@ class Record:
     schema_version: ClassVar[int] = 1
 
     def __post_init__(self) -> None:
-        hints = get_type_hints(type(self))
-        for field in fields(self):
-            value = getattr(self, field.name)
-            TypeAdapter(hints[field.name]).validate_python(value, strict=True)
+        for name, adapter in record_adapters(type(self)):
+            value = getattr(self, name)
+            adapter.validate_python(value, strict=True)
             immutable(value)
+
+
+_ADAPTERS: dict[type[Record], tuple[tuple[str, TypeAdapter[object]], ...]] = {}
+
+
+def record_adapters(record_type: type[Record]) -> tuple[tuple[str, TypeAdapter[object]], ...]:
+    if record_type not in _ADAPTERS:
+        hints = get_type_hints(record_type)
+        _ADAPTERS[record_type] = tuple((field.name, TypeAdapter(hints[field.name])) for field in fields(record_type))
+    return _ADAPTERS[record_type]
 
 
 class Phase(IntEnum):

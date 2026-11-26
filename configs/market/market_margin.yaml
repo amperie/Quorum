@@ -76,8 +76,31 @@ engine:
     timeout_seconds: 30
 actors:
 - actor_id: borrower
-  policy: idle
+  policy: scripted
+  params:
+    orders:
+    - decision_index: 3
+      symbol: ACME
+      side: sell
+      quantity: 10
+      price: 10000
 - actor_id: lender
-  policy: idle
+  policy: recall
+  params:
+    decision_index: 5
 - actor_id: counterparty
-  policy: idle
+  policy: scripted
+  params:
+    orders:
+    - decision_index: 2
+      symbol: ACME
+      side: buy
+      quantity: 10
+      price: 10000
+      time_in_force: GTC
+    - decision_index: 13
+      symbol: ACME
+      side: sell
+      quantity: 1
+      price: 25000
+      time_in_force: GTC

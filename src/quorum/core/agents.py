@@ -24,10 +24,23 @@ class ActorBinding:
     actor_id: str
     policy: AgentPolicy
     latency_us: int = 1
+    feedback_latency_us: int | None = None
 
     def __post_init__(self) -> None:
         if not self.actor_id or type(self.latency_us) is not int or self.latency_us < 0:
             raise ValueError("invalid actor identity or latency")
+        if self.feedback_latency_us is not None and (type(self.feedback_latency_us) is not int or self.feedback_latency_us < 0):
+            raise ValueError("invalid feedback latency")
+
+
+@dataclass(frozen=True, kw_only=True)
+class CommandReceipt(Record):
+    command_id: str
+    client_action_id: str | None
+    kind: str
+    accepted: bool
+    reason: str | None
+    time_us: int
 
 
 @dataclass(frozen=True, kw_only=True)

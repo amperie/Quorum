@@ -3,7 +3,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Protocol
 
-from quorum.core.agents import ActorBinding, DecisionTick, TurnContext, decide_all
+from quorum.core.agents import ActorBinding, CommandReceipt, DecisionTick, TurnContext, decide_all
 from quorum.core.config import EngineConfig
 from quorum.core.contracts import (
     AgentView,
@@ -142,7 +142,7 @@ class Engine:
         failure_reason = None
         next_state = self.state
         delivery = self.delivery
-        scheduled: tuple[CommandEnvelope, ...] = ()
+        pending: list[CommandEnvelope] = []
         if outcome.accepted:
             transition = self._transition(command)
             if not isinstance(transition, TransitionResult):
@@ -152,7 +152,6 @@ class Engine:
             self.registry.codec.dumps(next_state)
             self.scenario.assert_invariants(deepcopy(next_state))
             domain_events = transition.events
-            pending = []
             for request in transition.scheduled_requests:
                 self.registry.validate_payload(request.kind, request.payload)
                 pending.append(queue.schedule(request))
@@ -163,23 +162,30 @@ class Engine:
                 assert isinstance(command.payload, Deliver)
                 delivery = DeliveryStore.deliver(delivery, command.payload.message_id,
                                                  command.due_time_us)
-            for event in domain_events:
-                if event.kind == "core.publish":
-                    if not isinstance(event.payload, DeliveryEnvelope):
-                        raise TypeError("publish requires DeliveryEnvelope")
-                    message = event.payload
-                    delivery = DeliveryStore.publish(delivery, message,
-                                                     frozenset(a.actor_id for a in self.actors))
-                    pending.append(queue.schedule(ScheduledRequest(
-                        due_time_us=message.available_at, phase=Phase.DELIVERY,
-                        kind="core.deliver", payload=Deliver(message_id=message.message_id),
-                        causal_id=command.command_id,
-                    )))
-            scheduled = tuple(pending)
         else:
             domain_events = (DomainEvent(kind="rejected", payload=Rejection(
                 reason_code=outcome.reason_code or "rejected"
             )),)
+        binding = next((b for b in self.actors if b.actor_id == command.actor_id), None)
+        if binding is not None and binding.feedback_latency_us is not None:
+            available = max(command.due_time_us + binding.feedback_latency_us,
+                            command.due_time_us + (1 if command.phase >= Phase.DELIVERY else 0))
+            domain_events += (DomainEvent(kind="core.publish", payload=DeliveryEnvelope(
+                message_id=command.command_id + ":receipt", sender_id="framework",
+                recipient_ids=(binding.actor_id,), channel="private", available_at=available,
+                stream_key="receipt:"+command.kind, payload=CommandReceipt(command_id=command.command_id,
+                    client_action_id=command.client_action_id, kind=command.kind, accepted=outcome.accepted,
+                    reason=outcome.reason_code if not outcome.accepted else None, time_us=command.due_time_us))),)
+        for event in domain_events:
+            if event.kind == "core.publish":
+                if not isinstance(event.payload, DeliveryEnvelope):
+                    raise TypeError("publish requires DeliveryEnvelope")
+                message = event.payload
+                delivery = DeliveryStore.publish(delivery, message, frozenset(a.actor_id for a in self.actors))
+                pending.append(queue.schedule(ScheduledRequest(
+                    due_time_us=message.available_at, phase=Phase.DELIVERY,
+                    kind="core.deliver", payload=Deliver(message_id=message.message_id), causal_id=command.command_id)))
+        scheduled = tuple(pending)
         events = []
         sequence = self._next_event_sequence
         for event in domain_events:

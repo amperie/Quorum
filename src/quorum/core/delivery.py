@@ -13,6 +13,7 @@ class DeliveryEnvelope(Record):
     channel: Literal["public", "private"]
     available_at: int
     payload: Record
+    stream_key: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -35,7 +36,7 @@ class Deliver(Record):
 class DeliveryStore:
     @staticmethod
     def publish(state: DeliveryState, message: DeliveryEnvelope, actors: frozenset[str]) -> DeliveryState:
-        if not message.message_id or message.available_at < 0:
+        if not message.message_id or message.available_at < 0 or message.stream_key == "":
             raise ValueError("invalid message identity or availability")
         if not message.recipient_ids or len(set(message.recipient_ids)) != len(message.recipient_ids):
             raise ValueError("message recipients must be nonempty and unique")
@@ -67,6 +68,9 @@ class DeliveryStore:
                    if e.status == "delivered" and e.delivered_at is not None and e.delivered_at <= now
                    and e.message.available_at <= now
                    and actor_id in e.message.recipient_ids]
+        latest = {(m.sender_id, m.channel, m.stream_key): m.message_id for m in visible if m.stream_key is not None}
+        visible = [m for m in visible if m.stream_key is None or
+                   latest[m.sender_id, m.channel, m.stream_key] == m.message_id]
         return AgentView(
             actor_id=actor_id, as_of_time_us=now,
             public_data=tuple(m.payload for m in visible if m.channel == "public"),

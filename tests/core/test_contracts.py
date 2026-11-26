@@ -148,3 +148,11 @@ def test_reject_untyped_registration_and_mutable_nested_data(codec):
         value: float
     with pytest.raises(ValueError, match="nonfinite"):
         Number(value=float("nan"))
+
+
+def test_cached_schema_still_validates_each_new_record():
+    assert Transfer(quantity=1, recipient="B").quantity == 1
+    with pytest.raises(ValueError):
+        Transfer(quantity=True, recipient="B")
+    with pytest.raises(ValueError):
+        Transfer(quantity=1, recipient=[])

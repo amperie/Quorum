@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: M7. F0-F8 and M0-M6 accepted.
+Current: M8. F0-F8 and M0-M7 accepted.
 Order: F0Ã¢â‚¬â€œF8, then M0Ã¢â‚¬â€œM11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -189,3 +189,28 @@ The public margin capability is now implemented (off by default, explicit global
 
 ## M7 acceptance checklist — pending
 Latency-aware public/private feeds and own acknowledgments; no identities on public tape or hidden/future/role leakage; finite market makers, noise, fundamental, momentum and parent execution policies; common LLM action adapter; meaningful multi-session/two-symbol full profile with corporate actions; diagnostics and sensitivity reports; two sweeps and regression checks.
+
+### M7 implementation criteria
+Use core delivery for both market snapshots and command receipts; never expose current private state to an actor before its configured feed arrival. Public tape is anonymous and projections exclude account IDs, hidden values, future schedules and policy labels. Snapshot streams expose only the newest delivered publication while retaining audit history. Agent policies must use these delivered snapshots and the common typed actions. Fixtures will verify phase/latency boundaries, finite inventory, parent-order caps, seeded policy behavior and model no-op failures. Full profile must trade across two symbols and multiple sessions, with corporate actions and reconciliation; diagnostic/sensitivity reports must state that no empirical calibration has been performed.
+
+### M7 verification in progress — not accepted
+Implemented latency-aware public/private feeds, bounded latest-publication views with retained audit history, command receipts, private noisy value signals, fundamental shocks, split unit factors, and common typed participant policies (finite market maker, noise, fundamental, momentum, parent execution, scripted, recall, model). Runner validates policy options and supports fake or explicitly opted live models. Required multi-asset/margin profiles now trade; added market_full across four session starts and corporate/lending events. Added market diagnostics and one-factor sensitivity CLI.
+- Correctness sweep so far: inspected anonymous depth/tape, private ownership/loans, delayed observations, stale-view deduplication, finite cash/inventory, parent caps, split-adjusted momentum and zero fundamental edge. Fixed equality at zero signal threshold, replacement quantity cap, and actor-specific re-entry latency.
+- Integration/adversarial sweep so far: delayed initial and changed account data, private signals/future shock isolation, cancellation acknowledgment before re-entry with intervening cash reservation, unknown/duplicate policy symbols, malformed model output, replay with network disabled. Fixed live provider/model defaults to require explicit identity. Remaining: complete profile diagnostics/sensitivity evidence, final follow-up review/regression before M7 gate.
+- Observed verification: full suite 303 passed (31.05s) before five additional diagnostic/latency/config tests; focused M7 suite now 23 passed (6.92s). Framework suite 134 passed (9.51s). Ruff fixed imports; mypy passed 42 source files. No live calls.
+- Full-market initial probe completed 1,400 commits with hash f726a69f49571ff7d6ba47336b2924e621639531af70b51a2103dc33999fa1b9 in runs/m7-full-probe. This is a development probe: source evolved during execution, so its fingerprint is stale and it is not final replay evidence. Regenerate final artifacts after fixes.
+- Performance: cached record adapters and removed redundant recursive immutable walks during codec encoding while preserving mutation rejection. Full-market audit/history still grows substantially; a focused profile is being measured. No empirical market-realism claim.
+
+
+## M7 evidence - passed
+- Implemented market/data.py, agents.py, diagnostics.py; feed and receipt integration; strict policy config; finite scripted families and common model actions; multi-session market_full, trading market_cash_multi, margin default stress and sensitivity profiles. API/timing/limits documented in market-agents.md.
+- Sweep 1 (correctness): reviewed delivered-only observations, anonymous depth/tape, owned financial data, revisions/client deduplication, finite maker resources, parent cumulative caps, split units, noise/fundamental/momentum arithmetic and diagnostics definitions. Fixed zero-value fundamental signal trading, model replacement size cap and actor-specific re-entry gateway timing. Exact withdrawal fixture measures depth recovery as 10 microseconds. Broker remains authoritative for aggregate cash/fees/risk; no synthetic replenishment.
+- Sweep 2 (integration/adversarial): exercised delayed initial/account feeds, post-ACTION zero-latency visibility, late publications, private signal/future shock isolation, malformed/duplicate policy params, cancel acknowledgment preceding re-entry, intervening reservations causing re-entry rejection, malformed model no-op, and network-disabled model replay. Required explicit live provider/model rather than inherited defaults. Verified margin default stress/replay and failed/empty/constant diagnostic semantics. Codec optimization preserves mutation isolation; full framework regressions pass.
+- Follow-up: reviewed timing/config fixes and added regressions; 24 focused M7 tests passed. Final full suite: 309 passed (33.62s); ruff check . passed; mypy src passed (42 files). No skipped required tests, no live provider calls.
+- Full profile: CLI run completed, hash aaf125c81793b5dd8c31e6a6f02d0379eb25b3de869aadeb6b026156bc4a0bff, runs/m7-full-acceptance. 47 trades (ACME 34, BETA 13), 47 settlements, 8 claims paid, 10 auction events, 4 corporate events, 1 recall, 3 accruals. Final-unit volumes 63 ACME and 17 BETA. No default in this ordinary full profile. Journals/invariants checked at every financial transition.
+- Margin stress: one 10-share short execution, explicit default frequency 1/4 user accounts under an intentionally outlying ask; no fabricated liquidation fill. CLI replay exactly matched d832b56807b641272ba7dd8eed1d25c7d735de42e51c78d665523b9a74018655.
+- Sensitivity: all six paired single-seed runs completed. Trade counts baseline/depth/noise/latency/fees/shock = 7/7/12/8/7/12. Reports and JSON retained under docs/reports/m7-*. No empirical realism or detector/generalization claim. Null/unchanged outcomes retained. Full-profile replay and operational CSV/journal artifacts belong to M8.
+- Limitations: audit histories and full-state hashing are intentionally retained and become costly in larger runs. Profile measured validation/copy/hash overhead; no performance target has been claimed. Defaults remain explicit synthetic policies, not calibrated exchange/broker law.
+
+## M8 acceptance checklist - pending
+Complete market operational artifacts (orders/trades/journal/market metrics/experiment metrics), exact reset/replay across M2-M7 fixtures, corrupt/changed recording rejection, model failure fallback and scripted RNG independence from detector/model calls. Two sweeps and full regression evidence before proceeding to E1.

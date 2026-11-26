@@ -27,8 +27,7 @@ def margin_engine(bank_cash=1000000, short=True, rates=None, end=100, corporate_
     })
     registry = core_registry()
     scenario.register(registry)
-    # Exercise the actual registered engine while the public CLI capability gate
-    # stays closed until every margin mechanism and milestone review passes.
+    # Exercise the registered engine with explicit funded lending contracts.
     return Engine(EngineConfig(end_time_us=end, decision_interval_us=100), registry,
                   "market", scenario.setup(config, 100))
 
@@ -260,10 +259,11 @@ def test_stock_loan_contract_is_private_to_counterparties():
     e = margin_engine()
     submit(e, "A", "sell", 10)
     state = run(e)
+    from quorum.packs.market.data import private_snapshot
     loan = state.stock_loans[0]
-    assert loan in e.scenario.view_for(state, "lender", 1).private_data
-    assert loan in e.scenario.view_for(state, "A", 1).private_data
-    assert loan not in e.scenario.view_for(state, "C", 1).private_data
+    assert loan in private_snapshot(state, "lender").stock_loans
+    assert loan in private_snapshot(state, "A").stock_loans
+    assert loan not in private_snapshot(state, "C").stock_loans
 
 
 def test_sale_settlement_repays_cash_loan_and_releases_credit():

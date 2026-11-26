@@ -45,6 +45,8 @@ class EngineConfig(StrictConfig):
 class ActorConfig(StrictConfig):
     actor_id: Identifier
     policy: Identifier = "scripted"
+    latency_us: NonnegativeInt | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
 
 
 class RunConfig(StrictConfig):

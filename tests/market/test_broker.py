@@ -157,7 +157,9 @@ def test_order_limit_and_private_order_views():
     state, _ = apply(e, initial, command(buy(100, 1)))
     denied, reason = apply(e, state, command(buy(100, 1), 1))
     assert denied is state and reason == "too_many_orders"
-    own = e.scenario.view_for(state, "buyer", 0)
-    other = e.scenario.view_for(state, "seller", 0)
-    assert state.orders[0] in own.private_data
-    assert state.orders[0] not in other.private_data + other.public_data
+    from quorum.packs.market.data import private_snapshot
+    own = private_snapshot(state, "buyer")
+    other = private_snapshot(state, "seller")
+    assert own.orders[0].order_id == state.orders[0].order_id
+    assert other.orders == ()
+    assert not hasattr(own.orders[0], "priority")

@@ -6,7 +6,7 @@ from dataclasses import fields
 from enum import IntEnum
 from typing import Any
 
-from quorum.core.contracts import Record, immutable
+from quorum.core.contracts import Record
 
 
 def canonical_json(value: object) -> str:
@@ -31,6 +31,9 @@ class Codec:
         self.types[name] = cls
 
     def encode(self, value: object) -> object:
+        return self._encode(value, False)
+
+    def _encode(self, value: object, in_record: bool) -> object:
         if value is None or type(value) in (str, bool, int):
             return value
         if type(value) is float:
@@ -43,15 +46,14 @@ class Codec:
                 raise ValueError(f"unregistered record type: {name}")
             if isinstance(value, IntEnum):
                 return {"type": name, "enum": value.value}
-            immutable(value)
             return {"type": name, "version": value.schema_version,
-                    "fields": {f.name: self.encode(getattr(value, f.name)) for f in fields(value)}}
+                    "fields": {f.name: self._encode(getattr(value, f.name), True) for f in fields(value)}}
         if isinstance(value, tuple):
-            return {"tuple": [self.encode(v) for v in value]}
+            return {"tuple": [self._encode(v, in_record) for v in value]}
         if isinstance(value, frozenset):
-            return {"set": sorted((self.encode(v) for v in value), key=canonical_json)}
-        if isinstance(value, dict) and all(type(k) is str for k in value):
-            return {"map": {k: self.encode(v) for k, v in value.items()}}
+            return {"set": sorted((self._encode(v, in_record) for v in value), key=canonical_json)}
+        if not in_record and isinstance(value, dict) and all(type(k) is str for k in value):
+            return {"map": {k: self._encode(v, False) for k, v in value.items()}}
         raise TypeError(f"unsupported serialization type: {type(value).__name__}")
 
     def decode(self, value: Any) -> object:

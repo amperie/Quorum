@@ -48,3 +48,28 @@ def test_late_delivery_not_visible_in_earlier_view():
     state = DeliveryStore.deliver(state, "m1", 25)
     assert not DeliveryStore.view(state, "A", 24).public_data
     assert DeliveryStore.view(state, "A", 25).public_data == (Notice(text="hello"),)
+
+
+def test_snapshot_stream_updates_only_after_delivery_and_keeps_history():
+    from dataclasses import replace
+    first = replace(message(message_id="first"), available_at=10, stream_key="quotes", payload=Notice(text="old"))
+    second = replace(first, message_id="second", available_at=20, payload=Notice(text="new"))
+    state = DeliveryStore.publish(DeliveryState(), first, frozenset({"A", "B"}))
+    state = DeliveryStore.publish(state, second, frozenset({"A", "B"}))
+    state = DeliveryStore.deliver(state, "first", 10)
+    assert DeliveryStore.view(state, "A", 19).public_data == (Notice(text="old"),)
+    state = DeliveryStore.deliver(state, "second", 20)
+    assert DeliveryStore.view(state, "A", 20).public_data == (Notice(text="new"),)
+    assert DeliveryStore.view(state, "A", 10).public_data == (Notice(text="old"),)
+    assert len(state.entries) == 2
+
+
+def test_older_snapshot_arriving_late_cannot_overwrite_newer_publication():
+    from dataclasses import replace
+    first = replace(message(message_id="first"), available_at=30, stream_key="quotes", payload=Notice(text="old"))
+    second = replace(first, message_id="second", available_at=20, payload=Notice(text="new"))
+    state = DeliveryStore.publish(DeliveryState(), first, frozenset({"A", "B"}))
+    state = DeliveryStore.publish(state, second, frozenset({"A", "B"}))
+    state = DeliveryStore.deliver(state, "second", 20)
+    state = DeliveryStore.deliver(state, "first", 30)
+    assert DeliveryStore.view(state, "A", 30).public_data == (Notice(text="new"),)
