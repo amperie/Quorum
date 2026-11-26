@@ -268,7 +268,7 @@ def settings(path):
         raise ValueError("Migration configuration requires postgres_minio.postgres")
     pg = remote.get("postgres")
     fields(pg, ("host", "port", "database", "schema", "sslmode", "connect_timeout_seconds"),
-           ("sslrootcert",))
+           ("sslrootcert", "username_env", "password_env", "statement_timeout_seconds"))
     for section, keys in [(migration, ("directory", "username_env", "password_env")),
                           (pg, ("host",))]:
         if any(not isinstance(section[key], str) or not section[key].strip() for key in keys):

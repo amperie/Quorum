@@ -19,3 +19,14 @@ Implemented domain operations, checksummed transaction segments, durable snapsho
 - Sweep 2: found caller-modified deletion plans could evade dependency checks; deletion now recomputes the critical reference checks under the store lock. Added stale-plan, private-artifact, compaction-interruption, and idempotent-delete coverage.
 
 The initial implementation serializes metadata mutations for correctness and scans bounded logical records. This deliberately favors a verifiable small-study store over throughput; query limits return explicit errors. It does not advertise arbitrary SQL/vector search or multi-host file access. Windows uses flushed files and `MoveFileExW` with write-through; deployment hardware still determines power-loss guarantees.
+
+## Phase 3 — PostgreSQL/MinIO
+
+Implemented the relational schema, PostgreSQL metadata transactions, indexed run/event queries, private MinIO object transport, version-aware cleanup, and a database trigger that preserves cleanup intent for removed artifact references. Complete validated records live in JSONB; generated typed columns enforce/index the relationships and common query fields listed in the design. This representation avoids independently maintained copies of domain records. Other fields can be promoted to typed projections through later migrations.
+
+The first implementation serializes metadata mutations with a store-level advisory lock. Blob network I/O uses separate per-blob session locks outside metadata transactions, so deletion and stale upload workers cannot cross. Multi-host correctness is supported; high-throughput concurrent writes and sharding are not claimed. Uploads use bounded single-object PUTs rather than multipart uploads, so no multipart cleanup protocol is needed for this version.
+
+- Sweep 1: verified relational constraints, trigger schema resolution, shared references, verified publication, and physical removal of all MinIO versions.
+- Sweep 2: checked indexed query parity, recorded source dependencies, retries after lost upload publication, concurrent callers, and deletion versus paused upload. Direct SQL and S3 clients remain inside the backend and administration/test tooling.
+
+Test infrastructure uses disposable PostgreSQL 16 and pinned MinIO containers with generated `.env` secrets. The MinIO fixture is a [Coollabs build of the official source](https://github.com/coollabsio/minio), used only for testing because upstream image archives were unavailable. Local Docker credentials are not changed. WSL hosts need a foreground keepalive during Windows-side tests; the harness owns and closes it.

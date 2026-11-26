@@ -1,0 +1,7 @@
+docker_command: [docker]
+postgres_image: postgres:16
+# Test-only source build from https://github.com/coollabsio/minio
+minio_image: ghcr.io/coollabsio/minio:RELEASE.2025-04-22T22-12-26Z
+postgres_port: 55439
+minio_port: 59009
+startup_timeout_seconds: 60

@@ -11,12 +11,12 @@ def seed(backend, **run_options):
     return experiment, episode, run
 
 
-def commit(backend, run, seq=1, **options):
+def commit(backend, run, seq=1, key=None, **options):
     current = backend.get_run(run.id)
     batch = CommitBatch(run_id=run.id, seq=seq, previous_hash=current["last_commit_hash"],
                         expected_revision=current["revision"], sim_time_us=seq, state_hash=f"state-{seq}",
                         events=[Event(sim_time_us=seq, type="tick", access_class="public")], **options)
-    return batch, backend.commit_transition(batch, key=f"commit-{seq}")
+    return batch, backend.commit_transition(batch, key=key or f"commit-{seq}")
 
 
 def artifact(backend, run, name="output", content=b"hello", **options):

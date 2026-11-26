@@ -3,6 +3,22 @@ storage:
   secrets_file: .env
   file:
     root: ./data/quorum
+    lock_timeout_seconds: 30
+    max_scan_records: 1000000
+  query:
+    max_page_size: 1000
+    max_event_range: 10000
+  artifacts:
+    max_upload_bytes: 1073741824
+  maintenance:
+    orphan_grace_seconds: 86400
+    retry_initial_seconds: 1
+    retry_max_seconds: 300
+  metadata_namespaces:
+    user:
+      notes: str
+      external_id: str
+  metadata_max_bytes: 65536
   postgres_minio:
     postgres:
       host: localhost
@@ -12,6 +28,18 @@ storage:
       sslmode: verify-full
       sslrootcert: ./certs/postgres-ca.pem
       connect_timeout_seconds: 10
+      statement_timeout_seconds: 30
+      username_env: QUORUM_PG_USER
+      password_env: QUORUM_PG_PASSWORD
+    minio:
+      endpoint: https://localhost:9000
+      region: us-east-1
+      bucket: quorum-results
+      prefix: v1/
+      versioning: disabled
+      access_key_env: QUORUM_MINIO_ACCESS_KEY
+      secret_key_env: QUORUM_MINIO_SECRET_KEY
+      request_timeout_seconds: 30
   migrations:
     directory: ./db/migrations
     maintenance_database: postgres

@@ -2,3 +2,5 @@ format: 1
 migrations:
   - id: 0001_initial_store
     file: 0001_initial_store.sql
+  - id: 0002_storage_records
+    file: 0002_storage_records.sql

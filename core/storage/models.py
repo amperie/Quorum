@@ -266,6 +266,11 @@ class RunQuery(Model):
     limit: int = Field(default=100, ge=1)
     cursor: str | None = None
 
+    @field_validator("filters")
+    @classmethod
+    def identity_filters(cls, filters):
+        return {k: str(UUID(v)) if k in {"experiment_id", "episode_id"} else v for k, v in filters.items()}
+
 
 class EventQuery(Model):
     run_id: str
@@ -277,6 +282,11 @@ class EventQuery(Model):
     space_id: str | None = None
     type: str | None = None
     limit: int = Field(default=100, ge=1)
+
+    @field_validator("run_id")
+    @classmethod
+    def identity(cls, value):
+        return str(UUID(value))
 
     @model_validator(mode="after")
     def ordered(self):

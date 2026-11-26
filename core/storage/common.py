@@ -100,7 +100,7 @@ class TransactionalBackend(StorageBackend):
 
     def _owner(self, state, owner):
         row = require(state, OWNER_TABLE[owner["kind"]], owner["id"])
-        if row.get("status") == "deleting":
+        if row.get("status") == "deleting" or row.get("deleting"):
             raise Conflict("Owner is being deleted")
         return row
 
@@ -136,7 +136,7 @@ class TransactionalBackend(StorageBackend):
         row = data(Episode.model_validate(episode))
         self._metadata(row["metadata_json"])
         def change(state, op):
-            require(state, "experiments", row["experiment_id"])
+            self._owner(state, {"kind": "experiment", "id": row["experiment_id"]})
             if any((r["experiment_id"], r["episode_key"]) == (row["experiment_id"], row["episode_key"]) for r in state["episodes"].values()):
                 raise Conflict("Episode key already exists")
             self._insert(state, "episodes", row)
@@ -144,6 +144,7 @@ class TransactionalBackend(StorageBackend):
         return self._mutation("create_episode", row, key, change)
 
     def _new_run(self, state, row):
+        self._owner(state, {"kind": "experiment", "id": row["experiment_id"]})
         episode = require(state, "episodes", row["episode_id"])
         if episode["experiment_id"] != row["experiment_id"]:
             raise DependencyConflict("Episode belongs to another experiment")
@@ -597,6 +598,8 @@ class TransactionalBackend(StorageBackend):
                     raise DependencyConflict("Surviving record references an artifact")
             for run_id in plan.runs:
                 require(state, "runs", run_id)["status"] = "deleting"
+            for experiment_id in plan.experiments:
+                require(state, "experiments", experiment_id)["deleting"] = True
             targets = {"run": set(plan.runs), "experiment": set(plan.experiments), "analysis": set(plan.analyses)}
             for intent in state["upload_intents"].values():
                 owner = intent["spec"]["owner"]
@@ -690,13 +693,13 @@ class TransactionalBackend(StorageBackend):
                             intent["state"] = "cleaned"
         with self._transaction(write=True) as state:
             for op in state["operations"].values():
-                if op["kind"] != "delete" or op["state"] != "pending":
+                if op["kind"] not in {"delete", "maintenance_delete"} or op["state"] != "pending":
                     continue
                 if any(j["operation_id"] == op["id"] and j["state"] != "succeeded" for j in state["object_jobs"].values()):
                     continue
-                for id in op["result"]["runs"]:
+                for id in op["result"].get("runs", []):
                     state["runs"].pop(id, None)
-                for id in op["result"]["experiments"]:
+                for id in op["result"].get("experiments", []):
                     for episode_id, episode in list(state["episodes"].items()):
                         if episode["experiment_id"] == id:
                             del state["episodes"][episode_id]

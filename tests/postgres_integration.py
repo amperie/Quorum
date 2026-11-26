@@ -55,7 +55,7 @@ class PostgresTests(unittest.TestCase):
         before = self.rows("store_metadata")
         database_migrations(self.config, migrations, apply=True)
         self.assertEqual(before, self.rows("store_metadata"))
-        self.assertEqual(len(self.rows("schema_migrations")), 1)
+        self.assertEqual(len(self.rows("schema_migrations")), len(migrations))
 
     def test_failed_sql_rolls_back_schema_and_ledger(self):
         migrations = self.catalog(["CREATE TABLE example(id int); INSERT INTO missing_table VALUES(1);"])

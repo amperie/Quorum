@@ -7,13 +7,13 @@ This is the initial PostgreSQL migration structure, not the complete run-storage
 From the repository root:
 
 ```powershell
-uv sync
+uv sync --extra postgres
 Copy-Item .env.example .env
 # Fill in .env credentials and configure the PostgreSQL connection in config.yaml.
-uv run python -m db.migrate validate
-uv run python -m db.migrate init-db
-uv run python -m db.migrate apply
-uv run python -m db.migrate status
+uv run --extra postgres python -m db.migrate validate
+uv run --extra postgres python -m db.migrate init-db
+uv run --extra postgres python -m db.migrate apply
+uv run --extra postgres python -m db.migrate status
 ```
 
 The example YAML requires TLS and a CA certificate. For a deliberate local-only development server, set `sslmode: disable` and remove `sslrootcert`. All settings and timeout values belong in YAML. The CLI reads credential values only from the configured `.env` file, without shell-variable overrides or dotenv interpolation. Never commit that file.
@@ -52,7 +52,7 @@ Configuration validation rejects duplicate YAML keys, unknown migration/connecti
 For example, after migrations through `0012_results`:
 
 ```powershell
-uv run python -m db.migrate squash --through 0012_results --id 0012_baseline --output db/migrations-next
+uv run --extra postgres python -m db.migrate squash --through 0012_results --id 0012_baseline --output db/migrations-next
 ```
 
 This generates one SQL file containing the selected prefix in order, a catalog with replacement IDs/checksums and segment boundaries, and copies of any later migrations. Each original SQL segment is verified and executed in its own transaction. The runner never sends the entire baseline as one SQL batch. Do not execute a generated baseline directly through psql. It does not contact a database, overwrite the source, or delete old files. Set `storage.migrations.directory: ./db/migrations-next` to use the generated bundle for validation. `--output` is an explicit local artifact destination, not a deployment setting.
@@ -70,14 +70,14 @@ Before retiring the original catalog, test fresh installation, partial resume, a
 ## Validation
 
 ```powershell
-uv run python -m unittest discover -s tests -v
-uv run python -m db.migrate validate
+uv run --extra postgres python -m unittest discover -s tests -v
+uv run --extra postgres python -m db.migrate validate
 ```
 
 Unit tests cover history/checksum validation, partial/gapped histories, repeated squash paths, source preservation, SQL command guards, configuration validation, and path containment. A separate integration suite exercises real PostgreSQL. Point it only at a disposable test server with a dedicated YAML configuration and `.env` credentials:
 
 ```powershell
-uv run python -m tests.postgres_integration --config data/migration-tests/config.yaml -v
+uv run --extra postgres python -m tests.postgres_integration --config data/migration-tests/config.yaml -v
 ```
 
 The suite creates the configured test database if needed, uses uniquely named test schemas, and removes those schemas afterward. It tests rollback, concurrent runners, lock timeout, setup/idempotency, transaction-sensitive enum migrations, interrupted baseline resume, and adoption without repeated data writes. It is deliberately excluded from ordinary unit-test discovery. PostgreSQL 16 was exercised in the bug sweep; other server versions still need deployment validation. The file-backend migration mechanism is deferred until its journal is implemented and must follow the equivalent storage-design contract.
