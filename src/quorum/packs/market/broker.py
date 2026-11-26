@@ -36,7 +36,7 @@ def reserve(state: MarketState, orders: tuple[Order, ...], transaction_id: str) 
 
 
 def check_order(state: MarketState, order: Order) -> None:
-    instrument = next((i for i in state.setup.instruments if i.symbol == order.symbol), None)
+    instrument = next((i for i in state.instruments if i.symbol == order.symbol), None)
     if instrument is None:
         raise ValueError("unknown_symbol")
     if order.remaining <= 0 or order.remaining > state.setup.max_order_quantity or order.remaining % instrument.lot_size:
@@ -59,7 +59,7 @@ def check_order(state: MarketState, order: Order) -> None:
 
 def protection_price(state: MarketState, symbol: str, side: str) -> int:
     from quorum.packs.market.book import reference
-    instrument = next((i for i in state.setup.instruments if i.symbol == symbol), None)
+    instrument = next((i for i in state.instruments if i.symbol == symbol), None)
     if instrument is None:
         raise ValueError("unknown_symbol")
     ref, tick = reference(state, symbol), instrument.tick_size
@@ -88,16 +88,20 @@ def apply(state: MarketState, command: CommandEnvelope) -> tuple[MarketState, Or
         request = cast(Submit, command.payload)
         if any(o.order_id == command.command_id for o in state.orders):
             raise ValueError("duplicate_order")
+        instrument = next((i for i in state.instruments if (i.ticker or i.symbol) == request.symbol), None)
+        if instrument is None:
+            raise ValueError("unknown_symbol")
         order = Order(order_id=command.command_id, account_id=command.actor_id,
-            symbol=request.symbol, side=request.side, price=request.price, remaining=request.quantity,
+            symbol=instrument.symbol, side=request.side, price=request.price, remaining=request.quantity,
             priority=command.sequence, arrival_time_us=command.due_time_us,
+            original_quantity=request.quantity, authorized_quantity=request.quantity,
             order_type=request.order_type, time_in_force=request.time_in_force,
             stop_price=request.stop_price, post_only=request.post_only,
             status="dormant" if request.order_type.startswith("stop_") else "open")
         if request.order_type in {"market", "stop_market"}:
             if request.price != 0:
                 raise ValueError("market_price_must_be_zero")
-            order = replace(order, price=protection_price(state, request.symbol, request.side))
+            order = replace(order, price=protection_price(state, instrument.symbol, request.side))
         check_order(state, order)
         check_session(state, order)
         if sum(o.account_id == order.account_id and o.status in {"open", "dormant", "pending"} for o in state.orders) >= state.setup.max_open_orders:
@@ -117,7 +121,7 @@ def apply(state: MarketState, command: CommandEnvelope) -> tuple[MarketState, Or
     else:
         if old.status == "pending":
             raise ValueError("stop_activation_pending")
-        new = replace(old, arrival_time_us=(old.arrival_time_us if request_change.price == old.price and
+        new = replace(old, authorized_quantity=old.filled_quantity + request_change.quantity, arrival_time_us=(old.arrival_time_us if request_change.price == old.price and
                       request_change.quantity <= old.remaining else command.due_time_us), price=request_change.price, remaining=request_change.quantity,
             priority=(old.priority if request_change.price == old.price and request_change.quantity <= old.remaining
                       else command.sequence))
@@ -136,6 +140,9 @@ def assert_reservations(state: MarketState) -> None:
         if sum(o.status in {"open", "dormant", "pending"} and o.account_id == a.account_id for o in state.orders) > state.setup.max_open_orders:
             raise ValueError("too many open orders")
     for o in state.orders:
+        filled = sum(t.quantity for t in state.trades if o.order_id in {t.buy_order_id, t.sell_order_id})
+        if o.original_quantity <= 0 or o.filled_quantity != filled or not 0 <= o.filled_quantity + o.remaining <= o.authorized_quantity:
+            raise ValueError("order fill quantities do not reconcile")
         if o.account_id not in {a.account_id for a in state.accounts}:
             raise ValueError("unknown order owner")
         if o.status in {"open", "dormant", "pending"}:

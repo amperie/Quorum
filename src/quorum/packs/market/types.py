@@ -12,6 +12,7 @@ class Instrument(Record):
     lot_size: int
     reference_price: int
     issued_shares: int
+    ticker: str = ""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -56,6 +57,7 @@ class MarketStatus(Record):
     symbol: str
     phase: str
     reference_price: int
+    last_price: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -95,7 +97,85 @@ class Obligation(Record):
     seller_fee: int
     due_time_us: int
     fee_version: str
+    notional: int
+    split_factor: int = 1
+    share_status: str = "active"
     status: str = "pending"
+
+    @property
+    def deliver_quantity(self) -> int:
+        return self.quantity if self.share_status == "active" else 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class DividendRecord(Record):
+    action_id: str
+    symbol: str
+    issuer_id: str
+    amount_per_share: int
+    pay_time_us: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class Split(Record):
+    action_id: str
+    symbol: str
+    ratio: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class Delist(Record):
+    action_id: str
+    symbol: str
+    issuer_id: str
+    redemption_price: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class SymbolChange(Record):
+    action_id: str
+    symbol: str
+    new_symbol: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class CorporateSchedule(Record):
+    time_us: int
+    kind: str
+    payload: Record
+
+
+@dataclass(frozen=True, kw_only=True)
+class CashClaim(Record):
+    claim_id: str
+    action_id: str
+    payer: str
+    payee: str
+    amount: int
+    due_time_us: int
+    status: str = "pending"
+
+
+@dataclass(frozen=True, kw_only=True)
+class PayClaim(Record):
+    claim_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Entitlement(Record):
+    action_id: str
+    symbol: str
+    account_id: str
+    quantity: int
+    amount: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class CorporateOutcome(Record):
+    action_id: str
+    symbol: str
+    kind: str
+    detail: str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -111,6 +191,7 @@ class MarketSetup(Record):
     calendar: Calendar = Calendar()
     clearing: Clearing = Clearing()
     start_time_us: int = 0
+    corporate_actions: tuple[CorporateSchedule, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -160,6 +241,9 @@ class Order(Record):
     remaining: int
     priority: int
     arrival_time_us: int = 0
+    original_quantity: int = 0
+    authorized_quantity: int = 0
+    filled_quantity: int = 0
     order_type: str = "limit"
     time_in_force: str = "GTC"
     stop_price: int = 0
@@ -201,11 +285,16 @@ class Trade(Record):
     buyer_fee: int = 0
     seller_fee: int = 0
     fee_version: str = "v1"
+    maker_order_id: str | None = None
+    taker_order_id: str | None = None
+    auction_id: str | None = None
+    settlement_time_us: int = 0
 
 
 @dataclass(frozen=True, kw_only=True)
 class MarketState(Record):
     setup: MarketSetup
+    instruments: tuple[Instrument, ...]
     accounts: tuple[Account, ...]
     samples: tuple[PriceSample, ...] = ()
     orders: tuple[Order, ...] = ()
@@ -213,6 +302,10 @@ class MarketState(Record):
     trades: tuple[Trade, ...] = ()
     statuses: tuple[MarketStatus, ...] = ()
     obligations: tuple[Obligation, ...] = ()
+    cash_claims: tuple[CashClaim, ...] = ()
+    entitlements: tuple[Entitlement, ...] = ()
+    applied_actions: frozenset[str] = frozenset()
+    corporate_history: tuple[Record, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)

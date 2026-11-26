@@ -8,8 +8,7 @@ from quorum.packs.market.types import MarketState, Order
 
 
 def reference(state: MarketState, symbol: str) -> int:
-    return next((t.price for t in reversed(state.trades) if t.symbol == symbol),
-                next(i.reference_price for i in state.setup.instruments if i.symbol == symbol))
+    return status(state, symbol).last_price
 
 
 def candidates(state: MarketState, incoming: Order) -> list[Order]:

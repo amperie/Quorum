@@ -34,6 +34,8 @@ def validate_scenario(config: RunConfig) -> toy.ToyConfig | MarketConfig:
     if config.scenario == "market":
         params = MarketConfig.model_validate(config.scenario_params)
         params.check_capabilities()
+        if any(a.time_us < config.engine.start_time_us for a in params.corporate_actions):
+            raise ValueError("corporate action precedes simulation start")
         if not {a.actor_id for a in config.actors} <= {a.account_id for a in params.accounts}:
             raise ValueError("market actor has no account")
         if any(a.policy != "idle" for a in config.actors):

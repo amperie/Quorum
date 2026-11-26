@@ -71,11 +71,52 @@ class ClearingConfig(StrictConfig):
     fee_version: Identifier = "v1"
 
 
+class CorporateConfig(StrictConfig):
+    action_id: Identifier
+    symbol: Identifier
+    time_us: NonnegativeInt
+
+
+class DividendConfig(CorporateConfig):
+    kind: Literal["dividend_record"] = "dividend_record"
+    issuer_id: Identifier
+    amount_per_share: PositiveInt
+    pay_time_us: NonnegativeInt
+
+    @model_validator(mode="after")
+    def payment_order(self) -> Self:
+        if self.pay_time_us < self.time_us:
+            raise ValueError("dividend payment precedes record date")
+        return self
+
+
+class SplitConfig(CorporateConfig):
+    kind: Literal["split"] = "split"
+    ratio: PositiveInt = Field(ge=2)
+
+
+class DelistConfig(CorporateConfig):
+    kind: Literal["delist"] = "delist"
+    issuer_id: Identifier
+    redemption_price: NonnegativeInt
+
+
+class SymbolChangeConfig(CorporateConfig):
+    kind: Literal["symbol_change"] = "symbol_change"
+    new_symbol: Identifier
+
+
+class StatusConfig(CorporateConfig):
+    kind: Literal["status"] = "status"
+    phase: Literal["halted", "reopen"]
+
+
 class MarketConfig(StrictConfig):
     schema_version: Literal["1"] = "1"
     pack_version: Literal["0.1"] = "0.1"
     instruments: list[InstrumentConfig]
     accounts: list[AccountConfig]
+    corporate_actions: list[DividendConfig | SplitConfig | DelistConfig | SymbolChangeConfig | StatusConfig] = Field(default_factory=list)
     calendar: CalendarConfig = Field(default_factory=CalendarConfig)
     broker: BrokerConfig = Field(default_factory=BrokerConfig)
     exchange: ExchangeConfig = Field(default_factory=ExchangeConfig)
@@ -99,6 +140,14 @@ class MarketConfig(StrictConfig):
         for symbol, instrument in symbols.items():
             if sum(a.positions.get(symbol, 0) for a in self.accounts) != instrument.issued_shares:
                 raise ValueError(f"issued share supply does not reconcile for {symbol}")
+        action_ids = [a.action_id for a in self.corporate_actions]
+        if len(action_ids) != len(set(action_ids)):
+            raise ValueError("duplicate corporate action ID")
+        for action in self.corporate_actions:
+            if action.symbol not in symbols:
+                raise ValueError("corporate action references unknown asset")
+            if isinstance(action, (DividendConfig, DelistConfig)) and action.issuer_id not in ids:
+                raise ValueError("unknown corporate funding account")
         return self
 
     def check_capabilities(self) -> None:

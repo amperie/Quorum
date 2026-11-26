@@ -34,8 +34,8 @@ def execute(state: MarketState, incoming: Order, resting: Order, quantity: int,
     bf, sf = fee(notional, buy_rate), fee(notional, sell_rate)
     obligation = Obligation(obligation_id=trade_id, buyer=buyer.account_id, seller=seller.account_id,
         symbol=incoming.symbol, quantity=quantity, price=price, buyer_fee=bf, seller_fee=sf,
-        due_time_us=due_time(state, time), fee_version=rates.fee_version)
-    orders = tuple(replace(o, remaining=o.remaining - quantity,
+        due_time_us=due_time(state, time), fee_version=rates.fee_version, notional=notional)
+    orders = tuple(replace(o, remaining=o.remaining - quantity, filled_quantity=o.filled_quantity + quantity,
         status="filled" if o.remaining == quantity else "open")
         if o.order_id in {incoming.order_id, resting.order_id} else o for o in state.orders)
     accounts = []
@@ -54,9 +54,13 @@ def execute(state: MarketState, incoming: Order, resting: Order, quantity: int,
     updated = update_accounts(state, reserved_accounts(tuple(accounts), orders, max_fee(state)), trade_id)
     trade = Trade(trade_id=trade_id, symbol=incoming.symbol, quantity=quantity, price=price,
         buyer=buyer.account_id, seller=seller.account_id, buy_order_id=buyer.order_id,
-        sell_order_id=seller.order_id, time_us=time, buyer_fee=bf, seller_fee=sf, fee_version=rates.fee_version)
+        sell_order_id=seller.order_id, time_us=time, buyer_fee=bf, seller_fee=sf, fee_version=rates.fee_version,
+        maker_order_id=None if auction else resting.order_id, taker_order_id=None if auction else incoming.order_id,
+        auction_id=trade_id.rsplit(":auction:", 1)[0] if auction else None,
+        settlement_time_us=obligation.due_time_us)
     return replace(updated, orders=orders, trades=state.trades + (trade,),
-                   obligations=state.obligations + (obligation,))
+                   obligations=state.obligations + (obligation,),
+                   statuses=tuple(replace(s, last_price=price) if s.symbol == incoming.symbol else s for s in state.statuses))
 
 
 def settle(state: MarketState, obligation_id: str, time: int, command_id: str) -> tuple[MarketState, Obligation]:
@@ -65,19 +69,19 @@ def settle(state: MarketState, obligation_id: str, time: int, command_id: str) -
         return state, obligation
     if time < obligation.due_time_us:
         raise ValueError("settlement_not_due")
-    notional = obligation.quantity * obligation.price
+    notional = obligation.notional
     debit, credit = notional + obligation.buyer_fee, notional - obligation.seller_fee
     accounts = []
     for a in state.accounts:
         if a.account_id == obligation.buyer:
             a = replace(a, cash=a.cash - debit, cash_payable=a.cash_payable - debit,
-                positions=tuple(replace(p, quantity=p.quantity + obligation.quantity,
-                    receivable=p.receivable - obligation.quantity) if p.symbol == obligation.symbol else p
+                positions=tuple(replace(p, quantity=p.quantity + obligation.deliver_quantity,
+                    receivable=p.receivable - obligation.deliver_quantity) if p.symbol == obligation.symbol else p
                     for p in a.positions))
         elif a.account_id == obligation.seller:
             a = replace(a, cash=a.cash + credit, cash_receivable=a.cash_receivable - credit,
-                positions=tuple(replace(p, quantity=p.quantity - obligation.quantity,
-                    payable=p.payable - obligation.quantity) if p.symbol == obligation.symbol else p
+                positions=tuple(replace(p, quantity=p.quantity - obligation.deliver_quantity,
+                    payable=p.payable - obligation.deliver_quantity) if p.symbol == obligation.symbol else p
                     for p in a.positions))
         elif a.account_id == "__fees":
             total_fee = obligation.buyer_fee + obligation.seller_fee
@@ -96,20 +100,30 @@ def assert_obligations(state: MarketState) -> None:
         raise ValueError("trade/obligation count differs")
     for o, t in zip(state.obligations, state.trades):
         if (o.obligation_id, o.buyer, o.seller, o.symbol, o.quantity, o.price, o.buyer_fee, o.seller_fee, o.fee_version) != (
-                t.trade_id, t.buyer, t.seller, t.symbol, t.quantity, t.price, t.buyer_fee, t.seller_fee, t.fee_version):
+                t.trade_id, t.buyer, t.seller, t.symbol, t.quantity * o.split_factor, t.price, t.buyer_fee, t.seller_fee, t.fee_version):
             raise ValueError("trade/obligation mismatch")
-        if o.quantity <= 0 or o.price <= 0 or min(o.buyer_fee, o.seller_fee) < 0 or o.due_time_us != due_time(state, t.time_us):
+        if o.notional != t.quantity * t.price or o.share_status not in {"active", "redeemed"} or o.split_factor < 1:
+            raise ValueError("invalid obligation transformation")
+        if o.quantity <= 0 or o.price <= 0 or min(o.buyer_fee, o.seller_fee) < 0 or o.due_time_us != due_time(state, t.time_us) or o.due_time_us != t.settlement_time_us:
             raise ValueError("invalid obligation economics or due date")
         if o.status not in {"pending", "settled"}:
             raise ValueError("invalid obligation status")
     pending = [o for o in state.obligations if o.status == "pending"]
+    pending_claims = [c for c in state.cash_claims if c.status == "pending"]
+    account_ids = {a.account_id for a in state.accounts}
+    if len({c.claim_id for c in state.cash_claims}) != len(state.cash_claims):
+        raise ValueError("duplicate cash claim")
+    if any(c.amount < 0 or c.status not in {"pending", "paid"} or c.payer not in account_ids or c.payee not in account_ids for c in state.cash_claims):
+        raise ValueError("invalid cash claim")
     for a in state.accounts:
-        payable = sum(o.quantity * o.price + o.buyer_fee for o in pending if o.buyer == a.account_id)
-        receivable = sum(o.quantity * o.price - o.seller_fee for o in pending if o.seller == a.account_id)
+        payable = sum(o.notional + o.buyer_fee for o in pending if o.buyer == a.account_id)
+        receivable = sum(o.notional - o.seller_fee for o in pending if o.seller == a.account_id)
         if a.account_id == "__fees":
             receivable = sum(o.buyer_fee + o.seller_fee for o in pending)
+        payable += sum(c.amount for c in pending_claims if c.payer == a.account_id)
+        receivable += sum(c.amount for c in pending_claims if c.payee == a.account_id)
         if a.cash_payable != payable or a.cash_receivable != receivable:
             raise ValueError("cash obligations do not reconcile")
         for p in a.positions:
-            if p.receivable != sum(o.quantity for o in pending if o.buyer == a.account_id and o.symbol == p.symbol) or p.payable != sum(o.quantity for o in pending if o.seller == a.account_id and o.symbol == p.symbol):
+            if p.receivable != sum(o.deliver_quantity for o in pending if o.buyer == a.account_id and o.symbol == p.symbol) or p.payable != sum(o.deliver_quantity for o in pending if o.seller == a.account_id and o.symbol == p.symbol):
                 raise ValueError("share obligations do not reconcile")

@@ -1,10 +1,10 @@
 """Balanced movements between available and reserved account resources."""
 from dataclasses import replace
 
-from quorum.packs.market.types import Account, JournalEntry, MarketState, Posting
+from quorum.packs.market.types import Account, Instrument, JournalEntry, MarketState, Posting
 
 
-def balances(accounts: tuple[Account, ...]) -> dict[tuple[str, str, str], int]:
+def balances(accounts: tuple[Account, ...], instruments: tuple[Instrument, ...] = ()) -> dict[tuple[str, str, str], int]:
     result = {}
     for a in accounts:
         result[a.account_id, "cash", "available"] = a.cash - a.reserved_cash
@@ -16,11 +16,15 @@ def balances(accounts: tuple[Account, ...]) -> dict[tuple[str, str, str], int]:
             result[a.account_id, "shares:" + p.symbol, "reserved"] = p.reserved
             result[a.account_id, "shares:" + p.symbol, "receivable"] = p.receivable
             result[a.account_id, "shares:" + p.symbol, "payable"] = -p.payable
+    for instrument in instruments:
+        result["__issuance", "shares:" + instrument.symbol, "issued"] = -instrument.issued_shares
     return result
 
 
-def update_accounts(state: MarketState, accounts: tuple[Account, ...], transaction_id: str) -> MarketState:
-    before, after = balances(state.accounts), balances(accounts)
+def update_accounts(state: MarketState, accounts: tuple[Account, ...], transaction_id: str,
+                    instruments: tuple[Instrument, ...] | None = None) -> MarketState:
+    instruments = state.instruments if instruments is None else instruments
+    before, after = balances(state.accounts, state.instruments), balances(accounts, instruments)
     if before.keys() != after.keys():
         raise ValueError("account topology changed")
     postings = tuple(Posting(account_id=a, asset=s, bucket=b, amount=after[a, s, b] - before[a, s, b])
@@ -28,18 +32,18 @@ def update_accounts(state: MarketState, accounts: tuple[Account, ...], transacti
     for asset in {p.asset for p in postings}:
         if sum(p.amount for p in postings if p.asset == asset):
             raise ValueError("unbalanced journal")
-    if any(v > 0 if key[2] == "payable" else v < 0 for key, v in after.items()):
+    if any(v > 0 if key[2] in {"payable", "issued"} else v < 0 for key, v in after.items()):
         raise ValueError("negative available or reserved resources")
     if not postings:
-        return replace(state, accounts=accounts)
+        return replace(state, accounts=accounts, instruments=instruments)
     if any(j.transaction_id == transaction_id for j in state.journal):
         raise ValueError("duplicate journal transaction")
-    return replace(state, accounts=accounts, journal=state.journal +
+    return replace(state, accounts=accounts, instruments=instruments, journal=state.journal +
                    (JournalEntry(transaction_id=transaction_id, postings=postings),))
 
 
 def assert_journal(state: MarketState) -> None:
-    expected = balances(state.setup.accounts)
+    expected = balances(state.setup.accounts, state.setup.instruments)
     seen = set()
     for entry in state.journal:
         if entry.transaction_id in seen or not entry.postings:
@@ -53,7 +57,7 @@ def assert_journal(state: MarketState) -> None:
             if key not in expected:
                 raise ValueError("unknown journal account or asset")
             expected[key] += p.amount
-        if any(v > 0 if key[2] == "payable" else v < 0 for key, v in expected.items()):
+        if any(v > 0 if key[2] in {"payable", "issued"} else v < 0 for key, v in expected.items()):
             raise ValueError("journal implies negative availability")
-    if expected != balances(state.accounts):
+    if expected != balances(state.accounts, state.instruments):
         raise ValueError("journal does not reconcile to accounts")

@@ -29,3 +29,5 @@ The repository initially contained README.md and .gitignore only. No parent or r
 Full requirements and acceptance fixtures are preserved verbatim in sources/implementation-plan.txt. Roadmap items stay deferred unless promoted by that plan. Each gate requires two review passes, fixes/regressions, passing tests and a recorded result in progress.md.
 
 M0 implemented: packs/market/{config,types,scenario}.py; runner.py composition; configs/market/market_cash_single.yaml; tests/market/test_market_config.py. Gate evidence: docs/progress.md.
+
+M1-M5: market/{accounting,broker,book,controls,sessions,auction,advanced,clearing,corporate}.py; tests/market/test_{broker,matching,sessions,clearing,corporate}.py. M4 adds generic terminal diagnostic transitions to core contracts/engine. Detailed gates and verification: progress.md.

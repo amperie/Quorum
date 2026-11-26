@@ -20,7 +20,7 @@ def schedule(state: MarketState, start: int, end: int) -> tuple[ScheduledRequest
         for time, phase in boundaries:
             if time < end:
                 result.extend(ScheduledRequest(due_time_us=time, phase=Phase.SESSION, kind="market.status",
-                    payload=StatusChange(symbol=i.symbol, phase=phase)) for i in state.setup.instruments)
+                    payload=StatusChange(symbol=i.symbol, phase=phase)) for i in state.instruments)
     return tuple(result)
 
 

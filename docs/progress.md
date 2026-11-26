@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: M5. F0-F8 and M0-M4 accepted.
+Current: M6. F0-F8 and M0-M5 accepted.
 Order: F0Ã¢â‚¬â€œF8, then M0Ã¢â‚¬â€œM11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -17,7 +17,7 @@ Read the complete implementation plan and three linked specification documents. 
 - [x] Tests, lint and type checks pass
 
 ## Remaining milestones
-M5-M11 are pending. F0-F8 and M0-M4 are accepted with evidence below.
+M6-M11 are pending. F0-F8 and M0-M5 are accepted with evidence below.
 
 ## F0 evidence â€” passed
 - Editable installation: uv sync --python 3.12 succeeded; Python 3.12.10; dependencies pinned in uv.lock.
@@ -156,3 +156,15 @@ Explicit execution obligations, economic versus settled balances, lag-0 post-exe
 
 ## M5 acceptance checklist — pending
 Multi-symbol shared buying power; funded dividend record/pay with economic entitlements; integer forward split including pending obligations and reference tick rounding; cancel active/dormant orders on split; symbol/status changes; exact-once delisting redemption; balanced journals and two sweeps. Short compensation is completed with M6 borrowing.
+
+## M5 evidence — passed for cash mode; borrowing transforms continue in M6
+- Implemented multi-asset state, funded cash claims and economic entitlements, integer forward splits, delisting redemption, ticker changes and configurable halt/reopen actions. Added mandatory market_cash_multi profile.
+- Correctness sweep: reviewed distribution funding and record/pay ordering around unsettled trades; split transformations of settled/pending quantities and unchanged cash notionals; cancellation of active/dormant orders; issuance reconciliation; delisting and immutable trade history. Introduced explicit __issuance equity postings so split/retirement journals remain balanced. Asset identity stays stable across ticker changes; submissions use current tickers.
+- Integration/adversarial sweep: tested shared cash across assets, book isolation, duplicate record/payment, unfunded issuer failure, invalid action schemas and combined corporate-action replay. Fixed repeated action IDs with changed payloads to fail explicitly rather than silently ignoring changed instructions. Delisting retires pending share delivery but preserves original trade cash due dates and notionals.
+- Follow-up requirement review: added original/authorized order quantities, cumulative fills, maker/taker or auction identity, and settlement timestamps. Fill totals reconcile to trade records even after replacements; original execution history remains unmodified across splits.
+- Verification: uv run --locked pytest -q: 256 passed (74.36s); ruff check . passed; mypy src passed (37 files). Real CLI validate/run/replay for market_cash_multi succeeded with hash 3b146b9ded6ab7df4903f91a6d7d31f79e91fbcbede3b487baf058fcece4d937 in runs/market-m5-acceptance. No live provider calls.
+- Profile limitation: participants remain idle until M7 scripted policies; this profile validates configured sessions/corporate actions, not market realism. Trading, cash constraints and cross-asset isolation are tested with explicit engine fixtures. Borrowed-share splits and short dividend compensation belong to M6 and remain required before full completion.
+- Decisions: stable asset IDs back ledger/books; ticker changes update routing/display only. Delisting pays economic owners, retires share obligations and leaves cash settlement dates unchanged. Issuer-owned dividends net internally without artificial cash movement. Forward splits round references down to ticks; nonpositive results fail.
+
+## M6 acceptance checklist — pending
+Explicit funded margin contracts and conservative marks; 50% initial/30% maintenance; finite stock lending and confirmed borrow; unused locate release; loan/collateral/interest ledgers; exact-once daily fees (252-session year); recalls and protected IOC buy-ins; liquidation/default with no fabricated fills; split/short dividend compensation; keep feature gate disabled until tests and two sweeps pass.

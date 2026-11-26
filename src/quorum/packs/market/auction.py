@@ -32,7 +32,7 @@ def uncross(state: MarketState, symbol: str, time_us: int, command_id: str) -> t
     orders = interest(state, symbol)
     low, high = bounds(state, symbol)
     ref = status(state, symbol).reference_price
-    tick = next(i.tick_size for i in state.setup.instruments if i.symbol == symbol)
+    tick = next(i.tick_size for i in state.instruments if i.symbol == symbol)
     # Demand/supply are constant between order-price breakpoints. Include both
     # sides of each breakpoint plus reference to cover every tie without a huge grid.
     prices = {low, high, min(high, max(low, ref))}

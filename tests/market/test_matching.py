@@ -8,13 +8,15 @@ from quorum.packs.market.types import Cancel, Replace, Submit
 from quorum.runner import build_engine
 
 
-def engine(calendar=None, latency=0, end_time=None, clearing=None):
+def engine(calendar=None, latency=0, end_time=None, clearing=None, corporate_actions=None):
     data = load_config(Path("configs/market/market_cash_single.yaml")).model_dump()
     data["scenario_params"]["instruments"][0]["issued_shares"] = 40
     data["scenario_params"]["accounts"] = [
         {"account_id": actor, "settled_cash": 1000000, "positions": {"ACME": 10}}
         for actor in "ABCD"
     ]
+    if corporate_actions is not None:
+        data["scenario_params"]["corporate_actions"] = corporate_actions
     if clearing is not None:
         data["scenario_params"]["clearing"] = clearing
     if calendar is not None:

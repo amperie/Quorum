@@ -14,7 +14,7 @@ def set_status(state: MarketState, symbol: str, phase: str) -> MarketState:
 
 def bounds(state: MarketState, symbol: str) -> tuple[int, int]:
     ref = status(state, symbol).reference_price
-    tick = next(i.tick_size for i in state.setup.instruments if i.symbol == symbol)
+    tick = next(i.tick_size for i in state.instruments if i.symbol == symbol)
     rate = state.setup.hard_collar_bps
     return ((ref * (10000 - rate) + 10000 * tick - 1) // (10000 * tick) * tick,
             ref * (10000 + rate) // (10000 * tick) * tick)
