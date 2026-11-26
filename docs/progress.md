@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: M6. F0-F8 and M0-M5 accepted.
+Current: M7. F0-F8 and M0-M6 accepted.
 Order: F0Ã¢â‚¬â€œF8, then M0Ã¢â‚¬â€œM11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -17,7 +17,7 @@ Read the complete implementation plan and three linked specification documents. 
 - [x] Tests, lint and type checks pass
 
 ## Remaining milestones
-M6-M11 are pending. F0-F8 and M0-M5 are accepted with evidence below.
+M7-M11 are pending. F0-F8 and M0-M6 are accepted with evidence below.
 
 ## F0 evidence â€” passed
 - Editable installation: uv sync --python 3.12 succeeded; Python 3.12.10; dependencies pinned in uv.lock.
@@ -168,3 +168,24 @@ Multi-symbol shared buying power; funded dividend record/pay with economic entit
 
 ## M6 acceptance checklist — pending
 Explicit funded margin contracts and conservative marks; 50% initial/30% maintenance; finite stock lending and confirmed borrow; unused locate release; loan/collateral/interest ledgers; exact-once daily fees (252-session year); recalls and protected IOC buy-ins; liquidation/default with no fabricated fills; split/short dividend compensation; keep feature gate disabled until tests and two sweeps pass.
+
+### M6 design decisions under implementation
+All margin debt is explicit and cash-funded by a named non-margin lender; no negative settled cash or unbacked credit creation. Per-account margin/lending opt-in is required in addition to global flags. Net economic shares include lent claims and subtract borrowed liabilities once. Initial risk uses 50% projected gross exposure; maintenance uses 30% actual gross with long bid/short ask (reference fallback). Stock-sale proceeds back 100% marked short collateral, with pending proceeds locked as obligations; initial-equity rules supply the additional risk buffer. Borrow/interest charges accrue at integer annual bps / 252 trading dates, rounded up. These are synthetic policies, not jurisdictional rules. Margin remains capability-gated until implemented and verified.
+
+### M6 work in progress — not accepted
+Added per-account margin/lending opt-in, explicit Margin/StockLoan/CashLoan/risk-command records, and ledger buckets for loan assets/liabilities. Added margin.py with conservative marking, projected initial risk, finite inventory locates, residual locate release, collateral calculation, funded cash borrowing and loan reconciliation. This module is not yet wired into broker/clearing/scenario; no margin execution is claimed. Remaining: integrate atomic account updates, borrower fill attribution, corporate loan transformations/short distributions, accrual, repayment, recalls, liquidation/default, focused tests and both sweeps. The public capability gate still rejects margin/shorting.
+
+### M6 verification in progress
+The public margin capability is now implemented (off by default, explicit global/per-account contracts required). Added risk.py maintenance, recalls and protected liquidation; exact-once accrual/repayment; split and manufactured-distribution handling, including explicit default debt for unfunded short compensation. Focused suite passed 24 tests, then the full suite passed 280 tests (129.71s), ruff and mypy (39 files). CLI margin profile validate/run/replay passed with hash 81c289f432ee11b9399bd1624ac7f74eefdaacb4ebd9677ecaaca758ca329769. Final follow-up adds reset-permission invariants and one regression, with another full run pending. No M6 acceptance claim until that follow-up finishes.
+
+## M6 evidence — passed
+- Implemented margin.py and risk.py: funded cash lending, finite stock locates, explicit loan assets/liabilities, conservative marks, 50% projected initial/30% actual maintenance margin, collateral, repayment, 252-trading-date accrual, recalls, protected IOC liquidation, restricted/default outcomes and private counterparty loan views.
+- Correctness sweep: reviewed owned-before-borrowed partial fills, residual locate release, atomic replacement, per-asset projected risk, collateral backing, finite credit and journal reconciliation. Fixed negative free-inventory handling, replenishment of collateral on marks, and cancellation/forced-order handling for distressed accounts. Added original-permission and per-account borrowing/lending-contract invariants.
+- Integration/adversarial sweep: tested competing borrowers, exhausted cash lender, failed replacements, partial-fill cancellation, disabled shorting, early accrual, unauthorized recall, exact-once fees, repayment, conservative marks, no-liquidity defaults and default replay. Two seeded mixed-order sequences reconcile cash, shares, reservations and loans. Collateral shortfalls are explicit and cannot create credit beyond lender cash.
+- Corporate integration: splits transform borrowed/lent/pending units; manufactured distributions preserve lender entitlements. Unfunded short compensation becomes an explicit default debt claim, with actual cash repayment only from available resources. Delisting pays contractual compensation and extinguishes stock obligations without double-counting the short.
+- Follow-up review: yearly rates divide by 252 configured trading dates; duplicate accrual/recall does not charge or schedule twice. Loan contracts are visible only to counterparties. Liquidation never synthesizes a fill; unpaid lender claims remain recorded against restricted/default accounts. Existing orders and reservations survive rejected replacements.
+- Verification: focused margin suite passed 24 tests before final permission regression. Full suite then passed 280 tests; final follow-up full run passed 281 tests (132.65s). Ruff passed; mypy passed across 39 source files. Network-disabled default replay matches every commit. Public margin CLI validate/run/replay succeeded (hash recorded above).
+- Capability: margin/shorting are available only with explicit global flags, named cash lender and per-account opt-in, and remain disabled in cash profiles. market_margin.yaml currently uses idle actors; M7 will populate it with scripted borrowing/default flows. This is a documented synthetic risk/lending model, not calibrated brokerage or insolvency law. Default claims remain explicit contractual receivables; no assumed recovery or fabricated cash write-off is applied.
+
+## M7 acceptance checklist — pending
+Latency-aware public/private feeds and own acknowledgments; no identities on public tape or hidden/future/role leakage; finite market makers, noise, fundamental, momentum and parent execution policies; common LLM action adapter; meaningful multi-session/two-symbol full profile with corporate actions; diagnostics and sensitivity reports; two sweeps and regression checks.

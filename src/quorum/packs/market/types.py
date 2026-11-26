@@ -22,10 +22,12 @@ class Position(Record):
     reserved: int = 0
     receivable: int = 0
     payable: int = 0
+    borrowed: int = 0
+    lent: int = 0
 
     @property
     def economic_quantity(self) -> int:
-        return self.quantity + self.receivable - self.payable
+        return self.quantity + self.receivable - self.payable - self.borrowed + self.lent
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -36,10 +38,17 @@ class Account(Record):
     reserved_cash: int = 0
     cash_receivable: int = 0
     cash_payable: int = 0
+    margin_enabled: bool = False
+    lending_enabled: bool = False
+    margin_debt: int = 0
+    loan_receivable: int = 0
+    collateral_cash: int = 0
+    collateral_deficit: int = 0
+    account_status: str = "active"
 
     @property
     def economic_cash(self) -> int:
-        return self.cash + self.cash_receivable - self.cash_payable
+        return self.cash + self.cash_receivable - self.cash_payable - self.margin_debt + self.loan_receivable
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -154,6 +163,7 @@ class CashClaim(Record):
     amount: int
     due_time_us: int
     status: str = "pending"
+    kind: str = "distribution"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -179,6 +189,70 @@ class CorporateOutcome(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class Margin(Record):
+    enabled: bool = False
+    short_selling: bool = False
+    cash_lender_id: str = ""
+    interest_annual_bps: int = 0
+    borrow_fee_annual_bps: int = 0
+    recall_grace_us: int = 1_000_000
+
+
+@dataclass(frozen=True, kw_only=True)
+class StockLoan(Record):
+    loan_id: str
+    order_id: str
+    lender: str
+    borrower: str
+    symbol: str
+    quantity: int
+    reserved_quantity: int
+    accrued_fees: int = 0
+    recalled_at: int | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class CashLoan(Record):
+    loan_id: str
+    lender: str
+    borrower: str
+    principal: int
+    kind: str = "cash"
+    accrued_interest: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class Accrue(Record):
+    day: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class Recall(Record):
+    loan_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Liquidate(Record):
+    account_id: str
+    symbol: str
+    loan_id: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class RiskCheck(Record):
+    account_id: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class RiskOutcome(Record):
+    account_id: str
+    status: str
+    equity: int
+    gross_exposure: int
+    reason: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class MarketSetup(Record):
     instruments: tuple[Instrument, ...]
     accounts: tuple[Account, ...]
@@ -192,6 +266,7 @@ class MarketSetup(Record):
     clearing: Clearing = Clearing()
     start_time_us: int = 0
     corporate_actions: tuple[CorporateSchedule, ...] = ()
+    margin: Margin = Margin()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -244,6 +319,7 @@ class Order(Record):
     original_quantity: int = 0
     authorized_quantity: int = 0
     filled_quantity: int = 0
+    borrowed_remaining: int = 0
     order_type: str = "limit"
     time_in_force: str = "GTC"
     stop_price: int = 0
@@ -306,6 +382,10 @@ class MarketState(Record):
     entitlements: tuple[Entitlement, ...] = ()
     applied_actions: frozenset[str] = frozenset()
     corporate_history: tuple[Record, ...] = ()
+    stock_loans: tuple[StockLoan, ...] = ()
+    cash_loans: tuple[CashLoan, ...] = ()
+    accrued_days: frozenset[int] = frozenset()
+    liquidation_accounts: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -328,3 +408,10 @@ class AuctionOutcome(Record):
 class SettlementFailure(Record):
     obligation_id: str
     reason: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class AccrualOutcome(Record):
+    day: int
+    interest: int
+    borrow_fees: int

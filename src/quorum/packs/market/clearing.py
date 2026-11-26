@@ -1,8 +1,7 @@
 """Execution obligations and exact-once conservative cash settlement."""
 from dataclasses import replace
 
-from quorum.packs.market.accounting import update_accounts
-from quorum.packs.market.broker import max_fee, reserved_accounts
+from quorum.packs.market.broker import reserve
 from quorum.packs.market.types import MarketState, Obligation, Order, Trade
 
 
@@ -36,6 +35,7 @@ def execute(state: MarketState, incoming: Order, resting: Order, quantity: int,
         symbol=incoming.symbol, quantity=quantity, price=price, buyer_fee=bf, seller_fee=sf,
         due_time_us=due_time(state, time), fee_version=rates.fee_version, notional=notional)
     orders = tuple(replace(o, remaining=o.remaining - quantity, filled_quantity=o.filled_quantity + quantity,
+        borrowed_remaining=max(0, o.borrowed_remaining - max(0, quantity - (o.remaining-o.borrowed_remaining))),
         status="filled" if o.remaining == quantity else "open")
         if o.order_id in {incoming.order_id, resting.order_id} else o for o in state.orders)
     accounts = []
@@ -51,16 +51,15 @@ def execute(state: MarketState, incoming: Order, resting: Order, quantity: int,
         elif a.account_id == "__fees":
             a = replace(a, cash_receivable=a.cash_receivable + bf + sf)
         accounts.append(a)
-    updated = update_accounts(state, reserved_accounts(tuple(accounts), orders, max_fee(state)), trade_id)
     trade = Trade(trade_id=trade_id, symbol=incoming.symbol, quantity=quantity, price=price,
         buyer=buyer.account_id, seller=seller.account_id, buy_order_id=buyer.order_id,
         sell_order_id=seller.order_id, time_us=time, buyer_fee=bf, seller_fee=sf, fee_version=rates.fee_version,
         maker_order_id=None if auction else resting.order_id, taker_order_id=None if auction else incoming.order_id,
         auction_id=trade_id.rsplit(":auction:", 1)[0] if auction else None,
         settlement_time_us=obligation.due_time_us)
-    return replace(updated, orders=orders, trades=state.trades + (trade,),
-                   obligations=state.obligations + (obligation,),
-                   statuses=tuple(replace(s, last_price=price) if s.symbol == incoming.symbol else s for s in state.statuses))
+    pending = replace(state, trades=state.trades + (trade,), obligations=state.obligations + (obligation,),
+                      statuses=tuple(replace(s, last_price=price) if s.symbol == incoming.symbol else s for s in state.statuses))
+    return reserve(pending, orders, trade_id, tuple(accounts), allow_default=True)
 
 
 def settle(state: MarketState, obligation_id: str, time: int, command_id: str) -> tuple[MarketState, Obligation]:
@@ -87,10 +86,9 @@ def settle(state: MarketState, obligation_id: str, time: int, command_id: str) -
             total_fee = obligation.buyer_fee + obligation.seller_fee
             a = replace(a, cash=a.cash + total_fee, cash_receivable=a.cash_receivable - total_fee)
         accounts.append(a)
-    updated = update_accounts(state, reserved_accounts(tuple(accounts), state.orders, max_fee(state)), command_id)
     settled = replace(obligation, status="settled")
-    return replace(updated, obligations=tuple(settled if o.obligation_id == obligation_id else o
-                                             for o in state.obligations)), settled
+    pending = replace(state, obligations=tuple(settled if o.obligation_id == obligation_id else o for o in state.obligations))
+    return reserve(pending, state.orders, command_id, tuple(accounts), allow_default=True), settled
 
 
 def assert_obligations(state: MarketState) -> None:
@@ -113,7 +111,7 @@ def assert_obligations(state: MarketState) -> None:
     account_ids = {a.account_id for a in state.accounts}
     if len({c.claim_id for c in state.cash_claims}) != len(state.cash_claims):
         raise ValueError("duplicate cash claim")
-    if any(c.amount < 0 or c.status not in {"pending", "paid"} or c.payer not in account_ids or c.payee not in account_ids for c in state.cash_claims):
+    if any(c.amount < 0 or c.status not in {"pending", "paid", "defaulted"} or c.payer not in account_ids or c.payee not in account_ids for c in state.cash_claims):
         raise ValueError("invalid cash claim")
     for a in state.accounts:
         payable = sum(o.notional + o.buyer_fee for o in pending if o.buyer == a.account_id)

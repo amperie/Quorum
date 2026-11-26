@@ -35,14 +35,14 @@ def test_reject_invalid_market_config_before_artifacts(tmp_path, change):
 
 
 @pytest.mark.parametrize("change", [
-    {"broker": {"margin_enabled": True}},
-    {"broker": {"short_selling": True}},
+    {"broker": {"margin_enabled": True, "cash_lender_id": "owner"}},
+    {"broker": {"margin_enabled": True, "short_selling": True, "cash_lender_id": "owner"}},
 ])
-def test_future_features_fail_explicitly(change):
+def test_explicit_margin_contract_configuration_loads(change):
     data = config().model_dump()
     data["scenario_params"].update(change)
-    with pytest.raises(ValueError, match="milestone"):
-        validate_scenario(RunConfig.model_validate(data))
+    params = validate_scenario(RunConfig.model_validate(data))
+    assert params.broker.margin_enabled and params.broker.cash_lender_id == "owner"
 
 
 def test_zero_action_market_deterministic_and_replay(tmp_path, monkeypatch):

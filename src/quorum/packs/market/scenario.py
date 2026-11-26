@@ -15,7 +15,17 @@ from quorum.core.contracts import (
     ValidationResult,
 )
 from quorum.core.registry import Registry
-from quorum.packs.market import advanced, book, broker, clearing, corporate, sessions, types
+from quorum.packs.market import (
+    advanced,
+    book,
+    broker,
+    clearing,
+    corporate,
+    margin,
+    risk,
+    sessions,
+    types,
+)
 from quorum.packs.market.accounting import assert_journal
 from quorum.packs.market.config import MarketConfig
 from quorum.packs.market.types import (
@@ -44,6 +54,7 @@ def setup(config: MarketConfig, interval_us: int) -> MarketSetup:
             lot_size=i.lot_size, reference_price=i.reference_price_minor, issued_shares=i.issued_shares, ticker=i.symbol)
             for i in config.instruments),
         accounts=tuple(Account(account_id=a.account_id, cash=a.settled_cash,
+            margin_enabled=a.margin_enabled, lending_enabled=a.lending_enabled,
             positions=tuple(Position(symbol=i.symbol, quantity=a.positions.get(i.symbol, 0))
                             for i in config.instruments)) for a in config.accounts) +
                  ((Account(account_id="__fees", cash=0, positions=tuple(Position(symbol=i.symbol, quantity=0)
@@ -58,6 +69,9 @@ def setup(config: MarketConfig, interval_us: int) -> MarketSetup:
         calendar=types.Calendar(**{**config.calendar.model_dump(), "nontrading_days": tuple(config.calendar.nontrading_days)}),
         clearing=types.Clearing(**config.clearing.model_dump()),
         corporate_actions=tuple(corporate_actions),
+        margin=types.Margin(enabled=config.broker.margin_enabled, short_selling=config.broker.short_selling,
+            cash_lender_id=config.broker.cash_lender_id, interest_annual_bps=config.broker.interest_annual_bps,
+            borrow_fee_annual_bps=config.broker.borrow_fee_annual_bps, recall_grace_us=config.broker.recall_grace_us),
     )
 
 
@@ -79,15 +93,29 @@ class MarketScenario:
                                                  self.context.end_time_us, interval))) + sessions.schedule(current, self.context.start_time_us, self.context.end_time_us) + tuple(
             ScheduledRequest(due_time_us=a.time_us, phase=Phase.SESSION if a.kind == "market.status" else Phase.CONTROL,
                              kind=a.kind, payload=a.payload)
-            for a in current.setup.corporate_actions)
+            for a in current.setup.corporate_actions) + risk.schedule(current, self.context.start_time_us, self.context.end_time_us)
 
     def view_for(self, state: Record, actor_id: str, as_of: int) -> AgentView:
         current = cast(MarketState, state)
         account = next(a for a in current.accounts if a.account_id == actor_id)
         return AgentView(actor_id=actor_id, as_of_time_us=as_of,
-                         private_data=(account,) + tuple(o for o in current.orders if o.account_id == actor_id))
+                         private_data=(account,) + tuple(o for o in current.orders if o.account_id == actor_id) +
+                         tuple(loan for loan in current.stock_loans if actor_id in {loan.lender, loan.borrower}) +
+                         tuple(loan for loan in current.cash_loans if actor_id in {loan.lender, loan.borrower}))
 
     def validate(self, state: Record, command: CommandEnvelope) -> ValidationResult:
+        if command.kind == "market.recall":
+            request_recall = cast(types.Recall, command.payload)
+            loan = next((v for v in cast(MarketState, state).stock_loans if v.loan_id == request_recall.loan_id), None)
+            return ValidationResult(accepted=loan is not None and command.actor_id in {None, loan.lender}, reason_code="invalid_recall")
+        if command.kind in {"market.risk", "market.risk_complete", "market.liquidate", "market.accrue"}:
+            valid = cast(MarketState, state).setup.margin.enabled and command.actor_id is None
+            if isinstance(command.payload, types.Accrue):
+                calendar = cast(MarketState, state).setup.calendar
+                valid = valid and command.payload.day > 0 and command.payload.day not in calendar.nontrading_days and command.due_time_us == cast(MarketState, state).setup.start_time_us + command.payload.day * (calendar.session_length_us + calendar.closed_us)
+            if isinstance(command.payload, (types.RiskCheck, types.Liquidate)):
+                valid = valid and any(a.account_id == command.payload.account_id and a.margin_enabled for a in cast(MarketState, state).accounts)
+            return ValidationResult(accepted=valid, reason_code="invalid_risk_command")
         if command.kind == "market.sample":
             return ValidationResult(accepted=command.actor_id is None, reason_code="system_only")
         if command.kind == "market.status":
@@ -128,10 +156,29 @@ class MarketScenario:
 
     def transition(self, state: Record, command: CommandEnvelope) -> TransitionResult:
         current = cast(MarketState, state)
-        if command.kind == "market.sample":
-            return self.sample(current, command)
         events: list[DomainEvent] = []
-        if command.kind in {"market.dividend_record", "market.split", "market.delist", "market.symbol_change", "market.pay_claim"}:
+        extra_requests: tuple[ScheduledRequest, ...] = ()
+        if command.kind == "market.sample":
+            sampled = self.sample(current, command)
+            updated = cast(MarketState, sampled.next_state)
+            events.extend(sampled.events)
+        elif command.kind in {"market.risk", "market.risk_complete"}:
+            updated, extra_requests, outcome_risk = risk.check(current, cast(types.RiskCheck, command.payload).account_id,
+                                                             command.due_time_us, command.command_id)
+            events.append(DomainEvent(kind="market.risk_outcome", payload=outcome_risk))
+        elif command.kind == "market.liquidate":
+            updated, liquidation_events = risk.liquidate(current, cast(types.Liquidate, command.payload), command)
+            events.extend(liquidation_events)
+        elif command.kind == "market.recall":
+            updated, extra_requests = risk.recall(current, cast(types.Recall, command.payload), command.due_time_us, command.command_id)
+            if updated is not current:
+                events.append(DomainEvent(kind="market.recalled", payload=command.payload))
+        elif command.kind == "market.accrue":
+            day = cast(types.Accrue, command.payload).day
+            updated, interest, fees = margin.accrue(current, day, command.command_id)
+            if updated is not current:
+                events.append(DomainEvent(kind="market.accrued", payload=types.AccrualOutcome(day=day, interest=interest, borrow_fees=fees)))
+        elif command.kind in {"market.dividend_record", "market.split", "market.delist", "market.symbol_change", "market.pay_claim"}:
             try:
                 if command.kind == "market.pay_claim":
                     updated, paid = corporate.pay(current, cast(types.PayClaim, command.payload),
@@ -189,11 +236,16 @@ class MarketScenario:
             phase=Phase.ACTION if o.due_time_us == command.due_time_us else Phase.CONTROL,
             kind="market.settle", payload=types.Settle(obligation_id=o.obligation_id)) for o in obligations)
         new_claims = updated.cash_claims[len(current.cash_claims):]
-        events.extend(DomainEvent(kind="market.claim_created", payload=c) for c in new_claims)
+        events.extend(DomainEvent(kind="market.claim_defaulted" if c.status == "defaulted" else "market.claim_created", payload=c)
+                      for c in new_claims)
         claim_requests = tuple(ScheduledRequest(due_time_us=c.due_time_us, phase=Phase.CONTROL,
-            kind="market.pay_claim", payload=types.PayClaim(claim_id=c.claim_id)) for c in new_claims)
+            kind="market.pay_claim", payload=types.PayClaim(claim_id=c.claim_id)) for c in new_claims if c.status == "pending")
+        if updated.setup.margin.enabled and command.kind not in {"market.risk", "market.risk_complete", "market.liquidate", "market.recall"}:
+            due = command.due_time_us + (1 if command.phase > Phase.ACTION else 0)
+            extra_requests += tuple(ScheduledRequest(due_time_us=due, phase=Phase.ACTION, kind="market.risk",
+                payload=types.RiskCheck(account_id=a.account_id)) for a in updated.accounts if a.margin_enabled)
         return TransitionResult(next_state=updated, events=tuple(events),
-                                scheduled_requests=pending + settlement_requests + claim_requests)
+                                scheduled_requests=pending + settlement_requests + claim_requests + extra_requests)
 
     def sample(self, current: MarketState, command: CommandEnvelope) -> TransitionResult:
         samples = tuple(PriceSample(time_us=command.due_time_us, symbol=i.symbol, price=book.reference(current, i.symbol),
@@ -213,7 +265,9 @@ class MarketScenario:
             raise ValueError("cash conservation violated")
         if tuple(a.account_id for a in current.accounts) != tuple(a.account_id for a in current.setup.accounts):
             raise ValueError("account topology changed")
-        for account in current.accounts:
+        for account, original in zip(current.accounts, current.setup.accounts):
+            if (account.margin_enabled, account.lending_enabled) != (original.margin_enabled, original.lending_enabled):
+                raise ValueError("account permissions changed")
             if tuple(p.symbol for p in account.positions) != tuple(i.symbol for i in current.instruments):
                 raise ValueError("position topology changed")
             if account.cash < 0 or account.reserved_cash < 0 or account.reserved_cash > account.cash:
@@ -230,6 +284,7 @@ class MarketScenario:
         for s, i in zip(current.statuses, current.instruments):
             if s.phase not in {"pre_open", "opening_auction", "continuous", "closing_auction", "closed", "halted", "delisted"} or s.reference_price <= 0 or s.reference_price % i.tick_size or s.last_price <= 0 or s.last_price % i.tick_size:
                 raise ValueError("invalid market status")
+        margin.assert_loans(current)
         clearing.assert_obligations(current)
         assert_journal(current)
         broker.assert_reservations(current)
@@ -274,3 +329,12 @@ def register(registry: Registry) -> None:
     registry.event("market.corporate_failed", types.SettlementFailure)
     registry.event("market.claim_created", types.CashClaim)
     registry.event("market.claim_paid", types.CashClaim)
+    registry.action("market.recall", types.Recall)
+    registry.action("market.accrue", types.Accrue)
+    registry.action("market.liquidate", types.Liquidate)
+    registry.action("market.risk", types.RiskCheck)
+    registry.action("market.risk_complete", types.RiskCheck)
+    registry.event("market.recalled", types.Recall)
+    registry.event("market.accrued", types.AccrualOutcome)
+    registry.event("market.risk_outcome", types.RiskOutcome)
+    registry.event("market.claim_defaulted", types.CashClaim)

@@ -30,8 +30,12 @@ def max_fee(state: MarketState) -> int:
     fees = state.setup.clearing
     return max(fees.maker_fee_bps, fees.taker_fee_bps, fees.auction_fee_bps)
 
-def reserve(state: MarketState, orders: tuple[Order, ...], transaction_id: str) -> MarketState:
-    accounts = reserved_accounts(state.accounts, orders, max_fee(state))
+def reserve(state: MarketState, orders: tuple[Order, ...], transaction_id: str,
+            accounts: tuple[Account, ...] | None = None, *, allow_default: bool = False) -> MarketState:
+    if state.setup.margin.enabled:
+        from quorum.packs.market import margin
+        return margin.reserve(state, orders, transaction_id, accounts, allow_default=allow_default)
+    accounts = reserved_accounts(state.accounts if accounts is None else accounts, orders, max_fee(state))
     return replace(update_accounts(state, accounts, transaction_id), orders=orders)
 
 
@@ -81,9 +85,13 @@ def check_session(state: MarketState, order: Order) -> None:
         raise ValueError("post_only_would_trade")
 
 
-def apply(state: MarketState, command: CommandEnvelope) -> tuple[MarketState, OrderOutcome]:
+def apply(state: MarketState, command: CommandEnvelope, *, liquidation: bool = False) -> tuple[MarketState, OrderOutcome]:
     if command.actor_id not in {a.account_id for a in state.accounts}:
         raise ValueError("unknown_account")
+    from quorum.packs.market import margin
+    account = next(a for a in state.accounts if a.account_id == command.actor_id)
+    if account.account_status != "active" and command.kind != "market.cancel" and not liquidation:
+        raise ValueError("account_restricted")
     if command.kind == "market.submit":
         request = cast(Submit, command.payload)
         if any(o.order_id == command.command_id for o in state.orders):
@@ -106,7 +114,12 @@ def apply(state: MarketState, command: CommandEnvelope) -> tuple[MarketState, Or
         check_session(state, order)
         if sum(o.account_id == order.account_id and o.status in {"open", "dormant", "pending"} for o in state.orders) >= state.setup.max_open_orders:
             raise ValueError("too_many_orders")
-        return reserve(state, state.orders + (order,), command.command_id), OrderOutcome(order=order, reason="accepted")
+        if state.setup.margin.enabled:
+            state, order = margin.locate(state, order, command.command_id)
+        updated = reserve(state, state.orders + (order,), command.command_id)
+        if not liquidation:
+            margin.initial_check(updated, order.account_id)
+        return updated, OrderOutcome(order=order, reason="accepted")
     request_change = cast(Cancel | Replace, command.payload)
     old = next((o for o in state.orders if o.order_id == request_change.order_id), None)
     if old is None or old.account_id != command.actor_id:
@@ -116,7 +129,7 @@ def apply(state: MarketState, command: CommandEnvelope) -> tuple[MarketState, Or
             return state, OrderOutcome(order=old, reason="already_terminal")
         raise ValueError("terminal_order")
     if isinstance(request_change, Cancel):
-        new = replace(old, remaining=0, status="cancelled")
+        new = replace(old, remaining=0, borrowed_remaining=0, status="cancelled")
         reason = "cancelled"
     else:
         if old.status == "pending":
@@ -128,8 +141,16 @@ def apply(state: MarketState, command: CommandEnvelope) -> tuple[MarketState, Or
         check_order(state, new)
         check_session(state, new)
         reason = "replaced"
+        if state.setup.margin.enabled and new.side == "sell":
+            temporary = tuple(replace(o, status="cancelled", remaining=0, borrowed_remaining=0)
+                              if o.order_id == old.order_id else o for o in state.orders)
+            state = reserve(state, temporary, command.command_id + ":release")
+            state, new = margin.locate(state, replace(new, borrowed_remaining=0), command.command_id)
     orders = tuple(new if o.order_id == old.order_id else o for o in state.orders)
-    return reserve(state, orders, command.command_id), OrderOutcome(order=new, reason=reason)
+    updated = reserve(state, orders, command.command_id, allow_default=reason == "cancelled")
+    if reason == "replaced" and not liquidation:
+        margin.initial_check(updated, new.account_id)
+    return updated, OrderOutcome(order=new, reason=reason)
 
 
 def assert_reservations(state: MarketState) -> None:
@@ -149,5 +170,7 @@ def assert_reservations(state: MarketState) -> None:
             check_order(state, o)
         elif o.remaining != 0 or o.status not in {"cancelled", "filled", "expired"}:
             raise ValueError("invalid terminal order")
-    if reserved_accounts(state.accounts, state.orders, max_fee(state)) != state.accounts:
+    expected = reserved_accounts(state.accounts, state.orders, max_fee(state))
+    expected = tuple(replace(a, reserved_cash=a.reserved_cash+a.collateral_cash) for a in expected)
+    if expected != state.accounts:
         raise ValueError("order reservations do not reconcile")

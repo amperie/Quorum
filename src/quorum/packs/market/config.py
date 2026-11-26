@@ -24,6 +24,8 @@ class InstrumentConfig(StrictConfig):
 class AccountConfig(StrictConfig):
     account_id: Identifier
     settled_cash: NonnegativeInt = 0
+    margin_enabled: bool = False
+    lending_enabled: bool = False
     positions: dict[str, NonnegativeInt] = Field(default_factory=dict)
 
 
@@ -50,6 +52,10 @@ class BrokerConfig(StrictConfig):
     max_order_quantity: PositiveInt = 1000
     max_open_orders: PositiveInt = 100
     gateway_latency_us: NonnegativeInt = 0
+    cash_lender_id: str = ""
+    interest_annual_bps: NonnegativeInt = 0
+    borrow_fee_annual_bps: NonnegativeInt = 0
+    recall_grace_us: NonnegativeInt = 1_000_000
 
 
 class ExchangeConfig(StrictConfig):
@@ -140,6 +146,14 @@ class MarketConfig(StrictConfig):
         for symbol, instrument in symbols.items():
             if sum(a.positions.get(symbol, 0) for a in self.accounts) != instrument.issued_shares:
                 raise ValueError(f"issued share supply does not reconcile for {symbol}")
+        if self.broker.short_selling and not self.broker.margin_enabled:
+            raise ValueError("short selling requires margin mode")
+        if any(a.margin_enabled for a in self.accounts) and not self.broker.margin_enabled:
+            raise ValueError("margin account requires margin mode")
+        if self.broker.margin_enabled:
+            lender = next((a for a in self.accounts if a.account_id == self.broker.cash_lender_id), None)
+            if lender is None or lender.margin_enabled:
+                raise ValueError("margin requires a named non-margin funded cash lender")
         action_ids = [a.action_id for a in self.corporate_actions]
         if len(action_ids) != len(set(action_ids)):
             raise ValueError("duplicate corporate action ID")
@@ -150,6 +164,3 @@ class MarketConfig(StrictConfig):
                 raise ValueError("unknown corporate funding account")
         return self
 
-    def check_capabilities(self) -> None:
-        if self.broker.margin_enabled or self.broker.short_selling:
-            raise ValueError("margin and shorting require milestone M6")

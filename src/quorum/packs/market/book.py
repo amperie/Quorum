@@ -19,8 +19,8 @@ def candidates(state: MarketState, incoming: Order) -> list[Order]:
 
 
 def terminal(state: MarketState, order_id: str, status: str, transaction_id: str) -> MarketState:
-    orders = tuple(replace(o, remaining=0, status=status) if o.order_id == order_id else o for o in state.orders)
-    return reserve(state, orders, transaction_id)
+    orders = tuple(replace(o, remaining=0, borrowed_remaining=0, status=status) if o.order_id == order_id else o for o in state.orders)
+    return reserve(state, orders, transaction_id, allow_default=True)
 
 
 def settle(state: MarketState, incoming: Order, resting: Order, quantity: int,
