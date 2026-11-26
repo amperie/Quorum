@@ -1,0 +1,21 @@
+storage:
+  backend: file
+  secrets_file: .env
+  file:
+    root: ./data/quorum
+  postgres_minio:
+    postgres:
+      host: localhost
+      port: 5432
+      database: quorum
+      schema: quorum
+      sslmode: verify-full
+      sslrootcert: ./certs/postgres-ca.pem
+      connect_timeout_seconds: 10
+  migrations:
+    directory: ./db/migrations
+    maintenance_database: postgres
+    username_env: QUORUM_MIGRATION_USER
+    password_env: QUORUM_MIGRATION_PASSWORD
+    lock_timeout_seconds: 30
+    statement_timeout_seconds: 300

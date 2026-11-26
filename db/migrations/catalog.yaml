@@ -1,0 +1,4 @@
+format: 1
+migrations:
+  - id: 0001_initial_store
+    file: 0001_initial_store.sql

@@ -13,3 +13,4 @@ build/
 .env.*
 !.env.example
 runs/
+data/

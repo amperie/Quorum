@@ -1,0 +1,139 @@
+from abc import ABC, abstractmethod
+
+from .errors import UnsupportedCapability
+from .models import AccessContext
+
+
+class StorageBackend(ABC):
+    """Only this boundary may access persisted results or object locators."""
+
+    def __init__(self, config, access=None):
+        self.config = config
+        self.access = access or AccessContext()
+        self._opened = False
+
+    def __enter__(self):
+        self.open()
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    @abstractmethod
+    def open(self): ...
+
+    @abstractmethod
+    def close(self): ...
+
+    @abstractmethod
+    def health(self): ...
+
+    @abstractmethod
+    def capabilities(self): ...
+
+    @abstractmethod
+    def create_experiment(self, experiment, *, key): ...
+
+    @abstractmethod
+    def create_episode(self, episode, *, key): ...
+
+    @abstractmethod
+    def create_run(self, run, *, key): ...
+
+    @abstractmethod
+    def get_run(self, run_id): ...
+
+    @abstractmethod
+    def update_run_metadata(self, run_id, metadata, *, expected_revision, key): ...
+
+    @abstractmethod
+    def record_model_call(self, call, *, key): ...
+
+    @abstractmethod
+    def commit_transition(self, batch, *, key): ...
+
+    @abstractmethod
+    def finalize_run(self, run_id, status, *, expected_revision, key, metrics=(), required_artifacts=()): ...
+
+    @abstractmethod
+    def put_artifact(self, spec, content, *, key): ...
+
+    @abstractmethod
+    def get_artifact(self, artifact_id): ...
+
+    @abstractmethod
+    def read_artifact(self, artifact_id): ...
+
+    @abstractmethod
+    def list_artifacts(self, owner): ...
+
+    @abstractmethod
+    def list_runs(self, query): ...
+
+    @abstractmethod
+    def read_events(self, query): ...
+
+    @abstractmethod
+    def read_state(self, run_id): ...
+
+    @abstractmethod
+    def read_metrics(self, run_id): ...
+
+    @abstractmethod
+    def read_model_calls(self, run_id): ...
+
+    @abstractmethod
+    def get_lineage(self, run_id): ...
+
+    @abstractmethod
+    def list_checkpoints(self, run_id): ...
+
+    @abstractmethod
+    def register_checkpoint(self, checkpoint, *, key): ...
+
+    @abstractmethod
+    def create_child_run(self, run, checkpoint_id, changes, *, key): ...
+
+    @abstractmethod
+    def save_analysis(self, analysis, *, key): ...
+
+    @abstractmethod
+    def get_analysis(self, analysis_id): ...
+
+    @abstractmethod
+    def plan_delete(self, *, run_id=None, experiment_id=None, artifact_id=None, subtree=False, include_analyses=False): ...
+
+    @abstractmethod
+    def delete(self, plan, *, key): ...
+
+    @abstractmethod
+    def get_operation(self, key): ...
+
+    @abstractmethod
+    def process_pending_operations(self): ...
+
+    @abstractmethod
+    def reconcile(self): ...
+
+    @abstractmethod
+    def migrate_schema(self): ...
+
+    def export_bundle(self, path):
+        raise UnsupportedCapability("export_bundle")
+
+    def import_bundle(self, path, *, key):
+        raise UnsupportedCapability("import_bundle")
+
+    def optional_query(self, capability):
+        raise UnsupportedCapability(capability)
+
+    def delete_run(self, run_id, *, key, subtree=False, include_analyses=False):
+        return self.delete(self.plan_delete(run_id=run_id, subtree=subtree,
+                                           include_analyses=include_analyses), key=key)
+
+    def delete_experiment(self, experiment_id, *, key, include_analyses=False):
+        return self.delete(self.plan_delete(experiment_id=experiment_id, subtree=True,
+                                           include_analyses=include_analyses), key=key)
+
+    def delete_artifact(self, artifact_id, *, key):
+        return self.delete(self.plan_delete(artifact_id=artifact_id), key=key)
