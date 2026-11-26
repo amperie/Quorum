@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: F2. F0 and F1 accepted.
+Current: F3. F0–F2 accepted.
 Order: F0â€“F8, then M0â€“M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -37,3 +37,11 @@ Acceptance: immutable typed records; scenario/agent interfaces; explicit schema 
 
 ## F2 acceptance checklist — pending
 Deterministic time/phase/sequence ordering; monotonically assigned IDs; reject past/earlier-phase scheduling; same-phase consequences allowed; half-open horizon; empty queue; max-event cycle protection; snapshot includes pending queue and counters; two sweeps and full regression checks.
+
+## F2 evidence — passed
+- Correctness sweep: inspected heap ordering, monotone sequence assignment, clock advance, half-open horizon, past/phase rejection and event-budget boundary. Rejection occurs before counters/heap mutate. No implementation defect found.
+- Integration/adversarial sweep: inspected queue-copy aliasing against F1 immutable records, future events at the budget boundary and same-time cycles. Added 20 seeded 100-event permutations checked against an independent sort oracle and frozen-payload aliasing test. No implementation defect found.
+- Verification: pytest 50 passed; ruff passed; mypy passed across 9 source files. Future events remain queued at the horizon, and budget exhaustion leaves the pending queue unchanged.
+
+## F3 acceptance checklist — pending
+Generic registered scenario execution; current-state validation; atomic state/event/queue commit; rejection and duplicate-action outcomes; rollback on exception/invariant/bad consequence; deterministic IDs/hash; normal horizon and failure status; two sweeps plus regressions.
