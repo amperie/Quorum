@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: F6. F0–F5 accepted.
+Current: F7. F0–F6 accepted.
 Order: F0â€“F8, then M0â€“M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -73,3 +73,12 @@ Stable named RNG derivation; provider-neutral fake/live/recorded model gateway; 
 
 ## F6 acceptance checklist — pending
 Exclusive run directory and initial manifest; durable hash-chained commit/model records before publication; final status/artifacts; reset replay with exact commit comparison and zero external calls; schema/code/config integrity; missing/truncated/tampered logs and injected I/O failures; two sweeps plus regressions.
+
+## F6 evidence — passed
+- Correctness sweep: reviewed exclusive output creation, commit/model chain links, flush+fsync before publish, finalization, partial records and per-commit replay comparison. Added guard against attaching recording after execution or over an existing sink, which could otherwise create an apparently complete but unreplayable record.
+- Integration/adversarial sweep: tampered payloads, model prompts, JSON keys, truncated/deleted records, config, code fingerprint, runtime metadata and derived outputs. Found result.json and runtime/dependency metadata were not checked; now both are verified. Model-backed engine run replays with no adapter and identical commits.
+- Follow-up review: existing-directory test now uses a fresh engine to isolate directory protection; separate tests enforce the fresh-engine guard. Write/fsync failure leaves committed engine state unchanged. Corrupt/incomplete logs report the last intact boundary and cannot be labeled exact replay.
+- Verification: full regression run had 115 passes and one test-arrangement failure after adding the guard; the corrected affected recording suite passed all 15 tests. Ruff and mypy (17 source files) passed. No required F6 implementation defect remains identified.
+
+## F7 acceptance checklist — pending
+Projected observable inputs only; explicit access contracts; typed hold-before-delivery requests and too-late outcomes; observer failures/shadow decisions recorded; fresh paired-arm state and scoped seeds; manifest records every expected/completed/failed arm; tests and two sweeps.
