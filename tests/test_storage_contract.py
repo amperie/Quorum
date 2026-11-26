@@ -65,7 +65,7 @@ def test_model_state_metrics_and_analysis_dependencies(store):
 def test_lineage_and_subtree_cleanup(store):
     experiment, episode, parent = seed(store, capabilities_json={"checkpoint": True})
     commit(store, parent)
-    snapshot = artifact(store, parent, "snapshot")
+    snapshot = artifact(store, parent, "snapshot", content=b'{"schema_version":1,"artifacts":[]}', kind="checkpoint_manifest")
     checkpoint = Checkpoint(run_id=parent.id, commit_seq=1, sim_time_us=1, state_hash="state-1",
                             manifest_artifact_id=snapshot.id, capabilities_json={"fork": True})
     store.register_checkpoint(checkpoint, key="checkpoint")

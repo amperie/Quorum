@@ -130,7 +130,7 @@ def test_concurrent_idempotent_creation(backend):
 def test_checkpoint_branch_and_metric_finalization(backend):
     experiment, episode, run = seed(backend, capabilities_json={"checkpoint": True})
     commit(backend, run)
-    snapshot = artifact(backend, run, "snapshot")
+    snapshot = artifact(backend, run, "snapshot", content=b'{"schema_version":1,"artifacts":[]}', kind="checkpoint_manifest")
     ck = Checkpoint(run_id=run.id, commit_seq=1, sim_time_us=1, state_hash="state-1",
                     manifest_artifact_id=snapshot.id, capabilities_json={"fork": True})
     backend.register_checkpoint(ck, key="checkpoint")

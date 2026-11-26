@@ -9,7 +9,7 @@ Implemented the inheritance boundary, portable typed records, typed errors, YAML
 - Sweep 1: checked missingness, query bounds, nonfinite JSON, and private-artifact ownership. Added validation tests.
 - Sweep 2: checked imports, schema isolation, and model-call completeness/cost. File-mode imports do not load remote clients; successful calls require a recorded response, and known costs require finite values and currency.
 
-The engine and UI have not been built in this repository. Phase 4 will provide tested adapters against the backend API; it will not invent a separate engine or frontend.
+The engine and UI have not been built in this repository. Phase 4 supplies tested adapters against the backend API rather than a separate engine or frontend.
 
 ## Phase 2 — File backend
 
@@ -30,3 +30,12 @@ The first implementation serializes metadata mutations with a store-level adviso
 - Sweep 2: checked indexed query parity, recorded source dependencies, retries after lost upload publication, concurrent callers, and deletion versus paused upload. Direct SQL and S3 clients remain inside the backend and administration/test tooling.
 
 Test infrastructure uses disposable PostgreSQL 16 and pinned MinIO containers with generated `.env` secrets. The MinIO fixture is a [Coollabs build of the official source](https://github.com/coollabsio/minio), used only for testing because upstream image archives were unavailable. Local Docker credentials are not changed. WSL hosts need a foreground keepalive during Windows-side tests; the harness owns and closes it.
+
+## Phase 4 — Consumers and portable transfer
+
+Implemented backend-neutral results, maintenance, replay, and paired-analysis services, plus administrative CLI and portable export/import. Import stages verified objects using durable intents and publishes the validated graph atomically; identities and canonical hashes survive switching backends. Architecture tests prohibit persistence imports/private hooks in consumer layers. Checkpoint manifests register their dependencies explicitly. Operational setup, cutover, and limitations are in [storage usage](storage-usage.md).
+
+- Sweep 1: exercised failed/partial imports, corrupted bytes, identity conflicts, origin reimports, and cross-backend round trips. Fixed the Windows export flush handle and verified that unsuccessful imports publish no runs.
+- Sweep 2: checked canonical replay, event index integrity, deletion-protecting graph bindings, checkpoint manifests, configuration boundaries, and duplicate analysis pairs. Imports now reject omitted canonical bindings before publishing metadata.
+
+Validation: live PostgreSQL/MinIO suite passed 78 tests and 20 subtests, plus 13 PostgreSQL migration integration tests. The final additional import-binding regression and adapter checks passed 9 tests (one remote-only test skipped in that targeted local run).

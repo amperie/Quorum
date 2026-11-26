@@ -1,0 +1,78 @@
+# Using run storage
+
+The runner, UI, and analysis code depend on `StorageBackend` and typed models. Select the implementation only at application startup with `create_backend(load_config("config.yaml"))`. Do not branch on backend type or access private attributes in application code. Architecture tests enforce that recording, replay, and service adapters do not import SQL/S3/filesystem implementations.
+
+## File mode
+
+`storage.backend: file` is the default. `uv sync` installs the local dependencies; it does not require PostgreSQL or S3 clients. The configured root is resolved relative to YAML. The backend is single-host and serializes writes across processes.
+
+```python
+from core.storage import create_backend, load_config
+from core.storage.models import Episode, Experiment, Run, CommitBatch, Event
+from core.recording import RecordingAdapter
+from services.results import ResultsService
+
+with create_backend(load_config("config.yaml")) as storage:
+    experiment = Experiment(name="example", scenario="toy")
+    episode = Episode(experiment_id=experiment.id, episode_key="seed-1", seed="1")
+    run = Run(experiment_id=experiment.id, episode_id=episode.id)
+    storage.create_experiment(experiment, key="create-experiment")
+    storage.create_episode(episode, key="create-episode")
+    storage.create_run(run, key="create-run")
+    recorder = RecordingAdapter(storage, run.id)
+    batch = CommitBatch(run_id=run.id, seq=1, expected_revision=1,
+                        sim_time_us=1, state_hash="domain-calculated-hash",
+                        events=[Event(sim_time_us=1, type="tick")])
+    receipt = recorder.commit(batch, {"tick": 1}, key="commit-1")
+    storage.finalize_run(run.id, "completed",
+                         expected_revision=receipt.result["revision"], key="finish")
+    results = ResultsService(storage)
+    print(results.inspect(run.id))
+```
+
+Keep request objects and idempotency keys stable when retrying. A retry with changed content fails. Recording receipts precede publication of candidate simulation state. The example hash is illustrative; the engine must calculate and verify its canonical state hash. `ReplayAdapter` accepts deterministic transition/hash callbacks and recorded model responses, never a live model client.
+
+Scientific configs exclude deployment settings and credential fields. Run annotations use registered namespaces from YAML. Known metric values are separate from explicit missing outcomes. `AnalysisService` provides compatible paired descriptive summaries with episode-level weighting; it does not invent confidence intervals or run a second scientific scoring implementation.
+
+## PostgreSQL/MinIO mode
+
+Install `uv sync --extra postgres`. Configure the PostgreSQL and MinIO sections in YAML and put runtime and migration credentials in `.env` using the separate names in `.env.example`. Set `storage.backend: postgres_minio`. Follow [database setup](../db/README.md) to apply migrations with the migration role. Provision a private bucket and match the configured versioning setting; startup verifies it and never silently falls back to files. The backend does not provision production accounts, grants, or buckets.
+
+Runtime credentials belong only to trusted backend processes. The UI browser receives neither credentials nor object keys. The first implementation proxies authorized artifact bytes through the backend rather than issuing presigned URLs. `AccessContext` is supplied by trusted application authorization, not by browser request bodies; full team/tenant account management remains deferred.
+
+Both backends have the same domain behavior. PostgreSQL provides indexed run/event queries, relational constraints, and multi-host locking. Its initial mutation implementation serializes store transactions and is intended for correctness and moderate research workloads, not unmeasured high throughput.
+
+## Maintenance and deletion
+
+Deletion returns a pending receipt until physical cleanup succeeds. Poll `get_operation(key)`; do not translate pending into deleted. Shared bytes remain until their final logical reference is removed. Parent/checkpoint/analysis dependencies block deletion unless explicitly included. `MaintenanceService.tick()` or the CLI runs backend-owned reconciliation and cleanup; schedule it regularly in the hosting application. A configured orphan grace period protects in-flight operations.
+
+```powershell
+uv run python -m core.storage --config config.yaml health
+uv run python -m core.storage --config config.yaml maintain
+```
+
+Use `uv run --extra postgres` for remote mode. An unavailable service produces a typed error, and pending work is retained. Reconciliation reports missing/corrupt referenced bytes without silently discarding research. Automatic retention, tombstone expiry, distributed file access, compression, and presigned download URLs are not enabled in this first implementation. Cleanup tombstones are retained for recovery/audit; configure production backup/retention policies separately.
+
+Checkpoint manifests use kind `checkpoint_manifest` and UTF-8 JSON of the form `{"schema_version":1,"artifacts":["<artifact-id>"],"components":{}}`. Its artifact list must exactly match `ArtifactSpec.dependencies`. Register a checkpoint only at a matching committed boundary and with declared engine capabilities. Storage metadata does not itself implement engine restoration.
+
+## Switching stores
+
+Export/import uses bounded portable ZIP bundles, preserving scientific identities, graph dependencies, and canonical hashes while remapping physical blob locations. Only the administrative API accepts bundle paths; the UI/runner does not inspect bundle contents or store paths.
+
+```powershell
+uv run python -m core.storage --config source.yaml export data/cutover.zip
+uv run --extra postgres python -m core.storage --config destination.yaml import data/cutover.zip --key cutover-1
+```
+
+Finish pending operations and quiesce source writers before export. Import checks all metadata and blob digests, stages object uploads with durable intents, and publishes the entire metadata graph in one transaction. Conflicting identities fail instead of overwriting records. Failed imports remain hidden and can be retried using the same key, or collected after the configured grace period. Verify counts, artifact reads, and replay boundaries before switching both runner and UI configuration. Do not dual-write stores. Rollback after destination-only writes requires reconciling those writes first.
+
+Bundles are bounded by YAML `artifacts.max_bundle_bytes`, and individual objects by `max_upload_bytes`. This version buffers bounded imports in memory; very large imports require a future streaming/staging implementation. Unknown schemas are rejected. File schema upgrades and compaction publish durable snapshots before reclaiming prior journal files; corrupted published transactions fail closed.
+
+## Tests
+
+```powershell
+uv run pytest -q
+uv run --extra postgres python -m tests.run_services --config data/services.yaml -q
+```
+
+For service tests, copy `tests/services.example.yaml` to `data/services.yaml` and set its Docker command for the host. On Windows with Docker inside WSL, use `[wsl, -d, Ubuntu, --, docker]`. Tests create fresh secrets, containers, database schemas, and private object prefixes; all containers are stopped afterward. An isolated Docker configuration can be supplied in that command if saved registry credentials prevent public pulls. No existing application database is used. The pinned MinIO image is a test fixture, not a production deployment recommendation.

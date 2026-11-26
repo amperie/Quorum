@@ -1,0 +1,126 @@
+import json
+from zipfile import ZipFile
+
+import pytest
+
+from core.storage import StorageConfig, create_backend
+from core.storage.errors import Conflict, IntegrityError, DependencyConflict
+from core.storage.models import EventQuery, RunQuery
+from services.results import ResultsService
+from tests.storage_contract import artifact, commit, seed
+
+
+@pytest.fixture
+def source(tmp_path):
+    with create_backend(StorageConfig(file={"root": tmp_path / "source"})) as backend:
+        yield backend
+
+
+def test_file_roundtrip_and_ui_boundary(source, tmp_path):
+    _, _, run = seed(source)
+    spec = artifact(source, run)
+    batch, receipt = commit(source, run, artifact_ids=[spec.id])
+    bundle = tmp_path / "bundle.zip"
+    source.export_bundle(bundle)
+    with create_backend(StorageConfig(file={"root": tmp_path / "destination"})) as target:
+        imported = target.import_bundle(bundle, key="import")
+        assert target.import_bundle(bundle, key="import") == imported
+        assert target.read_artifact(spec.id) == b"hello"
+        assert target.get_run(run.id)["last_commit_hash"] == receipt.result["record_hash"]
+        service = ResultsService(target, expected_store_id=target.health()["store_id"])
+        assert service.inspect(run.id)["run"]["id"] == run.id
+        assert service.download(spec.id)["content"] == b"hello"
+        assert service.events(run.id).items
+        assert service.runs().items
+        with pytest.raises(Conflict):
+            ResultsService(target, expected_store_id=source.health()["store_id"])
+
+
+def test_cross_backend_roundtrip(source, remote_backend, tmp_path):
+    _, _, run = seed(source)
+    spec = artifact(source, run)
+    _, receipt = commit(source, run, artifact_ids=[spec.id])
+    first, second = tmp_path / "file.zip", tmp_path / "remote.zip"
+    source.export_bundle(first)
+    remote_backend.import_bundle(first, key="import")
+    remote_backend.export_bundle(second)
+    with create_backend(StorageConfig(file={"root": tmp_path / "returned"})) as returned:
+        returned.import_bundle(second, key="return")
+        assert returned.get_run(run.id)["last_commit_hash"] == receipt.result["record_hash"]
+        assert returned.read_artifact(spec.id) == b"hello"
+        assert returned.read_events(EventQuery(run_id=run.id)).items == source.read_events(EventQuery(run_id=run.id)).items
+
+
+def test_corrupt_bundle_is_rejected_before_publication(source, tmp_path):
+    _, _, run = seed(source)
+    spec = artifact(source, run)
+    commit(source, run)
+    original, corrupted = tmp_path / "original.zip", tmp_path / "corrupted.zip"
+    source.export_bundle(original)
+    with ZipFile(original) as reader, ZipFile(corrupted, "w") as writer:
+        for name in reader.namelist():
+            writer.writestr(name, b"wrong" if name.startswith("blobs/") else reader.read(name))
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as target:
+        with pytest.raises(IntegrityError):
+            target.import_bundle(corrupted, key="bad")
+        assert target.list_runs(RunQuery()).items == []
+
+
+def test_import_retry_after_blob_write_failure_is_atomic(source, tmp_path, monkeypatch):
+    _, _, run = seed(source)
+    spec = artifact(source, run)
+    commit(source, run)
+    path = tmp_path / "export.zip"
+    source.export_bundle(path)
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as target:
+        original = target._write_blob
+        monkeypatch.setattr(target, "_write_blob", lambda *args: (_ for _ in ()).throw(OSError("injected")))
+        with pytest.raises(OSError):
+            target.import_bundle(path, key="retry")
+        assert target.list_runs(RunQuery()).items == []
+        monkeypatch.setattr(target, "_write_blob", original)
+        target.import_bundle(path, key="retry")
+        assert target.read_artifact(spec.id) == b"hello"
+
+
+def test_import_into_origin_preserves_existing_identities(source, tmp_path):
+    _, _, run = seed(source)
+    artifact(source, run)
+    commit(source, run)
+    path = tmp_path / "export.zip"
+    source.export_bundle(path)
+    source.import_bundle(path, key="same-content")
+    assert len(source.list_runs(RunQuery()).items) == 1
+
+
+def test_import_rejects_event_index_tampering(source, tmp_path):
+    _, _, run = seed(source)
+    commit(source, run)
+    original, changed = tmp_path / "original.zip", tmp_path / "changed.zip"
+    source.export_bundle(original)
+    with ZipFile(original) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+    next(iter(manifest["tables"]["events"].values()))["payload_json"] = {"tampered": True}
+    with ZipFile(changed, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as target:
+        with pytest.raises(IntegrityError):
+            target.import_bundle(changed, key="invalid")
+        assert target.list_runs(RunQuery()).items == []
+
+
+def test_import_requires_deletion_protecting_bindings(source, tmp_path):
+    _, _, run = seed(source)
+    spec = artifact(source, run)
+    commit(source, run, artifact_ids=[spec.id])
+    original, changed = tmp_path / "original.zip", tmp_path / "changed.zip"
+    source.export_bundle(original)
+    with ZipFile(original) as reader, ZipFile(changed, "w") as writer:
+        manifest = json.loads(reader.read("manifest.json"))
+        manifest["tables"]["commit_artifacts"] = {}
+        for name in reader.namelist():
+            writer.writestr(name, json.dumps(manifest) if name == "manifest.json" else reader.read(name))
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as target:
+        with pytest.raises(DependencyConflict):
+            target.import_bundle(changed, key="invalid")
+        assert target.list_runs(RunQuery()).items == []

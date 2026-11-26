@@ -12,6 +12,7 @@ from .errors import AccessDenied, Conflict, DependencyConflict, IntegrityError, 
 from .models import (Analysis, Artifact, ArtifactSpec, Checkpoint, CommitBatch, DeletePlan, Episode,
                      EventQuery, Experiment, MetricDefinition, MetricResult, ModelCall, Owner, Page,
                      Receipt, Run, RunQuery, StateRecord, canonical, digest, now, uid)
+from .models import canonical_commit_hash, validate_scientific_config, validate_artifact_bytes
 
 
 TABLES = ("experiments", "episodes", "runs", "run_lineage", "run_commits", "events", "event_links",
@@ -123,6 +124,7 @@ class TransactionalBackend(StorageBackend):
 
     def create_experiment(self, experiment, *, key):
         row = data(Experiment.model_validate(experiment))
+        validate_scientific_config(row["config_json"])
         self._metadata(row["metadata_json"])
         row["config_hash"] = digest(row["config_json"])
         def change(state, op):
@@ -144,6 +146,7 @@ class TransactionalBackend(StorageBackend):
         return self._mutation("create_episode", row, key, change)
 
     def _new_run(self, state, row):
+        validate_scientific_config(row["config_json"])
         self._owner(state, {"kind": "experiment", "id": row["experiment_id"]})
         episode = require(state, "episodes", row["episode_id"])
         if episode["experiment_id"] != row["experiment_id"]:
@@ -202,9 +205,7 @@ class TransactionalBackend(StorageBackend):
                     raise DependencyConflict("Model call belongs to another run")
             record = {**request, "id": uid(), "operation_id": op["id"]}
             # IDs/timestamps of storage envelopes do not change scientific hashes.
-            scientific = {k: v for k, v in request.items() if k not in {"run_id", "expected_revision"}}
-            scientific["events"] = [{k: v for k, v in e.items() if k not in {"id", "created_at"}} for e in scientific["events"]]
-            record["record_hash"] = digest(scientific)
+            record["record_hash"] = canonical_commit_hash(request)
             self._insert(state, "run_commits", record)
             existing_events = [r for r in state["events"].values() if r["run_id"] == batch.run_id]
             seq = max((r["seq"] for r in existing_events), default=0)
@@ -280,6 +281,7 @@ class TransactionalBackend(StorageBackend):
         spec = data(ArtifactSpec.model_validate(spec))
         if not isinstance(content, bytes) or len(content) > self.config.artifacts.max_upload_bytes:
             raise ValueError("Upload must be bytes within the configured limit")
+        validate_artifact_bytes(spec, content)
         checksum = sha256(content).hexdigest()
         request = [spec, checksum, len(content)]
         def reserve(state, op):
@@ -448,7 +450,9 @@ class TransactionalBackend(StorageBackend):
             commit = self._commit(state, row["run_id"], row["commit_seq"])
             if commit["state_hash"] != row["state_hash"] or commit["sim_time_us"] != row["sim_time_us"]:
                 raise Conflict("Checkpoint does not match its committed boundary")
-            self._artifact(state, row["manifest_artifact_id"], row["run_id"])
+            manifest = self._artifact(state, row["manifest_artifact_id"], row["run_id"])
+            if manifest["kind"] != "checkpoint_manifest":
+                raise DependencyConflict("Checkpoint requires a validated checkpoint manifest")
             self._insert(state, "checkpoints", row)
             return {"id": row["id"]}
         return self._mutation("checkpoint", row, key, change)
@@ -748,3 +752,11 @@ class TransactionalBackend(StorageBackend):
             if state["meta"]["schema_version"] != 1:
                 raise IntegrityError("Unsupported logical schema version")
         return {"schema_version": 1}
+
+    def export_bundle(self, path):
+        from .bundle import export_bundle
+        return export_bundle(self, path)
+
+    def import_bundle(self, path, *, key):
+        from .bundle import import_bundle
+        return import_bundle(self, path, key)

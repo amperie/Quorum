@@ -10,6 +10,7 @@ storage:
     max_event_range: 10000
   artifacts:
     max_upload_bytes: 1073741824
+    max_bundle_bytes: 2147483648
   maintenance:
     orphan_grace_seconds: 86400
     retry_initial_seconds: 1

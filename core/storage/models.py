@@ -27,6 +27,36 @@ def digest(value):
     return sha256(canonical(value)).hexdigest()
 
 
+def validate_scientific_config(config):
+    if "storage" in config:
+        raise ValueError("Scientific config must exclude deployment/storage settings")
+    def inspect(value):
+        if isinstance(value, dict):
+            if {str(k).lower() for k in value} & {"password", "api_key", "access_key", "secret_key", "authorization", "client_secret", "private_key"}:
+                raise ValueError("Credentials must remain in the configured secrets file")
+            for child in value.values():
+                inspect(child)
+        elif isinstance(value, list):
+            for child in value:
+                inspect(child)
+    inspect(config)
+    canonical(config)
+
+
+def validate_artifact_bytes(spec, content):
+    if spec["kind"] not in {"checkpoint_manifest", "trace_manifest"}:
+        return
+    try:
+        manifest = json.loads(content)
+        if manifest["schema_version"] != 1 or set(manifest) - {"schema_version", "artifacts", "components"}:
+            raise ValueError()
+        references = [str(UUID(value)) for value in manifest["artifacts"]]
+        if len(references) != len(set(references)) or set(references) != set(spec["dependencies"]):
+            raise ValueError()
+    except (ValueError, KeyError, TypeError, UnicodeError):
+        raise ValueError("Manifest must use schema 1 and register every artifact dependency") from None
+
+
 class Model(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_assignment=True, allow_inf_nan=False)
 
@@ -315,3 +345,10 @@ class DeletePlan(Model):
     artifacts: list[str] = Field(default_factory=list)
     blockers: list[str] = Field(default_factory=list)
     fingerprint: str
+
+
+def canonical_commit_hash(record):
+    scientific = {k: record[k] for k in CommitBatch.model_fields if k not in {"run_id", "expected_revision"}}
+    scientific["events"] = [{k: v for k, v in event.items() if k not in {"id", "created_at"}}
+                            for event in scientific["events"]]
+    return digest(scientific)

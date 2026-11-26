@@ -1,6 +1,6 @@
 # Quorum run storage design
 
-Status: storage backends proposed; initial PostgreSQL migration tooling implemented. Created November 26, 2026.
+Status: core storage backends, migrations, and application adapters implemented. Created November 26, 2026. See [implementation evidence](storage-implementation.md) and [usage and current limitations](storage-usage.md); this design also describes future extension points.
 
 ## 1. Decisions and scope
 
@@ -358,7 +358,7 @@ The following are recorded for future design, not initial implementation require
 
 ### 9.3 Schema evolution in both backends
 
-The initial PostgreSQL setup and migration CLI now live in [db/README.md](../db/README.md). They create the database on explicit request, bootstrap the schema/ledger, and track the first store-identity migration. Domain tables and the file journal are not implemented yet. Each migration's SQL and ledger entry commit together under a migration lock; status checks report already applied and pending versions.
+The PostgreSQL setup and migration CLI live in [db/README.md](../db/README.md). They create the database on explicit request, bootstrap the schema/ledger, and apply the store-identity and domain-table migrations. The file backend implements its own durable journal and schema upgrades. Each SQL migration and its ledger entry commit together under a migration lock; status checks report already applied and pending versions.
 
 Migration prefixes may be consolidated into one SQL baseline plus a catalog of replaced identities/checksums and original segment boundaries. Fresh databases execute each verified segment in its own transaction and then record baseline adoption; databases with a fully applied matching prefix adopt without reexecuting SQL. Partial histories resume only the remaining embedded segments; gapped histories fail. Preserve audit rows and nested replacement lineage for subsequent squashes. Remove superseded SQL from the active tree only after fresh-install/resume/adoption equivalence checks and runner compatibility checks; retain old releases in version control. Consolidating files must neither combine transaction boundaries nor silently discard data transformations or become an unverified schema-only snapshot.
 
