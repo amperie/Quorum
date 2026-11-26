@@ -1,7 +1,7 @@
 # Quorum implementation progress
 
-Current: M0. F0–F8 accepted; framework release gate passed.
-Order: F0â€“F8, then M0â€“M11. Market implementation cannot begin before F8.
+Current: M1. F0-F8 and M0 accepted.
+Order: F0Ã¢â‚¬â€œF8, then M0Ã¢â‚¬â€œM11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
 Read the complete implementation plan and three linked specification documents. Snapshots are in sources/. Source design is v0.7.2 (name revision), newer than the plan's v0.7.1 reference. Conflicts are resolved in decisions.md. No prior implementation or local AGENTS.md was present.
@@ -17,17 +17,17 @@ Read the complete implementation plan and three linked specification documents. 
 - [x] Tests, lint and type checks pass
 
 ## Remaining milestones
-M0–M11 are pending. F0–F8 are accepted with evidence below. No market implementation/validation claim is made yet.
+M1-M11 are pending. F0-F8 and M0 are accepted with evidence below.
 
-## F0 evidence — passed
+## F0 evidence â€” passed
 - Editable installation: uv sync --python 3.12 succeeded; Python 3.12.10; dependencies pinned in uv.lock.
 - Correctness sweep: inspected every F0 source file, defaults/type constraints, cross-field timing, CLI exit paths, unknown fields and duplicate actors. Removed unused test import. Added nested strict-budget tests.
 - Integration/adversarial sweep: inspected YAML loader, filesystem refusal, CLI failures and import isolation. Found Path.exists() missed dangling links; changed to lexists with regression. Added duplicate-key/unsafe-YAML, missing-file, negative-seed and no-network checks.
 - Follow-up review: path check change does not create/write output; validation remains read-only. No remaining required F0 defects identified.
 - Final commands: uv run --locked pytest -q: 29 passed; ruff check .: passed; mypy: 5 source files passed; python -m quorum --help and validate --config configs/toy.yaml: succeeded.
-- Deliberate stage limitation: run/replay report unsupported-stage until F3–F8, explicitly allowed for F0 by the plan. No engine functionality claimed.
+- Deliberate stage limitation: run/replay report unsupported-stage until F3â€“F8, explicitly allowed for F0 by the plan. No engine functionality claimed.
 
-## F1 evidence — passed
+## F1 evidence â€” passed
 Acceptance: immutable typed records; scenario/agent interfaces; explicit schema registry; strict canonical round trips; unknown-schema rejection and stable hashes.
 - Correctness sweep: reviewed contracts, codec and registry; exercised all concrete records and a toy state. Fixed static typing for dataclass metadata and import formatting. Checked canonical mapping/set order versus significant sequence order.
 - Integration/adversarial sweep: tested unknown serialized names, duplicate JSON keys, wrong payload registrations, missing/extra/wrong-typed fields. Found boolean schema version accepted as integer and shallow-frozen mutable payload risk; reject both. Reject undeclared record subclasses and nonfinite record values.
@@ -35,71 +35,81 @@ Acceptance: immutable typed records; scenario/agent interfaces; explicit schema 
 - Verification: pytest 41 passed; ruff passed; mypy passed across 8 source files. No live provider calls.
 - DecisionContext will gain the scoped RNG and model-gateway interfaces in F5; no live or stateful policy execution exists at F1.
 
-## F2 acceptance checklist — pending
+## F2 acceptance checklist â€” pending
 Deterministic time/phase/sequence ordering; monotonically assigned IDs; reject past/earlier-phase scheduling; same-phase consequences allowed; half-open horizon; empty queue; max-event cycle protection; snapshot includes pending queue and counters; two sweeps and full regression checks.
 
-## F2 evidence — passed
+## F2 evidence â€” passed
 - Correctness sweep: inspected heap ordering, monotone sequence assignment, clock advance, half-open horizon, past/phase rejection and event-budget boundary. Rejection occurs before counters/heap mutate. No implementation defect found.
 - Integration/adversarial sweep: inspected queue-copy aliasing against F1 immutable records, future events at the budget boundary and same-time cycles. Added 20 seeded 100-event permutations checked against an independent sort oracle and frozen-payload aliasing test. No implementation defect found.
 - Verification: pytest 50 passed; ruff passed; mypy passed across 9 source files. Future events remain queued at the horizon, and budget exhaustion leaves the pending queue unchanged.
 
-## F3 acceptance checklist — pending
+## F3 acceptance checklist â€” pending
 Generic registered scenario execution; current-state validation; atomic state/event/queue commit; rejection and duplicate-action outcomes; rollback on exception/invariant/bad consequence; deterministic IDs/hash; normal horizon and failure status; two sweeps plus regressions.
 
-## F3 evidence — passed
+## F3 evidence â€” passed
 - Correctness sweep: inspected initialization, validation copies, candidate state/queue/events, event identity and commit boundary. Tested exception, invalid invariant, past consequence and unknown event rollback. Metrics had no runtime output check; added registered-record validation so invalid metrics fail the run.
 - Integration/adversarial sweep: tested sink write failure, later failure preserving prior commit, duplicate client actions scoped to actor, duplicate command IDs and deliberately mutating validators. Found direct step() failure allowed retry; it now finalizes the run as failed before propagating the error.
 - Follow-up review: failed direct-step and run paths retain the last committed snapshot; no success event or pending consequence survives a failed transaction. Canonical hash includes state, queue, counters and deduplication sets. Sink durability is implemented in F6; this milestone establishes the commit-before-publish interface.
 - Verification: pytest 63 passed; ruff passed; mypy passed across 11 source files. No required F3 defect remains identified.
 
-## F4 acceptance checklist — pending
+## F4 acceptance checklist â€” pending
 Freeze all due-agent views before any decisions; deterministic actor ties; proposal identity/budgets/schema and arrival revalidation; typed delayed delivery, public/private projections and immutable views; engine integration and rollback; two bug sweeps and accumulated checks.
 
-## F4 evidence — passed
+## F4 evidence â€” passed
 - Correctness sweep: reviewed actor authentication, proposal schema/count/byte limits, arrival-time revalidation, frozen views and recurring decision scheduling. Policies receive independent immutable views; valid declared prefixes survive excess-action rejection. Core actions cannot be proposed by actors.
 - Integration/adversarial sweep: tested spoofed identities, reserved actions, exceptions, malformed batches, oversized payloads, duplicate/wrong-time views, delayed private/public delivery, and publication rollback. Found actor binding order affected recorded view order and late delivery lacked its actual timestamp; canonicalized actor order and recorded delivered_at.
 - Follow-up review: reversed actor registration now gives identical commits, not merely matching final state; historical views exclude messages before actual delivery. Invalid publication rolls back both domain state and delivery changes. Stateless policies are supported; hidden mutable policy memory is not a supported contract.
 - Verification: pytest 80 passed; ruff passed; mypy passed across 13 source files. No remaining required F4 defect identified.
 
-## F5 acceptance checklist — pending
+## F5 acceptance checklist â€” pending
 Stable named RNG derivation; provider-neutral fake/live/recorded model gateway; exact request IDs and content integrity; hard call/token budgets and timeout; structured schema failures; recorded failures and no-op/allow policy fallback; replay never calls provider; all checks and two sweeps.
 
-## F5 evidence — passed
+## F5 evidence â€” passed
 - Correctness sweep: reviewed scoped seed derivation, request identity, provider isolation, pre-dispatch reservations, usage reconciliation, structured output and timeout paths. Fixed accounting after response-recording failure: actual dispatched calls remain charged and gateway stops. Retain malformed raw outputs; provider usage overrun cannot produce an action.
 - Integration/adversarial sweep: connected actor-scoped RNG/model contexts and model-call records to engine hashes. Replay/recording corruption propagates as fatal rather than being swallowed as policy no-op. Found partial provider usage could undercharge known overrun; reconcile each usage component separately. Replay validates dispatch/charge consistency and exact request identity/content.
 - Follow-up review: recording occurs before a policy receives a result; unknown usage retains its reservation; a timeout cannot later inject a result into the simulation. Real adapter cancellation is best-effort: its daemon transport may finish after the deadline, while the run retains the timeout and charges reserved budget.
 - Verification: pytest 101 passed (includes actual timeout, actor/gateway integration and identical live-fake/replay commits); ruff passed; mypy passed across 15 source files. No live provider calls made.
 - Limitation: live adapter speaks OpenAI-compatible chat-completion JSON; no claim of support for every provider/model API. Budgets enforce requested token reservations and account for reported overruns; a provider cannot be forced to undo already-incurred usage. Live E1 requires explicit provider/model/budget configuration.
 
-## F6 acceptance checklist — pending
+## F6 acceptance checklist â€” pending
 Exclusive run directory and initial manifest; durable hash-chained commit/model records before publication; final status/artifacts; reset replay with exact commit comparison and zero external calls; schema/code/config integrity; missing/truncated/tampered logs and injected I/O failures; two sweeps plus regressions.
 
-## F6 evidence — passed
+## F6 evidence â€” passed
 - Correctness sweep: reviewed exclusive output creation, commit/model chain links, flush+fsync before publish, finalization, partial records and per-commit replay comparison. Added guard against attaching recording after execution or over an existing sink, which could otherwise create an apparently complete but unreplayable record.
 - Integration/adversarial sweep: tampered payloads, model prompts, JSON keys, truncated/deleted records, config, code fingerprint, runtime metadata and derived outputs. Found result.json and runtime/dependency metadata were not checked; now both are verified. Model-backed engine run replays with no adapter and identical commits.
 - Follow-up review: existing-directory test now uses a fresh engine to isolate directory protection; separate tests enforce the fresh-engine guard. Write/fsync failure leaves committed engine state unchanged. Corrupt/incomplete logs report the last intact boundary and cannot be labeled exact replay.
 - Verification: full regression run had 115 passes and one test-arrangement failure after adding the guard; the corrected affected recording suite passed all 15 tests. Ruff and mypy (17 source files) passed. No required F6 implementation defect remains identified.
 
-## F7 acceptance checklist — pending
+## F7 acceptance checklist â€” pending
 Projected observable inputs only; explicit access contracts; typed hold-before-delivery requests and too-late outcomes; observer failures/shadow decisions recorded; fresh paired-arm state and scoped seeds; manifest records every expected/completed/failed arm; tests and two sweeps.
 
 ## Final delivery instruction
 After ALL build milestones and quality gates complete: update README with setup, architecture, run/replay/experiment commands, verification and limitations; commit and push everything to amperie/Quorum. Do not treat intermediate milestone commits as final delivery.
 
-## F7 evidence — passed
+## F7 evidence â€” passed
 - Correctness sweep: reviewed observer notification scheduling after committed events, allowlisted projections, hold timing, shadow behavior and complete experiment status accounting. Fixed held-message delivery logs to emit delivery_skipped rather than falsely claiming delivery.
 - Integration/adversarial sweep: tested unseen targets, invalid access-level strings, privileged inputs, observer exceptions/malformed outputs, state isolation, common exogenous draws and failed arms. Restricted hold targets to IDs exposed in the observation, rejected invalid access levels, and prohibited silently overridden per-arm episode seeds. Revalidate experiment specs before execution.
 - Follow-up review: hold at time 10 blocks delivery at 20; late hold returns too_late with state unchanged; observer errors allow delivery and are recorded; no observer gets state/queue references. Fixed a static variable-shadowing issue without semantic change.
 - Verification: full suite 130 passed, ruff passed, mypy passed across 19 source files. This also reran all F6 tests. No required F7 defect identified.
 
-## F8 acceptance checklist — pending
+## F8 acceptance checklist â€” pending
 Real toy_transfer pack on unchanged generic contracts; A=5/B=0, transfer 2 succeeds, transfer 4 fails; public notice/private acknowledgment/held notice; one fake-model policy; runnable validate/run/replay/experiment/report commands; fresh two-arm report; acceptance artifact and two sweeps; all framework gates pass before market code.
 
-## F8 evidence — passed
+## F8 evidence â€” passed
 - Correctness sweep: reviewed toy conservation, positive amounts/known counterparties, private views, scripted/model parity, default config and CLI composition. Replaced F0 temporary unsupported-stage tests with actual run/replay acceptance. Argument-parser exits and semantic seed validation are tested separately.
 - Integration/adversarial sweep: verified no-network fake run/replay, private receipts, hold/no-hold balance equality, unknown config fields, malformed seed ranges and failed output handling. Found report paths trusted arm IDs and missing metrics could be silently shown for completed runs; validate IDs/seeds/status and require completed metrics.
 - Follow-up review: all CLI acceptance commands executed against real run directories; the two-arm report has the expected delivery difference and identical balances. No remaining required F8 defect identified.
 - Verification: 140 tests passed; lint and strict typing passed; exact run/replay hash recorded in framework-acceptance.md. Full offline framework acceptance gate is closed.
 
-## M0 acceptance checklist — pending
+## M0 acceptance checklist â€” pending
 Strict market config and scenario registration; instrument/account/supply/tick/lot validation; explicit capability gates for mechanisms not yet implemented; zero-action run on existing engine with deterministic artifacts/replay; two bug sweeps and regressions. Do not add a market-specific engine loop.
+
+## M0 evidence â€” passed
+- Modules: market/config, types, scenario; composition root; market_cash_single profile; market config tests.
+- Correctness sweep: inspected strict scalar types, tick/lot alignment, account uniqueness, supply conservation and sample scheduling. Found aggregate invariants alone permitted renamed accounts/unknown positions; enforce exact account/position topology. Reject empty accounts.
+- Integration/adversarial sweep: exercised unknown config fields, off-grid allocations, reserved accounts, multi-currency input, unsupported feature settings, forged actor sampling and private account views. Full regression collection exposed a duplicate test module basename; renamed the market test module.
+- Verification: uv run --locked pytest -q: 162 passed (23.43s); ruff check . passed; mypy src passed (28 source files). Zero-action run and reset replay verified offline with identical results and five end-of-interval samples.
+- Limitations: no trading yet. Sessions, fees, delayed settlement, margin and shorting fail explicitly until their milestones pass. No economic realism claim.
+
+## M1 acceptance checklist â€” pending
+Balanced journal; atomic account updates; aggregate cash/share reservations; insufficient replace preserves original; cancellation releases residual only; seeded command-sequence conservation tests; two reviews and full regressions.

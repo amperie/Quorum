@@ -6,7 +6,7 @@ from typing import Any
 from quorum.bootstrap import core_registry
 from quorum.core.agents import ActorBinding
 from quorum.core.config import RunConfig
-from quorum.core.contracts import RunResult
+from quorum.core.contracts import AgentView, DecisionContext, Proposal, RunResult
 from quorum.core.engine import Engine
 from quorum.core.experiments import ArmSpec, ExperimentSpec, run_experiment
 from quorum.core.models import (
@@ -19,26 +19,49 @@ from quorum.core.models import (
 from quorum.core.observers import ObserverBinding, ObserverRuntime, Projection
 from quorum.core.recording import RunRecorder
 from quorum.core.replay import replay_run
+from quorum.packs.market import scenario as market
+from quorum.packs.market.config import MarketConfig
 from quorum.packs.toy_transfer import scenario as toy
 from quorum.packs.toy_transfer.agents import ModelTransfer, ScriptedTransfer
 
 
-def validate_scenario(config: RunConfig) -> toy.ToyConfig:
+class IdleMarket:
+    def decide(self, view: AgentView, context: DecisionContext) -> list[Proposal]:
+        return []
+
+
+def validate_scenario(config: RunConfig) -> toy.ToyConfig | MarketConfig:
+    if config.scenario == "market":
+        params = MarketConfig.model_validate(config.scenario_params)
+        params.check_capabilities()
+        if not {a.actor_id for a in config.actors} <= {a.account_id for a in params.accounts}:
+            raise ValueError("market actor has no account")
+        if any(a.policy != "idle" for a in config.actors):
+            raise ValueError("trading policies are not available at milestone M0")
+        return params
     if config.scenario != "toy_transfer":
         raise ValueError(f"unknown scenario: {config.scenario}")
     if {a.actor_id for a in config.actors} != {"A", "B"}:
         raise ValueError("toy_transfer requires actors A and B")
     if any(a.policy not in {"scripted", "fake_model"} for a in config.actors):
         raise ValueError("unknown toy policy")
-    params = toy.ToyConfig(**config.scenario_params)
-    if params.initial_a < 0 or params.initial_b < 0:
+    toy_params = toy.ToyConfig(**config.scenario_params)
+    if toy_params.initial_a < 0 or toy_params.initial_b < 0:
         raise ValueError("negative initial resource")
-    return params
+    return toy_params
 
 
 def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> Engine:
     params = validate_scenario(config)
     registry = core_registry()
+    if isinstance(params, MarketConfig):
+        if recorded:
+            raise ValueError("zero-action market cannot contain recorded model calls")
+        market.register(registry)
+        return Engine(config.engine, registry, "market",
+                      market.setup(params, config.engine.decision_interval_us),
+                      actors=tuple(ActorBinding(a.actor_id, IdleMarket()) for a in config.actors),
+                      namespace=config.run_id, episode_id=config.episode_id)
     toy.register(registry)
     models = None
     if any(a.policy == "fake_model" for a in config.actors):
@@ -88,6 +111,8 @@ def replay_config(path: Path) -> RunResult:
 
 def experiment_config(config: RunConfig, seeds: list[int], output: Path) -> dict[str, Any]:
     params = validate_scenario(config)
+    if not isinstance(params, toy.ToyConfig):
+        raise ValueError("market experiments require the E1 milestones")
     base = config.model_dump()
     base["scenario_params"] = asdict(params)
     spec = ExperimentSpec(base_config=base, seeds=seeds, arms=[
