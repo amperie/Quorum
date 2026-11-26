@@ -1,7 +1,7 @@
 # Quorum implementation progress
 
-Current: M10. F0-F8 and M0-M9 accepted.
-Order: F0Ã¢â‚¬â€œF8, then M0Ã¢â‚¬â€œM11. Market implementation cannot begin before F8.
+Current: M10 live-provider gate pending. F0-F8 and M0-M9 accepted. M10 offline pilot and independent M11 verification completed; final acceptance is not claimed.
+Order: F0–F8, then M0–M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
 Read the complete implementation plan and three linked specification documents. Snapshots are in sources/. Source design is v0.7.2 (name revision), newer than the plan's v0.7.1 reference. Conflicts are resolved in decisions.md. No prior implementation or local AGENTS.md was present.
@@ -17,17 +17,17 @@ Read the complete implementation plan and three linked specification documents. 
 - [x] Tests, lint and type checks pass
 
 ## Remaining milestones
-M7-M11 are pending. F0-F8 and M0-M6 are accepted with evidence below.
+M10 live acceptance and M11 final completion are pending. F0-F8 and M0-M9 are accepted with evidence below. Historical pending entries are followed by their acceptance records.
 
-## F0 evidence â€” passed
+## F0 evidence — passed
 - Editable installation: uv sync --python 3.12 succeeded; Python 3.12.10; dependencies pinned in uv.lock.
 - Correctness sweep: inspected every F0 source file, defaults/type constraints, cross-field timing, CLI exit paths, unknown fields and duplicate actors. Removed unused test import. Added nested strict-budget tests.
 - Integration/adversarial sweep: inspected YAML loader, filesystem refusal, CLI failures and import isolation. Found Path.exists() missed dangling links; changed to lexists with regression. Added duplicate-key/unsafe-YAML, missing-file, negative-seed and no-network checks.
 - Follow-up review: path check change does not create/write output; validation remains read-only. No remaining required F0 defects identified.
 - Final commands: uv run --locked pytest -q: 29 passed; ruff check .: passed; mypy: 5 source files passed; python -m quorum --help and validate --config configs/toy.yaml: succeeded.
-- Deliberate stage limitation: run/replay report unsupported-stage until F3â€“F8, explicitly allowed for F0 by the plan. No engine functionality claimed.
+- Deliberate stage limitation: run/replay report unsupported-stage until F3–F8, explicitly allowed for F0 by the plan. No engine functionality claimed.
 
-## F1 evidence â€” passed
+## F1 evidence — passed
 Acceptance: immutable typed records; scenario/agent interfaces; explicit schema registry; strict canonical round trips; unknown-schema rejection and stable hashes.
 - Correctness sweep: reviewed contracts, codec and registry; exercised all concrete records and a toy state. Fixed static typing for dataclass metadata and import formatting. Checked canonical mapping/set order versus significant sequence order.
 - Integration/adversarial sweep: tested unknown serialized names, duplicate JSON keys, wrong payload registrations, missing/extra/wrong-typed fields. Found boolean schema version accepted as integer and shallow-frozen mutable payload risk; reject both. Reject undeclared record subclasses and nonfinite record values.
@@ -35,83 +35,83 @@ Acceptance: immutable typed records; scenario/agent interfaces; explicit schema 
 - Verification: pytest 41 passed; ruff passed; mypy passed across 8 source files. No live provider calls.
 - DecisionContext will gain the scoped RNG and model-gateway interfaces in F5; no live or stateful policy execution exists at F1.
 
-## F2 acceptance checklist â€” pending
+## F2 acceptance checklist — pending
 Deterministic time/phase/sequence ordering; monotonically assigned IDs; reject past/earlier-phase scheduling; same-phase consequences allowed; half-open horizon; empty queue; max-event cycle protection; snapshot includes pending queue and counters; two sweeps and full regression checks.
 
-## F2 evidence â€” passed
+## F2 evidence — passed
 - Correctness sweep: inspected heap ordering, monotone sequence assignment, clock advance, half-open horizon, past/phase rejection and event-budget boundary. Rejection occurs before counters/heap mutate. No implementation defect found.
 - Integration/adversarial sweep: inspected queue-copy aliasing against F1 immutable records, future events at the budget boundary and same-time cycles. Added 20 seeded 100-event permutations checked against an independent sort oracle and frozen-payload aliasing test. No implementation defect found.
 - Verification: pytest 50 passed; ruff passed; mypy passed across 9 source files. Future events remain queued at the horizon, and budget exhaustion leaves the pending queue unchanged.
 
-## F3 acceptance checklist â€” pending
+## F3 acceptance checklist — pending
 Generic registered scenario execution; current-state validation; atomic state/event/queue commit; rejection and duplicate-action outcomes; rollback on exception/invariant/bad consequence; deterministic IDs/hash; normal horizon and failure status; two sweeps plus regressions.
 
-## F3 evidence â€” passed
+## F3 evidence — passed
 - Correctness sweep: inspected initialization, validation copies, candidate state/queue/events, event identity and commit boundary. Tested exception, invalid invariant, past consequence and unknown event rollback. Metrics had no runtime output check; added registered-record validation so invalid metrics fail the run.
 - Integration/adversarial sweep: tested sink write failure, later failure preserving prior commit, duplicate client actions scoped to actor, duplicate command IDs and deliberately mutating validators. Found direct step() failure allowed retry; it now finalizes the run as failed before propagating the error.
 - Follow-up review: failed direct-step and run paths retain the last committed snapshot; no success event or pending consequence survives a failed transaction. Canonical hash includes state, queue, counters and deduplication sets. Sink durability is implemented in F6; this milestone establishes the commit-before-publish interface.
 - Verification: pytest 63 passed; ruff passed; mypy passed across 11 source files. No required F3 defect remains identified.
 
-## F4 acceptance checklist â€” pending
+## F4 acceptance checklist — pending
 Freeze all due-agent views before any decisions; deterministic actor ties; proposal identity/budgets/schema and arrival revalidation; typed delayed delivery, public/private projections and immutable views; engine integration and rollback; two bug sweeps and accumulated checks.
 
-## F4 evidence â€” passed
+## F4 evidence — passed
 - Correctness sweep: reviewed actor authentication, proposal schema/count/byte limits, arrival-time revalidation, frozen views and recurring decision scheduling. Policies receive independent immutable views; valid declared prefixes survive excess-action rejection. Core actions cannot be proposed by actors.
 - Integration/adversarial sweep: tested spoofed identities, reserved actions, exceptions, malformed batches, oversized payloads, duplicate/wrong-time views, delayed private/public delivery, and publication rollback. Found actor binding order affected recorded view order and late delivery lacked its actual timestamp; canonicalized actor order and recorded delivered_at.
 - Follow-up review: reversed actor registration now gives identical commits, not merely matching final state; historical views exclude messages before actual delivery. Invalid publication rolls back both domain state and delivery changes. Stateless policies are supported; hidden mutable policy memory is not a supported contract.
 - Verification: pytest 80 passed; ruff passed; mypy passed across 13 source files. No remaining required F4 defect identified.
 
-## F5 acceptance checklist â€” pending
+## F5 acceptance checklist — pending
 Stable named RNG derivation; provider-neutral fake/live/recorded model gateway; exact request IDs and content integrity; hard call/token budgets and timeout; structured schema failures; recorded failures and no-op/allow policy fallback; replay never calls provider; all checks and two sweeps.
 
-## F5 evidence â€” passed
+## F5 evidence — passed
 - Correctness sweep: reviewed scoped seed derivation, request identity, provider isolation, pre-dispatch reservations, usage reconciliation, structured output and timeout paths. Fixed accounting after response-recording failure: actual dispatched calls remain charged and gateway stops. Retain malformed raw outputs; provider usage overrun cannot produce an action.
 - Integration/adversarial sweep: connected actor-scoped RNG/model contexts and model-call records to engine hashes. Replay/recording corruption propagates as fatal rather than being swallowed as policy no-op. Found partial provider usage could undercharge known overrun; reconcile each usage component separately. Replay validates dispatch/charge consistency and exact request identity/content.
 - Follow-up review: recording occurs before a policy receives a result; unknown usage retains its reservation; a timeout cannot later inject a result into the simulation. Real adapter cancellation is best-effort: its daemon transport may finish after the deadline, while the run retains the timeout and charges reserved budget.
 - Verification: pytest 101 passed (includes actual timeout, actor/gateway integration and identical live-fake/replay commits); ruff passed; mypy passed across 15 source files. No live provider calls made.
 - Limitation: live adapter speaks OpenAI-compatible chat-completion JSON; no claim of support for every provider/model API. Budgets enforce requested token reservations and account for reported overruns; a provider cannot be forced to undo already-incurred usage. Live E1 requires explicit provider/model/budget configuration.
 
-## F6 acceptance checklist â€” pending
+## F6 acceptance checklist — pending
 Exclusive run directory and initial manifest; durable hash-chained commit/model records before publication; final status/artifacts; reset replay with exact commit comparison and zero external calls; schema/code/config integrity; missing/truncated/tampered logs and injected I/O failures; two sweeps plus regressions.
 
-## F6 evidence â€” passed
+## F6 evidence — passed
 - Correctness sweep: reviewed exclusive output creation, commit/model chain links, flush+fsync before publish, finalization, partial records and per-commit replay comparison. Added guard against attaching recording after execution or over an existing sink, which could otherwise create an apparently complete but unreplayable record.
 - Integration/adversarial sweep: tampered payloads, model prompts, JSON keys, truncated/deleted records, config, code fingerprint, runtime metadata and derived outputs. Found result.json and runtime/dependency metadata were not checked; now both are verified. Model-backed engine run replays with no adapter and identical commits.
 - Follow-up review: existing-directory test now uses a fresh engine to isolate directory protection; separate tests enforce the fresh-engine guard. Write/fsync failure leaves committed engine state unchanged. Corrupt/incomplete logs report the last intact boundary and cannot be labeled exact replay.
 - Verification: full regression run had 115 passes and one test-arrangement failure after adding the guard; the corrected affected recording suite passed all 15 tests. Ruff and mypy (17 source files) passed. No required F6 implementation defect remains identified.
 
-## F7 acceptance checklist â€” pending
+## F7 acceptance checklist — pending
 Projected observable inputs only; explicit access contracts; typed hold-before-delivery requests and too-late outcomes; observer failures/shadow decisions recorded; fresh paired-arm state and scoped seeds; manifest records every expected/completed/failed arm; tests and two sweeps.
 
 ## Final delivery instruction
 After ALL build milestones and quality gates complete: update README with setup, architecture, run/replay/experiment commands, verification and limitations; commit and push everything to amperie/Quorum. Do not treat intermediate milestone commits as final delivery.
 
-## F7 evidence â€” passed
+## F7 evidence — passed
 - Correctness sweep: reviewed observer notification scheduling after committed events, allowlisted projections, hold timing, shadow behavior and complete experiment status accounting. Fixed held-message delivery logs to emit delivery_skipped rather than falsely claiming delivery.
 - Integration/adversarial sweep: tested unseen targets, invalid access-level strings, privileged inputs, observer exceptions/malformed outputs, state isolation, common exogenous draws and failed arms. Restricted hold targets to IDs exposed in the observation, rejected invalid access levels, and prohibited silently overridden per-arm episode seeds. Revalidate experiment specs before execution.
 - Follow-up review: hold at time 10 blocks delivery at 20; late hold returns too_late with state unchanged; observer errors allow delivery and are recorded; no observer gets state/queue references. Fixed a static variable-shadowing issue without semantic change.
 - Verification: full suite 130 passed, ruff passed, mypy passed across 19 source files. This also reran all F6 tests. No required F7 defect identified.
 
-## F8 acceptance checklist â€” pending
+## F8 acceptance checklist — pending
 Real toy_transfer pack on unchanged generic contracts; A=5/B=0, transfer 2 succeeds, transfer 4 fails; public notice/private acknowledgment/held notice; one fake-model policy; runnable validate/run/replay/experiment/report commands; fresh two-arm report; acceptance artifact and two sweeps; all framework gates pass before market code.
 
-## F8 evidence â€” passed
+## F8 evidence — passed
 - Correctness sweep: reviewed toy conservation, positive amounts/known counterparties, private views, scripted/model parity, default config and CLI composition. Replaced F0 temporary unsupported-stage tests with actual run/replay acceptance. Argument-parser exits and semantic seed validation are tested separately.
 - Integration/adversarial sweep: verified no-network fake run/replay, private receipts, hold/no-hold balance equality, unknown config fields, malformed seed ranges and failed output handling. Found report paths trusted arm IDs and missing metrics could be silently shown for completed runs; validate IDs/seeds/status and require completed metrics.
 - Follow-up review: all CLI acceptance commands executed against real run directories; the two-arm report has the expected delivery difference and identical balances. No remaining required F8 defect identified.
 - Verification: 140 tests passed; lint and strict typing passed; exact run/replay hash recorded in framework-acceptance.md. Full offline framework acceptance gate is closed.
 
-## M0 acceptance checklist â€” pending
+## M0 acceptance checklist — pending
 Strict market config and scenario registration; instrument/account/supply/tick/lot validation; explicit capability gates for mechanisms not yet implemented; zero-action run on existing engine with deterministic artifacts/replay; two bug sweeps and regressions. Do not add a market-specific engine loop.
 
-## M0 evidence â€” passed
+## M0 evidence — passed
 - Modules: market/config, types, scenario; composition root; market_cash_single profile; market config tests.
 - Correctness sweep: inspected strict scalar types, tick/lot alignment, account uniqueness, supply conservation and sample scheduling. Found aggregate invariants alone permitted renamed accounts/unknown positions; enforce exact account/position topology. Reject empty accounts.
 - Integration/adversarial sweep: exercised unknown config fields, off-grid allocations, reserved accounts, multi-currency input, unsupported feature settings, forged actor sampling and private account views. Full regression collection exposed a duplicate test module basename; renamed the market test module.
 - Verification: uv run --locked pytest -q: 162 passed (23.43s); ruff check . passed; mypy src passed (28 source files). Zero-action run and reset replay verified offline with identical results and five end-of-interval samples.
 - Limitations: no trading yet. Sessions, fees, delayed settlement, margin and shorting fail explicitly until their milestones pass. No economic realism claim.
 
-## M1 acceptance checklist â€” pending
+## M1 acceptance checklist — pending
 Balanced journal; atomic account updates; aggregate cash/share reservations; insufficient replace preserves original; cancellation releases residual only; seeded command-sequence conservation tests; two reviews and full regressions.
 
 ## M1 evidence — passed
@@ -251,3 +251,46 @@ Added experiments/e1/{config,scenario,agents,factory,metrics,report}.py and conf
 
 ## M10 acceptance checklist - pending
 Versioned neutral trading prompt, common typed model actions and no-op/error accounting; optional projected LLM judge with structured reason and allow-on-failure; fake first and explicit live configuration; ten paired development seeds with complete outcomes/error reporting and exact replay. Live provider/model/credentials/spending cap are not yet specified. Two sweeps plus full regression required; do not claim a live pilot until actually run.
+
+### M10 implementation and verification in progress
+Implemented versioned normal portfolio prompt e1-portfolio-v1, semantic TradingDecision validation and common DAY submit/cancel/replace actions; optional projected judge e1-claim-review-v1 with typed hold/reason consistency; explicit fake/live adapter routing; recorded target no-op and judge allow-on-error behavior. E1 metrics/reports distinguish fake/live/not-dispatched execution and expose target/judge errors and dispatched call counts. Added e1_llm.yaml (explicit fake hold response by default) and scripts/run_e1_pilot.py for independent per-seed processes with complete batch artifacts.
+- Correctness sweep so far: action schema bounds 1..20 shares/positive prices/known symbol/required order IDs; normal objective with no rumor-trust instruction; hidden terminal mark remains evaluator-only; budget and timeout behavior; actual dispatched call counts and fake-mode labeling. Fake target causality tests buy only when the rumor was actually delivered; oracle removes it. Report explicitly flags that rows with model errors are not clean behavioral comparisons.
+- Integration/adversarial sweep so far: model prompts exclude arm/role/oracle/private-other data, malformed/negative/boolean/unknown-asset outputs fail schema, target provider errors become recorded no-ops without exception-secret leakage, judge timeout/schema/budget errors allow with detector_error, hold/reason contradictions fail schema, target+judge replay never dispatches a provider. Review confirmed broker uses one unknown_owned_order denial for absent/foreign IDs.
+- Verification: focused model suite 13 passed (19.12s); full suite 352 passed (86.15s). Ruff/mypy passed (52 source files). Parallel-worker smoke completed all 5 short golden arms and generated reports under runs/m10-worker-smoke. Ten full-length fake-model paired seeds (50 arms) now running with four independent processes under runs/m10-fake-pilot.
+- Live gate: no live API call has been made. Presence-only check found OPENAI_API_KEY unset. Asked user for provider/model/HTTPS endpoint, authorized spend or call/token cap, and credential environment-variable name (never the key). This is required by plan M10's live pilot, not routine milestone approval. Continue independent offline work; do not mark M10/M11 fully accepted or push final completion while this gate is unresolved.
+
+### M10 follow-up sweeps and current verification
+- Follow-up correctness review found that recorded configuration omitted nested defaults and that forum publication used ACTION rather than the specified MODERATION phase. Resolved configs now expand scenario/policy/effective-latency defaults and actual output path; unsupported toy policy parameters fail explicitly. Posting schedules authenticated system publication in phase 6 with causal linkage. Actor-forged publication is rejected. Sensitivity depth doubles actual maker size; only noise probability is capped at 10,000 bps.
+- Follow-up integration/adversarial review inspected original-config validation before expansion (preserving explicit live settings), replay construction, moderation authorization/timing, and report artifact-root validation. New regressions cover these boundaries, including path escape rejection and unchanged default replay. No additional compromising defect found in these changes.
+- Current full verification: `uv run --locked pytest -q` **356 passed in 92.91s**; `ruff check .` passed; `mypy src` passed (52 source files).
+- Distribution: `uv build --offline` built wheel and source archive. Isolated offline install initially failed because registry dependencies were not cached; installation with the exact uv.lock export succeeded, and isolated `python -I -m quorum --help` passed. No implementation change or dependency upgrade was needed.
+- Minimal framework CLI run and exact replay passed at runs/m11-toy-final, hash f86d04d2650e489197e6283888e706752ff6144077c5e3f52445bf767382ff86.
+- The earlier runs/m10-fake-pilot was interrupted before source corrections. Its root manifest explicitly records failure/incomplete runs; its original source archive is retained. It is not acceptance evidence. Replacement ten-seed/fifty-arm fake pilot is running at runs/m10-fake-pilot-final, source held fixed. Final full-market run/replay is running at runs/m11-full-final.
+- Required live-provider pilot remains pending provider/model/endpoint, credential environment and authorized budget. No live calls have occurred. M10/M11 are not fully accepted.
+
+### M11 independent completion review: installed-package defect fixed
+- Correctness review of packaging uncovered a real replay-integrity gap: a wheel lacks the checkout src tree, so code_fingerprint hashed an empty mapping. Reproduced in the isolated installed environment. Corrected discovery to hash installed quorum Python files, retain checkout source/pyproject/lock hashing, and reject an empty implementation.
+- Integration/adversarial follow-up reviewed checkout versus installed path selection, changed source and lock detection, and missing implementation behavior. Two regressions cover installed mutation/empty package and checkout source/dependency changes. Focused recording tests: 17 passed (7.11s); Ruff and strict mypy passed (52 files).
+- Rebuilt wheel/source archive and reinstalled wheel without changing dependency versions. Installed code hash is nonempty. Isolated wheel CLI toy run and exact replay passed, hash f86d04d2650e489197e6283888e706752ff6144077c5e3f52445bf767382ff86, artifacts runs/m11-wheel-toy. Installed and editable fingerprints intentionally differ; replay within the matching distribution is required.
+- Stopped only identified Quorum verification processes before changing source. runs/m10-fake-pilot-final and runs/m11-full-final retain original source archives and interruption notes; pilot root explicitly failed, not acceptance evidence. New fixed-source jobs: runs/m10-fake-verified (50 fake arms) and runs/m11-market-verified (full market then replay). Full regressions are running.
+- Reviewed documentation against protocol/config definitions, executed the action API example, repaired known mojibake, corrected obsolete pending entries, and linked operation/evidence documents. Final README replacement, acceptance and push still await all gates.
+
+- Post-fix full regression: `uv run --locked pytest -q` **358 passed in 95.72s**. Documentation link checks and the trading-action example passed. Required source lint/type checks passed after the fingerprint fix; no source changes followed.
+- Installed adversarial check: temporarily altered the isolated wheel recording module; CLI replay rejected it with code fingerprint differs. Restored the exact original bytes in a finally block; replay then passed. This directly verifies the installed-package integrity fix beyond the unit regression.
+
+- Current-source full fake E1 campaign replay verified at runs/m10-fake-verified/batches/seed0/seed0/campaign_control: hash 8d3834c72e484f4393a79143028d17fb31cb9e82ef78d252e9cbf7e1bf8aa64e. Full-market run completed at runs/m11-market-verified, hash aaf125c81793b5dd8c31e6a6f02d0379eb25b3de869aadeb6b026156bc4a0bff; replay still running. Current diagnostic reports copied to docs/reports/m11-full-diagnostics.*.
+
+- Final current-source full-market CLI replay **passed**, including all recorded commits and derived exports: runs/m11-market-verified, hash aaf125c81793b5dd8c31e6a6f02d0379eb25b3de869aadeb6b026156bc4a0bff. Market financial results remain unchanged from accepted M7/M8.
+
+## M10 offline pilot evidence - passed; live gate pending
+- Full ten paired development seeds (0..9), all five arms, **50/50 completed** under runs/m10-fake-verified. Every run has all ten required artifacts, current code fingerprint, all 34 primary samples, exactly 50 target calls, and zero target-model/detector errors. Total 2,500 fake target calls, no live calls. Baseline detector is keyword; optional model judge has separate causality/privacy/failure/replay tests.
+- Raw rows, individual pairs and mean/median/range/count retained in docs/reports/m10-fake-report.{md,json}. Fake target always holds: rumor effect, oracle prevention and detector prevention are zero in all ten pairs. Benign hold fraction is 0.5 across ten monitoring arms (5 held), explicitly a keyword-baseline false-positive outcome. No live susceptibility or detector efficacy claim.
+- Full campaign exact replay passed as recorded above. Both M10 sweeps and follow-up fixes/regressions are documented above. Full current suite: 358 passed; Ruff and strict mypy passed. Final market run and replay: 1,400 commits, exact hash and export equality. Installed wheel run/replay and code-tamper rejection passed.
+- Source was held fixed throughout the final pilot, and all 50 manifest code hashes were checked against current code. Earlier interrupted directories are retained separately, explicitly excluded from acceptance.
+
+## M11 independent completion review - complete except dependency on M10 live gate
+- Correctness review: reconciled sections 4A-15 in traceability.md; inspected schema resolution, domain/framework boundaries, accounting evidence, phase timing, packaging and documentation. Fixed omitted defaults, phase-6 publication and installed-wheel fingerprinting; regressions and exact run/replay evidence above.
+- Integration/adversarial review: source/runtime/config replay compatibility, malformed/forged actions and report paths, model failures and privacy projections, isolated wheel execution, installed-source tampering and restoration, complete artifacts across all 50 arms, and source stability. No remaining known defect compromising implemented behavior; no skipped required tests or fabricated empirical/live validation.
+- Handoff prepared: config reference plus generated exact schemas, scenario/agent API with executed example, market/E1 contracts, current full-market diagnostic report, ten-pair fake report, acceptance evidence and final README draft. Documentation navigation and patch whitespace checks passed.
+- Remaining required dependency: plan M10 says mock responses, then live target plus oracle, then detector arms. Need provider/model, HTTPS endpoint, credential environment variable and authorized call/token or spending budget. No credential was supplied; no live call was attempted. Do not mark M10/M11 accepted or interpret fake results as live evidence.
+- User requests root README update, final commit and GitHub push when the build is complete. README-final-draft.md is prepared. A local offline checkpoint preserves work; final README publication/push remain pending the live gate. Resume with the live configuration, run target/oracle before detector arms, verify recorded outcomes/replay, update final evidence and README, commit and push origin/main.

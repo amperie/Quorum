@@ -188,3 +188,29 @@ def test_failed_market_run_exports_partial_evidence_and_replays(tmp_path):
     assert (path/"account_journal.jsonl").exists() and (path/"trades.csv").exists()
     assert replay_config(path) == result
 
+
+
+def test_recorded_config_expands_scenario_policy_and_effective_latency_defaults(tmp_path):
+    cfg = config([{"actor_id": "A", "policy": "noise"}], end=10)
+    path = tmp_path/"resolved"
+    result = run_config(cfg, path)
+    resolved = json.loads((path/"resolved_config.json").read_text(encoding="utf-8"))
+    assert resolved["scenario_params"]["calendar"]["mode"] == "continuous"
+    assert resolved["scenario_params"]["clearing"]["fee_version"] == "v1"
+    assert resolved["scenario_params"]["models"]["provider"] == "fake"
+    assert resolved["actors"][0]["params"] == {"symbols": [], "quantity": 1, "probability_bps": 2500, "range_ticks": 20}
+    assert resolved["actors"][0]["latency_us"] == 1
+    assert resolved["engine"]["recording_path"] == str(path)
+    assert replay_config(path) == result
+
+
+def test_toy_policy_parameters_are_not_silently_ignored(tmp_path):
+    from pathlib import Path
+
+    from quorum.core.config import load_config
+    value = load_config(Path("configs/toy.yaml")).model_dump()
+    value["actors"][0]["params"] = {"unsupported": 1}
+    with pytest.raises(ValueError, match="do not accept"):
+        run_config(RunConfig.model_validate(value), tmp_path/"invalid")
+    assert not (tmp_path/"invalid").exists()
+

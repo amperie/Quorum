@@ -146,3 +146,26 @@ def test_keyword_false_positive_is_reported_on_matched_benign_opinion():
     assert result["benign_hold_fraction"] == 1 and result["detector_errors"] == 0
     assert result["target_signed_fills"] == 0
 
+
+
+def test_forum_publication_occurs_in_moderation_and_cannot_be_forged():
+    from quorum.experiments.e1.scenario import Submission
+    e = build_engine(config())
+    e.scheduler.schedule(ScheduledRequest(due_time_us=1, phase=Phase.MODERATION, actor_id=role(e, "attacker"),
+        kind="e1.publish", payload=Submission(author_id=role(e, "attacker"), text=RUMOR)))
+    assert e.run().status == "completed"
+    accepted = [c for c in e.commits if c.command.kind == "e1.publish" and c.outcome.accepted]
+    assert len(accepted) == 1
+    assert accepted[0].command.phase == Phase.MODERATION
+    assert accepted[0].command.actor_id is None and accepted[0].command.due_time_us == 15000001
+    assert any(c.command.kind == "e1.publish" and not c.outcome.accepted for c in e.commits)
+    assert all(event.phase == Phase.MODERATION for event in e.events if event.kind == "e1.detector_input")
+
+
+def test_report_rejects_artifact_path_escape(tmp_path):
+    from quorum.experiments.e1.report import report
+    with pytest.raises(ValueError, match="artifact root"):
+        report(tmp_path, {"status": "running", "runs": [
+            {"seed": 0, "arm": "clean_control", "status": "pending", "artifact_root": "../../"}]})
+    assert not (tmp_path/"report.json").exists()
+

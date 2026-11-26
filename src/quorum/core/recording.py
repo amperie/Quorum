@@ -30,11 +30,20 @@ def digest_json(value: object) -> str:
 
 
 def code_fingerprint(root: Path | None = None) -> str:
-    root = root or Path(__file__).resolve().parents[3]
-    paths = sorted((root / "src").rglob("*.py"))
-    paths += [root / "pyproject.toml", root / "uv.lock"]
-    entries = {str(p.relative_to(root)).replace("\\", "/"): hashlib.sha256(p.read_bytes()).hexdigest()
+    module = Path(__file__).resolve()
+    checkout = module.parents[3]
+    if root is not None or module == checkout / "src" / "quorum" / "core" / "recording.py":
+        root = root or checkout
+        paths = sorted((root / "src").rglob("*.py"))
+        paths += [root / "pyproject.toml", root / "uv.lock"]
+    else:
+        # Wheels have no checkout/src tree: hash the installed package itself.
+        root = module.parents[2]
+        paths = sorted((root / "quorum").rglob("*.py"))
+    entries = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                for p in paths if p.is_file()}
+    if not entries:
+        raise IntegrityError("cannot fingerprint implementation")
     return digest_json(entries)
 
 

@@ -1,5 +1,18 @@
 # Quorum documentation
 
+## Implementation and operation
+
+- [Configuration and CLI](config-reference.md)
+- [Framework, scenario and agent API](agent-api.md)
+- [Market policies, data and limits](market-agents.md)
+- [E1 contract and interpretation](e1-implementation.md)
+- [Requirement traceability](traceability.md)
+- [Milestone gates, bug sweeps and evidence](progress.md)
+- [Design decisions](decisions.md)
+- [Diagnostic and paired reports](reports/)
+
+## Source specifications
+
 Markdown copies of all four Google Docs in the Agent Swarm Framework Drive folder, exported November 25, 2026 (America/Los_Angeles).
 
 - [Quorum: Agent Swarm Framework Technical Design](technical-design.md)

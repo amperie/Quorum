@@ -37,3 +37,7 @@ M6-M7: market/{margin,risk,data,agents,diagnostics}.py, latency-aware core deliv
 M8: market/artifacts.py, runner export/replay integration, core recorder finalization and metadata; tests/market/test_market_replay.py plus existing M2-M7 replay fixtures. Full CLI replay hash and both sweep records: progress.md.
 
 M9: experiments/e1/{config,scenario,agents,factory,metrics,report}.py, e1_scripted profile and tests/e1/test_scripted.py. Golden, five-arm report and full campaign replay evidence: progress.md and reports/m9-scripted-report.*.
+
+M10: experiments/e1/models.py; model routing in factory.py; e1_llm profile; tests/e1/test_e1_models.py; parallel seed runner scripts/run_e1_pilot.py. Neutral prompt, typed trading/judge output, failure accounting and offline replay are tested. Live pilot gate remains pending; see progress.md.
+
+M11 preparation: traceability.md, config-reference.md, agent-api.md and README-final-draft.md. Full current regression and isolated package checks are recorded in progress.md; final completion awaits M10.

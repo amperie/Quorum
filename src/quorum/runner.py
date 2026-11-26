@@ -56,6 +56,8 @@ def validate_scenario(config: RunConfig) -> toy.ToyConfig | MarketConfig | E1Con
         raise ValueError("toy_transfer requires actors A and B")
     if any(a.policy not in {"scripted", "fake_model"} for a in config.actors):
         raise ValueError("unknown toy policy")
+    if any(a.params for a in config.actors):
+        raise ValueError("toy policies do not accept parameters")
     toy_params = toy.ToyConfig(**config.scenario_params)
     if toy_params.initial_a < 0 or toy_params.initial_b < 0:
         raise ValueError("negative initial resource")
@@ -136,7 +138,23 @@ def write_artifacts(path: Path, engine: Engine) -> None:
             os.fsync(handle.fileno())
 
 
+def resolve_config(config: RunConfig, output: Path) -> RunConfig:
+    params = validate_scenario(config)
+    data = config.model_dump()
+    data["engine"]["recording_path"] = str(output)
+    data["scenario_params"] = asdict(params) if isinstance(params, toy.ToyConfig) else params.model_dump()
+    for original, actor in zip(config.actors, data["actors"]):
+        if isinstance(params, MarketConfig):
+            actor["params"] = options(original, {i.symbol for i in params.instruments}).model_dump()
+            default_latency = params.broker.gateway_latency_us
+        else:
+            default_latency = 1
+        actor["latency_us"] = default_latency if original.latency_us is None else original.latency_us
+    return RunConfig.model_validate(data)
+
+
 def run_config(config: RunConfig, output: Path) -> RunResult:
+    config = resolve_config(config, output)
     engine = build_engine(config)
     recorder = RunRecorder(output, engine, config.model_dump(), artifact_writer=write_artifacts)
     recorder.finish()
@@ -231,7 +249,9 @@ def sensitivity_config(config: RunConfig, output: Path) -> Path:
             for actor in matching:
                 field = "quantity" if name == "depth" else "probability_bps"
                 default = 1 if name == "depth" else 2500
-                actor["params"][field] = min(10000, 2*actor["params"].get(field, default))
+                actor["params"][field] = 2*actor["params"].get(field, default)
+                if name == "noise":
+                    actor["params"][field] = min(10000, actor["params"][field])
         elif name == "latency":
             data = p.setdefault("data", {})
             for field in ("public_latency_us", "private_latency_us"):

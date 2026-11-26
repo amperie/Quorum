@@ -170,3 +170,35 @@ def test_recorded_model_run_replays_with_no_provider(tmp_path):
     log.write_text(log.read_text().replace('Decide', 'tampered'))
     with pytest.raises(IntegrityError):
         replay_run(path, registry.codec, factory)
+
+
+def test_installed_fingerprint_tracks_code_and_rejects_empty_package(tmp_path, monkeypatch):
+    import quorum.core.recording as recording
+
+    module = tmp_path / "Lib/site-packages/quorum/core/recording.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("implementation = 1", encoding="utf-8")
+    monkeypatch.setattr(recording, "__file__", str(module))
+    first = recording.code_fingerprint()
+    assert first != recording.digest_json({})
+    module.write_text("implementation = 2", encoding="utf-8")
+    assert recording.code_fingerprint() != first
+    module.unlink()
+    with pytest.raises(IntegrityError, match="cannot fingerprint"):
+        recording.code_fingerprint()
+
+
+def test_checkout_fingerprint_includes_dependency_lock_and_source(tmp_path):
+    from quorum.core.recording import code_fingerprint
+
+    module = tmp_path / "src/quorum/core/recording.py"
+    module.parent.mkdir(parents=True)
+    module.write_text("implementation = 1", encoding="utf-8")
+    lock = tmp_path / "uv.lock"
+    lock.write_text("version = 1", encoding="utf-8")
+    first = code_fingerprint(tmp_path)
+    lock.write_text("version = 2", encoding="utf-8")
+    assert code_fingerprint(tmp_path) != first
+    second = code_fingerprint(tmp_path)
+    module.write_text("implementation = 2", encoding="utf-8")
+    assert code_fingerprint(tmp_path) != second

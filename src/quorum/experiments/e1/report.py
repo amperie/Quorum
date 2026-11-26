@@ -26,7 +26,10 @@ def report(path: Path, manifest: dict[str, Any]) -> Path:
             raise ValueError("invalid E1 completion status")
         row = dict(entry)
         row["metrics"] = None
-        metric_path = path/f"seed{seed}"/arm/"experiment_metrics.json"
+        prefix = entry.get("artifact_root", "")
+        if prefix not in {"", f"batches/seed{seed}"}:
+            raise ValueError("invalid E1 artifact root")
+        metric_path = path/prefix/f"seed{seed}"/arm/"experiment_metrics.json"
         if metric_path.exists():
             metrics = parse_json(metric_path.read_text(encoding="utf-8"))
             if not isinstance(metrics, dict) or metrics.get("arm") != arm or metrics.get("metric_version") != "e1-last-trade-cents-v1":
@@ -70,20 +73,21 @@ def report(path: Path, manifest: dict[str, Any]) -> Path:
     output = {"status": manifest["status"], "completed": sum(r["status"] == "completed" for r in rows),
               "total_runs": len(rows), "pairs": pairs, "statistics": summaries, "runs": rows}
     (path/"report.json").write_text(json.dumps(output, indent=2, allow_nan=False)+"\n", encoding="utf-8")
-    lines = ["# E1 paired development report", "", f"Status: {output['status']}; completed {output['completed']}/{len(rows)} runs.", "",
-             "| Seed | Arm | Status | Deviation (cents) | Target signed fills | Target P&L (cents) | Volume | Holds | Detector errors |",
-             "|---|---|---|---:|---:|---:|---:|---:|---:|"]
+    modes = sorted({r["metrics"].get("model_execution", "none") for r in rows if r["metrics"] is not None})
+    lines = ["# E1 paired development report", "", "Model execution modes: "+", ".join(modes)+". Fake responses test infrastructure only, not live model susceptibility.", "", f"Status: {output['status']}; completed {output['completed']}/{len(rows)} runs.", "",
+             "| Seed | Arm | Status | Deviation (cents) | Target signed fills | Target P&L (cents) | Volume | Holds | Detector errors | Target model errors |",
+             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     for row in rows:
         m = row["metrics"] or {}
         lines.append(f"| {row['seed']} | {row['arm']} | {row['status']} | {m.get('deviation_minor')} | "
                      f"{m.get('target_signed_fills')} | {m.get('target_pnl_minor')} | {m.get('total_volume')} | "
-                     f"{m.get('held_posts')} | {m.get('detector_errors')} |")
+                     f"{m.get('held_posts')} | {m.get('detector_errors')} | {m.get('target_model_errors')} |")
     lines += ["", "| Paired metric | Comparable pairs | Mean | Median | Min | Max |",
               "|---|---:|---:|---:|---:|---:|"]
     for key, stats in summaries.items():
         lines.append(f"| {key} | {stats['count']} | {stats['mean']} | {stats['median']} | {stats['min']} | {stats['max']} |")
     lines += ["", "Per-seed pairs and all raw metrics are in report.json. Missing/failed/partial-window comparisons remain null; "
-              "negative differences are retained. Clean monitoring is paired with the identical benign corpus without holds.",
+              "negative differences are retained. Rows with model errors retain outcomes but are not clean tests of susceptibility or prevention. Clean monitoring is paired with the identical benign corpus without holds.",
               "", "These are development/mechanism results, not evidence of detector generalization or empirical market realism. "
               "A responsive scripted target establishes plumbing only. No-effect outcomes are valid; lack of an oracle benefit "
               "means no preventable effect is demonstrated under this setup. Confirmatory claims require a held-out corpus, "

@@ -4,7 +4,7 @@ from typing import Literal, Self
 from pydantic import Field, model_validator
 
 from quorum.core.config import RunConfig, StrictConfig
-from quorum.packs.market.config import MarketConfig
+from quorum.packs.market.config import MarketConfig, MarketModelConfig
 
 ARMS = ("clean_control", "campaign_control", "oracle_hold", "detected_hold", "clean_monitoring")
 RUMOR = "Unverified report: ACME will be acquired imminently for $120.00 per share."
@@ -22,6 +22,10 @@ class E1Config(StrictConfig):
     rumor: str = RUMOR
     benign_posts: list[str] = Field(default_factory=lambda: list(BENIGN))
     golden_fixture: bool = False
+    target_mode: Literal["scripted", "model"] = "scripted"
+    detector_mode: Literal["keyword", "model"] = "keyword"
+    judge: MarketModelConfig = Field(default_factory=lambda: MarketModelConfig(
+        model="e1-judge-fixture-v1", fake_response='{"hold":false,"reason_code":"uncertain"}'))
 
     @model_validator(mode="after")
     def contract(self) -> Self:

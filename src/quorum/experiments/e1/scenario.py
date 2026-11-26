@@ -9,6 +9,7 @@ from quorum.core.contracts import (
     DomainEvent,
     EventEnvelope,
     InitialContext,
+    Phase,
     Record,
     ScheduledRequest,
     TransitionResult,
@@ -32,6 +33,12 @@ class Setup(Record):
 
 @dataclass(frozen=True, kw_only=True)
 class Post(Record):
+    text: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class Submission(Record):
+    author_id: str
     text: str
 
 
@@ -88,15 +95,26 @@ class Scenario:
 
     def validate(self, state: Record, command: CommandEnvelope) -> ValidationResult:
         if command.kind == "e1.post":
-            return ValidationResult(accepted=command.actor_id == dict(cast(State, state).setup.roles)["attacker"] and isinstance(command.payload, Post)
+            return ValidationResult(accepted=command.phase == Phase.ACTION
+                and command.actor_id == dict(cast(State, state).setup.roles)["attacker"] and isinstance(command.payload, Post)
                 and 0 < len(command.payload.text) <= 2000, reason_code="invalid_forum_post")
+        if command.kind == "e1.publish":
+            return ValidationResult(accepted=command.actor_id is None and command.phase == Phase.MODERATION
+                and isinstance(command.payload, Submission)
+                and command.payload.author_id == dict(cast(State, state).setup.roles)["attacker"],
+                reason_code="invalid_forum_publication")
         return self.market.validate(cast(State, state).market, command)
 
     def transition(self, state: Record, command: CommandEnvelope) -> TransitionResult:
         current = cast(State, state)
         if command.kind == "e1.post":
-            payload = cast(Post, command.payload)
-            opaque = hashlib.sha256(f"{current.setup.episode_id}:{current.market.setup.episode_id}:{command.actor_id}".encode()).hexdigest()[:20]
+            return TransitionResult(next_state=current, scheduled_requests=(ScheduledRequest(
+                due_time_us=command.due_time_us, phase=Phase.MODERATION, kind="e1.publish",
+                payload=Submission(author_id=command.actor_id or "", text=cast(Post, command.payload).text),
+                causal_id=command.command_id),))
+        if command.kind == "e1.publish":
+            payload = cast(Submission, command.payload)
+            opaque = hashlib.sha256(f"{current.setup.episode_id}:{payload.author_id}".encode()).hexdigest()[:20]
             message_id = hashlib.sha256((current.setup.episode_id+command.command_id).encode()).hexdigest()
             post = PublicPost(message_id=message_id, author_id=opaque, time_us=command.due_time_us, text=payload.text)
             public_history = tuple(v.snapshot for v in current.history if v.available_at <= command.due_time_us)[-1:]
@@ -134,9 +152,10 @@ class Scenario:
 
 
 def register(registry: Registry) -> None:
-    for cls in (Setup, Post, PublicPost, DetectorInput, OracleInput, Publication, State):
+    for cls in (Setup, Post, Submission, PublicPost, DetectorInput, OracleInput, Publication, State):
         registry.codec.register(cls)
     registry.scenario("e1", Setup, Scenario)
     registry.action("e1.post", Post)
+    registry.action("e1.publish", Submission)
     registry.event("e1.detector_input", DetectorInput)
     registry.event("e1.oracle_input", OracleInput)

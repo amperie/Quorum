@@ -1,0 +1,51 @@
+# Configuration and operation
+
+Use the locked Python 3.12 development environment: uv sync --locked. The package supports Python >=3.11, but exact replay requires the recorded Python/dependency/source fingerprints.
+
+RunConfig (core/config.py) owns scenario, run_id, episode_id, engine, actors and scenario_params. Unknown top-level/schema/type values fail. YAML duplicate keys fail. The selected pack validates scenario_params before output creation. Runs create their output directory exclusively.
+
+Engine fields: seed; start_time_us/end_time_us (half-open); decision_interval_us; max_events; max_proposals_per_decision; max_payload_bytes; recording_path; model_budget.max_calls/max_tokens/timeout_seconds. All financial prices/quantities and event times are integers. Model token limits reserve requested input/output capacity, then reconcile provider-reported usage; unknown usage stays charged.
+
+Actors have actor_id, policy, optional latency_us and policy-specific params. Market policies and data timing are documented in market-agents.md. Resolved recordings expand engine, scenario, policy and effective latency defaults and save the actual chosen output path.
+
+Generated field/type/default references: [run schema](schemas/run.schema.json), [market schema](schemas/market.schema.json), [E1 schema](schemas/e1.schema.json). Apply the selected scenario schema to scenario_params. Cross-field financial/timing invariants are also enforced by Python validators; JSON Schema alone does not replace CLI validation.
+
+## Market
+
+MarketConfig (packs/market/config.py) defines schema_version/pack_version, instruments, accounts, calendar, broker, exchange, clearing, data, models, corporate_actions and fundamental_shocks.
+
+- Instruments: stable symbol/asset ID, currency, tick/lot, reference price, optional hidden initial fundamental, issued shares.
+- Accounts: settled cash, per-asset settled quantities, margin/lending opt-in. Initial positions must reconcile issued shares.
+- Calendar: continuous or sessions, session/auction/closed durations and nontrading-day indices.
+- Broker: order limits/latency; margin/short flags, funded lender, annual rates and recall grace.
+- Exchange: market protection and hard collars in basis points.
+- Clearing: lag in trading sessions; nonnegative maker/taker/auction bps and version. Cash-mode fee rates are bounded through 100%.
+- Data: public/private latency, depth levels and history limit.
+- Corporate actions: funded dividend record/pay, integer forward split, ticker/status change and delisting redemption.
+- Models: fake by default. Live requires explicit provider/model/live=true/HTTPS endpoint and credential environment name. Never put credential values in YAML.
+- Fundamental shocks: explicit scheduled integer changes, with optional released public text. Forum posts do not change fundamentals.
+
+Profiles: market_cash_single (small empty-market mechanics), market_cash_multi (trading, two assets, corporate actions, fees and lag), market_margin (funded short/recall/default stress), market_full (multi-session integrated market), market_sensitivity (paired one-factor probes). Empty-market behavior is not a substitute for the trading/full profiles.
+
+## E1
+
+configs/e1/e1_scripted.yaml freezes the controlled 50-interval baseline. e1_llm.yaml selects a model target but explicitly defaults to fake hold responses. E1Config validates the market restrictions, endowments, role bindings, interval and horizon.
+
+target_mode is scripted or model; detector_mode is keyword or model. The target uses market.models; the optional judge uses judge, with its own provider/model/prompt response configuration and the shared per-run gateway budget. The normal profile budget covers 50 target decisions plus one judge review. Tight budgets/timeouts remain explicit fallback/error experiments and can confound behavioral comparisons.
+
+Arms: clean_control, campaign_control, oracle_hold, detected_hold, clean_monitoring. Golden_fixture disables random background flow and supplies the hand-built two-level sell book; it may use the shorter 17-interval mechanism horizon. Such a run has no complete primary outcome. Role mappings and the hidden terminal mark are evaluator-only.
+
+## CLI
+
+- uv run --locked python -m quorum validate --config configs/toy.yaml
+- uv run --locked python -m quorum run --config configs/market/market_full.yaml --seed 1 --output runs/full
+- uv run --locked python -m quorum replay --run runs/full
+- uv run --locked python -m quorum sensitivity --config configs/market/market_sensitivity.yaml --output runs/sensitivity
+- uv run --locked python -m quorum experiment --config configs/e1/e1_scripted.yaml --seeds 0:10 --output runs/e1
+- uv run --locked python -m quorum report --experiment runs/e1
+
+Seed ranges are start-inclusive/end-exclusive. For independent seed processes, scripts/run_e1_pilot.py accepts --config, --output, --start, --end and --workers. It retains each seed's normal artifacts under batches/seedN/seedN/arm and records those roots in the aggregate manifest. A run's event loop remains single-threaded.
+
+Outputs include manifest/resolved_config, commits/model_calls/events, result/core metrics, trade/order CSVs, account journal, market/experiment metrics, diagnostics and summary. Plain-market experiment_metrics explicitly says not_applicable. Paired reports retain failed/partial runs, raw outcomes and unclipped differences. An interrupted run remains incomplete; there is no automatic crash resume.
+
+Replay fingerprints the installed package when using a wheel and the source plus project/lock files in a checkout. Keep the same distribution form and exact recorded environment for replay; switching forms is not an implicit migration.

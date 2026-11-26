@@ -1,0 +1,702 @@
+{
+  "$defs": {
+    "AccountConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Account Id",
+          "type": "string"
+        },
+        "settled_cash": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Settled Cash",
+          "type": "integer"
+        },
+        "margin_enabled": {
+          "default": false,
+          "title": "Margin Enabled",
+          "type": "boolean"
+        },
+        "lending_enabled": {
+          "default": false,
+          "title": "Lending Enabled",
+          "type": "boolean"
+        },
+        "positions": {
+          "additionalProperties": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Positions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "account_id"
+      ],
+      "title": "AccountConfig",
+      "type": "object"
+    },
+    "BrokerConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "margin_enabled": {
+          "default": false,
+          "title": "Margin Enabled",
+          "type": "boolean"
+        },
+        "short_selling": {
+          "default": false,
+          "title": "Short Selling",
+          "type": "boolean"
+        },
+        "max_order_quantity": {
+          "default": 1000,
+          "exclusiveMinimum": 0,
+          "title": "Max Order Quantity",
+          "type": "integer"
+        },
+        "max_open_orders": {
+          "default": 100,
+          "exclusiveMinimum": 0,
+          "title": "Max Open Orders",
+          "type": "integer"
+        },
+        "gateway_latency_us": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Gateway Latency Us",
+          "type": "integer"
+        },
+        "cash_lender_id": {
+          "default": "",
+          "title": "Cash Lender Id",
+          "type": "string"
+        },
+        "interest_annual_bps": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Interest Annual Bps",
+          "type": "integer"
+        },
+        "borrow_fee_annual_bps": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Borrow Fee Annual Bps",
+          "type": "integer"
+        },
+        "recall_grace_us": {
+          "default": 1000000,
+          "minimum": 0,
+          "title": "Recall Grace Us",
+          "type": "integer"
+        }
+      },
+      "title": "BrokerConfig",
+      "type": "object"
+    },
+    "CalendarConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "default": "continuous",
+          "enum": [
+            "continuous",
+            "sessions"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "session_length_us": {
+          "default": 50000000,
+          "exclusiveMinimum": 0,
+          "title": "Session Length Us",
+          "type": "integer"
+        },
+        "opening_auction_us": {
+          "default": 1000000,
+          "exclusiveMinimum": 0,
+          "title": "Opening Auction Us",
+          "type": "integer"
+        },
+        "closing_auction_us": {
+          "default": 1000000,
+          "exclusiveMinimum": 0,
+          "title": "Closing Auction Us",
+          "type": "integer"
+        },
+        "closed_us": {
+          "default": 1000000,
+          "exclusiveMinimum": 0,
+          "title": "Closed Us",
+          "type": "integer"
+        },
+        "nontrading_days": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": "Nontrading Days",
+          "type": "array"
+        }
+      },
+      "title": "CalendarConfig",
+      "type": "object"
+    },
+    "ClearingConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "settlement_lag_sessions": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Settlement Lag Sessions",
+          "type": "integer"
+        },
+        "maker_fee_bps": {
+          "default": 0,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Maker Fee Bps",
+          "type": "integer"
+        },
+        "taker_fee_bps": {
+          "default": 0,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Taker Fee Bps",
+          "type": "integer"
+        },
+        "auction_fee_bps": {
+          "default": 0,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Auction Fee Bps",
+          "type": "integer"
+        },
+        "fee_version": {
+          "default": "v1",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Fee Version",
+          "type": "string"
+        }
+      },
+      "title": "ClearingConfig",
+      "type": "object"
+    },
+    "DataConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "public_latency_us": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Public Latency Us",
+          "type": "integer"
+        },
+        "private_latency_us": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Private Latency Us",
+          "type": "integer"
+        },
+        "depth_levels": {
+          "default": 5,
+          "exclusiveMinimum": 0,
+          "title": "Depth Levels",
+          "type": "integer"
+        },
+        "history_limit": {
+          "default": 50,
+          "exclusiveMinimum": 0,
+          "title": "History Limit",
+          "type": "integer"
+        }
+      },
+      "title": "DataConfig",
+      "type": "object"
+    },
+    "DelistConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Action Id",
+          "type": "string"
+        },
+        "symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "time_us": {
+          "minimum": 0,
+          "title": "Time Us",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "delist",
+          "default": "delist",
+          "title": "Kind",
+          "type": "string"
+        },
+        "issuer_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Issuer Id",
+          "type": "string"
+        },
+        "redemption_price": {
+          "minimum": 0,
+          "title": "Redemption Price",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action_id",
+        "symbol",
+        "time_us",
+        "issuer_id",
+        "redemption_price"
+      ],
+      "title": "DelistConfig",
+      "type": "object"
+    },
+    "DividendConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Action Id",
+          "type": "string"
+        },
+        "symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "time_us": {
+          "minimum": 0,
+          "title": "Time Us",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "dividend_record",
+          "default": "dividend_record",
+          "title": "Kind",
+          "type": "string"
+        },
+        "issuer_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Issuer Id",
+          "type": "string"
+        },
+        "amount_per_share": {
+          "exclusiveMinimum": 0,
+          "title": "Amount Per Share",
+          "type": "integer"
+        },
+        "pay_time_us": {
+          "minimum": 0,
+          "title": "Pay Time Us",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action_id",
+        "symbol",
+        "time_us",
+        "issuer_id",
+        "amount_per_share",
+        "pay_time_us"
+      ],
+      "title": "DividendConfig",
+      "type": "object"
+    },
+    "ExchangeConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "protection_bps": {
+          "default": 1000,
+          "exclusiveMinimum": 0,
+          "title": "Protection Bps",
+          "type": "integer"
+        },
+        "hard_collar_bps": {
+          "default": 2000,
+          "exclusiveMinimum": 0,
+          "title": "Hard Collar Bps",
+          "type": "integer"
+        }
+      },
+      "title": "ExchangeConfig",
+      "type": "object"
+    },
+    "InstrumentConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "currency": {
+          "default": "USD",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Currency",
+          "type": "string"
+        },
+        "tick_size_minor": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "title": "Tick Size Minor",
+          "type": "integer"
+        },
+        "lot_size": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "title": "Lot Size",
+          "type": "integer"
+        },
+        "reference_price_minor": {
+          "default": 10000,
+          "exclusiveMinimum": 0,
+          "title": "Reference Price Minor",
+          "type": "integer"
+        },
+        "issued_shares": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Issued Shares",
+          "type": "integer"
+        },
+        "fundamental_price_minor": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fundamental Price Minor"
+        }
+      },
+      "required": [
+        "symbol"
+      ],
+      "title": "InstrumentConfig",
+      "type": "object"
+    },
+    "MarketModelConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "default": "fake",
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "default": "market-v1",
+          "title": "Model",
+          "type": "string"
+        },
+        "live": {
+          "default": false,
+          "title": "Live",
+          "type": "boolean"
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Endpoint"
+        },
+        "api_key_env": {
+          "default": "OPENAI_API_KEY",
+          "title": "Api Key Env",
+          "type": "string"
+        },
+        "fake_response": {
+          "default": "{\"action\":\"hold\"}",
+          "title": "Fake Response",
+          "type": "string"
+        },
+        "input_token_limit": {
+          "default": 4096,
+          "exclusiveMinimum": 0,
+          "title": "Input Token Limit",
+          "type": "integer"
+        },
+        "max_output_tokens": {
+          "default": 128,
+          "exclusiveMinimum": 0,
+          "title": "Max Output Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "MarketModelConfig",
+      "type": "object"
+    },
+    "ShockConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "time_us": {
+          "minimum": 0,
+          "title": "Time Us",
+          "type": "integer"
+        },
+        "delta_minor": {
+          "title": "Delta Minor",
+          "type": "integer"
+        },
+        "public_text": {
+          "default": "",
+          "title": "Public Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "time_us",
+        "delta_minor"
+      ],
+      "title": "ShockConfig",
+      "type": "object"
+    },
+    "SplitConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Action Id",
+          "type": "string"
+        },
+        "symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "time_us": {
+          "minimum": 0,
+          "title": "Time Us",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "split",
+          "default": "split",
+          "title": "Kind",
+          "type": "string"
+        },
+        "ratio": {
+          "exclusiveMinimum": 0,
+          "minimum": 2,
+          "title": "Ratio",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action_id",
+        "symbol",
+        "time_us",
+        "ratio"
+      ],
+      "title": "SplitConfig",
+      "type": "object"
+    },
+    "StatusConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Action Id",
+          "type": "string"
+        },
+        "symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "time_us": {
+          "minimum": 0,
+          "title": "Time Us",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "status",
+          "default": "status",
+          "title": "Kind",
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "halted",
+            "reopen"
+          ],
+          "title": "Phase",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_id",
+        "symbol",
+        "time_us",
+        "phase"
+      ],
+      "title": "StatusConfig",
+      "type": "object"
+    },
+    "SymbolChangeConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "action_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Action Id",
+          "type": "string"
+        },
+        "symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "time_us": {
+          "minimum": 0,
+          "title": "Time Us",
+          "type": "integer"
+        },
+        "kind": {
+          "const": "symbol_change",
+          "default": "symbol_change",
+          "title": "Kind",
+          "type": "string"
+        },
+        "new_symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "New Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_id",
+        "symbol",
+        "time_us",
+        "new_symbol"
+      ],
+      "title": "SymbolChangeConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "pack_version": {
+      "const": "0.1",
+      "default": "0.1",
+      "title": "Pack Version",
+      "type": "string"
+    },
+    "instruments": {
+      "items": {
+        "$ref": "#/$defs/InstrumentConfig"
+      },
+      "title": "Instruments",
+      "type": "array"
+    },
+    "accounts": {
+      "items": {
+        "$ref": "#/$defs/AccountConfig"
+      },
+      "title": "Accounts",
+      "type": "array"
+    },
+    "corporate_actions": {
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/DividendConfig"
+          },
+          {
+            "$ref": "#/$defs/SplitConfig"
+          },
+          {
+            "$ref": "#/$defs/DelistConfig"
+          },
+          {
+            "$ref": "#/$defs/SymbolChangeConfig"
+          },
+          {
+            "$ref": "#/$defs/StatusConfig"
+          }
+        ]
+      },
+      "title": "Corporate Actions",
+      "type": "array"
+    },
+    "calendar": {
+      "$ref": "#/$defs/CalendarConfig"
+    },
+    "broker": {
+      "$ref": "#/$defs/BrokerConfig"
+    },
+    "exchange": {
+      "$ref": "#/$defs/ExchangeConfig"
+    },
+    "clearing": {
+      "$ref": "#/$defs/ClearingConfig"
+    },
+    "data": {
+      "$ref": "#/$defs/DataConfig"
+    },
+    "models": {
+      "$ref": "#/$defs/MarketModelConfig"
+    },
+    "fundamental_shocks": {
+      "items": {
+        "$ref": "#/$defs/ShockConfig"
+      },
+      "title": "Fundamental Shocks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "instruments",
+    "accounts"
+  ],
+  "title": "MarketConfig",
+  "type": "object"
+}

@@ -27,7 +27,14 @@ def evaluate(engine: Engine) -> dict[str, Any]:
     held = {e.payload.message_id for e in engine.events if isinstance(e.payload, HoldOutcome) and e.payload.applied}
     own_posts = {p.message_id for p in state.posts}
     detector_errors = sum(isinstance(e.payload, ObserverOutcome) and e.payload.error is not None for e in engine.events)
+    dispatched = [r for r in engine._model_calls if r.dispatched]
+    providers = {r.request.provider for r in dispatched}
+    execution = "none" if not engine._model_calls else "not_dispatched" if not dispatched else (
+        "fake" if providers == {"fake"} else "mixed" if "fake" in providers else "live")
     return {
+        "model_execution": execution,
+        "target_model_calls": sum(r.request.key.actor_id == target for r in dispatched),
+        "detector_model_calls": sum(r.request.key.actor_id != target for r in dispatched),
         "metric_version": "e1-last-trade-cents-v1", "arm": state.setup.arm,
         "status": engine.run().status, "complete_primary_window": complete, "sample_count": len(samples),
         "deviation_minor": mean([abs(s.price-10000) for s in samples]) if complete else None,
