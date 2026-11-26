@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: F3. F0–F2 accepted.
+Current: F4. F0–F3 accepted.
 Order: F0â€“F8, then M0â€“M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -45,3 +45,12 @@ Deterministic time/phase/sequence ordering; monotonically assigned IDs; reject p
 
 ## F3 acceptance checklist — pending
 Generic registered scenario execution; current-state validation; atomic state/event/queue commit; rejection and duplicate-action outcomes; rollback on exception/invariant/bad consequence; deterministic IDs/hash; normal horizon and failure status; two sweeps plus regressions.
+
+## F3 evidence — passed
+- Correctness sweep: inspected initialization, validation copies, candidate state/queue/events, event identity and commit boundary. Tested exception, invalid invariant, past consequence and unknown event rollback. Metrics had no runtime output check; added registered-record validation so invalid metrics fail the run.
+- Integration/adversarial sweep: tested sink write failure, later failure preserving prior commit, duplicate client actions scoped to actor, duplicate command IDs and deliberately mutating validators. Found direct step() failure allowed retry; it now finalizes the run as failed before propagating the error.
+- Follow-up review: failed direct-step and run paths retain the last committed snapshot; no success event or pending consequence survives a failed transaction. Canonical hash includes state, queue, counters and deduplication sets. Sink durability is implemented in F6; this milestone establishes the commit-before-publish interface.
+- Verification: pytest 63 passed; ruff passed; mypy passed across 11 source files. No required F3 defect remains identified.
+
+## F4 acceptance checklist — pending
+Freeze all due-agent views before any decisions; deterministic actor ties; proposal identity/budgets/schema and arrival revalidation; typed delayed delivery, public/private projections and immutable views; engine integration and rollback; two bug sweeps and accumulated checks.
