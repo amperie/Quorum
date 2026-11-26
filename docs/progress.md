@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: M2. F0-F8 and M0-M1 accepted.
+Current: M3. F0-F8 and M0-M2 accepted.
 Order: F0Ã¢â‚¬â€œF8, then M0Ã¢â‚¬â€œM11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -17,7 +17,7 @@ Read the complete implementation plan and three linked specification documents. 
 - [x] Tests, lint and type checks pass
 
 ## Remaining milestones
-M2-M11 are pending. F0-F8 and M0-M1 are accepted with evidence below.
+M3-M11 are pending. F0-F8 and M0-M2 are accepted with evidence below.
 
 ## F0 evidence â€” passed
 - Editable installation: uv sync --python 3.12 succeeded; Python 3.12.10; dependencies pinned in uv.lock.
@@ -123,3 +123,13 @@ Balanced journal; atomic account updates; aggregate cash/share reservations; ins
 
 ## M2 acceptance checklist — pending
 Price-time book, resting-price fills, limit GTC/DAY/IOC/FOK, protected market IOC, atomic FOK/self-trade precheck, replacement/cancel races and priority, partial-fill cash release, golden fixtures, two sweeps and full checks.
+
+## M2 evidence — passed
+- Implemented book.py price-time matching, resting-price execution, immediate balanced settlement, FOK/IOC, protected market IOC, last-trade sampling and volume metrics.
+- Correctness sweep: reviewed full/residual fills, aggregate reserves after each fill, price improvement, market protection rounding, replacement priority, and self-trade precheck. Retained accepted/replaced acknowledgments for open orders. Invariant reservation checks compare computed balances directly without constructing a synthetic journal entry.
+- Integration/adversarial sweep: tested cancel/fill ordering, FOK obstruction by own orders and successful completion before own orders, protected sell/buy orders, invalid market settings, risk rejection before fills, overfill rejection and network-disabled recorded replay. Exact commits match on replay.
+- Verification: uv run --locked pytest -q: 198 passed (36.61s); mypy src passed (31 files). Ruff found one test import-order issue, fixed; ruff check . then passed. No semantic changes after tests. Evidence-file update initially failed due Windows default text encoding; explicitly use UTF-8 for documentation reads/writes.
+- Golden: A:5 and B:3 at 10,000; B residual 4. Multilevel fixture: 49,900 cents spent and 20,400 reserved. Fees/settlement delay, DAY expiry, halts and advanced orders remain later gates.
+
+## M3 acceptance checklist — pending
+Session auctions with volume/imbalance/reference/lower-price tie rules; self-cross removal; DAY expiry/GTC persistence; halts/reopen; pre-fill hard collar; stop latency; post-only; two sweeps and regressions.
