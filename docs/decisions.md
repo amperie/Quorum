@@ -1,0 +1,14 @@
+# Implementation decisions
+
+Sources: implementation plan v0.2; technical design v0.7.2; market spec v0.1; roadmap v0.1, retrieved 2026-11-25. Complete text snapshots are in sources/. The current plan overrides conflicting source examples, as its section 2 explicitly states.
+
+- D001: package and CLI are quorum (distribution quorum-sim), replacing the explicitly provisional swarmlab name. All plan commands map to python -m quorum.
+- D002: use Python 3.12 for the locked development environment; package supports Python >=3.11. Strict Pydantic config, typed frozen domain dataclasses, PyYAML SafeLoader with duplicate-key rejection; no Hydra needed.
+- D003: plan F2/section 6 require integer-microsecond event scheduling now, overriding main-spec synchronous ticks/deferred roadmap R9. Modeled arrival time never depends on wall-clock provider latency.
+- D004: plan F1 narrow protocols supersede the main-spec full ABC hierarchy. No existing base classes exist to preserve. Domain handlers cannot access engine internals.
+- D005: replay from reset is required; snapshot resume and arbitrary branch trees are deferred by plan F6, overriding main-spec branching scope. Never claim unsupported adapter capabilities.
+- D006: plan sections 12–14 define the small E1 profile (one asset, scripted attacker, fixed rumor, hold, paired reset arms). Full-spec templates, NeuralSignal/quorum comparison, checkpoint Monte Carlo and statistical G1–G3 claims are not this deliverable.
+- D007: plan broad market requirements override market-spec exclusions for margin, shorting, sessions and corporate actions. These remain required M milestones, disabled in the E1 profile.
+- D008: plan E1 metric is last-trade absolute deviation in cents, not the main-spec midpoint basis-point D. Report units and metric version explicitly; never silently equate them.
+- D009: run paths resolve relative to invocation directory. Validate is read-only; run creates output exclusively. Existing paths must not be overwritten.
+- D010: F0 explicit unsupported-stage execution errors are allowed by the plan until F3–F8; this does not satisfy engine acceptance and must be removed before F8.

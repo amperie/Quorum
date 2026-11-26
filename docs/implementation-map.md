@@ -1,0 +1,29 @@
+# Implementation map
+
+The repository initially contained README.md and .gitignore only. No parent or repository AGENTS.md was found. User instructions require concise code, objective assessment, acceptance gates and at least two documented bug sweeps per milestone.
+
+| Milestone | Planned implementation | Acceptance evidence |
+|---|---|---|
+| F0 | pyproject, core/config, CLI, toy config | strict offline validation, installation, boundaries |
+| F1 | core/contracts, codec, registry | typed round trips, schema rejection, hashes |
+| F2 | core/scheduler | ordering, phase rejection, horizon, event bounds |
+| F3 | core/engine | transactional commits, rollback, rejection, stable IDs |
+| F4 | core/agents, delivery | frozen views, authenticated actions, delayed private routing |
+| F5 | core/randomness, models | scoped draws, fake/live gateway, budgets and replay lookup |
+| F6 | core/recording, replay | durable commit chain, corruption and I/O failure tests |
+| F7 | core/observers, experiments | hold timing, projected observation, arm isolation |
+| F8 | packs/toy_transfer, acceptance report | offline CLI run and exact replay |
+| M0 | packs/market config, adapter | valid/invalid profiles, zero-action run |
+| M1 | broker, journal | cumulative reservations, atomic replacement, conservation |
+| M2 | book | priority, partial fills, IOC/FOK, races, self-trade prevention |
+| M3 | auction, sessions, advanced orders | uncross ties, halt/reopen, stops, expirations |
+| M4 | clearing, settlement, fees | lag/fee golden fixture, reconciliation |
+| M5 | multi-asset, corporate actions | shared cash, splits, entitlements, delisting |
+| M6 | margin, lending, default | borrow capacity, collateral, recall, failed liquidation |
+| M7 | data, agent families, diagnostics | visibility, finite liquidity, full-market report |
+| M8 | market replay integration | all market fixtures replay without provider calls |
+| M9 | experiments/e1 scripted/oracle | exact rumor/hold mechanism fixture |
+| M10 | LLM E1, detector pilot | mock then live paired arms, error and outcome reporting |
+| M11 | final traceability and handoff | all gates and unresolved limitations reconciled |
+
+Full requirements and acceptance fixtures are preserved verbatim in sources/implementation-plan.txt. Roadmap items stay deferred unless promoted by that plan. Each gate requires two review passes, fixes/regressions, passing tests and a recorded result in progress.md.
