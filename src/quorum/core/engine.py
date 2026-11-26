@@ -18,8 +18,16 @@ from quorum.core.contracts import (
     TransitionResult,
     ValidationResult,
 )
-from quorum.core.delivery import Deliver, DeliveryEnvelope, DeliveryState, DeliveryStore
+from quorum.core.delivery import (
+    Deliver,
+    DeliveryEnvelope,
+    DeliveryOutcome,
+    DeliveryState,
+    DeliveryStore,
+    hold,
+)
 from quorum.core.models import ModelCallRecord, ModelGateway
+from quorum.core.observers import HoldOutcome, HoldRequest, Observe, ObserverRuntime
 from quorum.core.registry import Registry
 from quorum.core.scheduler import Scheduler, SchedulerSnapshot
 
@@ -58,7 +66,8 @@ class Engine:
     def __init__(self, config: EngineConfig, registry: Registry, scenario_name: str,
                  scenario_config: Record, sink: CommitSink | None = None,
                  namespace: str = "run", actors: tuple[ActorBinding, ...] = (),
-                 models: ModelGateway | None = None, episode_id: str = "episode") -> None:
+                 models: ModelGateway | None = None, episode_id: str = "episode",
+                 observers: ObserverRuntime | None = None) -> None:
         registration = registry.scenarios.get(scenario_name)
         if registration is None or type(scenario_config) is not registration.config_type:
             raise ValueError("unknown scenario or incompatible configuration")
@@ -68,6 +77,7 @@ class Engine:
             raise ValueError("duplicate actor bindings")
         self.actors = tuple(sorted(actors, key=lambda a: a.actor_id))
         self.models, self.episode_id = models, episode_id
+        self.observers = observers or ObserverRuntime()
         self._model_calls: tuple[ModelCallRecord, ...] = ()
         self.delivery = DeliveryState()
         self.scenario = registration.factory()
@@ -143,6 +153,9 @@ class Engine:
             for request in transition.scheduled_requests:
                 self.registry.validate_payload(request.kind, request.payload)
                 pending.append(queue.schedule(request))
+            if command.kind == "core.hold":
+                assert isinstance(command.payload, HoldRequest)
+                delivery = hold(delivery, command.payload.message_id).state
             if command.kind == "core.deliver":
                 assert isinstance(command.payload, Deliver)
                 delivery = DeliveryStore.deliver(delivery, command.payload.message_id,
@@ -174,6 +187,8 @@ class Engine:
                 actor_id=command.actor_id, kind=event.kind, payload=event.payload,
             ))
             sequence += 1
+        notifications = tuple(queue.schedule(r) for r in self.observers.notifications(tuple(events)))
+        scheduled += notifications
         seen_commands = self._seen_commands | {command.command_id}
         seen_actions = self._seen_actions
         if command.actor_id is not None and command.client_action_id is not None:
@@ -206,10 +221,27 @@ class Engine:
         return self.scenario.validate(deepcopy(self.state), command)
 
     def _transition(self, command: CommandEnvelope) -> TransitionResult:
+        if command.kind == "core.observe":
+            if not isinstance(command.payload, Observe):
+                raise TypeError("invalid observation command")
+            return self.observers.transition(command.payload, self.state, command.due_time_us)
+        if command.kind == "core.hold":
+            if not isinstance(command.payload, HoldRequest):
+                raise TypeError("invalid hold command")
+            result = hold(self.delivery, command.payload.message_id)
+            return TransitionResult(next_state=self.state, events=(DomainEvent(
+                kind="core.held", payload=HoldOutcome(message_id=command.payload.message_id,
+                    applied=result.applied, reason_code=result.reason_code)),))
         if command.kind == "core.deliver":
-            return TransitionResult(next_state=self.state, events=(
-                DomainEvent(kind="core.delivered", payload=command.payload),
-            ))
+            if not isinstance(command.payload, Deliver):
+                raise TypeError("invalid delivery command")
+            target = next(e for e in self.delivery.entries
+                          if e.message.message_id == command.payload.message_id)
+            actual = target.status == "pending"
+            return TransitionResult(next_state=self.state, events=(DomainEvent(
+                kind="core.delivered" if actual else "core.delivery_skipped",
+                payload=DeliveryOutcome(message_id=command.payload.message_id, delivered=actual,
+                    reason_code="delivered" if actual else target.status)),))
         if command.kind != "core.decide":
             return self.scenario.transition(deepcopy(self.state), command)
         if command.phase != Phase.DECISION or not isinstance(command.payload, DecisionTick):

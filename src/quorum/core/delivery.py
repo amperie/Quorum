@@ -72,3 +72,29 @@ class DeliveryStore:
             public_data=tuple(m.payload for m in visible if m.channel == "public"),
             private_data=tuple(m.payload for m in visible if m.channel == "private"),
         )
+
+
+@dataclass(frozen=True, kw_only=True)
+class HoldResult(Record):
+    state: DeliveryState
+    applied: bool
+    reason_code: str
+
+
+def hold(state: DeliveryState, message_id: str) -> HoldResult:
+    target = next((e for e in state.entries if e.message.message_id == message_id), None)
+    if target is None:
+        return HoldResult(state=state, applied=False, reason_code="not_found")
+    if target.status != "pending":
+        return HoldResult(state=state, applied=False,
+                          reason_code="too_late" if target.status == "delivered" else "already_held")
+    return HoldResult(state=DeliveryState(entries=tuple(
+        replace(e, status="held") if e.message.message_id == message_id else e for e in state.entries
+    )), applied=True, reason_code="held")
+
+
+@dataclass(frozen=True, kw_only=True)
+class DeliveryOutcome(Record):
+    message_id: str
+    delivered: bool
+    reason_code: str

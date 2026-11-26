@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: F7. F0–F6 accepted.
+Current: F8. F0–F7 accepted.
 Order: F0â€“F8, then M0â€“M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -82,3 +82,15 @@ Exclusive run directory and initial manifest; durable hash-chained commit/model 
 
 ## F7 acceptance checklist — pending
 Projected observable inputs only; explicit access contracts; typed hold-before-delivery requests and too-late outcomes; observer failures/shadow decisions recorded; fresh paired-arm state and scoped seeds; manifest records every expected/completed/failed arm; tests and two sweeps.
+
+## Final delivery instruction
+After ALL build milestones and quality gates complete: update README with setup, architecture, run/replay/experiment commands, verification and limitations; commit and push everything to amperie/Quorum. Do not treat intermediate milestone commits as final delivery.
+
+## F7 evidence — passed
+- Correctness sweep: reviewed observer notification scheduling after committed events, allowlisted projections, hold timing, shadow behavior and complete experiment status accounting. Fixed held-message delivery logs to emit delivery_skipped rather than falsely claiming delivery.
+- Integration/adversarial sweep: tested unseen targets, invalid access-level strings, privileged inputs, observer exceptions/malformed outputs, state isolation, common exogenous draws and failed arms. Restricted hold targets to IDs exposed in the observation, rejected invalid access levels, and prohibited silently overridden per-arm episode seeds. Revalidate experiment specs before execution.
+- Follow-up review: hold at time 10 blocks delivery at 20; late hold returns too_late with state unchanged; observer errors allow delivery and are recorded; no observer gets state/queue references. Fixed a static variable-shadowing issue without semantic change.
+- Verification: full suite 130 passed, ruff passed, mypy passed across 19 source files. This also reran all F6 tests. No required F7 defect identified.
+
+## F8 acceptance checklist — pending
+Real toy_transfer pack on unchanged generic contracts; A=5/B=0, transfer 2 succeeds, transfer 4 fails; public notice/private acknowledgment/held notice; one fake-model policy; runnable validate/run/replay/experiment/report commands; fresh two-arm report; acceptance artifact and two sweeps; all framework gates pass before market code.
