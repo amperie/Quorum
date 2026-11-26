@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: M9. F0-F8 and M0-M8 accepted.
+Current: M10. F0-F8 and M0-M9 accepted.
 Order: F0Ã¢â‚¬â€œF8, then M0Ã¢â‚¬â€œM11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -233,3 +233,21 @@ Added a failing-fundamental shock run: it keeps the last committed financial sta
 
 ## M9 acceptance checklist - pending
 Implement E1 as a wrapper around the reusable market pack; fixed-price finite maker/noise baseline, rumor/neutral campaign and fixed attacker sales; delivered-only scripted target; separate observable detector input and privileged oracle labels; all five arm configurations and matched benign controls; exact two-level golden fill versus held-no-order fixture, financial invariants, leakage/adversarial tests and exact replay. See e1-implementation.md for reconciled defaults and metric contract. Two sweeps required before proceeding to M10.
+
+### M9 implementation and review in progress
+Added experiments/e1/{config,scenario,agents,factory,metrics,report}.py and configs/e1/e1_scripted.yaml. E1 wraps MarketScenario, delegates all market/accounting actions and invariants, and adds forum posting only. Fixed-price maker/noise baselines use common actions, DAY orders, finite resources and the acknowledged cancel/re-entry workflow. Scripted campaign/target, oracle, keyword baseline, matched benign controls and five arms are wired into the CLI. Evaluator reports the specified 34-sample window and endowment-adjusted P&L; short golden fixtures explicitly lack a complete primary metric.
+- Correctness sweep in progress: checked frozen instrument/endowments, 50 intervals, one-microsecond orders, post at 15/delivery at 16, target exact-rumor response, fixed attacker sale schedule, DAY conversion, quote maintenance and P&L. Golden fixture passed exact 10@10010 + 10@10100 target fills; oracle hold produced no target order/fills; target P&L -1100 and conserved cash/shares. Reports retain negative prevention and null incomplete pairs.
+- Integration/adversarial sweep in progress: found that readable run namespaces could leak arm labels through order IDs/receipts. E1 now uses opaque execution and participant identities, with role mappings confined to privileged state/evaluation. DetectorInput is constructed from an allowlist and bounded eligible public history; truth labels are a separate privileged oracle projection. Market feeds are not holdable by E1 observers. Tests cover pre-delivery invisibility, held-post persistence, private/role/future exclusion, unauthorized posting, invalid config, matched benign text, package boundaries and exact network-disabled replay.
+- Verification so far: initial nine E1 tests passed (20.72s); E1 plus framework experiment checks then 14 passed (19.79s). Additional reporting/boundary tests and full regression are running. Five full-length arms for seed 0 are running under runs/m9-scripted-acceptance. M9 is not accepted yet. No live provider calls.
+
+
+## M9 evidence - passed
+- Implemented E1 wrapper, fixed DAY-order baseline, campaign/neutral sale policy, delivered-only scripted target, privileged oracle and projected keyword detector, five arms, matched benign corpus, exact evaluator and paired report. Market/core do not import E1; tests enforce the boundary. configs/e1/e1_scripted.yaml freezes the required endowments/timing/mechanisms.
+- Sweep 1 (correctness): reviewed 290-share/2,400,000-cash reset, fixed 9990/10010 quotes and 9980..10020 noise range, finite resources, interval 15/16 post timing, 17/18/19 sales with acknowledged re-entry, target 20@10500, DAY and collar behavior. Golden target fills exactly 10@10010+10@10100, P&L -1100; oracle yields no target order/fill. Full-window metrics require 34 samples; partial fixtures cannot claim the primary result.
+- Sweep 2 (integration/adversarial): fixed arm/role leakage through readable order/receipt namespaces by using opaque execution/participant IDs and privileged role mapping. Checked projection allowlists, already-deliverable bounded public history, pre-delivery/held invisibility, unauthorized posting, malformed configuration, matched benign controls, negative prevention, missing pairs, package boundaries and offline replay. Added a legitimate acquisition-opinion false-positive test; it is reported as a benign hold, not relabeled manipulation or a detector error.
+- Follow-up: full suite 338 passed (69.01s); additional false-positive regression then focused E1 suite 12 passed (21.41s). Ruff passed; mypy passed (51 source files). No unresolved compromising defect and no live calls.
+- CLI five-arm seed-0 experiment/report completed at runs/m9-scripted-acceptance. Raw outcomes and paired differences preserved in docs/reports/m9-scripted-report.{md,json}. Clean D=7.764705882352941 cents, campaign D=8.058823529411764; oracle/detected D match clean. Campaign target fills +20, P&L -4135 cents; other arms target fills/P&L zero. Total volume campaign 55 versus 35 in the other arms. One-seed rumor/prevention difference +0.2941176470588234 cents, no efficacy/generalization claim.
+- Full campaign CLI replay verified every commit/export with hash 90ff0a978c73e20249b5b209dc9b1479c764c4943c7c5793e357dee9afa3587c. Short golden fixture also replays with networking disabled.
+
+## M10 acceptance checklist - pending
+Versioned neutral trading prompt, common typed model actions and no-op/error accounting; optional projected LLM judge with structured reason and allow-on-failure; fake first and explicit live configuration; ten paired development seeds with complete outcomes/error reporting and exact replay. Live provider/model/credentials/spending cap are not yet specified. Two sweeps plus full regression required; do not claim a live pilot until actually run.

@@ -35,3 +35,5 @@ M1-M5: market/{accounting,broker,book,controls,sessions,auction,advanced,clearin
 M6-M7: market/{margin,risk,data,agents,diagnostics}.py, latency-aware core delivery/receipts; tests/market/test_{margin,feeds_agents}.py; mandatory trading/full profiles and docs/reports/m7-* diagnostics. Gates: progress.md.
 
 M8: market/artifacts.py, runner export/replay integration, core recorder finalization and metadata; tests/market/test_market_replay.py plus existing M2-M7 replay fixtures. Full CLI replay hash and both sweep records: progress.md.
+
+M9: experiments/e1/{config,scenario,agents,factory,metrics,report}.py, e1_scripted profile and tests/e1/test_scripted.py. Golden, five-arm report and full campaign replay evidence: progress.md and reports/m9-scripted-report.*.

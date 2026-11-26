@@ -55,7 +55,8 @@ def run_experiment(spec: ExperimentSpec, output: Path,
     output.mkdir(parents=True, exist_ok=False)
     entries = [{"seed": seed, "arm": arm.arm_id, "status": "pending"}
                for seed in spec.seeds for arm in spec.arms]
-    manifest: dict[str, Any] = {"schema_version": 1, "status": "running", "runs": entries}
+    manifest: dict[str, Any] = {"schema_version": 1, "status": "running", "runs": entries,
+                                "scenario": spec.base_config.get("scenario")}
     durable_json(output / "experiment.json", manifest)
     for entry in entries:
         seed, arm = entry["seed"], entry["arm"]

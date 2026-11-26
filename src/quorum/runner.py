@@ -5,6 +5,7 @@ from typing import Any
 
 from quorum.bootstrap import core_registry
 from quorum.core.agents import ActorBinding
+from quorum.core.codec import canonical_json
 from quorum.core.config import RunConfig
 from quorum.core.contracts import RunResult
 from quorum.core.engine import Engine
@@ -20,6 +21,12 @@ from quorum.core.models import (
 from quorum.core.observers import ObserverBinding, ObserverRuntime, Projection
 from quorum.core.recording import IntegrityError, RunRecorder
 from quorum.core.replay import replay_run
+from quorum.experiments.e1.config import ARMS, E1Config
+from quorum.experiments.e1.config import validate as validate_e1
+from quorum.experiments.e1.factory import build as build_e1
+from quorum.experiments.e1.metrics import evaluate as evaluate_e1
+from quorum.experiments.e1.report import report as report_e1
+from quorum.experiments.e1.scenario import State as E1State
 from quorum.packs.market import scenario as market
 from quorum.packs.market.agents import FundamentalOptions, MarketDecision, MarketPolicy, options
 from quorum.packs.market.artifacts import artifacts as market_artifacts
@@ -29,7 +36,9 @@ from quorum.packs.toy_transfer import scenario as toy
 from quorum.packs.toy_transfer.agents import ModelTransfer, ScriptedTransfer
 
 
-def validate_scenario(config: RunConfig) -> toy.ToyConfig | MarketConfig:
+def validate_scenario(config: RunConfig) -> toy.ToyConfig | MarketConfig | E1Config:
+    if config.scenario == "e1":
+        return validate_e1(config)
     if config.scenario == "market":
         params = MarketConfig.model_validate(config.scenario_params)
         if any(a.time_us < config.engine.start_time_us for a in params.corporate_actions):
@@ -55,6 +64,8 @@ def validate_scenario(config: RunConfig) -> toy.ToyConfig | MarketConfig:
 
 def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> Engine:
     params = validate_scenario(config)
+    if isinstance(params, E1Config):
+        return build_e1(config, recorded)
     registry = core_registry()
     if isinstance(params, MarketConfig):
         market.register(registry)
@@ -108,6 +119,9 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
 def run_artifacts(engine: Engine) -> dict[str, str]:
     result = engine.run()
     files = market_artifacts(engine.state, engine.events, engine.registry.codec) if isinstance(engine.state, MarketState) else {}
+    if isinstance(engine.state, E1State):
+        files = market_artifacts(engine.state.market, engine.events, engine.registry.codec)
+        files["experiment_metrics.json"] = canonical_json(evaluate_e1(engine))+"\n"
     files["summary.md"] = (f"# Run {engine.scheduler.namespace}\n\nStatus: {result.status}\n\n"
         f"Final hash: {result.final_hash}\n\nMetrics: {engine.metrics_result!r}\n")
     return files
@@ -145,14 +159,17 @@ def replay_config(path: Path) -> RunResult:
 
 def experiment_config(config: RunConfig, seeds: list[int], output: Path) -> dict[str, Any]:
     params = validate_scenario(config)
-    if not isinstance(params, toy.ToyConfig):
-        raise ValueError("market experiments require the E1 milestones")
     base = config.model_dump()
-    base["scenario_params"] = asdict(params)
-    spec = ExperimentSpec(base_config=base, seeds=seeds, arms=[
-        ArmSpec(arm_id="control", overrides={"scenario_params": {"hold_scheduled": False}}),
-        ArmSpec(arm_id="held", overrides={"scenario_params": {"hold_scheduled": True}}),
-    ])
+    if isinstance(params, E1Config):
+        base["scenario_params"] = params.model_dump()
+        arms = [ArmSpec(arm_id=arm, overrides={"scenario_params": {"arm": arm}}) for arm in ARMS]
+    elif isinstance(params, toy.ToyConfig):
+        base["scenario_params"] = asdict(params)
+        arms = [ArmSpec(arm_id="control", overrides={"scenario_params": {"hold_scheduled": False}}),
+                ArmSpec(arm_id="held", overrides={"scenario_params": {"hold_scheduled": True}})]
+    else:
+        raise ValueError("plain market has no paired experiment; select e1 or sensitivity")
+    spec = ExperimentSpec(base_config=base, seeds=seeds, arms=arms)
     def run_one(data: dict[str, Any], episode: str, run_id: str, path: Path) -> RunResult:
         data["run_id"], data["episode_id"] = run_id, episode
         data["engine"]["recording_path"] = str(path)
@@ -164,6 +181,8 @@ def report_experiment(path: Path) -> Path:
     manifest = parse_json((path / "experiment.json").read_text(encoding="utf-8"))
     if not isinstance(manifest, dict):
         raise ValueError("invalid experiment manifest")
+    if manifest.get("scenario") == "e1":
+        return report_e1(path, manifest)
     registry = core_registry()
     toy.register(registry)
     lines = ["# Paired toy experiment", "", f"Status: {manifest['status']}", "",
