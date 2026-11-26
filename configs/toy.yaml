@@ -17,4 +17,8 @@ actors:
   - actor_id: A
     policy: scripted
   - actor_id: B
-    policy: scripted
+    policy: fake_model
+scenario_params:
+  initial_a: 5
+  initial_b: 0
+  hold_scheduled: false

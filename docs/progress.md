@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: F8. F0–F7 accepted.
+Current: M0. F0–F8 accepted; framework release gate passed.
 Order: F0â€“F8, then M0â€“M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -17,7 +17,7 @@ Read the complete implementation plan and three linked specification documents. 
 - [x] Tests, lint and type checks pass
 
 ## Remaining milestones
-F1 F2 F3 F4 F5 F6 F7 F8 M0 M1 M2 M3 M4 M5 M6 M7 M8 M9 M10 M11 are pending. No implementation or validation claims are made for them.
+M0–M11 are pending. F0–F8 are accepted with evidence below. No market implementation/validation claim is made yet.
 
 ## F0 evidence — passed
 - Editable installation: uv sync --python 3.12 succeeded; Python 3.12.10; dependencies pinned in uv.lock.
@@ -94,3 +94,12 @@ After ALL build milestones and quality gates complete: update README with setup,
 
 ## F8 acceptance checklist — pending
 Real toy_transfer pack on unchanged generic contracts; A=5/B=0, transfer 2 succeeds, transfer 4 fails; public notice/private acknowledgment/held notice; one fake-model policy; runnable validate/run/replay/experiment/report commands; fresh two-arm report; acceptance artifact and two sweeps; all framework gates pass before market code.
+
+## F8 evidence — passed
+- Correctness sweep: reviewed toy conservation, positive amounts/known counterparties, private views, scripted/model parity, default config and CLI composition. Replaced F0 temporary unsupported-stage tests with actual run/replay acceptance. Argument-parser exits and semantic seed validation are tested separately.
+- Integration/adversarial sweep: verified no-network fake run/replay, private receipts, hold/no-hold balance equality, unknown config fields, malformed seed ranges and failed output handling. Found report paths trusted arm IDs and missing metrics could be silently shown for completed runs; validate IDs/seeds/status and require completed metrics.
+- Follow-up review: all CLI acceptance commands executed against real run directories; the two-arm report has the expected delivery difference and identical balances. No remaining required F8 defect identified.
+- Verification: 140 tests passed; lint and strict typing passed; exact run/replay hash recorded in framework-acceptance.md. Full offline framework acceptance gate is closed.
+
+## M0 acceptance checklist — pending
+Strict market config and scenario registration; instrument/account/supply/tick/lot validation; explicit capability gates for mechanisms not yet implemented; zero-action run on existing engine with deterministic artifacts/replay; two bug sweeps and regressions. Do not add a market-specific engine loop.

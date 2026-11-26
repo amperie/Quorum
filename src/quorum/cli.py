@@ -7,33 +7,65 @@ from typing import Sequence
 
 import yaml
 
-from quorum.core.config import check_output, load_config
+from quorum.core.config import RunConfig, check_output, load_config
+from quorum.core.recording import IntegrityError
+from quorum.runner import (
+    experiment_config,
+    replay_config,
+    report_experiment,
+    run_config,
+    validate_scenario,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="quorum")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("validate", "run"):
+    for name in ("validate", "run", "experiment"):
         command = sub.add_parser(name)
         command.add_argument("--config", type=Path, required=True)
         command.add_argument("--output", type=Path)
         command.add_argument("--seed", type=int)
+        if name == "experiment":
+            command.add_argument("--seeds", required=True, help="start:end, end exclusive")
     replay = sub.add_parser("replay")
     replay.add_argument("--run", type=Path, required=True)
+    report = sub.add_parser("report")
+    report.add_argument("--experiment", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "replay":
-            raise ValueError("unsupported-stage: replay is implemented in F6")
+            result = replay_config(args.run)
+            print(json.dumps({"replay_verified": True, "status": result.status,
+                              "final_hash": result.final_hash}, sort_keys=True))
+            return 0 if result.status == "completed" else 1
+        if args.command == "report":
+            print(report_experiment(args.experiment))
+            return 0
         config = load_config(args.config)
+        data = config.model_dump()
         if args.seed is not None:
-            data = config.model_dump()
             data["engine"]["seed"] = args.seed
-            config = type(config).model_validate(data)
-        check_output(args.output or Path(config.engine.recording_path))
-        if args.command == "run":
-            raise ValueError("unsupported-stage: engine execution is implemented in F3–F8")
-        print(json.dumps({"valid": True, "scenario": config.scenario}, sort_keys=True))
-        return 0
-    except (ValueError, OSError, yaml.YAMLError) as exc:
+        if args.output is not None:
+            data["engine"]["recording_path"] = str(args.output)
+        config = RunConfig.model_validate(data)
+        validate_scenario(config)
+        output = Path(config.engine.recording_path)
+        check_output(output)
+        if args.command == "validate":
+            print(json.dumps({"valid": True, "scenario": config.scenario}, sort_keys=True))
+            return 0
+        if args.command == "experiment":
+            start, end = (int(v) for v in args.seeds.split(":"))
+            if start < 0 or end <= start:
+                raise ValueError("seed range must satisfy 0 <= start < end")
+            manifest = experiment_config(config, list(range(start, end)), output)
+            print(json.dumps({"status": manifest["status"], "runs": len(manifest["runs"])}))
+            return 0 if manifest["status"] == "completed" else 1
+        result = run_config(config, output)
+        print(json.dumps({"status": result.status, "final_hash": result.final_hash,
+                          "error": result.error}, sort_keys=True))
+        return 0 if result.status == "completed" else 1
+    except (ValueError, TypeError, KeyError, OSError, IntegrityError, yaml.YAMLError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

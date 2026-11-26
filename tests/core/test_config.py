@@ -42,13 +42,9 @@ def test_existing_output_is_not_modified(tmp_path, capsys):
     assert sentinel.read_text() == "keep"
 
 
-@pytest.mark.parametrize("command,args", [
-    ("run", ["--config", "configs/toy.yaml"]),
-    ("replay", ["--run", "missing"]),
-])
-def test_unfinished_execution_never_claims_success(command, args, capsys):
-    assert main([command, *args]) == 2
-    assert "unsupported-stage" in capsys.readouterr().err
+def test_missing_replay_fails_without_claiming_success(tmp_path, capsys):
+    assert main(["replay", "--run", str(tmp_path / "missing")]) == 2
+    assert "replay_verified" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("content", [

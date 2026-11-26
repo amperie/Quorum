@@ -1,7 +1,7 @@
 """Strict configuration shared by all scenario packs."""
 import os
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -49,6 +49,9 @@ class ActorConfig(StrictConfig):
 
 class RunConfig(StrictConfig):
     scenario: Identifier
+    scenario_params: dict[str, Any] = Field(default_factory=dict)
+    run_id: Identifier = "run"
+    episode_id: str = "episode"
     engine: EngineConfig
     actors: list[ActorConfig]
 
