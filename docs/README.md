@@ -3,6 +3,7 @@
 ## Implementation and operation
 
 - [Configuration and CLI](config-reference.md)
+- [End-to-end suites and result artifacts](end-to-end-tests.md)
 - [Framework, scenario and agent API](agent-api.md)
 - [Market policies, data and limits](market-agents.md)
 - [E1 contract and interpretation](e1-implementation.md)

@@ -307,3 +307,14 @@ Starting from local commit `63c1bb8`, completed distinct timing/lifecycle and ma
 Fixed two reproduced defects: recall buy-ins ignored pending cover receipts and could buy shares twice; replay accepted manifest status labels inconsistent with the actual result. Added nine regression cases, including multi-loan delayed-settlement scenarios with exact network-disabled replay and both directions of status corruption. Re-reviewed both changes; no finding from these passes remains unresolved.
 
 Final verification: 378 tests passed in 100.90s; focused recording/margin suite 56 passed; Ruff, strict mypy (52 source files), and patch whitespace checks passed. Historical full-market/wheel/pilot evidence retains its original source attribution. No live calls were made; the required live-provider gate and final README/publication remain pending.
+
+
+## Requested extensive end-to-end suites — complete
+
+Added separate subprocess-based framework (21 cases), market (19) and E1 (3) suites, durable command logs, active offline network denial, independent ledger/metric reconstruction and exact replay. Coverage, commands and both test-code review passes are in [end-to-end-tests.md](end-to-end-tests.md). No production source changed from a2841c9; no unresolved finding remains from the test reviews.
+
+All 43 new E2E cases and 378 existing cases are verified across the documented commands (421 distinct cases). Framework: 21 passed in 87.74s. Market: 18 initial cases passed in 60.16s; strengthened CLI and added failed-run follow-up: 2 passed in 9.27s. Negative E1/model-output and network guard checks: 2 passed in 10.72s. Both full E1 profiles: 2 passed in 1775.52s; all 15 full runs and 15 exact replays passed. Final metric/accounting/privacy assertions were re-executed on all 15 artifacts after the oracle-input exclusion assertion was strengthened. Original regression layer: 378 passed in 107.99s. Ruff and strict mypy (52 source files) passed; no skips/stubs or relaxed production checks.
+
+[Final E1 report](reports/e1-e2e-results.md) and its JSON provenance retain every arm and paired outcome. Scripted seeds 0/1: target bought 20 shares and lost 4,135/4,616 cents; oracle and keyword interventions blocked the response. Paired price-deviation changes were only 0.294118/0.176471 cents. Fake profile: all paired effects zero, 250 successful recorded fake target calls, no live calls. Fifteen full runs each have all 34 primary samples. Separate negative fixture intentionally retains null primary results for its partial window. Raw runs/logs remain under runs/e2e-e1-initial and the framework/market/negative directories listed in the guide.
+
+Root README now links the suite guide; full final-build README replacement/publication still depends on the pre-existing live-provider acceptance gate. The new offline E2E request is complete.

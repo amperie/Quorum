@@ -30,7 +30,7 @@ For the fake model pilot, use `scripts/run_e1_pilot.py --config configs/e1/e1_ll
 
 Existing output directories are never overwritten. Replay requires matching source/runtime/dependency fingerprints. Model profiles are explicitly fake by default; live calls require configured provider/model, endpoint, environment credential and budgets.
 
-The current offline suite has 378 passing tests. Every accepted milestone records two bug sweeps and acceptance evidence. Earlier source revisions also passed installed-wheel execution and replay; the latest fixes pass the full suite and focused network-disabled recall replays. The ten-seed fake pilot completed all 50 arms with zero model errors; full-market replay verified all 1,400 commits.
+The current offline tests have 421 passing cases across the recorded verification commands, including 43 end-to-end cases. See [end-to-end commands and coverage](end-to-end-tests.md) and [verified E1 results](reports/e1-e2e-results.md); the complete E1 paired tests took about 30 minutes on the verified host. Every accepted milestone records two bug sweeps and acceptance evidence. Earlier source revisions also passed installed-wheel execution and replay; the latest fixes pass the full suite and focused network-disabled recall replays. The ten-seed fake pilot completed all 50 arms with zero model errors; full-market replay verified all 1,400 commits.
 
 The market includes price/time matching, finite cash/inventory, reservations, IOC/FOK/DAY/GTC and protected market orders, stops/post-only, auctions/sessions/halts, maker/taker fees, delayed settlement, multiple assets, corporate actions, funded margin/stock lending, recalls and explicit default. Every financial transition reconciles balanced journals.
 
