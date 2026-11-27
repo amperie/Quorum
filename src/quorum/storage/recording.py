@@ -1,5 +1,6 @@
 """Storage adapter: persistence must succeed before candidate state is published."""
 
+from .errors import Unavailable
 from .models import CommitBatch
 
 
@@ -13,5 +14,7 @@ class RecordingAdapter:
         if batch.run_id != self.run_id:
             raise ValueError("Commit belongs to a different run")
         receipt = self.backend.commit_transition(batch, key=key)
+        if receipt.state != "succeeded":
+            raise Unavailable("Commit has not durably succeeded")
         self.state = candidate_state
         return receipt

@@ -129,3 +129,12 @@ def test_deleting_experiment_cannot_acquire_new_children(store):
         store.create_run(Run(experiment_id=experiment.id, episode_id=episode.id), key="late-run")
     store.process_pending_operations()
     assert store.get_operation("delete-experiment").state == "succeeded"
+
+
+def test_metric_identity_can_be_reused_but_not_redefined(store):
+    definition = MetricDefinition(namespace="toy", name="score", version="1", code_hash="code", units="points")
+    store.register_metric_definition(definition, key="first-registration")
+    imported = definition.model_copy(update={"created_at": "2000-01-01T00:00:00+00:00"})
+    assert store.register_metric_definition(imported, key="post-import-registration").result["id"] == definition.id
+    with pytest.raises(Conflict):
+        store.register_metric_definition(definition.model_copy(update={"units": "different"}), key="redefinition")

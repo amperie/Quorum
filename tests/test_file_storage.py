@@ -52,6 +52,19 @@ def test_commit_failure_never_publishes_state(backend, monkeypatch):
     assert backend.get_run(run.id)["last_commit_seq"] == 0
 
 
+@pytest.mark.parametrize("status", ["pending", "blocked", "failed"])
+def test_unconfirmed_commit_never_publishes_state(backend, monkeypatch, status):
+    from quorum.storage.errors import Unavailable
+    from quorum.storage.models import Receipt
+    _, _, run = seed(backend)
+    recorder = RecordingAdapter(backend, run.id, "old")
+    batch = CommitBatch(run_id=run.id, seq=1, expected_revision=1, sim_time_us=1, state_hash="new")
+    monkeypatch.setattr(backend, "commit_transition", lambda *args, **kwargs: Receipt(operation_id="op", state=status))
+    with pytest.raises(Unavailable):
+        recorder.commit(batch, "new", key="unconfirmed")
+    assert recorder.state == "old"
+
+
 def test_shared_bytes_are_deleted_only_after_last_reference(backend):
     _, _, run = seed(backend)
     one = artifact(backend, run, "one")

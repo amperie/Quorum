@@ -16,7 +16,7 @@ The earlier checkout was inspected: it is clean, has no untracked code, and poin
 - `db`: migration setup, ledger, squashing, and SQL catalog.
 - `tests`: original engine/market/E1/E2E suites plus storage/migration suites.
 
-One `pyproject.toml` and lockfile install the engine, plugins, storage, services, and migration tooling. PostgreSQL/MinIO clients remain optional with `--extra postgres`. Engine and scenario configuration remain separate from storage YAML and `.env` credentials. Existing legacy run-directory APIs remain supported until the backend integration is completed; consolidation alone does not switch those recording paths.
+One `pyproject.toml` and lockfile install the engine, plugins, storage, services, and migration tooling. PostgreSQL/MinIO clients remain optional with `--extra postgres`. Engine and scenario configuration remain separate from storage YAML and `.env` credentials. Existing legacy run-directory APIs remain supported for older recordings; `quorum store` selects backend recording explicitly.
 
 ## Revised implementation phases
 
@@ -54,3 +54,15 @@ Consolidation sweep 1 checked upstream history, missing local work, merge confli
 `quorum store` is the composition root: it reads scientific YAML separately from storage YAML, selects the backend once, and injects it into run/replay/experiment services. Legacy directory commands remain for existing recordings. `EngineExperiments` persists expected arms before execution, builds fresh existing engines per arm, and retains failed/missing outcomes. Scenario extensions now have a logical-artifact-reader report interface. E1's existing report calculations are shared by legacy and backend paths, with no new scoring implementation.
 
 Sweep 1 checked CLI validation without storage side effects, paired isolation, exact replay, and report equivalence. Sweep 2 injected an arm failure, checked missing completed outputs, and made interrupted-experiment reports read current run statuses. The gate passed 57 new and original extension/experiment/E1 tests; lint and type checks pass.
+
+## Phase 6 — Actual engine/backend end-to-end tests
+
+The new suite runs original toy, market, and E1 campaign/oracle/fake-model profiles through both backends. Each profile compares the original engine's hash and artifact exports, reads through the result service, replays without a provider, transfers to a new file store and replays again, then deletes the owning experiment and verifies cleanup. A separate cutover case transfers file records into PostgreSQL/MinIO and checks replay and continued execution. Backend E1 cases use the valid 17-interval golden fixture, while the original E2E suite retains full 50-interval paired runs.
+
+Sweep 1 found that importing a store preserved metric definitions but omitted their old registration receipts, preventing new runs from registering the same metrics. Registration now accepts the same ID and scientific fields while rejecting a changed definition. Regression tests cover both stores and a complete run after transfer. Sweep 2 found that the older generic recording adapter accepted pending receipts; it now publishes state only after a successful durable receipt, with pending/blocked/failed regressions. The E1 fake-model fixture was corrected to the existing valid golden horizon; engine validation was not weakened.
+
+The phase gate passed **50 tests in 780 seconds**, preceded by **13 live PostgreSQL migration tests**. An expanded cutover check additionally executes and replays paired experiments on the destination database; this and the final file-adapter regressions passed **19 tests**, again preceded by all 13 migration tests. Source lint, typing across 76 files, and both migration catalog entries pass. The installed wheel executes the original toy engine through file storage, replays exactly, and includes a valid migration catalog.
+
+## Final system review
+
+The first additional sweep traced run/model publication, finalization failures, access projections, exact replay, experiment ownership, report readers, and transfer identities. The second traced migration checksums, nested baseline adoption/resume, transaction boundaries, object intents, deletion dependencies, cleanup receipts, packaging, and CLI composition. Engine loop, scheduler, gateway, and original runner code remain unchanged from the consolidated implementation. Throughput optimization, checkpoint restoration, abandoned-run leases/fencing, and the frontend remain deferred.

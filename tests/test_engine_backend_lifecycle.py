@@ -67,3 +67,13 @@ def test_storage_outage_stops_execution_and_retains_boundary(storage, monkeypatc
         EngineRuns(storage).execute(load_config(Path("configs/toy.yaml")), run_id=run_id)
     assert storage.get_run(run_id)["status"] == "incomplete"
     assert len(storage.read_commits(run_id)) == 1
+
+
+def test_new_runs_work_after_store_transfer(storage, tmp_path):
+    config = load_config(Path("configs/toy.yaml"))
+    EngineRuns(storage).execute(config)
+    bundle = tmp_path / "transfer.zip"
+    storage.export_bundle(bundle)
+    with create_backend(StorageConfig(file={"root": tmp_path / "destination"})) as destination:
+        destination.import_bundle(bundle, key="cutover")
+        assert EngineRuns(destination).execute(config)["status"] == "completed"

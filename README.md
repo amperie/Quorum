@@ -26,6 +26,7 @@ Use a new output directory for each run. Replay requires matching implementation
 - **Framework:** typed records, strict configuration, integer event time and ordered phases, transactional state updates, authenticated actions, delayed public/private observations, independent seeded random streams, model budgets, projected observers, interventions, paired experiments and recorded reset replay.
 - **Market:** price/time matching; finite cash and inventory; reservations; limit/protected market orders; IOC/FOK/DAY/GTC; stops/post-only; replacement/cancellation; auctions, sessions and halts; fees and delayed settlement; multiple assets; dividends, splits, ticker changes and redemption; funded margin and stock lending, recalls, liquidation and explicit default. Financial transitions reconcile balanced journals.
 - **E1:** scripted or model-driven targets, matched clean/campaign arms, oracle holds, a keyword baseline, an optional model judge, and per-arm/paired outcome reports. Model failures are recorded; replay does not call a provider.
+- **Storage:** switchable file and PostgreSQL/MinIO backends, migration tracking/squashing, backend-neutral engine recording/replay, paired experiments, result services, portable transfer, and recoverable object cleanup. See [storage usage](docs/storage-usage.md) and [integration evidence](docs/engine-integration.md).
 
 Framework code lives in `src/quorum/core`, market mechanisms in `src/quorum/packs/market`, and the E1 wrapper in `src/quorum/experiments/e1`. See the [pack-authoring guide](docs/creating-a-pack.md) for every implementation step, custom schedulers and optional-component defaults, and the [framework/scenario API](docs/agent-api.md) for extension boundaries.
 
@@ -50,7 +51,7 @@ Run artifacts include resolved configuration, manifests, chained commits/model c
 
 ## Tests and verified results
 
-**455 tests passed in one complete run (33m39s):** 412 regression cases and 43 end-to-end cases. This includes 33 new extension cases and an additional import-boundary regression. Ruff, strict mypy, external-package typing and installed-wheel CLI checks also passed. See the [extension audit and acceptance evidence](docs/framework-extension-refactor.md).
+Before storage integration, **455 tests passed in one complete run (33m39s):** 412 regression cases and 43 end-to-end cases. This includes 33 new extension cases and an additional import-boundary regression. Ruff, strict mypy, external-package typing and installed-wheel CLI checks also passed. See the [extension audit and acceptance evidence](docs/framework-extension-refactor.md). Current storage integration validation is recorded separately in [engine integration](docs/engine-integration.md).
 
 | End-to-end suite | Cases | Coverage |
 |---|---:|---|
@@ -67,7 +68,7 @@ uv run --locked pytest -q -s tests/e2e --e2e-output runs/e2e-check
 
 # Smaller development check; excludes end-to-end acceptance
 uv run --locked pytest -q tests --ignore=tests/e2e
-uv run --locked ruff check .
+uv run --locked ruff check src/quorum
 uv run --locked mypy src
 ```
 

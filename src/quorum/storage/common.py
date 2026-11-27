@@ -275,6 +275,10 @@ class TransactionalBackend(StorageBackend):
     def register_metric_definition(self, definition, *, key):
         row = data(MetricDefinition.model_validate(definition))
         def change(state, op):
+            existing = state["metric_definitions"].get(row["id"])
+            # Transfers preserve definitions, but not their original registration receipts.
+            if existing and all(existing[f] == value for f, value in row.items() if f != "created_at"):
+                return {"id": row["id"]}
             identity = ("namespace", "name", "version", "code_hash")
             if any(all(r[f] == row[f] for f in identity) for r in state["metric_definitions"].values()):
                 raise Conflict("Metric definition already exists")
