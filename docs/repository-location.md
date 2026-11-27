@@ -1,0 +1,34 @@
+# Canonical repository and consolidation
+
+Updated November 26, 2026.
+
+The only active checkout is `E:/Programming/agent_swarm/Quorum`, under the workspace `E:/Programming/agent_swarm`. All work uses `main`. These instructions are enforced by the workspace and repository `AGENTS.md` files as working conventions; they do not claim to be a security restriction on Git.
+
+## Reconciliation
+
+- The old checkout at `C:/Users/pablo/Documents/Programming/Quorum` was clean at `1aeae5910d69e47712556403220b8c26cc094eab`. Git ancestry verification confirms all its committed work is already included in canonical `main`; no code merge or overwrite was needed.
+- Canonical `main` includes the generic framework/pack refactor, both storage backends, engine/storage integration, and UI phases 1–3.
+- Three local UI commits (`8afce50`, `2eb3181`, `b2088f5`) are retained and included in this publication.
+- Existing uncommitted Bedrock adapter/configuration/tests and documentation from the AWS chat are preserved and included, rather than replaced by an older checkout.
+- The original UI mockup and class diagram are preserved in [mockups](mockups/README.md).
+- The historical engine-prototype archive branch has no commits outside `main`; it is not an active development branch.
+
+## Current boundaries
+
+The read-only browser explorer and authenticated HTTP API are implemented. Phase 4 synchronized timeline/state/model inspection and descriptive comparison remain pending; saved analyses, execution/forks and checkpoint resume are deferred. Bedrock support has offline adapter tests; no live AWS acceptance or spending authorization is implied.
+
+## Verification and retirement
+
+The old checkout was renamed to `C:/Users/pablo/Documents/Programming/Quorum.retired-2026-11-26`, preserving its files, local run artifacts and environment. Its `AGENTS.md` marks it reference-only. The old `C:/Users/pablo/Documents/Programming/Quorum` location is now a Windows directory junction to the canonical E: repository; resolved-path equality was verified. There is no independent active checkout at the old path.
+
+Verification on canonical `main`:
+
+- Old checkout was clean; its complete HEAD ancestry is included in canonical main.
+- `uv run --locked --all-extras pytest tests/core tests/toy tests/market tests/e1 -q`: 418 passed in 116.55s, including the preserved offline Bedrock tests.
+- `.venv/Scripts/python.exe -m pytest tests/test_explorer_storage.py tests/test_explorer_http.py tests/test_explorer_browser.py -k 'not postgres_minio' -q`: 14 passed, 13 deliberately deselected in 50.34s. This consolidation smoke check used file storage; prior live PostgreSQL/MinIO phase evidence remains in `ui-implementation.md`. No new full-window E1 or remote-backend acceptance run is claimed.
+- Production/affected regression lint passed: `ruff check src tests/core tests/market tests/e1 tests/toy`.
+- `mypy src`: 83 source files passed under the repository's existing typing configuration.
+- Repository-wide Ruff additionally reports 29 pre-existing findings in unchanged database/root test helpers, including imported pytest fixtures. They were not suppressed or conflated with the passing scoped check; cleanup remains separate work.
+- Documentation links, mockup copy hashes, branch identity and patch whitespace verified before publication.
+
+No live model call or AWS spending was performed.

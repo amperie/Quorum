@@ -2,7 +2,7 @@
 
 Storage: [design](storage-design.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
 
-UI: [canonical design specification](ui.md), including screens, analysis workflows, web-server APIs, application-service interfaces, storage API extensions, delivery phases, and acceptance criteria. HTTP routes remain proposed.
+UI: [canonical design specification](ui.md), including screens, analysis workflows, web-server APIs, application-service interfaces, storage API extensions, delivery phases, and acceptance criteria. Read-only HTTP routes and the browser explorer are implemented through phase 3; see [implementation progress](ui-implementation.md) for delivered scope and pending phase 4. Remaining API catalog entries are proposals.
 
 ## Current status
 
@@ -37,3 +37,5 @@ Original Markdown exports of all four Google Docs in the Agent Swarm Framework D
 - [Quorum: Roadmap (Deferred Work)](roadmap.md)
 
 Original headings, tables, code examples and embedded diagrams are preserved; diagrams are in `images/`. Each document links to its Google Docs source. Original wording and specification differences are retained, with the dated addenda explicitly distinguishing current implementation status, required acceptance and proposed extensions. Implementation-plan v0.2 and its dated section 19 govern the next-step ordering.
+
+Canonical checkout and main-only workflow: [repository location](repository-location.md). Original [UI mockups](mockups/README.md) are retained alongside the implementation.

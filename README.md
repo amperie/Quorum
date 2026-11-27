@@ -4,12 +4,17 @@ Quorum is a framework for reproducible experiments with interacting agents. It l
 
 The project combines a deterministic simulation engine, extensible scenario packs, experiment orchestration, and persistent run storage. It includes a synthetic stock market and experiments exploring how information and moderation affect agent decisions and market outcomes.
 
+## Working repository
+
+Use **`E:\Programming\agent_swarm\Quorum`**, on **`main`**, for all project work. Do not create another checkout or worktree. See [repository instructions](AGENTS.md) and [consolidation record](docs/repository-location.md).
+
 ## Core capabilities
 
 - **Agent simulation:** coordinate agents on a shared event timeline, with explicit action ordering, public and private observations, and configurable information delays.
 - **Scripted and model-driven behavior:** use deterministic policies or model-backed agents, with call budgets and recorded requests, responses, and failures.
 - **Controlled experiments:** run matched scenarios across seeds and intervention arms, compare outcomes, and retain failed or incomplete runs in reports.
 - **Reproducibility and replay:** record committed transitions, configuration, model evidence, and implementation provenance. Replay compatible recordings without calling model providers again.
+- **Read-only browser explorer:** authenticated experiment/run navigation, server-side filtering and pagination, recorded metrics, artifact downloads and lineage, with file and PostgreSQL/MinIO backends.
 - **Results and analysis:** inspect events, state, metrics, artifacts, and paired summaries through application services and command-line tools. Scenario packs provide their own domain-specific outputs and reports.
 - **Extensible scenarios:** add environments, policies, metrics, and reporting through scenario plugins without changing the core engine.
 
@@ -31,7 +36,13 @@ Both backends support recording, queries, replay inputs, portable export/import,
 
 Define a scenario in YAML, run a single simulation or a paired experiment, inspect its results, and replay the recorded execution to verify it. Use the CLI and application services locally, or select the database/object-storage backend for a shared deployment.
 
-The engine, scenario packs, offline experiments, and both storage backends are implemented and tested. A graphical UI is designed but not implemented. Live-model acceptance and checkpoint-based execution resume remain outstanding; the market is a synthetic research environment rather than a calibrated trading venue.
+The engine, scenario packs, offline experiments, and both storage backends are implemented and tested. The authenticated read-only browser explorer is implemented through UI phase 3. Synchronized timeline/state/model inspection and descriptive comparison are the next UI phase; saved analyses and execution/fork controls remain deferred. OpenAI-compatible HTTP and AWS Bedrock adapters are implemented; live-model acceptance and checkpoint-based execution resume remain outstanding; the market is a synthetic research environment rather than a calibrated trading venue.
+
+## UI and model setup
+
+Run the explorer with `uv run --locked --extra web --extra postgres python -m quorum serve --config config.yaml`. Configure storage first and set the explorer token (at least 32 characters) in the configured secrets file; do not put secrets in run profiles. The server binds to loopback on port 8000 by default. See [UI implementation and tested phases](docs/ui-implementation.md), [UI design](docs/ui.md), and [storage setup](docs/storage-usage.md).
+
+For AWS inference, install the `bedrock` extra and follow [Bedrock configuration](docs/bedrock.md). The adapter supports the AWS credential chain or a Bedrock API key. Offline tests are not live-provider acceptance, and token budgets do not enforce a dollar spending ceiling.
 
 ## Documentation
 
@@ -41,5 +52,5 @@ The engine, scenario packs, offline experiments, and both storage backends are i
 - [Creating a scenario pack](docs/creating-a-pack.md)
 - [Market functionality](docs/market-agents.md) and [E1 experiments](docs/e1-implementation.md)
 - [Storage design](docs/storage-design.md) and [database migrations](db/README.md)
-- [UI design](docs/ui.md)
+- [UI design](docs/ui.md), [implementation progress](docs/ui-implementation.md), and [original mockups](docs/mockups/README.md)
 - [Test guide](docs/end-to-end-tests.md) and [engine/storage acceptance evidence](docs/engine-integration.md#final-acceptance)
