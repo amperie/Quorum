@@ -1,6 +1,6 @@
 # Quorum UI design specification
 
-Status: read-only storage queries, authenticated HTTP API and browser explorer are implemented through phase 3; see [implementation evidence](ui-implementation.md). Phase 4 synchronized inspection/comparison and later execution/fork capabilities remain pending. The full API catalog below is the target contract, not a claim that every listed route exists. Updated November 26, 2026.
+Status: the read-only explorer includes phase 4 synchronized recorded inspection, series and descriptive comparison, plus YAML/.env-configured CLI lifecycle commands; see [implementation evidence](ui-implementation.md) and [startup/usage](ui-usage.md). Saved statistical analyses and execution/fork capabilities remain deferred. The full API catalog below is the target contract, not a claim that every listed route exists. Updated November 27, 2026.
 
 This is the canonical UI design spec. It consolidates the run-explorer discussion and mockup, roadmap R8.3's tree/timeline/inspector/diff, and storage-design section 8's UI-facing requirements. Maintain screens, interaction behavior, and all UI API plans here. The storage design remains authoritative for persistence and lifecycle invariants; historical source exports are retained rather than deleted.
 

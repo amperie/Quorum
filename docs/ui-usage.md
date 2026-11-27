@@ -1,0 +1,55 @@
+# Running the Quorum explorer
+
+Use the canonical repository on `main`. Install the web extra (and the PostgreSQL extra when that backend is selected):
+
+```powershell
+cd E:/Programming/agent_swarm/Quorum
+uv sync --locked --extra web --extra postgres
+uv run --locked python -m quorum ui init-token --config config.yaml
+uv run --locked python -m quorum ui start --config config.yaml
+uv run --locked python -m quorum ui status --config config.yaml
+uv run --locked python -m quorum ui stop --config config.yaml
+```
+
+`start` launches a hidden background UI server and waits for authenticated readiness. It prints the URL and log filename, never the token. Open that URL and copy `QUORUM_EXPLORER_TOKEN` from your configured `.env` into the login field. The browser keeps it only in tab memory. `init-token` appends a generated token only when the configured variable is absent/empty and preserves other secrets. Existing nonempty tokens are never replaced. Environment interpolation is disabled.
+
+For foreground operation, use `quorum ui serve --config config.yaml` or the backward-compatible `quorum serve --config config.yaml`. Ctrl+C stops a foreground server; `ui stop` also works. These commands manage only the UI server, not PostgreSQL, MinIO or simulation workers. Use the existing storage administration commands to provision the selected backend first.
+
+## Configuration
+
+All deployment settings come from the selected YAML file. Relative paths are resolved against its directory, not the caller's working directory. Secrets come from `storage.secrets_file` (default `.env`); `web.token_env` selects the secret variable name. No credentials are embedded in run profiles.
+
+```yaml
+web:
+  host: 127.0.0.1
+  port: 8000
+  token_env: QUORUM_EXPLORER_TOKEN
+  expected_store_id: null
+  max_response_bytes: 8388608
+  max_request_bytes: 65536
+  log_file: ./data/ui/server.log
+  startup_timeout_seconds: 30
+  shutdown_timeout_seconds: 15
+  control_timeout_seconds: 5
+storage:
+  backend: file
+  secrets_file: .env
+  file:
+    root: ./data/quorum
+```
+
+Only loopback hosts (`127.0.0.1` or `::1`) are accepted. Stop the server before changing its address or token; then start it with the updated configuration. A second start returns the existing instance. Stop authenticates to `/control/v1/server`, verifies the configuration identity and submits the exact instance ID to `/control/v1/server/stop`; it does not kill a process from a stored PID. A different listener/configuration or stale instance is rejected. A timeout is a failure/pending state, not confirmation that a process stopped. The CLI writes operational logs to `web.log_file`; it does not print secrets. The lifecycle endpoints do not modify research runs.
+
+## Inspecting results
+
+Filter runs globally, open one run, or select the baseline first and treatment second and choose **Compare selected**. Swap the baseline explicitly if needed. Full-run metric differences are descriptive; incompatible versions, horizons or provenance suppress numeric differences.
+
+Enter a simulation time, use the slider, click an event, or activate a chart point with Enter/Space. Events pin the exact source commit as well as time/phase; shared time updates both comparison lanes. Filter and page timelines by actor/type/space. Inherited history retains source run IDs and stops at the ancestor checkpoint cutoff.
+
+Choose researcher state or a recorded agent/monitor perspective and supply its subject ID. The inspector shows the actual observation time. Existing runs contain initial/final world snapshots and decision-time agent views; unavailable intermediate snapshots or monitor views remain explicitly unavailable. Recorded model calls show status, usage and prompt/response evidence. They never call a provider.
+
+Charts use registered, source-backed series: bound metric-series v1 artifacts and recorded market price/volume samples. Sampling reports original/returned counts; selecting a plotted point fetches its exact original value. A chart is not automatically the primary horizon-averaged outcome. Scalars remain full-run outcomes while inspecting earlier times.
+
+Refresh after a read-view conflict; the explorer does not combine panels from different store revisions. Large comparisons reject work beyond `storage.query.max_event_range`; inspect a narrower API time range instead of interpreting a partial first-divergence result. Large downloads obey the configured byte budget. File and remote reads prioritize consistency and can take several seconds; no large-store performance claim is made.
+
+Checkpoint metadata and lineage can be inspected. Executable forks/resume, saved statistical analyses and data lifecycle mutations remain deferred. Missing memory, unknown cost and absent recordings are never invented.

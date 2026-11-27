@@ -22,6 +22,9 @@ from quorum.runner import (
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(argv) if argv is not None else sys.argv[1:]
+    if arguments and arguments[0] == "ui":
+        from quorum.web.process import main as ui_main
+        return ui_main(arguments[1:])
     if arguments and arguments[0] == "serve":
         from quorum.web.server import main as serve_main
         return serve_main(arguments[1:])
@@ -32,6 +35,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("store", help="Run, replay and report through the configured storage API")
     sub.add_parser("serve", help="Serve the read-only explorer (requires the web extra)")
+    sub.add_parser("ui", help="Start, inspect or stop the UI server using deployment YAML and .env")
     for name in ("validate", "run", "experiment", "sensitivity", "analyze"):
         command = sub.add_parser(name)
         command.add_argument("--config", type=Path, required=True)
