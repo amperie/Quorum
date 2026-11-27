@@ -44,3 +44,7 @@ Consolidation sweep 1 checked upstream history, missing local work, merge confli
 ## Phase 3 — Run lifecycle
 
 `EngineRuns` resolves existing plugins, separates scientific config from legacy output paths, creates run ownership, records manifests, preserves plugin artifact exports, and finalizes metrics/status only after required outputs exist. Sweep 1 checked exact original toy hashes, result values, failed runs, and metric definition reuse across service instances. Sweep 2 injected required-artifact/storage failures and checked media types; incomplete recording is never labeled completed. Ten combined lifecycle/recording/architecture tests passed; lint and type checks pass. Existing legacy runner behavior is unchanged.
+
+## Phase 4 — Exact backend replay
+
+`EngineReplay` reconstructs the original engine from stored scientific configuration and recorded model responses, then uses its existing `ReplayVerifier` for every commit. Sweep 1 tested provider-free replay and corrupted/missing commits, calls, event projections, and artifacts. Sweep 2 checked code/runtime provenance, initialization, engine-to-storage event projection agreement, and reproducible failed runs. Fourteen combined replay/recording/architecture tests passed; lint and type checks pass. Incomplete runs fail explicitly with their last durable boundary.

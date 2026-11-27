@@ -1,0 +1,74 @@
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+
+from quorum.core.config import load_config
+from quorum.core.models import ModelGateway
+from quorum.core.recording import IncompleteRunError, IntegrityError
+from quorum.services.engine_replay import EngineReplay
+from quorum.services.engine_runs import EngineRuns
+from quorum.storage import StorageConfig, create_backend
+
+
+@pytest.fixture(scope="module")
+def recorded(tmp_path_factory):
+    with create_backend(StorageConfig(file={"root": tmp_path_factory.mktemp("replay")})) as storage:
+        result = EngineRuns(storage).execute(load_config(Path("configs/toy.yaml")))
+        yield storage, result
+
+
+def test_exact_reset_replay_never_calls_a_provider(recorded, monkeypatch):
+    storage, original = recorded
+    monkeypatch.setattr(ModelGateway, "_call", lambda *args: (_ for _ in ()).throw(AssertionError("provider called")))
+    result = EngineReplay(storage).replay(original["run_id"])
+    assert result["replay_verified"] and result["final_hash"] == original["final_hash"]
+
+
+@pytest.mark.parametrize("fault", ["commit", "missing_model", "event", "unfinished", "artifact"])
+def test_replay_rejects_incomplete_or_changed_evidence(recorded, monkeypatch, fault):
+    storage, original = recorded
+    if fault == "commit":
+        read = storage.read_commits
+        def corrupt(id):
+            rows = deepcopy(read(id))
+            rows[-1]["state_hash"] = "changed"
+            return rows
+        monkeypatch.setattr(storage, "read_commits", corrupt)
+    elif fault == "missing_model":
+        read = storage.read_model_calls
+        monkeypatch.setattr(storage, "read_model_calls", lambda id: read(id)[:-1])
+    elif fault == "event":
+        read = storage.read_events
+        def corrupt(query):
+            page = read(query)
+            if page.items:
+                page.items[0]["payload_json"] = {"changed": True}
+            return page
+        monkeypatch.setattr(storage, "read_events", corrupt)
+    elif fault == "unfinished":
+        read = storage.get_run
+        monkeypatch.setattr(storage, "get_run", lambda id: {**read(id), "status": "incomplete"})
+    else:
+        read, identify = storage.read_artifact, storage.get_artifact
+        monkeypatch.setattr(storage, "read_artifact", lambda id: b"changed" if identify(id).logical_name == "summary.md" else read(id))
+    with pytest.raises((IntegrityError, IncompleteRunError)):
+        EngineReplay(storage).replay(original["run_id"])
+
+
+def test_replay_rejects_different_implementation(recorded, monkeypatch):
+    storage, original = recorded
+    monkeypatch.setattr("quorum.services.engine_replay.code_fingerprint", lambda: "different")
+    with pytest.raises(IntegrityError, match="fingerprint"):
+        EngineReplay(storage).replay(original["run_id"])
+
+
+def test_failed_run_replays_as_failed(tmp_path):
+    from quorum.core.config import RunConfig
+    data = load_config(Path("configs/toy.yaml")).model_dump()
+    data["engine"]["max_events"] = 1
+    with create_backend(StorageConfig(file={"root": tmp_path})) as storage:
+        original = EngineRuns(storage).execute(RunConfig.model_validate(data))
+        replay = EngineReplay(storage).replay(original["run_id"])
+        assert replay["replay_verified"] and replay["status"] == "failed"
+        assert replay["final_hash"] == original["final_hash"]
