@@ -124,6 +124,16 @@
           "exclusiveMinimum": 0,
           "title": "Timeout Seconds",
           "type": "integer"
+        },
+        "stop_on_error": {
+          "default": false,
+          "title": "Stop On Error",
+          "type": "boolean"
+        },
+        "require_usage": {
+          "default": false,
+          "title": "Require Usage",
+          "type": "boolean"
         }
       },
       "title": "ModelBudget",

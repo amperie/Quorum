@@ -134,6 +134,13 @@ class ShockConfig(StrictConfig):
     public_text: str = ""
 
 
+class OpenRouterRouting(StrictConfig):
+    provider: str = Field(min_length=1)
+    input_usd_per_million: float = Field(gt=0, allow_inf_nan=False)
+    output_usd_per_million: float = Field(gt=0, allow_inf_nan=False)
+    reasoning_effort: Literal["low", "medium", "high"] = "low"
+
+
 class MarketModelConfig(StrictConfig):
     provider: str = "fake"
     model: str = "market-v1"
@@ -142,6 +149,7 @@ class MarketModelConfig(StrictConfig):
     api_key_env: str = "OPENAI_API_KEY"
     aws_region: str | None = Field(default=None, min_length=1)
     aws_profile: str | None = Field(default=None, min_length=1)
+    openrouter: OpenRouterRouting | None = None
     fake_response: str = '{"action":"hold"}'
     input_token_limit: PositiveInt = 4096
     max_output_tokens: PositiveInt = 128
@@ -155,8 +163,13 @@ class MarketModelConfig(StrictConfig):
         if self.provider == "bedrock":
             if not self.live or self.endpoint is not None:
                 raise ValueError("Bedrock requires live opt-in and no custom endpoint")
+        elif self.provider == "openrouter":
+            if not self.live or self.endpoint is not None or self.openrouter is None or not self.api_key_env:
+                raise ValueError("OpenRouter requires live opt-in, explicit routing and no custom endpoint")
         elif self.live and (self.provider == "fake" or not self.endpoint or not self.endpoint.startswith("https://") or not self.api_key_env):
             raise ValueError("live model requires provider, HTTPS endpoint and credential environment name")
+        if self.provider != "openrouter" and self.openrouter is not None:
+            raise ValueError("OpenRouter routing requires provider openrouter")
         if self.provider != "bedrock" and (self.aws_region is not None or self.aws_profile is not None):
             raise ValueError("AWS region/profile require provider bedrock")
         if not self.live and (self.provider != "fake" or self.endpoint is not None):
@@ -164,12 +177,20 @@ class MarketModelConfig(StrictConfig):
         return self
 
     def adapter(self) -> "ModelAdapter":
-        from quorum.core.models import AdapterResponse, BedrockAdapter, FakeAdapter, HTTPChatAdapter
+        from quorum.core.models import (
+            AdapterResponse,
+            BedrockAdapter,
+            FakeAdapter,
+            HTTPChatAdapter,
+            OpenRouterAdapter,
+        )
 
         if not self.live:
             return FakeAdapter(AdapterResponse(text=self.fake_response, model_version=self.model))
         if self.provider == "bedrock":
             return BedrockAdapter(self.aws_region, self.aws_profile)
+        if self.provider == "openrouter" and self.openrouter is not None:
+            return OpenRouterAdapter(self.api_key_env, **self.openrouter.model_dump())
         return HTTPChatAdapter(self.endpoint or "", self.api_key_env)
 
 

@@ -36,13 +36,35 @@ Both backends support recording, queries, replay inputs, portable export/import,
 
 Define a scenario in YAML, run a single simulation or a paired experiment, inspect its results, and replay the recorded execution to verify it. Use the CLI and application services locally, or select the database/object-storage backend for a shared deployment.
 
-The engine, scenario packs, offline experiments, and both storage backends are implemented and tested. The authenticated read-only browser explorer includes synchronized timeline/state/model inspection, recorded-series charts and descriptive comparison. Saved analyses and execution/fork controls remain deferred. OpenAI-compatible HTTP and AWS Bedrock adapters are implemented; live-model acceptance and checkpoint-based execution resume remain outstanding; the market is a synthetic research environment rather than a calibrated trading venue.
+The engine, scenario packs, offline experiments, and both storage backends are implemented and tested. The authenticated read-only browser explorer includes synchronized timeline/state/model inspection, recorded-series charts and descriptive comparison. Saved analyses and execution/fork controls remain deferred. OpenAI-compatible HTTP, OpenRouter and AWS Bedrock adapters are implemented; live-model acceptance and checkpoint-based execution resume remain outstanding; the market is a synthetic research environment rather than a calibrated trading venue.
 
 ## UI and model setup
 
 Use `quorum ui init-token`, then `quorum ui start --config config.yaml`; `quorum ui status` and `quorum ui stop` manage the server. `quorum serve` remains available for foreground use. Install the web extra and configure storage first. Deployment settings come from YAML and secrets from `.env`; the default address is loopback port 8000. See [startup commands and configuration](docs/ui-usage.md), [tested phases](docs/ui-implementation.md), [UI design](docs/ui.md), and [storage setup](docs/storage-usage.md).
 
-For AWS inference, install the `bedrock` extra and follow [Bedrock configuration](docs/bedrock.md). The adapter supports the AWS credential chain or a Bedrock API key. Offline tests are not live-provider acceptance, and token budgets do not enforce a dollar spending ceiling.
+The current live integration path is [E1 on OpenRouter](docs/e1-openrouter-validation.md),
+using `openai/gpt-oss-20b` on Groq. The adapter shares the HTTP transport and
+`ModelAdapter` protocol, pins the hosting provider, disables fallback, and enforces
+routing price ceilings. Save `OPENROUTER_API_KEY` in the ignored `.env`; see
+[`.env.example`](.env.example) for credential names.
+
+From `E:/Programming/agent_swarm`, inspect the five-arm plan without network calls:
+
+```powershell
+uv run --directory Quorum --locked --all-extras python -m quorum.experiments.e1.live plan --config configs/e1/e1_openrouter.yaml --stage pilot
+```
+
+The guide provides the live execution command with explicit `.env` loading. The
+seed-0 recipe reserves 254 calls, keeps the $10/run limit, records failures and
+usage, and checks exact offline replay. The v2 prompt clarifies field types;
+unused null order IDs normalize only for hold/buy/sell. Both v2 live smoke checks
+passed; the full five-arm pilot is running and is **not yet accepted**.
+
+For AWS inference, install the `bedrock` extra and follow [Bedrock setup](docs/bedrock.md)
+and [staged validation](docs/e1-bedrock-validation.md). Nova Micro and Haiku recipes
+remain configured for comparison; AWS account verification/quotas remain unresolved.
+Generic gateway budgets limit calls/tokens; the staged runner additionally checks
+conservative dollar bounds. These are distinct from provider billing or credit eligibility.
 
 ## Documentation
 

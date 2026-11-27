@@ -6,9 +6,16 @@ RunConfig (core/config.py) owns scenario, run_id, episode_id, engine, actors and
 
 Engine fields: seed; start_time_us/end_time_us (half-open); decision_interval_us; max_events; max_proposals_per_decision; max_payload_bytes; recording_path; model_budget.max_calls/max_tokens/timeout_seconds. All financial prices/quantities and event times are integers. Model token limits reserve requested input/output capacity, then reconcile provider-reported usage; unknown usage stays charged.
 
+`model_budget.stop_on_error` stops further provider dispatch after the first non-success;
+`require_usage` rejects missing/non-integer usage. Both default to false for existing
+profiles and are enabled in the [staged Bedrock validation](e1-bedrock-validation.md).
+
 Actors have actor_id, required explicit policy, optional latency_us and policy-specific params. Market policies and data timing are documented in market-agents.md. Resolved recordings expand engine, scenario, policy and effective latency defaults and save the actual chosen output path.
 
 Generated field/type/default references: [run schema](schemas/run.schema.json), [market schema](schemas/market.schema.json), [E1 schema](schemas/e1.schema.json). Apply the selected scenario schema to scenario_params. Cross-field financial/timing invariants are also enforced by Python validators; JSON Schema alone does not replace CLI validation.
+
+OpenRouter uses `provider: openrouter`, `live: true`, `api_key_env: OPENROUTER_API_KEY`
+and explicit `openrouter` hosting/price settings. See [OpenRouter validation](e1-openrouter-validation.md).
 
 ## Market
 

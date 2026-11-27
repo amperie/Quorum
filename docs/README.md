@@ -6,7 +6,7 @@ UI: [canonical design specification](ui.md), including screens, analysis workflo
 
 ## Current status
 
-The framework, market pack, offline E1, storage backends, and engine/storage integration are implemented. The [complete integration gate](engine-integration.md#final-acceptance) passed 581 tests and 20 subtests, plus 13 live PostgreSQL migration tests, including both backends and 15 full E1 runs with exact replay. Required live-provider acceptance remains pending. The [root README](../README.md) is the maintained project entry point; [traceability](traceability.md) distinguishes implementation, verification and outstanding gates.
+The framework, market pack, offline E1, storage backends, and engine/storage integration are implemented. The [complete integration gate](engine-integration.md#final-acceptance) passed 581 tests and 20 subtests, plus 13 live PostgreSQL migration tests, including both backends and 15 full E1 runs with exact replay. OpenRouter live smoke checks pass; the corrected seed-0 pilot is running. Required full live-provider acceptance remains pending. The [root README](../README.md) is the maintained project entry point; [traceability](traceability.md) distinguishes implementation, verification and outstanding gates.
 
 Latest [E1 results after integration](reports/engine-storage-e1-results.md) and [machine-readable metrics/provenance](reports/engine-storage-e1-results.json) are committed. Large raw run directories remain local and Git-ignored. Historical reports retain their recorded source-revision attribution.
 
@@ -20,6 +20,8 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 - [Framework, scenario and agent API](agent-api.md)
 - [Market policies, data and limits](market-agents.md)
 - [E1 contract and interpretation](e1-implementation.md)
+- [Current E1 integration: OpenRouter validation](e1-openrouter-validation.md)
+- [Bedrock validation and comparison recipes](e1-bedrock-validation.md)
 - [Requirement traceability](traceability.md)
 - [Milestone gates, bug sweeps and evidence](progress.md)
 - [Three codebase bug sweeps](three-bug-sweeps.md)

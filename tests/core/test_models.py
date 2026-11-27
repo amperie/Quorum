@@ -245,3 +245,20 @@ def test_http_adapter_rejects_redirect_before_forwarding_credentials(monkeypatch
     with pytest.raises(urllib.error.HTTPError):
         adapter.complete(request(), 1)
     assert seen == ["https://provider.example/chat"]
+
+
+@pytest.mark.parametrize("response", [
+    AdapterResponse(text="bad", input_tokens=2, output_tokens=3),
+    AdapterResponse(text='{"quantity":2}', input_tokens=2),
+    AdapterResponse(text='{"quantity":2}', input_tokens=30, output_tokens=3),
+])
+def test_stop_on_error_prevents_further_dispatch_and_replays(response):
+    budget = ModelBudget(max_calls=3, max_tokens=100, stop_on_error=True, require_usage=True)
+    g = gateway(response=response, budget=budget)
+    assert g.complete(request()).status != "success"
+    assert g.complete(request(1)).status == "budget_exhausted"
+    assert g.calls == 1 and not g.records[1].dispatched
+    replay = gateway(budget=budget, recorded=tuple(g.records))
+    for record in g.records:
+        assert replay.complete(record.request) == record.result
+    replay.assert_replay_consumed()

@@ -545,6 +545,17 @@
           "default": null,
           "title": "Aws Profile"
         },
+        "openrouter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpenRouterRouting"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "fake_response": {
           "default": "{\"action\":\"hold\"}",
           "title": "Fake Response",
@@ -564,6 +575,43 @@
         }
       },
       "title": "MarketModelConfig",
+      "type": "object"
+    },
+    "OpenRouterRouting": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "minLength": 1,
+          "title": "Provider",
+          "type": "string"
+        },
+        "input_usd_per_million": {
+          "exclusiveMinimum": 0,
+          "title": "Input Usd Per Million",
+          "type": "number"
+        },
+        "output_usd_per_million": {
+          "exclusiveMinimum": 0,
+          "title": "Output Usd Per Million",
+          "type": "number"
+        },
+        "reasoning_effort": {
+          "default": "low",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "title": "Reasoning Effort",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "input_usd_per_million",
+        "output_usd_per_million"
+      ],
+      "title": "OpenRouterRouting",
       "type": "object"
     },
     "ShockConfig": {

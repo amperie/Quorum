@@ -1,0 +1,24 @@
+# A study recipe, not a standalone RunConfig. Paths are relative to this file.
+schema_version: "1"
+study_id: e1-bedrock-haiku-v1
+base_config: e1_llm.yaml
+seeds: [0]
+model:
+  provider: bedrock
+  model: us.anthropic.claude-haiku-4-5-20251001-v1:0
+  live: true
+  aws_region: us-west-2
+  aws_profile: qc
+  input_token_limit: 8192
+  max_output_tokens: 256
+timeout_seconds: 60
+max_run_cost_usd: 10.0
+# Conservative rate ceilings, NOT a quote of the actual billed price.
+# Reviewed 2026-11-26 against the AWS model card and Anthropic Bedrock price list.
+pricing:
+  model: us.anthropic.claude-haiku-4-5-20251001-v1:0
+  input_usd_per_million: 2.0
+  output_usd_per_million: 10.0
+  context_tokens: 200000
+  source: https://assets.claude.com/9e03129acc36d31970777d336f969bb53dc84355.pdf
+  checked_on: "2026-11-26"

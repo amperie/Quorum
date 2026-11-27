@@ -1,0 +1,27 @@
+schema_version: "1"
+study_id: e1-openrouter-gpt-oss-20b-groq-v2
+base_config: e1_llm.yaml
+seeds: [0]
+model:
+  provider: openrouter
+  model: openai/gpt-oss-20b
+  live: true
+  api_key_env: OPENROUTER_API_KEY
+  input_token_limit: 8192
+  # Includes reasoning tokens; the old 256-token cap is too restrictive here.
+  max_output_tokens: 2048
+  openrouter:
+    provider: Groq
+    reasoning_effort: low
+    input_usd_per_million: 0.15
+    output_usd_per_million: 0.60
+timeout_seconds: 60
+max_run_cost_usd: 10.0
+# Twice Groq's published $0.075/$0.30 rates. Also enforced by router max_price.
+pricing:
+  model: openai/gpt-oss-20b
+  input_usd_per_million: 0.15
+  output_usd_per_million: 0.60
+  context_tokens: 131072
+  source: https://openrouter.ai/openai/gpt-oss-20b
+  checked_on: "2026-11-27"

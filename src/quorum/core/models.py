@@ -5,6 +5,7 @@ import queue
 import threading
 import urllib.request
 from collections.abc import Callable, Mapping
+from contextlib import closing
 from dataclasses import dataclass, replace
 from email.message import Message
 from typing import Any, Literal, Protocol
@@ -90,26 +91,56 @@ class HTTPChatAdapter:
             raise ValueError("live endpoint must be HTTPS and name a credential environment variable")
         self.endpoint, self.api_key_env = endpoint, api_key_env
 
-    def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse:
-        key = os.environ.get(self.api_key_env)
-        if not key:
-            raise ValueError("configured provider credential is unavailable")
-        body = json.dumps({
+    def request_body(self, request: ModelRequest) -> dict[str, Any]:
+        return {
             "model": request.model, "messages": [{"role": "user", "content": request.prompt}],
             "temperature": request.temperature_milli / 1000,
             "max_tokens": request.max_output_tokens,
             "response_format": {"type": "json_object"},
-        }).encode()
+        }
+
+    def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse:
+        key = os.environ.get(self.api_key_env)
+        if not key:
+            raise ValueError("configured provider credential is unavailable")
+        body = json.dumps(self.request_body(request)).encode()
         http_request = urllib.request.Request(self.endpoint, data=body, headers={
             "Authorization": f"Bearer {key}", "Content-Type": "application/json",
         })
         with urllib.request.build_opener(NoRedirect()).open(http_request, timeout=timeout_seconds) as response:
             data = json.load(response)
+        return self.parse_response(data)
+
+    def parse_response(self, data: dict[str, Any]) -> AdapterResponse:
         usage = data.get("usage") or {}
         return AdapterResponse(text=data["choices"][0]["message"]["content"],
                                input_tokens=usage.get("prompt_tokens"),
                                output_tokens=usage.get("completion_tokens"),
                                model_version=data.get("model"))
+
+
+class OpenRouterAdapter(HTTPChatAdapter):
+    """OpenAI-compatible transport with explicit hosting and price constraints."""
+
+    ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
+
+    def __init__(self, api_key_env: str, provider: str, input_usd_per_million: float,
+                 output_usd_per_million: float, reasoning_effort: str = "low") -> None:
+        super().__init__(self.ENDPOINT, api_key_env)
+        self.provider, self.reasoning_effort = provider, reasoning_effort
+        self.max_price = {"prompt": input_usd_per_million, "completion": output_usd_per_million}
+
+    def request_body(self, request: ModelRequest) -> dict[str, Any]:
+        return super().request_body(request) | {
+            "provider": {"only": [self.provider.lower()], "allow_fallbacks": False,
+                         "require_parameters": True, "max_price": self.max_price},
+            "reasoning": {"effort": self.reasoning_effort},
+        }
+
+    def parse_response(self, data: dict[str, Any]) -> AdapterResponse:
+        if str(data.get("provider", "")).lower() != self.provider.lower():
+            raise ValueError("OpenRouter returned an unexpected hosting provider")
+        return super().parse_response(data)
 
 
 class BedrockAdapter:
@@ -129,10 +160,10 @@ class BedrockAdapter:
         if not 0 <= request.temperature_milli <= 1000:
             raise ValueError("Bedrock temperature must be between 0 and 1000 milli")
         session = boto3.Session(profile_name=self.profile, region_name=self.region)
-        with session.client("bedrock-runtime", config=Config(
+        with closing(session.client("bedrock-runtime", config=Config(
             connect_timeout=timeout_seconds, read_timeout=timeout_seconds,
             retries={"total_max_attempts": 1, "mode": "standard"},
-        )) as client:
+        ))) as client:
             try:
                 data = client.converse(
                     modelId=request.model,
@@ -188,6 +219,7 @@ class ModelGateway:
         self.records: list[ModelCallRecord] = []
         self._seen: set[RequestKey] = set()
         self._failed = False
+        self._halted = False
 
     def complete(self, request: ModelRequest) -> ModelResult:
         if self._failed:
@@ -211,7 +243,8 @@ class ModelGateway:
             if record.request != request or record.request_hash != request_hash:
                 raise ReplayError("recorded model request differs")
             reserved = request.input_token_limit + request.max_output_tokens
-            allowed = self.calls < self.budget.max_calls and self.tokens + reserved <= self.budget.max_tokens
+            allowed = (not self._halted and self.calls < self.budget.max_calls
+                       and self.tokens + reserved <= self.budget.max_tokens)
             if record.dispatched != allowed:
                 raise ReplayError("recorded dispatch disagrees with budget")
             result = record.result
@@ -241,6 +274,8 @@ class ModelGateway:
                 self._failed = True
                 raise RecordingError("model response recording failed") from exc
         self.records.append(record)
+        if self.budget.stop_on_error and record.result.status != "success":
+            self._halted = True
         return record.result
 
     def assert_replay_consumed(self) -> None:
@@ -249,7 +284,8 @@ class ModelGateway:
 
     def _call(self, request: ModelRequest, request_hash: str) -> ModelCallRecord:
         reserved = request.input_token_limit + request.max_output_tokens
-        if self.calls >= self.budget.max_calls or self.tokens + reserved > self.budget.max_tokens:
+        if (self._halted or self.calls >= self.budget.max_calls
+                or self.tokens + reserved > self.budget.max_tokens):
             return ModelCallRecord(request=request, request_hash=request_hash,
                 result=ModelResult(status="budget_exhausted"), dispatched=False, charged_tokens=0)
         if self.adapter is None:
@@ -281,6 +317,8 @@ class ModelGateway:
                         else request.input_token_limit)
                        + (response.output_tokens if response.output_tokens is not None
                           else request.max_output_tokens))
+            if self.budget.require_usage and any(type(n) is not int or n < 0 for n in usage):
+                raise ValueError("complete nonnegative integer usage is required")
             data = parse_json(response.text)
             if not isinstance(data, dict):
                 raise ValueError("model output must be a JSON object")

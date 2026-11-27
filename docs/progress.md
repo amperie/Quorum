@@ -1,6 +1,6 @@
 # Quorum implementation progress
 
-Current: M10 live-provider gate pending. F0-F8 and M0-M9 accepted. M10 offline pilot and independent M11 verification completed; final acceptance is not claimed.
+Current: M10 live-provider gate pending. F0-F8 and M0-M9 accepted. M10 offline pilot and independent M11 verification completed; final acceptance is not claimed. Nova Micro is now the primary live recipe; Haiku remains configured for comparison. Fixed the boto3 client context-manager bug (46 focused tests passed). The latest Nova smoke reached Bedrock but AWS denied inference while account verification is pending; no simulation arms ran. The prior regression run passed 411 tests; its full-window run completed but replay rejected concurrent source changes, so that integration check still needs a stable-checkout rerun. See [current validation evidence](e1-bedrock-validation.md).
 Order: F0–F8, then M0–M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -339,3 +339,30 @@ Updated the native implementation plan (section 19), technical design (12.7) and
 User requested removal of scenario/example logic from the framework, an audit of other interfaces, class/interface-based generic extensions, and a README-linked guide for building packs including custom schedulers and omitted-component defaults. Acceptance checklist, two bug sweeps, fixes and verification evidence are maintained in [framework-extension-refactor.md](framework-extension-refactor.md).
 
 Implementation moves domain construction, configuration resolution, artifacts, experiments/reports and analyses into `ScenarioPlugin` subclasses discovered through installed entry points. Added explicit scheduler/artifact/execution interfaces, custom-scheduler transaction/snapshot support, external-pack replay provenance and portable artifact validation. Removed the generic config's toy-specific policy/path defaults. Added a separate installable counter pack and [complete authoring guide](creating-a-pack.md). Accepted: the full regression/E2E suite passed all 455 cases in 2019.91s (33m39s), including 15 full E1 runs and 15 exact replays. Both E1 profiles exactly match the previous accepted per-run metrics and paired results. Twelve installed-wheel CLI operations, external typing, Ruff, strict production mypy (56 files), links/schema and whitespace checks passed. Two distinct sweeps and a follow-up packaging review are documented, with findings fixed and verified. No unresolved refactor defect remains. No live-provider acceptance is claimed.
+
+
+## Consolidated live-model checkpoint � 2026-11-27
+
+Bedrock and OpenRouter work is consolidated on canonical `main`, together with
+SDK client cleanup/login dependencies, fail-closed usage budgets, staged E1
+validation, recipes, generated schemas and regression tests. OpenRouter pins
+GPT-OSS 20B to Groq with fallback disabled and conservative routing price limits.
+
+The first live attempt passed smoke checks but failed clean-control decision 11
+because an unused order ID was null. The v2 contract normalizes only unused null
+order IDs, keeps order actions strict, preserves raw responses and clarifies the
+versioned prompt. The rerun passed both smoke checks and remains in progress.
+Neither attempt constitutes full five-arm or M10/M11 acceptance. See
+[the live record](e1-openrouter-validation.md) for IDs and commands.
+
+Readmes and current operational docs now agree on the active provider and pending
+gates. The [repository audit](repository-location.md) confirms one active checkout,
+a junction at the former location, and no feature changes stranded in the retired
+checkout. This checkpoint publishes implementation and honest partial evidence;
+it does not wait for or imply completion of the long-running live pilot.
+
+Publication verification: 77 focused gateway, Bedrock, OpenRouter and E1 tests
+passed; the slow full-window storage test was deliberately excluded. Affected
+source/test Ruff, strict mypy on five changed source files, documentation targets,
+patch whitespace and secret-pattern checks passed. Credentials and raw runs stay
+Git-ignored. No fresh full regression or completed live pilot is claimed.

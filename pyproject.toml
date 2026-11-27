@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 dependencies = ["pydantic>=2.10,<3", "PyYAML>=6,<7", "python-dotenv>=1,<2", "sqlparse>=0.5,<1", "portalocker>=3,<4"]
 
 [project.optional-dependencies]
-bedrock = ["boto3>=1.35,<2"]
+bedrock = ["boto3[crt]>=1.39,<2"]
 postgres = ["psycopg[binary]>=3.2,<4", "boto3>=1.35,<2"]
 web = [
     "fastapi>=0.115,<1",
@@ -71,4 +71,9 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = ["quorum.storage_cli", "quorum.web.server"]
+disallow_untyped_calls = false
+
+# The E1 live workflow calls the existing gradually typed storage/services boundary.
+[[tool.mypy.overrides]]
+module = ["quorum.experiments.e1.live"]
 disallow_untyped_calls = false

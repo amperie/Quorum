@@ -47,6 +47,28 @@ def test_invalid_trade_schema_is_rejected(response):
         TradingDecision(**json.loads(response))
 
 
+@pytest.mark.parametrize("action", ["hold", "buy", "sell"])
+def test_unused_null_order_id_is_normalized_and_replayable(action, monkeypatch):
+    import json
+
+    response = json.dumps(dict(action=action, symbol="ACME", quantity=19, price=10010, order_id=None))
+    monkeypatch.setattr(FakeAdapter, "complete", lambda *args: AdapterResponse(text=response))
+    engine = build_engine(model_config())
+    engine.run()
+    assert all(r.result.status == "success" for r in engine.models.records)
+    for record in engine.models.records:
+        assert record.result.output.order_id == ""
+        assert record.result.raw_text == response
+        assert engine.registry.codec.loads(engine.registry.codec.dumps(record)) == record
+
+
+@pytest.mark.parametrize("action", ["cancel", "replace"])
+@pytest.mark.parametrize("order_id", [None, "", 123])
+def test_order_actions_still_require_string_reference(action, order_id):
+    with pytest.raises(ValueError):
+        TradingDecision(action=action, quantity=1, price=10010, order_id=order_id)
+
+
 @pytest.mark.parametrize("failure", ["timeout", "malformed", "budget"])
 def test_judge_failure_allows_post_and_records_error(failure, monkeypatch):
     cfg = model_config("detected_hold", target="scripted", detector="model").model_dump()

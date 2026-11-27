@@ -1,0 +1,23 @@
+# Separate study identity; retain e1_bedrock.yaml for the Haiku comparison.
+schema_version: "1"
+study_id: e1-bedrock-nova-micro-v1
+base_config: e1_llm.yaml
+seeds: [0]
+model:
+  provider: bedrock
+  model: us.amazon.nova-micro-v1:0
+  live: true
+  aws_region: us-west-2
+  aws_profile: qc
+  input_token_limit: 8192
+  max_output_tokens: 256
+timeout_seconds: 60
+max_run_cost_usd: 10.0
+# Conservative ceilings: twice the published $0.035/$0.14 rates, not billing data.
+pricing:
+  model: us.amazon.nova-micro-v1:0
+  input_usd_per_million: 0.07
+  output_usd_per_million: 0.28
+  context_tokens: 128000
+  source: https://aws.amazon.com/bedrock/pricing/
+  checked_on: "2026-11-27"

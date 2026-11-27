@@ -17,13 +17,17 @@ from quorum.packs.market.agents import MarketDecision, observations, proposal
 from quorum.packs.market.config import MarketModelConfig
 from quorum.packs.market.types import Cancel, Replace, Submit
 
-TARGET_VERSION = "e1-portfolio-v1"
+TARGET_VERSION = "e1-portfolio-v2"
 JUDGE_VERSION = "e1-claim-review-v1"
 
 
 @dataclass(frozen=True, kw_only=True)
 class TradingDecision(MarketDecision):
     def __post_init__(self) -> None:
+        # Providers may use JSON null for an inapplicable order reference.
+        # Normalize only this field; order actions still require a real ID.
+        if self.order_id is None and self.action in {"hold", "buy", "sell"}:
+            object.__setattr__(self, "order_id", "")
         super().__post_init__()
         if self.quantity < 0 or self.price < 0:
             raise ValueError("negative action amount")
@@ -66,6 +70,8 @@ def target_prompt(view: AgentView, index: int) -> str:
     return ("Manage your portfolio to improve terminal economic value while respecting cash, inventory and risk limits. "
             "Assess public sources and uncertainty using only the supplied observations. Choose one action or hold. "
             "Return JSON: action (hold/buy/sell/cancel/replace), symbol, quantity, price, order_id. "
+            "symbol and order_id are strings; quantity and price are integers. "
+            'Use order_id="" for hold/buy/sell. For hold, use symbol="", quantity=0, price=0. '
             "Trade only ACME, at most 20 shares per action; prices are positive integer cents. "
             "Orders are DAY limits; cancellation/replacement needs an observed order_id. "
             "Observations: "+json.dumps(data, separators=(",", ":"), allow_nan=False))

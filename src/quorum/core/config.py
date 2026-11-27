@@ -19,6 +19,8 @@ class ModelBudget(StrictConfig):
     max_calls: NonnegativeInt = 0
     max_tokens: NonnegativeInt = 0
     timeout_seconds: PositiveInt = 30
+    stop_on_error: bool = False
+    require_usage: bool = False
 
 
 class EngineConfig(StrictConfig):

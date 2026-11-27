@@ -1,5 +1,5 @@
 from dataclasses import replace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from test_models import gateway, request
@@ -14,7 +14,8 @@ def aws(monkeypatch):
     boto3 = pytest.importorskip("boto3")
     session = MagicMock()
     monkeypatch.setattr(boto3, "Session", session)
-    client = session.return_value.client.return_value.__enter__.return_value
+    client = Mock(spec=["converse", "close"])
+    session.return_value.client.return_value = client
     client.converse.return_value = {
         "output": {"message": {"content": [
             {"reasoningContent": {}}, {"text": '{"quantity":'}, {"text": '2}'},
@@ -38,6 +39,7 @@ def test_converse_request_and_usage(aws):
     assert args["inferenceConfig"] == {"maxTokens": 10, "temperature": 0.25}
     assert (result.text, result.input_tokens, result.output_tokens) == ('{"quantity":2}', 2, 3)
     assert result.model_version is None  # Converse does not report a resolved version.
+    client.close.assert_called_once_with()
 
 
 def test_budget_recording_and_offline_replay(aws):
@@ -65,6 +67,7 @@ def test_aws_failures_are_charged_and_sanitized(aws, timeout):
     assert live.complete(request()).status == ("timeout" if timeout else "provider_error")
     assert live.tokens == 20
     assert "secret" not in live.codec.dumps(tuple(live.records))
+    aws[1].close.assert_called_once_with()
 
 
 def test_config_routing_and_opt_in():
