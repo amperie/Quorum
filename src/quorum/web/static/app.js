@@ -23,6 +23,7 @@ async function loadRuns(append = false) {
   const epoch = ++state.listEpoch;
   notice(); $("run-count").textContent = "Loading runs…";
   const filters = {}; if (state.experiment) filters.experiment_id = state.experiment; if ($("status").value) filters.status = $("status").value; if ($("scenario").value.trim()) filters.scenario = $("scenario").value.trim();
+  for (const key of ["arm", "split", "campaign_kind", "template_id", "config_hash"]) {const value = $("filter-" + key)?.value.trim(); if (value) filters[key] = value;}
   const result = await api("/runs?" + query({filters, search: $("search").value, sort: $("sort").value, descending: $("sort").value === "created_at", limit: limit(), cursor: append ? state.cursor : null}));
   if (epoch !== state.listEpoch) return;
   if (!append) { state.runs = []; state.selected.clear(); $("runs").replaceChildren(); selection(); }
@@ -37,7 +38,7 @@ async function loadRuns(append = false) {
 }
 function fact(label, value) { const n = node("div", undefined, "fact"); n.append(node("small", label), node("span", value ?? "Unavailable")); return n; }
 async function openRun(id) {
-  const epoch = ++state.detailEpoch; state.active = id; state.view = null; $("detail").hidden = true; notice("Loading recorded evidence…");
+  const epoch = ++state.detailEpoch; state.active = id; state.view = null; $("detail").hidden = true; $("comparison").hidden = true; notice("Loading recorded evidence…");
   const captured = await post("/read-views", {run_ids: [id]}); if (epoch !== state.detailEpoch) return;
   const view = captured.data, params = query({view});
   const [run, metrics, artifacts, lineage] = await Promise.all([api(`/runs/${id}?${params}`), api(`/runs/${id}/metrics?${query({view, limit: limit()})}`), api(`/runs/${id}/artifacts?${query({view, limit: limit()})}`), api(`/runs/${id}/lineage?${params}`)]);

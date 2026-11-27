@@ -16,6 +16,9 @@ from quorum.web.app import create_app
 from tests.test_explorer_http import TOKEN
 from tests.test_explorer_storage import explorer_store
 
+# Real backend requests include filesystem locking and remote artifact reads.
+expect.set_options(timeout=20000)
+
 
 @pytest.fixture
 def browser_app(explorer_store):
@@ -111,4 +114,70 @@ def test_browser_authentication_and_stale_view(browser_app, explorer_store):
     assert page.locator("#runs img").count() == 0
     page.get_by_role("button", name="Disconnect", exact=True).click()
     expect(page.locator("#login")).to_be_visible()
+    assert errors == []
+
+
+def test_synchronized_inspection_and_comparison(browser_app, request):
+    page, manifest, errors = browser_app
+    login(page)
+    page.get_by_role("button", name="seed0-control", exact=True).click()
+    expect(page.get_by_text("Synchronized evidence", exact=True)).to_be_visible()
+    expect(page.locator(".event-list button").first).to_be_visible()
+    page.locator(".event-list button").first.click()
+    expect(page.get_by_text("Recorded event ·", exact=False)).to_be_visible()
+    expect(page.locator("#inspection-mount")).to_contain_text("exact source commit")
+    page.get_by_label("Recorded subject ID", exact=True).fill("A")
+    page.get_by_label("Recorded perspective", exact=True).select_option("agent")
+    page.get_by_label("Selected simulation time in microseconds", exact=True).fill("100000000")
+    page.get_by_role("button", name="Inspect time", exact=True).click()
+    expect(page.locator(".inspection-lane")).to_contain_text("Recorded agent input")
+    expect(page.get_by_text("Recorded state / view", exact=True)).to_be_visible()
+    page.get_by_label("Select seed0-control", exact=True).check()
+    page.get_by_label("Select seed0-held", exact=True).check()
+    page.locator("#compare").click()
+    expect(page.get_by_role("heading", name="Compare recorded runs")).to_be_visible()
+    expect(page.locator("#comparison .inspection-lane")).to_have_count(2)
+    expect(page.locator("#comparison")).to_contain_text("balance_a")
+    expect(page.locator("#comparison")).to_contain_text("First recorded observation difference")
+    expect(page.locator("#comparison .event-list button").first).to_be_visible(timeout=20000)
+    page.get_by_role("button", name="Swap baseline", exact=True).click()
+    expect(page.locator("#comparison > p").first).to_contain_text("Baseline: seed0-held", timeout=20000)
+    expect(page.locator("#comparison .event-list button").first).to_be_visible(timeout=20000)
+    expect(page.locator("#comparison").get_by_text("Recorded state / view", exact=True)).to_have_count(2, timeout=30000)
+    Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=f"data/ui-evidence/phase4-{request.node.callspec.id}.png", full_page=True)
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.screenshot(path=f"data/ui-evidence/phase4-mobile-{request.node.callspec.id}.png", full_page=True)
+    page.get_by_role("button", name="Close comparison", exact=True).click()
+    expect(page.locator("#comparison")).to_be_hidden()
+    assert errors == []
+
+
+def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_store):
+    import json
+
+    from quorum.storage.models import MetricDefinition, MetricResult
+    from tests.storage_contract import artifact, commit, seed
+
+    page, _, errors = browser_app
+    login(page)
+    store = explorer_store
+    _, _, run = seed(store, name="Synthetic chart fixture", horizon=10)
+    commit(store, run)
+    payload = {"codec": "quorum.metric-series.v1", "points": [{"time_us": 1, "value": 7}, {"time_us": 2, "value": 9}]}
+    output = artifact(store, run, "series.json", json.dumps(payload).encode())
+    definition = MetricDefinition(namespace="test", name="value", version="1", code_hash="x", units="count")
+    store.register_metric_definition(definition, key="chart-definition")
+    store.finalize_run(run.id, "completed", expected_revision=store.get_run(run.id)["revision"], metrics=[
+        MetricResult(run_id=run.id, definition_id=definition.id, metric_key="value", value_json=9,
+                     source_commit_seq=1, series_artifact_id=output.id)], key="chart-final")
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    page.get_by_role("button", name="Synthetic chart fixture", exact=True).click()
+    page.get_by_label("Chart series", exact=True).select_option("value")
+    expect(page.locator(".chart-box circle")).to_have_count(2)
+    page.locator(".chart-box circle").first.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator(".chart-box")).to_contain_text("exact 1 μs: 7 count")
+    expect(page.get_by_label("Selected simulation time in microseconds", exact=True)).to_have_value("1")
     assert errors == []
