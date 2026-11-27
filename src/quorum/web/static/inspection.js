@@ -124,6 +124,7 @@
       if (available.some(r => r.definition.units !== available[0].definition.units || r.definition.version !== available[0].definition.version)) {chartInfo.textContent = "Series definitions are incompatible; overlay unavailable."; return;}
       const all = available.flatMap(r => r.points), minT = all.reduce((n, p) => BigInt(p.time_us) < n ? BigInt(p.time_us) : n, BigInt(all[0].time_us)), maxT = all.reduce((n, p) => BigInt(p.time_us) > n ? BigInt(p.time_us) : n, minT);
       const ys = all.map(p => Number(p.value)), minY = Math.min(...ys), maxY = Math.max(...ys), rangeT = maxT - minT || 1n;
+      if (!ys.every(Number.isFinite) || !Number.isFinite(maxY - minY)) {chartInfo.textContent = "Values exceed browser plotting range. Download the recorded artifact for exact values."; return;}
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 800 240"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", key + " · " + available[0].definition.units);
       svg.dataset.minTime = String(minT); svg.dataset.maxTime = String(maxT);
       const x = p => 30 + Number((BigInt(p.time_us) - minT) * 740000n / rangeT) / 1000, y = p => 210 - (Number(p.value) - minY) / (maxY - minY || 1) * 180;

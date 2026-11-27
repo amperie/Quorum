@@ -6,7 +6,7 @@ import pytest
 from quorum.core.config import load_config
 from quorum.services.engine_experiments import EngineExperiments
 from quorum.services.explorer import ExplorerService
-from quorum.services.inspection import DiffRequest, InspectionRequest, InspectionService
+from quorum.services.inspection import DiffRequest, InspectionRequest, InspectionService, semantic
 from quorum.storage.errors import Conflict, IntegrityError, InvalidQuery
 from quorum.storage.models import Checkpoint, MetricDefinition, MetricResult, Run, StateRecord
 from quorum.storage.queries import EvidenceQuery, ViewRequest
@@ -14,6 +14,14 @@ from tests import test_explorer_storage
 from tests.storage_contract import artifact, commit, seed
 
 explorer_store = test_explorer_storage.explorer_store
+
+
+def test_comparison_normalizes_only_registered_trace_identity():
+    assert semantic({"type": {"label": "custom"}}) == {"type": {"label": "custom"}}
+    assert semantic({"event_id": "meaningful-a"}) != semantic({"event_id": "meaningful-b"})
+    a = {"type": "quorum.core.contracts.EventEnvelope", "fields": {"event_id": "a", "payload": {"value": 1}}}
+    b = {"type": a["type"], "fields": {"event_id": "b", "payload": {"value": 1}}}
+    assert semantic(a) == semantic(b)
 
 
 def service(store, ids):
@@ -85,12 +93,15 @@ def test_bound_series_exact_values_and_sampling(explorer_store):
     commit(store, run)
     points = [{"time_us": i, "value": i * 2} for i in range(10)]
     output = artifact(store, run, "series.json", json.dumps({"codec": "quorum.metric-series.v1", "points": points}).encode())
+    huge = artifact(store, run, "huge.json", json.dumps({"codec": "quorum.metric-series.v1", "points": [{"time_us": 1, "value": 10**400}]}).encode())
     definition = MetricDefinition(namespace="test", name="price", version="1", code_hash="x", units="cents")
     store.register_metric_definition(definition, key="definition")
     current = store.get_run(run.id)
     store.finalize_run(run.id, "completed", expected_revision=current["revision"],
         metrics=[MetricResult(run_id=run.id, definition_id=definition.id, metric_key="price", value_json=18,
-                              source_commit_seq=1, series_artifact_id=output.id)], key="final")
+                              source_commit_seq=1, series_artifact_id=output.id),
+                 MetricResult(run_id=run.id, definition_id=definition.id, metric_key="huge", value_json=10**400,
+                              source_commit_seq=1, series_artifact_id=huge.id)], key="final")
     inspector, view = service(store, [run.id])
     sampled = inspector.series(run.id, view, "price", points=3)["data"]
     assert sampled["original_count"] == 10 and sampled["points"] == [points[i] for i in [0, 4, 9]]
@@ -99,15 +110,18 @@ def test_bound_series_exact_values_and_sampling(explorer_store):
     with pytest.raises(InvalidQuery):
         inspector.series(run.id, view, "price", points=3, exact=True)
     assert inspector.series(run.id, view, "absent")["data"]["availability"] == "unavailable"
+    assert inspector.series(run.id, view, "huge")["data"]["points"][0]["value"] == 10**400
 
 
 def test_malformed_json_is_not_missingness(explorer_store):
     store = explorer_store
     _, _, run = seed(store)
-    output = artifact(store, run, "bad.json", b"not-json")
+    outputs = [artifact(store, run, f"bad-{index}.json", content) for index, content in enumerate(
+        [b"not-json", b'{"value":1,"value":2}', b'{"value":1e400}'])]
     inspector, view = service(store, [run.id])
-    with pytest.raises(IntegrityError):
-        inspector.json_artifact(output.id, view)
+    for output in outputs:
+        with pytest.raises(IntegrityError):
+            inspector.json_artifact(output.id, view)
 
 
 def test_http_inspection_validates_perspective_and_read_view(explorer_store):

@@ -43,6 +43,8 @@ Scenario names resolve through installed `quorum.scenarios` entry points referen
 
 ## CLI
 
+For the browser explorer, see [UI startup/configuration](ui-usage.md). `quorum ui init-token/start/status/stop/serve --config config.yaml` manages the UI server only. `web` configures loopback host, port, byte limits, log path and lifecycle timeouts; `storage.secrets_file` selects `.env`, and `web.token_env` names its access token. Relative deployment paths resolve against the YAML file.
+
 - uv run --locked python -m quorum validate --config configs/toy.yaml
 - uv run --locked python -m quorum run --config configs/market/market_full.yaml --seed 1 --output runs/full
 - uv run --locked python -m quorum replay --run runs/full

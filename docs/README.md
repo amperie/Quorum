@@ -2,7 +2,7 @@
 
 Storage: [design](storage-design.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
 
-UI: [canonical design specification](ui.md), including screens, analysis workflows, web-server APIs, application-service interfaces, storage API extensions, delivery phases, and acceptance criteria. Read-only HTTP routes and the browser explorer are implemented through phase 3; see [implementation progress](ui-implementation.md) for delivered scope and pending phase 4. Remaining API catalog entries are proposals.
+UI: [canonical design specification](ui.md), including screens, analysis workflows, web-server APIs, application-service interfaces, storage API extensions, delivery phases, and acceptance criteria. The read-only explorer includes phase 4 synchronized inspection/comparison and CLI lifecycle commands; see [startup and usage](ui-usage.md) and [implementation progress](ui-implementation.md). Saved analyses and executable forks remain deferred; remaining API catalog entries are proposals.
 
 ## Current status
 

@@ -36,11 +36,11 @@ Both backends support recording, queries, replay inputs, portable export/import,
 
 Define a scenario in YAML, run a single simulation or a paired experiment, inspect its results, and replay the recorded execution to verify it. Use the CLI and application services locally, or select the database/object-storage backend for a shared deployment.
 
-The engine, scenario packs, offline experiments, and both storage backends are implemented and tested. The authenticated read-only browser explorer is implemented through UI phase 3. Synchronized timeline/state/model inspection and descriptive comparison are the next UI phase; saved analyses and execution/fork controls remain deferred. OpenAI-compatible HTTP and AWS Bedrock adapters are implemented; live-model acceptance and checkpoint-based execution resume remain outstanding; the market is a synthetic research environment rather than a calibrated trading venue.
+The engine, scenario packs, offline experiments, and both storage backends are implemented and tested. The authenticated read-only browser explorer includes synchronized timeline/state/model inspection, recorded-series charts and descriptive comparison. Saved analyses and execution/fork controls remain deferred. OpenAI-compatible HTTP and AWS Bedrock adapters are implemented; live-model acceptance and checkpoint-based execution resume remain outstanding; the market is a synthetic research environment rather than a calibrated trading venue.
 
 ## UI and model setup
 
-Run the explorer with `uv run --locked --extra web --extra postgres python -m quorum serve --config config.yaml`. Configure storage first and set the explorer token (at least 32 characters) in the configured secrets file; do not put secrets in run profiles. The server binds to loopback on port 8000 by default. See [UI implementation and tested phases](docs/ui-implementation.md), [UI design](docs/ui.md), and [storage setup](docs/storage-usage.md).
+Use `quorum ui init-token`, then `quorum ui start --config config.yaml`; `quorum ui status` and `quorum ui stop` manage the server. `quorum serve` remains available for foreground use. Install the web extra and configure storage first. Deployment settings come from YAML and secrets from `.env`; the default address is loopback port 8000. See [startup commands and configuration](docs/ui-usage.md), [tested phases](docs/ui-implementation.md), [UI design](docs/ui.md), and [storage setup](docs/storage-usage.md).
 
 For AWS inference, install the `bedrock` extra and follow [Bedrock configuration](docs/bedrock.md). The adapter supports the AWS credential chain or a Bedrock API key. Offline tests are not live-provider acceptance, and token budgets do not enforce a dollar spending ceiling.
 

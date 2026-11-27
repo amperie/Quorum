@@ -23,7 +23,7 @@ Added `ExplorerService`, authenticated FastAPI routes, typed query DTOs/OpenAPI,
 
 Implemented a bundled responsive browser explorer with in-memory authentication, experiment navigation, global server-side filters, paginated run/evidence lists, metric definitions, safe downloads and lineage. Sweep 1 exercised actual-engine recordings through both HTTP servers, login, filtering, download, stale-view recovery and narrow screens (13 browser/HTTP checks passed). Sweep 2 tested rapid selection changes and hostile recorded names, fixed stale detail/pagination races and corrected long-name button wrapping and microsecond labels. All four expanded browser workflows passed on PostgreSQL/MinIO and files; each live harness also passed 13 migration tests. Desktop/mobile screenshots were visually inspected and retained under `data/ui-evidence`.
 
-## Remaining delivery stages (in progress)
+## Completed delivery stages
 
 - 4A: pinned inherited timelines, recorded state/view inspection, metric series and descriptive comparison services/HTTP. Gate: file and live PostgreSQL/MinIO fixtures for cutoffs, missingness, incompatible runs, exact values, bounds and stale views; two bug sweeps.
 - 4B: synchronized browser timeline, state/model inspector, charts and explicit baseline comparison. Gate: real-engine browser workflows on both stores, narrow-screen/keyboard checks and two bug sweeps.
@@ -47,3 +47,20 @@ The combined live PostgreSQL/MinIO and file gate produced 23 passes and one file
 Added `quorum ui init-token/start/status/stop/serve` and retained `quorum serve`. Settings and log paths resolve from deployment YAML; secrets resolve from its `.env` file. Background servers launch without a visible Windows console. Authenticated operational endpoints verify configuration/instance identity before graceful shutdown; there is no stored-PID kill. See [usage](ui-usage.md).
 
 Sweep 1 checked startup/readiness, duplicate starts, token preservation and relative paths; fixed a route collision and Windows connection-refusal timeout. Sweep 2 checked unauthorized/stale shutdown, a different configuration on the same port, invalid hosts/token names, configuration/log collisions, wrong-store startup cleanup and secret-free output/logs. Five tests passed, including real subprocess startup/status/shutdown and failed-start cleanup. Production CLI/web lint and typing passed. Storage service and simulation-worker management are excluded per the user's clarification.
+
+## Final system verification — November 27, 2026
+
+System sweep 1 reviewed cross-panel consistency, event identity, model-version compatibility, exact numeric values and graceful server lifecycle. Comparison normalization now ignores only registered engine trace identities; arbitrary payload fields remain significant. Actual recorded model identity/coverage differences suppress numeric deltas. System sweep 2 reproduced object-valued `type` fields, duplicate JSON keys, non-finite JSON numbers and integers beyond the browser plotting range. Fixed all four and retained regressions. Large integers remain exact in API results; unsupported plotting range is explicit. Browser assertions require both comparison snapshots and both timelines before capture.
+
+Completed gates:
+
+- `pytest tests/core tests/toy tests/market tests/e1/test_e1_models.py tests/e1/test_scripted.py -q`: **421 passed**, 130.22s.
+- Live disposable service harness over explorer storage/HTTP/inspection/browser, UI process lifecycle and engine recording/replay: **66 passed**, 411.65s, plus **13 migration tests**.
+- After the final JSON/comparison fixes, the live harness over inspection, engine replay and all browser workflows: **33 passed**, 341.93s, plus **13 migration tests**. Both file and PostgreSQL/MinIO are exercised; the focused cases overlap the broader gate and are not additional independent coverage counts.
+- `ruff check src tests/core tests/toy tests/market tests/e1 tests/test_inspection.py tests/test_ui_process.py`: passed. Existing unrelated root-test/database lint findings remain outside this scoped gate.
+- `mypy src`: **86 source files passed** under existing repository typing configuration.
+- Patch whitespace and documentation links checked. Desktop/mobile comparison and exact chart screenshots visually inspected under `data/ui-evidence/phase4-*`.
+
+An extra broad invocation included the concurrently developed Bedrock pilot's long full-window test; it was stopped without a completion claim. The established regression gate above was then run to completion. No acceptance of the separate live-pilot work, no live provider call, and no new full 15-run E1 research result is claimed by this UI task. Concurrent changes were preserved; only UI-related documentation hunks were staged in shared files.
+
+Delivered scope is the read-only explorer with recorded evidence and descriptive comparison, plus UI-only CLI lifecycle. Saved statistical analyses, data lifecycle mutations, checkpoint resume and executable forks remain deferred. Historical state availability and conservative read/byte/work budgets are documented in [UI usage](ui-usage.md).

@@ -144,6 +144,8 @@ def test_synchronized_inspection_and_comparison(browser_app, request):
     expect(page.locator("#comparison > p").first).to_contain_text("Baseline: seed0-held", timeout=20000)
     expect(page.locator("#comparison .event-list button").first).to_be_visible(timeout=20000)
     expect(page.locator("#comparison").get_by_text("Recorded state / view", exact=True)).to_have_count(2, timeout=30000)
+    for lane in page.locator("#comparison .inspection-lane").all():
+        expect(lane.locator(".event-list button").first).to_be_visible(timeout=20000)
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.screenshot(path=f"data/ui-evidence/phase4-{request.node.callspec.id}.png", full_page=True)
     page.set_viewport_size({"width": 390, "height": 844})
@@ -154,7 +156,7 @@ def test_synchronized_inspection_and_comparison(browser_app, request):
     assert errors == []
 
 
-def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_store):
+def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_store, request):
     import json
 
     from quorum.storage.models import MetricDefinition, MetricResult
@@ -180,4 +182,6 @@ def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_st
     page.keyboard.press("Enter")
     expect(page.locator(".chart-box")).to_contain_text("exact 1 μs: 7 count")
     expect(page.get_by_label("Selected simulation time in microseconds", exact=True)).to_have_value("1")
+    Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=f"data/ui-evidence/phase4-chart-{request.node.callspec.id}.png", full_page=True)
     assert errors == []

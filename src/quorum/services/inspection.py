@@ -39,8 +39,15 @@ def fields(value):
 def semantic(value):
     """Ignore trace identities, retaining recorded scientific content and ordering."""
     if isinstance(value, dict):
-        return {k: semantic(v) for k, v in value.items()
-                if k not in {"event_id", "command_id", "causal_id", "run_id"}}
+        result = {k: semantic(v) for k, v in value.items()}
+        identities = {
+            "quorum.core.contracts.EventEnvelope": {"event_id", "causal_id"},
+            "quorum.core.contracts.CommandEnvelope": {"command_id", "causal_id"},
+            "quorum.core.contracts.ScheduledRequest": {"causal_id"},
+        }.get(value.get("type") if isinstance(value.get("type"), str) else "", set())
+        if identities and isinstance(result.get("fields"), dict):
+            result["fields"] = {k: v for k, v in result["fields"].items() if k not in identities}
+        return result
     if isinstance(value, list):
         return [semantic(v) for v in value]
     return value
@@ -186,7 +193,20 @@ class InspectionService:
         try:
             def invalid(value):
                 raise ValueError("Nonfinite JSON")
-            return json.loads(self.store.read_view_artifact(id, view), parse_constant=invalid)
+            def number(value):
+                result = float(value)
+                if not math.isfinite(result):
+                    raise ValueError("Nonfinite JSON")
+                return result
+            def unique(pairs):
+                result = {}
+                for key, value in pairs:
+                    if key in result:
+                        raise ValueError("Duplicate JSON key")
+                    result[key] = value
+                return result
+            return json.loads(self.store.read_view_artifact(id, view), parse_constant=invalid,
+                              parse_float=number, object_pairs_hook=unique)
         except (ValueError, UnicodeError):
             raise IntegrityError("Recorded JSON artifact is malformed") from None
 
@@ -223,6 +243,10 @@ class InspectionService:
         warnings = [f"Different {key}" for key in ("episode_id", "continuation_seed", "horizon", "code_fingerprint", "models_json") if runs[0][key] != runs[1][key]]
         experiments = [self.store.get_experiment(r["experiment_id"]) for r in runs]
         warnings += [f"Different {key}" for key in ("scenario", "scenario_version") if experiments[0][key] != experiments[1][key]]
+        model_signatures = [{(c["actor_id"], c["purpose"], c["provider"], c["model_version"], c["prompt_version"])
+                             for c in self.rows("models", r["id"], request.view, through_commit_seq=request.view.runs[r["id"]].commit_seq)} for r in runs]
+        if model_signatures[0] != model_signatures[1]:
+            warnings.append("Different recorded model identities or coverage")
         histories = [self.history("events", r["id"], request.view, start_us=request.start_us, end_us=request.end_us) for r in runs]
         groups = []
         for rows in histories:
@@ -266,8 +290,11 @@ class InspectionService:
             a, b = (rows[0] if len(rows) == 1 else None for rows in sides)
             compatible = bool(a and b and all(a[k] == b[k] for k in ("definition_id", "parameters_json", "scope_json", "horizon_json")))
             numeric = a is not None and b is not None and compatible and not a["missing_reason"] and not b["missing_reason"] and all(type(m["value_json"]) in (int, float) for m in (a, b))
+            delta = b["value_json"] - a["value_json"] if a is not None and b is not None and numeric and not warnings else None
+            if isinstance(delta, float) and not math.isfinite(delta):
+                delta = None
             paired.append({"metric_key": key, "baseline": a, "treatment": b, "compatible": compatible,
-                           "difference": b["value_json"] - a["value_json"] if a is not None and b is not None and numeric and not warnings else None})
+                           "difference": delta})
         return self.envelope({"baseline": runs[0], "treatment": runs[1], "warnings": warnings, "metrics": paired,
                               "first_divergence": differences[0] if differences else None, "differences": differences,
                               "first_observation_difference": first_observation, "first_action_difference": first_action,
@@ -299,7 +326,7 @@ class InspectionService:
         if not isinstance(data, dict) or data.get("codec") != "quorum.metric-series.v1":
             raise UnsupportedCapability("Unregistered metric series codec")
         rows = data.get("points")
-        if not isinstance(rows, list) or any(not isinstance(p, dict) or set(p) != {"time_us", "value"} or type(p["time_us"]) is not int or p["time_us"] < 0 or type(p["value"]) not in (int, float) or not math.isfinite(p["value"]) for p in rows):
+        if not isinstance(rows, list) or any(not isinstance(p, dict) or set(p) != {"time_us", "value"} or type(p["time_us"]) is not int or p["time_us"] < 0 or type(p["value"]) not in (int, float) or isinstance(p["value"], float) and not math.isfinite(p["value"]) for p in rows):
             raise IntegrityError("Malformed metric series")
         if any(a["time_us"] >= b["time_us"] for a, b in zip(rows, rows[1:])):
             raise IntegrityError("Series times must increase")
