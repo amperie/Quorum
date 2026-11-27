@@ -1,0 +1,122 @@
+"""Existing engine recording hooks translated exclusively through StorageBackend."""
+
+from uuid import UUID, uuid5
+
+from quorum.core.engine import Commit, Engine
+from quorum.core.models import ModelCallRecord
+from quorum.storage.base import StorageBackend
+from quorum.storage.errors import Unavailable
+from quorum.storage.models import (
+    ArtifactSpec,
+    CommitBatch,
+    Event,
+    ModelCall,
+    Owner,
+    canonical,
+    digest,
+)
+
+
+class BackendRecorder:
+    def __init__(self, storage: StorageBackend, run_id: str, engine: Engine):
+        if engine.commits or engine.sink is not None or engine._result is not None:
+            raise ValueError("Recording requires a fresh engine")
+        if engine.models is not None and (engine.models.records or engine.models.record_sink is not None):
+            raise ValueError("Recording requires a fresh gateway")
+        self.storage, self.run_id, self.engine = storage, run_id, engine
+        self.codec = engine.registry.codec
+        run = storage.get_run(run_id)
+        if run["status"] != "queued" or run["last_commit_seq"]:
+            raise ValueError("Recording requires an empty queued run")
+        self.created_at, self.revision = run["created_at"], run["revision"]
+        self.sequence, self.previous_hash = 0, None
+        self.failed = False
+        self.pending_calls: list[str] = []
+        self.model_records: dict[str, object] = {}
+        self.initial_hash = self.codec.digest(engine.snapshot())
+        self._commit({"engine_schema": 1, "engine_initial": self.codec.encode(engine.snapshot())},
+                     self.initial_hash, engine.config.start_time_us, 0, [])
+        engine.sink = self
+        if engine.models is not None:
+            engine.models.record_sink = self.record_model
+
+    def identity(self, name):
+        return str(uuid5(UUID(self.run_id), name))
+
+    def _write(self, action):
+        # Retry the identical storage request once, never the engine/provider call.
+        for attempt in range(2):
+            try:
+                receipt = action()
+                if receipt.state != "succeeded":
+                    raise Unavailable("Recording has no successful durable receipt")
+                return receipt
+            except (OSError, Unavailable):
+                if attempt:
+                    self.failed = True
+                    raise
+
+    def artifact(self, name, content, *, kind="engine_record", dependencies=()):
+        spec = ArtifactSpec(id=self.identity("artifact:" + name), created_at=self.created_at,
+                            owner=Owner(kind="run", id=self.run_id), logical_name=name, kind=kind,
+                            media_type="application/json", dependencies=list(dependencies))
+        self._write(lambda: self.storage.put_artifact(spec, content, key=f"{self.run_id}:artifact:{name}"))
+        return spec.id
+
+    def _commit(self, record, state_hash, time_us, phase, events):
+        batch = CommitBatch(run_id=self.run_id, seq=self.sequence + 1, previous_hash=self.previous_hash,
+                            expected_revision=self.revision, sim_time_us=time_us, phase=phase,
+                            state_hash=state_hash, record_json=record, events=events,
+                            model_call_ids=list(self.pending_calls))
+        try:
+            receipt = self._write(lambda: self.storage.commit_transition(batch, key=f"{self.run_id}:commit:{batch.seq}"))
+        except Exception:
+            self.failed = True
+            raise
+        self.sequence, self.previous_hash = batch.seq, receipt.result["record_hash"]
+        self.revision = receipt.result["revision"]
+        self.pending_calls.clear()
+
+    def append(self, commit: Commit) -> None:
+        if self.failed:
+            raise Unavailable("Recorder stopped after a recording failure")
+        if commit.sequence != self.sequence - 1:
+            raise ValueError("Engine commit is not the next boundary")
+        events = [Event(id=self.identity(event.event_id), created_at=self.created_at,
+                        sim_time_us=event.time_us, phase=int(event.phase), actor_id=event.actor_id,
+                        type=event.kind, command_id=event.causal_id,
+                        # Raw events can contain all agents' views; no implicit public projection.
+                        access_class="researcher-only", payload_json={"engine_event": self.codec.encode(event)})
+                  for event in commit.events]
+        self._commit({"engine_schema": 1, "engine_commit": self.codec.encode(commit)}, commit.state_hash,
+                     commit.command.due_time_us, int(commit.command.phase), events)
+
+    def record_model(self, record: ModelCallRecord) -> None:
+        if self.failed:
+            raise Unavailable("Recorder stopped after a recording failure")
+        key = digest(self.codec.encode(record.request.key))
+        encoded = self.codec.encode(record)
+        if key in self.model_records:
+            if self.model_records[key] != encoded:
+                raise ValueError("Model request identity reused with different evidence")
+            return
+        try:
+            request_id = self.artifact(f"model-{key}-request.json", canonical(self.codec.encode(record.request)))
+            response_id = self.artifact(f"model-{key}-record.json", canonical(encoded))
+            request, result = record.request, record.result
+            call = ModelCall(id=self.identity("model:" + key), created_at=self.created_at, run_id=self.run_id,
+                             actor_id=request.key.actor_id, decision_index=request.key.decision_index,
+                             purpose=request.key.purpose, attempt=request.key.attempt,
+                             request_hash=record.request_hash, provider=request.provider,
+                             model_version=result.model_version or request.model, prompt_version=request.prompt_version,
+                             status=result.status, request_artifact_id=request_id, response_artifact_id=response_id,
+                             sampling_json={"temperature_milli": request.temperature_milli,
+                                            "record_sequence": len(self.model_records)},
+                             input_tokens=result.input_tokens if result.input_tokens is None or result.input_tokens >= 0 else None,
+                             output_tokens=result.output_tokens if result.output_tokens is None or result.output_tokens >= 0 else None)
+            self._write(lambda: self.storage.record_model_call(call, key=f"{self.run_id}:model:{key}"))
+        except Exception:
+            self.failed = True
+            raise
+        self.pending_calls.append(call.id)
+        self.model_records[key] = encoded
