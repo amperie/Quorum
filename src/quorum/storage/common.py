@@ -17,6 +17,7 @@ from .errors import (
     NotFound,
     Unavailable,
 )
+from .explorer import ExplorerReads
 from .models import (
     Analysis,
     Artifact,
@@ -69,7 +70,7 @@ def require(state, table, id):
         raise NotFound(f"{table} record not found") from None
 
 
-class TransactionalBackend(StorageBackend):
+class TransactionalBackend(ExplorerReads, StorageBackend):
     @abstractmethod
     def _transaction(self, write=False): ...
 

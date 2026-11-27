@@ -6,6 +6,11 @@ storage:
     lock_timeout_seconds: 30
     max_scan_records: 1000000
   query:
+    max_scan_records: 1000000
+    max_selected_runs: 20
+    max_graph_nodes: 1000
+    max_artifact_bytes: 8388608
+    max_points: 1000
     max_page_size: 1000
     max_event_range: 10000
   artifacts:
