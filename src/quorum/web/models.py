@@ -32,6 +32,14 @@ class ViewParams(Model):
     view: str = Field(max_length=16000)
 
 
+class SeriesParams(ViewParams):
+    metric_key: str = Field(min_length=1, max_length=200)
+    start_us: int = Field(default=0, ge=0)
+    end_us: int | None = Field(default=None, ge=0)
+    points: int = Field(default=500, ge=2, le=10000)
+    exact: bool = False
+
+
 class LineageParams(ViewParams):
     direction: Literal["ancestors", "descendants"] = "ancestors"
     depth: int = Field(default=10, ge=1, le=100)
@@ -45,7 +53,7 @@ class Envelope(Model):
     page: dict[str, Any] | None = None
 
 
-COUNTERS = {"sim_time_us", "time_us", "start_us", "end_us", "start_time_us", "end_time_us", "due_time_us",
+COUNTERS = {"sim_time_us", "time_us", "requested_time_us", "start_us", "end_us", "start_time_us", "end_time_us", "due_time_us",
             "seq", "sequence", "phase", "commit_seq", "source_commit_seq", "event_seq", "last_commit_seq",
             "inherited_through_seq", "revision", "horizon", "decision_index", "input_tokens", "output_tokens"}
 

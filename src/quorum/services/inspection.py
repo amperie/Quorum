@@ -1,0 +1,314 @@
+"""Bounded, recorded-only inspection. Never executes a scenario or model."""
+
+import base64
+import json
+import math
+from collections import defaultdict
+from typing import Any, Literal
+
+from pydantic import Field
+
+from quorum.services.explorer import ExplorerService
+from quorum.storage.errors import IntegrityError, InvalidQuery, UnsupportedCapability
+from quorum.storage.models import Model, digest
+from quorum.storage.queries import EvidenceQuery, LineageQuery, ReadView
+
+
+class InspectionRequest(Model):
+    run_ids: list[str] = Field(min_length=1, max_length=2)
+    view: ReadView
+    time_us: int = Field(ge=0)
+    phase: int | None = Field(default=None, ge=0)
+    perspective: Literal["researcher", "agent", "monitor"] = "researcher"
+    subject_id: str | None = None
+    through_commits: dict[str, int] = Field(default_factory=dict)
+
+
+class DiffRequest(Model):
+    baseline_id: str
+    treatment_id: str
+    view: ReadView
+    start_us: int = Field(default=0, ge=0)
+    end_us: int | None = Field(default=None, ge=0)
+
+
+def fields(value):
+    return value.get("fields", {}) if isinstance(value, dict) else {}
+
+
+def semantic(value):
+    """Ignore trace identities, retaining recorded scientific content and ordering."""
+    if isinstance(value, dict):
+        return {k: semantic(v) for k, v in value.items()
+                if k not in {"event_id", "command_id", "causal_id", "run_id"}}
+    if isinstance(value, list):
+        return [semantic(v) for v in value]
+    return value
+
+
+class InspectionService:
+    def __init__(self, explorer: ExplorerService) -> None:
+        self.explorer, self.store = explorer, explorer.storage
+        self.limits = explorer.context["limits"]
+
+    def envelope(self, data, view):
+        self.store.get_view_runs(view)  # Reject a mutation during multi-read assembly.
+        return {"data": data, "meta": self.explorer.metadata(view)}
+
+    def rows(self, kind, run_id, view, **kwargs):
+        query = EvidenceQuery(kind=kind, run_id=run_id, view=view,
+                              limit=min(1000, self.limits["max_page_size"]), **kwargs)
+        result = []
+        while True:
+            page = self.store.query_evidence(query)
+            result.extend(page.items)
+            if len(result) > self.limits["max_event_range"]:
+                raise InvalidQuery("Inspection exceeds record budget; narrow the time range")
+            if not page.next_cursor:
+                return result
+            query.cursor = page.next_cursor
+
+    def segments(self, run_id, view):
+        self.explorer.run(run_id, view)
+        result, seen, current, cutoff = [], set(), run_id, view.runs[run_id].commit_seq
+        while current not in seen:
+            seen.add(current)
+            result.append((current, cutoff))
+            edges = self.store.query_lineage(LineageQuery(run_id=current, view=view, depth=1, limit=1)).items
+            if not edges:
+                return list(reversed(result))
+            current = edges[0]["parent_run_id"]
+            cutoff = edges[0]["inherited_through_seq"]
+            if current not in view.runs:
+                raise InvalidQuery("Capture ancestors to inspect inherited history")
+        raise IntegrityError("Cyclic lineage")
+
+    def timeline(self, query: EvidenceQuery) -> dict[str, Any]:
+        segments = self.segments(query.run_id, query.view)
+        fingerprint = digest(query.model_dump(exclude={"cursor"}))
+        index, cursor = 0, None
+        if query.cursor:
+            try:
+                token = json.loads(base64.urlsafe_b64decode(query.cursor))
+                if not isinstance(token, list) or len(token) != 3 or token[0] != fingerprint or type(token[1]) is not int or not 0 <= token[1] < len(segments) or token[2] is not None and not isinstance(token[2], str):
+                    raise ValueError()
+                index, cursor = token[1:]
+            except (ValueError, TypeError, IndexError, UnicodeError):
+                raise InvalidQuery("Invalid timeline cursor") from None
+        if query.descending:
+            segments.reverse()
+        source, cutoff = segments[index]
+        if query.through_commit_seq is not None:
+            cutoff = min(cutoff, query.through_commit_seq)
+        selected = query.model_copy(update={"run_id": source, "through_commit_seq": cutoff, "cursor": cursor})
+        page = self.store.query_evidence(selected)
+        next_cursor = None
+        if page.next_cursor or index + 1 < len(segments):
+            next_cursor = base64.urlsafe_b64encode(json.dumps([fingerprint, index if page.next_cursor else index + 1, page.next_cursor]).encode()).decode()
+        result = self.envelope([{**row, "source_run_id": source, "inherited": source != query.run_id} for row in page.items], query.view)
+        result["page"] = {"next_cursor": next_cursor, "has_more": next_cursor is not None}
+        return result
+
+    def history(self, kind, run_id, view, **kwargs):
+        result = []
+        for source, cutoff in self.segments(run_id, view):
+            result.extend(self.rows(kind, source, view, through_commit_seq=cutoff, **kwargs))
+            if len(result) > self.limits["max_event_range"]:
+                raise InvalidQuery("Comparison exceeds record budget; narrow the time range")
+        return result
+
+    def inspect(self, request: InspectionRequest) -> dict[str, Any]:
+        if len(set(request.run_ids)) != len(request.run_ids):
+            raise InvalidQuery("Select distinct runs")
+        if request.perspective != "researcher" and not request.subject_id:
+            raise InvalidQuery("A recorded-view perspective requires a subject")
+        if set(request.through_commits) - set(request.view.runs) or any(v < 0 for v in request.through_commits.values()):
+            raise InvalidQuery("Invalid exact commit boundary")
+        result = []
+        for run_id in request.run_ids:
+            segments = self.segments(run_id, request.view)
+            commits = self.history("commits", run_id, request.view, end_us=request.time_us)
+            commits = [c for c in commits if request.phase is None or c["sim_time_us"] < request.time_us or c["phase"] <= request.phase]
+            commits = [c for c in commits if c["seq"] <= request.through_commits.get(c["run_id"], request.view.runs[c["run_id"]].commit_seq)]
+            selected = commits[-1] if commits else None
+            item: dict[str, Any] = {"run_id": run_id, "requested_time_us": request.time_us, "perspective": request.perspective,
+                    "subject_id": request.subject_id, "boundary": selected and {k: selected[k] for k in ("run_id", "seq", "sim_time_us", "phase", "state_hash")},
+                    "state": None, "observation": None, "models": [], "availability": "unavailable",
+                    "reason": "No recorded state at or before this boundary"}
+            if selected:
+                source, seq = selected["run_id"], selected["seq"]
+                if request.perspective == "researcher":
+                    initial_commit = next((c for c in reversed(commits) if "engine_initial" in c["record_json"]), None)
+                    initial = initial_commit["record_json"]["engine_initial"] if initial_commit else None
+                    states = self.rows("state", source, request.view, end_us=request.time_us, through_commit_seq=seq)
+                    states = [s for s in states if request.phase is None or s["sim_time_us"] < request.time_us or s["phase"] <= request.phase]
+                    if states:
+                        row = states[-1]
+                        item["observation"] = row
+                        if row["base_state_id"]:
+                            item["reason"] = "Delta state codec is unavailable"
+                        elif row["kind"] in {"engine_snapshot", "json"}:
+                            item["state"] = self.json_artifact(row["artifact_id"], request.view)
+                    elif initial is not None and initial_commit is not None:
+                        item["state"] = initial
+                        item["observation"] = {k: initial_commit[k] for k in ("run_id", "seq", "sim_time_us", "phase")}
+                    item["models"] = self.rows("models", source, request.view, through_commit_seq=seq)
+                else:
+                    kind = "agent_view" if request.perspective == "agent" else "monitor_view"
+                    recorded = self.rows("state", source, request.view, through_commit_seq=seq, end_us=request.time_us,
+                                         filters={"kind": kind, "subject_id": request.subject_id})
+                    recorded = [r for r in recorded if request.phase is None or r["sim_time_us"] < request.time_us or r["phase"] <= request.phase]
+                    if recorded and not recorded[-1]["base_state_id"]:
+                        item["state"] = self.json_artifact(recorded[-1]["artifact_id"], request.view)
+                        item["observation"] = recorded[-1]
+                    candidates = []
+                    for owner, cutoff in segments:
+                        if owner == source:
+                            cutoff = min(cutoff, seq)
+                        for event in self.rows("events", owner, request.view, end_us=request.time_us, through_commit_seq=cutoff, filters={"type": "core.decided"}):
+                            if request.phase is not None and event["sim_time_us"] == request.time_us and event["phase"] > request.phase:
+                                continue
+                            batch = fields(fields(event["payload_json"].get("engine_event")).get("payload"))
+                            for view in batch.get("views", {}).get("tuple", []):
+                                if kind == "agent_view" and fields(view).get("actor_id") == request.subject_id:
+                                    candidates.append((event, view))
+                        if owner == source:
+                            break
+                    if candidates and (not recorded or candidates[-1][0]["sim_time_us"] >= recorded[-1]["sim_time_us"]):
+                        event, item["state"] = candidates[-1]
+                        item["observation"] = {k: event[k] for k in ("id", "run_id", "sim_time_us", "phase", "commit_seq")}
+            if item["state"] is not None:
+                item.update(availability="available", reason=None)
+            result.append(item)
+        return self.envelope(result, request.view)
+
+    def json_artifact(self, id, view):
+        try:
+            def invalid(value):
+                raise ValueError("Nonfinite JSON")
+            return json.loads(self.store.read_view_artifact(id, view), parse_constant=invalid)
+        except (ValueError, UnicodeError):
+            raise IntegrityError("Recorded JSON artifact is malformed") from None
+
+    def market_samples(self, run_id, view):
+        states = self.rows("state", run_id, view, filters={"kind": "engine_snapshot"})
+        if not states:
+            return [], None
+        record = states[-1]
+        snapshot = self.json_artifact(record["artifact_id"], view)
+        domain = fields(snapshot).get("state", {})
+        if domain.get("type") != "quorum.packs.market.types.MarketState" or domain.get("version") != 1:
+            return [], None
+        samples = fields(domain).get("samples", {}).get("tuple", [])
+        if any(p.get("type") != "quorum.packs.market.types.PriceSample" or p.get("version") != 1 for p in samples):
+            raise IntegrityError("Malformed market sample codec")
+        return [fields(p) for p in samples], record
+
+    def descriptors(self, run_id: str, view: ReadView) -> dict[str, Any]:
+        metrics = self.rows("metrics", run_id, view)
+        samples, _ = self.market_samples(run_id, view)
+        series = [{"key": m["metric_key"], "label": m["metric_key"]} for m in metrics if m["series_artifact_id"]]
+        series += [{"key": f"market.{field}:{symbol}", "label": f"{symbol} · {field}"}
+                   for symbol in sorted({p["symbol"] for p in samples}) for field in ("price", "volume")]
+        return self.envelope({"series": series, "state_kinds": ["engine_snapshot", "json"],
+                              "restore": False, "restore_reason": "Checkpoint execution restore is not implemented",
+                              "renderer": "recorded-json-v1", "series_codec": "quorum.metric-series.v1"}, view)
+
+    def diff(self, request: DiffRequest) -> dict[str, Any]:
+        if request.baseline_id == request.treatment_id:
+            raise InvalidQuery("Select two distinct runs")
+        if request.end_us is not None and request.end_us < request.start_us:
+            raise InvalidQuery("Invalid comparison time range")
+        runs = [self.explorer.run(id, request.view)["data"] for id in (request.baseline_id, request.treatment_id)]
+        warnings = [f"Different {key}" for key in ("episode_id", "continuation_seed", "horizon", "code_fingerprint", "models_json") if runs[0][key] != runs[1][key]]
+        experiments = [self.store.get_experiment(r["experiment_id"]) for r in runs]
+        warnings += [f"Different {key}" for key in ("scenario", "scenario_version") if experiments[0][key] != experiments[1][key]]
+        histories = [self.history("events", r["id"], request.view, start_us=request.start_us, end_us=request.end_us) for r in runs]
+        groups = []
+        for rows in histories:
+            grouped = defaultdict(list)
+            for row in rows:
+                grouped[(row["sim_time_us"], row["phase"], row["type"], row.get("actor_id") or "")].append(row)
+            groups.append(grouped)
+        differences = []
+        first_observation, first_action = None, None
+        for key in sorted(groups[0].keys() | groups[1].keys()):
+            left, right = (g.get(key, []) for g in groups)
+            if [semantic(e["payload_json"]) for e in left] != [semantic(e["payload_json"]) for e in right] or len(left) != len(right):
+                differences.append({"sim_time_us": key[0], "phase": key[1], "type": key[2], "actor_id": key[3],
+                                    "baseline": left, "treatment": right, "unmatched": not left or not right})
+                if key[2] == "core.decided":
+                    for category in ("views", "requests"):
+                        values = [[semantic(fields(fields(e["payload_json"].get("engine_event")).get("payload")).get(category)) for e in side] for side in (left, right)]
+                        if values[0] != values[1]:
+                            if category == "views" and first_observation is None:
+                                first_observation = differences[-1]
+                            if category == "requests" and first_action is None:
+                                first_action = differences[-1]
+        metrics = [self.rows("metrics", r["id"], request.view) for r in runs]
+        snapshots = []
+        for run in runs:
+            state_values = {}
+            for row in self.history("state", run["id"], request.view, start_us=request.start_us, end_us=request.end_us):
+                if row["kind"] in {"engine_snapshot", "json"} and not row["base_state_id"]:
+                    value = self.json_artifact(row["artifact_id"], request.view)
+                    state_values[(row["sim_time_us"], row["phase"], row["kind"], row["subject_id"] or "")] = (row, fields(value).get("state") if row["kind"] == "engine_snapshot" else value)
+            snapshots.append(state_values)
+        first_state = None
+        for key in sorted(snapshots[0].keys() & snapshots[1].keys()):
+            a_state, b_state = (s[key] for s in snapshots)
+            if a_state[1] != b_state[1]:
+                first_state = {"sim_time_us": key[0], "phase": key[1], "baseline": a_state[0], "treatment": b_state[0]}
+                break
+        paired = []
+        for key in sorted({m["metric_key"] for rows in metrics for m in rows}):
+            sides = [[m for m in rows if m["metric_key"] == key] for rows in metrics]
+            a, b = (rows[0] if len(rows) == 1 else None for rows in sides)
+            compatible = bool(a and b and all(a[k] == b[k] for k in ("definition_id", "parameters_json", "scope_json", "horizon_json")))
+            numeric = a is not None and b is not None and compatible and not a["missing_reason"] and not b["missing_reason"] and all(type(m["value_json"]) in (int, float) for m in (a, b))
+            paired.append({"metric_key": key, "baseline": a, "treatment": b, "compatible": compatible,
+                           "difference": b["value_json"] - a["value_json"] if a is not None and b is not None and numeric and not warnings else None})
+        return self.envelope({"baseline": runs[0], "treatment": runs[1], "warnings": warnings, "metrics": paired,
+                              "first_divergence": differences[0] if differences else None, "differences": differences,
+                              "first_observation_difference": first_observation, "first_action_difference": first_action,
+                              "first_state_difference": first_state,
+                              "state_divergence": "Unavailable between recorded snapshots; state hashes include engine bookkeeping and are not domain-state differences.",
+                              "config_equal": runs[0]["config_json"] == runs[1]["config_json"],
+                              "interpretation": "Descriptive recorded-event groups, aligned by simulation time/phase/type/actor; no causal or statistical claim. Events are not matched by ordinal across runs."}, request.view)
+
+    def series(self, run_id: str, view: ReadView, metric_key: str, start_us: int = 0,
+               end_us: int | None = None, points: int = 500, exact: bool = False) -> dict[str, Any]:
+        if points > self.limits["max_points"] or points < 2 or end_us is not None and end_us < start_us:
+            raise InvalidQuery("Invalid series range or point budget")
+        metrics = self.rows("metrics", run_id, view, filters={"metric_key": metric_key})
+        definition = None
+        if metric_key.startswith(("market.price:", "market.volume:")):
+            field, symbol = metric_key.split(":", 1)
+            field = field.split(".")[1]
+            samples, source = self.market_samples(run_id, view)
+            if source is None:
+                return self.envelope({"availability": "unavailable", "reason": "No recorded market samples", "points": []}, view)
+            metric = {"metric_key": metric_key, "source_commit_seq": source["commit_seq"], "artifact_id": source["artifact_id"]}
+            definition = {"units": "minor currency units" if field == "price" else "shares", "direction": "neutral", "version": "1"}
+            data = {"codec": "quorum.metric-series.v1", "points": [{"time_us": p["time_us"], "value": p[field]} for p in samples if p["symbol"] == symbol]}
+        elif len(metrics) == 1 and metrics[0]["series_artifact_id"]:
+            metric = metrics[0]
+            data = self.json_artifact(metric["series_artifact_id"], view)
+        else:
+            return self.envelope({"availability": "unavailable", "reason": "No uniquely bound recorded series", "points": []}, view)
+        if not isinstance(data, dict) or data.get("codec") != "quorum.metric-series.v1":
+            raise UnsupportedCapability("Unregistered metric series codec")
+        rows = data.get("points")
+        if not isinstance(rows, list) or any(not isinstance(p, dict) or set(p) != {"time_us", "value"} or type(p["time_us"]) is not int or p["time_us"] < 0 or type(p["value"]) not in (int, float) or not math.isfinite(p["value"]) for p in rows):
+            raise IntegrityError("Malformed metric series")
+        if any(a["time_us"] >= b["time_us"] for a, b in zip(rows, rows[1:])):
+            raise IntegrityError("Series times must increase")
+        rows = [p for p in rows if p["time_us"] >= start_us and (end_us is None or p["time_us"] <= end_us)]
+        count = len(rows)
+        if exact and count > points:
+            raise InvalidQuery("Exact series exceeds point budget; narrow the range")
+        if count > points:
+            rows = [rows[i * (count - 1) // (points - 1)] for i in range(points)]
+        definition = definition or self.store.get_metric_definitions([metric["definition_id"]])[0]
+        return self.envelope({"availability": "available", "metric": metric, "definition": definition, "points": rows,
+                              "original_count": count, "returned_count": len(rows), "method": "none" if count == len(rows) else "uniform-index-endpoints"}, view)

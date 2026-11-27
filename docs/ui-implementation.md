@@ -22,3 +22,16 @@ Added `ExplorerService`, authenticated FastAPI routes, typed query DTOs/OpenAPI,
 ## Phase 3
 
 Implemented a bundled responsive browser explorer with in-memory authentication, experiment navigation, global server-side filters, paginated run/evidence lists, metric definitions, safe downloads and lineage. Sweep 1 exercised actual-engine recordings through both HTTP servers, login, filtering, download, stale-view recovery and narrow screens (13 browser/HTTP checks passed). Sweep 2 tested rapid selection changes and hostile recorded names, fixed stale detail/pagination races and corrected long-name button wrapping and microsecond labels. All four expanded browser workflows passed on PostgreSQL/MinIO and files; each live harness also passed 13 migration tests. Desktop/mobile screenshots were visually inspected and retained under `data/ui-evidence`.
+
+## Remaining delivery stages (in progress)
+
+- 4A: pinned inherited timelines, recorded state/view inspection, metric series and descriptive comparison services/HTTP. Gate: file and live PostgreSQL/MinIO fixtures for cutoffs, missingness, incompatible runs, exact values, bounds and stale views; two bug sweeps.
+- 4B: synchronized browser timeline, state/model inspector, charts and explicit baseline comparison. Gate: real-engine browser workflows on both stores, narrow-screen/keyboard checks and two bug sweeps.
+- 5: YAML-configured CLI server/process lifecycle with `.env` secrets. Gate: startup, status, shutdown, invalid configuration and secret-handling checks; two bug sweeps.
+- Final: system correctness and adversarial sweeps, regression/integration/browser checks, documentation and publication. Saved statistical analyses, mutation controls and executable forks remain outside this read-only delivery.
+
+### 4A evidence
+
+Implemented inherited segment pagination, pinned time/phase/commit inspection, recorded agent/monitor perspectives, explicit snapshot availability, descriptive event/config/metric comparison and first recorded observation/action/snapshot differences. Added trusted run-scoped descriptors, exact/downsampled series and registered market price/volume sample decoding. Sweep 1 checked inherited cutoffs, future-state exclusion, missing/failed data and actual observation timestamps; fixed old initial-snapshot labeling. Sweep 2 checked malformed cursors/JSON, finite series, exact-point budgets, distinct selections, incompatible metrics and unmatched suffixes. Added exact commit selection to avoid mixing same-time transitions. No engine execution or provider calls are used by inspection.
+
+Gates: combined backend/API tests passed 35 cases; final expanded inspection tests passed 16 cases on file and live PostgreSQL/MinIO; each disposable-service harness passed 13 migration tests. A redundant sandbox-only run stalled and was stopped; the completed external harness supplies the gate evidence. Scoped Ruff and mypy passed. Tests record explicit unsupported intermediate state instead of inventing reconstruction. Concurrent Bedrock work is outside this change.

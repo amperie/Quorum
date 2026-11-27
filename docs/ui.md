@@ -377,6 +377,16 @@ Documentation-only changes do not require executing the simulation suite. Implem
 
 ## 10. Open implementation decisions
 
+### Read-only implementation contracts
+
+The bundled client uses `POST /inspection` with a revision-pinned `view`, one or two `run_ids`, decimal-string `time_us`, optional `phase` and exact `through_commits` boundaries. Researcher snapshots, recorded agent views and monitor views are distinct perspectives; this is a display selection inside the authenticated researcher session, not an access-role grant. The response labels requested and actual observation boundaries. Existing engine recordings contain initial/final world snapshots and decision-time agent views; intermediate world state is not reconstructed by executing the engine.
+
+`GET /runs/{id}/timeline` assembles inherited segments and clips each parent at its recorded fork cutoff. Cursors bind the entire query and read view. `POST /comparisons/diff` is the bounded descriptive subset of W16, brought forward into the read-only phase. It groups events by simulation time, phase, type and actor, retaining unmatched groups and source identities. It reports observed observation/action differences and differences at matching recorded snapshot times, never the unobserved moment of state divergence. It rejects work exceeding `storage.query.max_event_range` rather than silently truncating a first-divergence result. Final scalar outcomes remain explicitly full-run values, independent of the time selection. Incompatible definitions/horizons/provenance suppress numeric deltas.
+
+W13 is exposed as `GET /runs/{id}/views?view=...`: a run-scoped trusted descriptor prevents suggesting codecs or series absent from that recording. `GET /runs/{id}/metric-series` supports bound `quorum.metric-series.v1` JSON (`codec`, ordered `points` containing `time_us` and finite `value`). Registered market snapshot v1 samples also expose price and volume by symbol, with the source artifact/commit and explicit units. Uniform index sampling preserves endpoints and reports original/returned counts; `exact=true` never downsamples and fails if its requested range exceeds the point budget. These curves are not the horizon-averaged primary harm metric. Unknown codecs are unsupported; malformed supported data is an integrity error.
+
+All these paths use public storage APIs with the same strict revision consistency on files and PostgreSQL/MinIO. No browser-provided executable renderer or model call is used. Saved estimators, execution, and lifecycle mutations remain later phases.
+
 - Frontend, charting, graph rendering, and deployment choices.
 - HTTP framework, hosting/authentication integration and concrete typed DTO implementation. The route and ownership plan above is the baseline; document deviations here rather than starting a separate competing API spec.
 - Exact state/series codecs, chunk/index format, and read-view token encoding. Query requirements and layer ownership are fixed above.

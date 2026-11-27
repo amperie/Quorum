@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from quorum.services.explorer import ExplorerService
+from quorum.services.inspection import DiffRequest, InspectionRequest, InspectionService
 from quorum.storage.errors import (
     AccessDenied,
     Conflict,
@@ -33,7 +34,15 @@ from quorum.storage.queries import (
     ViewRequest,
 )
 
-from .models import DiscoveryParams, Envelope, EvidenceParams, LineageParams, ViewParams, wire
+from .models import (
+    DiscoveryParams,
+    Envelope,
+    EvidenceParams,
+    LineageParams,
+    SeriesParams,
+    ViewParams,
+    wire,
+)
 
 
 class BodyLimit:
@@ -110,6 +119,25 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return JSONResponse(data)
 
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(authenticate)], default_response_class=JSONResponse)
+    inspector = InspectionService(service)
+
+    @api.post("/inspection", response_model=Envelope)
+    def inspection(request: InspectionRequest) -> Response:
+        return respond(inspector.inspect(request))
+
+    @api.post("/comparisons/diff", response_model=Envelope)
+    def comparison(request: DiffRequest) -> Response:
+        return respond(inspector.diff(request))
+
+    @api.get("/runs/{run_id}/metric-series", response_model=Envelope)
+    def metric_series(run_id: str, params: Annotated[SeriesParams, Query()]) -> Response:
+        values = params.model_dump()
+        values["view"] = ReadView.model_validate_json(params.view)
+        return respond(inspector.series(run_id, **values))
+
+    @api.get("/runs/{run_id}/views", response_model=Envelope)
+    def views(run_id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        return respond(inspector.descriptors(run_id, ReadView.model_validate_json(params.view)))
 
     @api.get("/context", response_model=Envelope)
     def context() -> Response:
@@ -167,7 +195,8 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         values = params.model_dump()
         values.update(view=json.loads(values["view"]), filters=json.loads(values["filters"]))
         selected = {"timeline": "events", "model-calls": "models"}.get(kind, kind)
-        return respond(service.evidence(EvidenceQuery.model_validate({"kind": selected, "run_id": run_id, **values})))
+        request = EvidenceQuery.model_validate({"kind": selected, "run_id": run_id, **values})
+        return respond(inspector.timeline(request) if kind == "timeline" else service.evidence(request))
 
     @api.get("/{kind}", response_model=Envelope)
     def discovery(kind: Literal["experiments", "runs"], params: Annotated[DiscoveryParams, Query()]) -> Response:
