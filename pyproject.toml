@@ -56,3 +56,7 @@ warn_return_any = false
 [[tool.mypy.overrides]]
 module = ["boto3.*", "botocore.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["quorum.storage_cli"]
+disallow_untyped_calls = false

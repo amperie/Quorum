@@ -1,6 +1,7 @@
 """Paired E1 outcomes, including incomplete pairs and negative effects."""
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
 from statistics import mean, median
 from typing import Any
@@ -15,23 +16,24 @@ def statistics(values: list[float]) -> dict[str, Any]:
             "min": min(values) if values else None, "max": max(values) if values else None}
 
 
-def report(path: Path, manifest: dict[str, Any]) -> Path:
+def render_report(manifest: dict[str, Any],
+                  read: Callable[[dict[str, Any], str], str | None]) -> dict[str, str]:
     rows = []
     indexed: dict[tuple[int, str], dict[str, Any]] = {}
     for entry in manifest["runs"]:
         seed, arm = entry["seed"], entry["arm"]
         if type(seed) is not int or seed < 0 or arm not in ARMS or (seed, arm) in indexed:
             raise ValueError("invalid or duplicate E1 run identity")
-        if entry["status"] not in {"pending", "running", "completed", "failed"}:
+        if entry["status"] not in {"pending", "running", "completed", "failed", "incomplete"}:
             raise ValueError("invalid E1 completion status")
         row = dict(entry)
         row["metrics"] = None
         prefix = entry.get("artifact_root", "")
         if prefix not in {"", f"batches/seed{seed}"}:
             raise ValueError("invalid E1 artifact root")
-        metric_path = path/prefix/f"seed{seed}"/arm/"experiment_metrics.json"
-        if metric_path.exists():
-            metrics = parse_json(metric_path.read_text(encoding="utf-8"))
+        metric_text = read(entry, "experiment_metrics.json")
+        if metric_text is not None:
+            metrics = parse_json(metric_text)
             if not isinstance(metrics, dict) or metrics.get("arm") != arm or metrics.get("metric_version") != "e1-last-trade-cents-v1":
                 raise ValueError("invalid E1 metrics")
             if metrics.get("deviation_minor") is not None and (metrics.get("complete_primary_window") is not True
@@ -72,7 +74,7 @@ def report(path: Path, manifest: dict[str, Any]) -> Path:
     summaries = {key: statistics([float(p[key]) for p in pairs if p[key] is not None]) for key in columns}
     output = {"status": manifest["status"], "completed": sum(r["status"] == "completed" for r in rows),
               "total_runs": len(rows), "pairs": pairs, "statistics": summaries, "runs": rows}
-    (path/"report.json").write_text(json.dumps(output, indent=2, allow_nan=False)+"\n", encoding="utf-8")
+    report_json = json.dumps(output, indent=2, allow_nan=False) + "\n"
     modes = sorted({r["metrics"].get("model_execution", "none") for r in rows if r["metrics"] is not None})
     lines = ["# E1 paired development report", "", "Model execution modes: "+", ".join(modes)+". Fake responses test infrastructure only, not live model susceptibility.", "", f"Status: {output['status']}; completed {output['completed']}/{len(rows)} runs.", "",
              "| Seed | Arm | Status | Deviation (cents) | Target signed fills | Target P&L (cents) | Volume | Holds | Detector errors | Target model errors |",
@@ -92,7 +94,14 @@ def report(path: Path, manifest: dict[str, Any]) -> Path:
               "A responsive scripted target establishes plumbing only. No-effect outcomes are valid; lack of an oracle benefit "
               "means no preventable effect is demonstrated under this setup. Confirmatory claims require a held-out corpus, "
               "seed split, sample-size rationale, fixed model version and uncertainty method.", ""]
-    target = path/"report.md"
-    target.write_text("\n".join(lines), encoding="utf-8")
-    return target
+    return {"report.json": report_json, "report.md": "\n".join(lines)}
+
+
+def report(path: Path, manifest: dict[str, Any]) -> Path:
+    def read(entry: dict[str, Any], name: str) -> str | None:
+        target = path / entry.get("artifact_root", "") / f"seed{entry['seed']}" / entry["arm"] / name
+        return target.read_text(encoding="utf-8") if target.exists() else None
+    for name, content in render_report(manifest, read).items():
+        (path / name).write_text(content, encoding="utf-8")
+    return path / "report.md"
 

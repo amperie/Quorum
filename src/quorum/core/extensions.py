@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from importlib import import_module
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -50,6 +51,18 @@ class ScenarioPlugin(ABC):
 
     def report(self, path: Path, manifest: dict[str, Any]) -> Path:
         raise ValueError("scenario does not provide an experiment report")
+
+    def report_data(self, manifest: dict[str, Any],
+                    read: Callable[[dict[str, Any], str], str | None]) -> dict[str, str]:
+        """Storage-neutral report projection; readers expose logical artifact names only."""
+        import json
+
+        from quorum.core.models import parse_json
+        rows = []
+        for entry in manifest["runs"]:
+            metrics = read(entry, "metrics.json")
+            rows.append({**entry, "metrics": parse_json(metrics) if metrics is not None else None})
+        return {"report.json": json.dumps({**manifest, "runs": rows}, sort_keys=True, allow_nan=False) + "\n"}
 
     def analyze(self, name: str, config: RunConfig, output: Path, execute: RunExecutor) -> Path:
         raise ValueError(f"{config.scenario} does not provide analysis {name!r}")

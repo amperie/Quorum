@@ -1,4 +1,5 @@
 """Pack-owned construction and optional experiment capabilities."""
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from quorum.experiments.e1.config import ARMS
 from quorum.experiments.e1.config import validate as validate_e1
 from quorum.experiments.e1.factory import build as build_e1
 from quorum.experiments.e1.metrics import evaluate as evaluate_e1
+from quorum.experiments.e1.report import render_report
 from quorum.experiments.e1.report import report as report_e1
 from quorum.experiments.e1.scenario import State as E1State
 from quorum.packs.market.artifacts import artifacts as market_artifacts
@@ -46,3 +48,7 @@ class E1Plugin(ScenarioPlugin):
 
     def report(self, path: Path, manifest: dict[str, Any]) -> Path:
         return report_e1(path, manifest)
+
+    def report_data(self, manifest: dict[str, Any],
+                    read: Callable[[dict[str, Any], str], str | None]) -> dict[str, str]:
+        return render_report(manifest, read)

@@ -4,6 +4,18 @@ The runner, UI, and analysis code depend on `StorageBackend` and typed models. S
 
 ## File mode
 
+The existing engine, toy/market packs, and E1 experiments use the backend through these commands. Run and experiment commands return stored UUIDs for subsequent replay/report operations:
+
+```powershell
+uv run quorum store validate --config configs/toy.yaml --storage-config config.yaml
+uv run quorum store run --config configs/toy.yaml --storage-config config.yaml
+uv run quorum store replay --run <run-uuid> --storage-config config.yaml
+uv run quorum store experiment --config configs/e1/e1_scripted.yaml --seeds 0:1 --storage-config config.yaml
+uv run quorum store report --experiment <experiment-uuid> --storage-config config.yaml
+```
+
+Use `uv run --extra postgres` for the remote backend. Validation is offline and creates no store. Scientific YAML is separate from storage YAML; legacy `engine.recording_path` is excluded from stored scientific configuration. The existing `quorum run/replay/experiment/report` directory-based commands remain explicit compatibility paths for older recordings. New backend recording does not dual-write those legacy journals.
+
 `storage.backend: file` is the default. `uv sync` installs the local dependencies; it does not require PostgreSQL or S3 clients. The configured root is resolved relative to YAML. The backend is single-host and serializes writes across processes.
 
 ```python

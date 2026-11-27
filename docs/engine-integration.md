@@ -48,3 +48,9 @@ Consolidation sweep 1 checked upstream history, missing local work, merge confli
 ## Phase 4 — Exact backend replay
 
 `EngineReplay` reconstructs the original engine from stored scientific configuration and recorded model responses, then uses its existing `ReplayVerifier` for every commit. Sweep 1 tested provider-free replay and corrupted/missing commits, calls, event projections, and artifacts. Sweep 2 checked code/runtime provenance, initialization, engine-to-storage event projection agreement, and reproducible failed runs. Fourteen combined replay/recording/architecture tests passed; lint and type checks pass. Incomplete runs fail explicitly with their last durable boundary.
+
+## Phase 5 — CLI, experiments, and reports
+
+`quorum store` is the composition root: it reads scientific YAML separately from storage YAML, selects the backend once, and injects it into run/replay/experiment services. Legacy directory commands remain for existing recordings. `EngineExperiments` persists expected arms before execution, builds fresh existing engines per arm, and retains failed/missing outcomes. Scenario extensions now have a logical-artifact-reader report interface. E1's existing report calculations are shared by legacy and backend paths, with no new scoring implementation.
+
+Sweep 1 checked CLI validation without storage side effects, paired isolation, exact replay, and report equivalence. Sweep 2 injected an arm failure, checked missing completed outputs, and made interrupted-experiment reports read current run statuses. The gate passed 57 new and original extension/experiment/E1 tests; lint and type checks pass.

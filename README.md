@@ -1,6 +1,6 @@
 # Quorum
 
-This is the consolidated repository for the existing engine, market pack, E1 experiments, and the file/PostgreSQL–MinIO storage implementation. Use `E:\Programming\agent_swarm\Quorum` as the working checkout. Storage lives in `src/quorum/storage`, application services in `src/quorum/services`, and migration administration in `db`. See [storage usage](docs/storage-usage.md) and [consolidation/integration status](docs/engine-integration.md). The storage API is implemented; wiring the existing engine recorder to it is still pending.
+This is the consolidated repository for the existing engine, market pack, E1 experiments, and the file/PostgreSQL–MinIO storage implementation. Use `E:\Programming\agent_swarm\Quorum` as the working checkout. Storage lives in `src/quorum/storage`, application services in `src/quorum/services`, and migration administration in `db`. The existing engine uses the backend API through `quorum store` commands; legacy directory commands remain compatible. See [storage usage](docs/storage-usage.md) and [consolidation/integration evidence](docs/engine-integration.md).
 
 Quorum is a deterministic agent simulation framework with a synthetic stock-market pack and E1, a controlled rumor/intervention experiment.
 

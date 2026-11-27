@@ -21,8 +21,13 @@ from quorum.runner import (
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(argv) if argv is not None else sys.argv[1:]
+    if arguments and arguments[0] == "store":
+        from quorum.storage_cli import main as storage_main
+        return storage_main(arguments[1:])
     parser = argparse.ArgumentParser(prog="quorum")
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("store", help="Run, replay and report through the configured storage API")
     for name in ("validate", "run", "experiment", "sensitivity", "analyze"):
         command = sub.add_parser(name)
         command.add_argument("--config", type=Path, required=True)
