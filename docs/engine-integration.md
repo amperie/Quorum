@@ -20,3 +20,7 @@ Implementation evidence is appended after each phase's gate passes.
 ### Phase 1
 
 Implemented strict contracts, canonical serialization, scheduler, counter-based versioned randomness, toy YAML, and offline validation CLI. Sweep 1 checked numeric/config validation and scheduling boundaries. Sweep 2 checked snapshot isolation, duplicate restored identities, deterministic ties, and independent random streams; restored queue identities now fail closed. Four contract tests passed, including 100 equal-time events and subprocess CLI validation. The existing module-based repository layout is retained.
+
+### Phase 2
+
+Implemented isolated state/queue candidates, initialization commits, canonical engine records, storage translation, and explicit retry of an already-prepared transition. Sweep 1 injected handler, invariant, scheduler, and lost-acknowledgement failures; committed state and queue remain unchanged until acknowledgement, and retry does not reexecute domain code. Sweep 2 checked mutable handler inputs, half-open horizons, same-time cycles, and non-success receipts; fixed publication on a pending receipt and copied plugin inputs. The phase gate passed 29 engine/recording/storage/adapter tests.
