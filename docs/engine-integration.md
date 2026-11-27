@@ -40,3 +40,7 @@ Consolidation sweep 1 checked upstream history, missing local work, merge confli
 ## Phase 2 — Existing recording hooks
 
 `BackendRecorder` implements the existing engine's commit sink and model gateway record sink using public backend calls. It records an initial boundary, exact codec-encoded engine commits, and model evidence before consumption. Sweep 1 injected failed writes and lost commit acknowledgements; the engine's state/queue remain unpublished until a successful receipt. Sweep 2 checked lost model acknowledgements, repeated request identity, and visibility: providers are not called again on storage retries and raw events containing private views are researcher-only. The gate passed 45 recorder, original engine/model, and architecture tests. No existing engine mechanism was replaced.
+
+## Phase 3 — Run lifecycle
+
+`EngineRuns` resolves existing plugins, separates scientific config from legacy output paths, creates run ownership, records manifests, preserves plugin artifact exports, and finalizes metrics/status only after required outputs exist. Sweep 1 checked exact original toy hashes, result values, failed runs, and metric definition reuse across service instances. Sweep 2 injected required-artifact/storage failures and checked media types; incomplete recording is never labeled completed. Ten combined lifecycle/recording/architecture tests passed; lint and type checks pass. Existing legacy runner behavior is unchanged.

@@ -57,9 +57,11 @@ class BackendRecorder:
                     raise
 
     def artifact(self, name, content, *, kind="engine_record", dependencies=()):
+        media_type = {"json": "application/json", "jsonl": "application/x-ndjson",
+                      "csv": "text/csv", "md": "text/markdown"}.get(name.rsplit(".", 1)[-1], "application/octet-stream")
         spec = ArtifactSpec(id=self.identity("artifact:" + name), created_at=self.created_at,
                             owner=Owner(kind="run", id=self.run_id), logical_name=name, kind=kind,
-                            media_type="application/json", dependencies=list(dependencies))
+                            media_type=media_type, dependencies=list(dependencies))
         self._write(lambda: self.storage.put_artifact(spec, content, key=f"{self.run_id}:artifact:{name}"))
         return spec.id
 
