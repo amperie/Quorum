@@ -6,8 +6,6 @@ from typing import Literal
 from quorum.core.contracts import AgentView, DecisionContext, Proposal, Record
 from quorum.core.models import (
     AdapterResponse,
-    FakeAdapter,
-    HTTPChatAdapter,
     ModelAdapter,
     ModelGateway,
     ModelRequest,
@@ -132,8 +130,7 @@ class Adapters:
     def __init__(self, configurations: dict[str, MarketModelConfig]) -> None:
         self.configurations = configurations
         self.adapters: dict[str, ModelAdapter] = {
-            key: HTTPChatAdapter(m.endpoint or "", m.api_key_env) if m.live else
-                 FakeAdapter(AdapterResponse(text=m.fake_response, model_version=m.model))
+            key: m.adapter()
             for key, m in configurations.items()}
 
     def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse:

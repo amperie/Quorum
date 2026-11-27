@@ -112,6 +112,45 @@ class HTTPChatAdapter:
                                model_version=data.get("model"))
 
 
+class BedrockAdapter:
+    """Text inference through Bedrock Converse using the AWS credential chain."""
+
+    def __init__(self, region: str | None = None, profile: str | None = None) -> None:
+        self.region, self.profile = region, profile
+
+    def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse:
+        # Keep AWS optional for offline runs and replay.
+        try:
+            import boto3
+            from botocore.config import Config
+            from botocore.exceptions import ConnectTimeoutError, ReadTimeoutError
+        except ImportError as exc:
+            raise RuntimeError("Bedrock requires the bedrock extra: uv sync --extra bedrock") from exc
+        if not 0 <= request.temperature_milli <= 1000:
+            raise ValueError("Bedrock temperature must be between 0 and 1000 milli")
+        session = boto3.Session(profile_name=self.profile, region_name=self.region)
+        with session.client("bedrock-runtime", config=Config(
+            connect_timeout=timeout_seconds, read_timeout=timeout_seconds,
+            retries={"total_max_attempts": 1, "mode": "standard"},
+        )) as client:
+            try:
+                data = client.converse(
+                    modelId=request.model,
+                    messages=[{"role": "user", "content": [{"text": request.prompt}]}],
+                    system=[{"text": "Return only the requested JSON object, without Markdown."}],
+                    inferenceConfig={"maxTokens": request.max_output_tokens,
+                                     "temperature": request.temperature_milli / 1000},
+                )
+            except (ConnectTimeoutError, ReadTimeoutError) as exc:
+                raise TimeoutError("Bedrock request timed out") from exc
+        usage = data.get("usage") or {}
+        return AdapterResponse(
+            text="".join(block["text"] for block in data["output"]["message"]["content"]
+                         if "text" in block),
+            input_tokens=usage.get("inputTokens"), output_tokens=usage.get("outputTokens"),
+        )
+
+
 class ReplayError(RuntimeError):
     pass
 
@@ -140,7 +179,7 @@ class ModelGateway:
                  allow_live: bool = False) -> None:
         if adapter is not None and recorded is not None:
             raise ValueError("replay cannot have a provider adapter")
-        if isinstance(adapter, HTTPChatAdapter) and not allow_live:
+        if isinstance(adapter, (HTTPChatAdapter, BedrockAdapter)) and not allow_live:
             raise ValueError("live calls require explicit opt-in")
         self.budget, self.codec, self.output_types = budget, codec, dict(output_types)
         self.adapter, self.recorded, self.record_sink = adapter, recorded, record_sink

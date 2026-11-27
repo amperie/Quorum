@@ -4,6 +4,7 @@ from typing import Annotated, Literal, Self
 from pydantic import Field, model_validator
 
 from quorum.core.config import Identifier, NonnegativeInt, PositiveInt, StrictConfig
+from quorum.core.models import ModelAdapter
 
 
 class InstrumentConfig(StrictConfig):
@@ -139,6 +140,8 @@ class MarketModelConfig(StrictConfig):
     live: bool = False
     endpoint: str | None = None
     api_key_env: str = "OPENAI_API_KEY"
+    aws_region: str | None = Field(default=None, min_length=1)
+    aws_profile: str | None = Field(default=None, min_length=1)
     fake_response: str = '{"action":"hold"}'
     input_token_limit: PositiveInt = 4096
     max_output_tokens: PositiveInt = 128
@@ -149,11 +152,25 @@ class MarketModelConfig(StrictConfig):
             raise ValueError("provider and model must be explicit nonblank values")
         if self.live and not {"provider", "model"} <= self.model_fields_set:
             raise ValueError("live calls require explicitly configured provider and model")
-        if self.live and (self.provider == "fake" or not self.endpoint or not self.endpoint.startswith("https://") or not self.api_key_env):
+        if self.provider == "bedrock":
+            if not self.live or self.endpoint is not None:
+                raise ValueError("Bedrock requires live opt-in and no custom endpoint")
+        elif self.live and (self.provider == "fake" or not self.endpoint or not self.endpoint.startswith("https://") or not self.api_key_env):
             raise ValueError("live model requires provider, HTTPS endpoint and credential environment name")
+        if self.provider != "bedrock" and (self.aws_region is not None or self.aws_profile is not None):
+            raise ValueError("AWS region/profile require provider bedrock")
         if not self.live and (self.provider != "fake" or self.endpoint is not None):
             raise ValueError("non-fake providers require explicit live opt-in")
         return self
+
+    def adapter(self) -> "ModelAdapter":
+        from quorum.core.models import AdapterResponse, BedrockAdapter, FakeAdapter, HTTPChatAdapter
+
+        if not self.live:
+            return FakeAdapter(AdapterResponse(text=self.fake_response, model_version=self.model))
+        if self.provider == "bedrock":
+            return BedrockAdapter(self.aws_region, self.aws_profile)
+        return HTTPChatAdapter(self.endpoint or "", self.api_key_env)
 
 
 class MarketConfig(StrictConfig):

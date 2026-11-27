@@ -8,9 +8,6 @@ from quorum.core.config import RunConfig
 from quorum.core.engine import Engine
 from quorum.core.extensions import RunExecutor, ScenarioPlugin
 from quorum.core.models import (
-    AdapterResponse,
-    FakeAdapter,
-    HTTPChatAdapter,
     ModelCallRecord,
     ModelGateway,
 )
@@ -46,9 +43,8 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
     if any(a.policy == "model" for a in config.actors):
         m = params.models
         models = ModelGateway(config.engine.model_budget, registry.codec, {"market_decision": MarketDecision},
-            recorded=recorded, allow_live=m.live, adapter=None if recorded is not None else (
-                HTTPChatAdapter(m.endpoint or "", m.api_key_env) if m.live else FakeAdapter(
-                    AdapterResponse(text=m.fake_response, model_version=m.model))))
+            recorded=recorded, allow_live=m.live,
+            adapter=None if recorded is not None else m.adapter())
     elif recorded:
         raise ValueError("recorded model calls without a configured model policy")
     return Engine(config.engine, registry, "market",

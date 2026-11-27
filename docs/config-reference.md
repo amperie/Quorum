@@ -22,7 +22,7 @@ MarketConfig (packs/market/config.py) defines schema_version/pack_version, instr
 - Clearing: lag in trading sessions; nonnegative maker/taker/auction bps and version. Cash-mode fee rates are bounded through 100%.
 - Data: public/private latency, depth levels and history limit.
 - Corporate actions: funded dividend record/pay, integer forward split, ticker/status change and delisting redemption.
-- Models: fake by default. Live requires explicit provider/model/live=true/HTTPS endpoint and credential environment name. Never put credential values in YAML.
+- Models: fake by default. Live HTTP requires explicit provider/model/live=true/HTTPS endpoint and credential environment name. Bedrock uses `provider: bedrock`, `live: true`, a model or inference-profile ID, and optional `aws_region`/`aws_profile`. Never put credential values in YAML. See [Bedrock setup](bedrock.md).
 - Fundamental shocks: explicit scheduled integer changes, with optional released public text. Forum posts do not change fundamentals.
 
 Profiles: market_cash_single (small empty-market mechanics), market_cash_multi (trading, two assets, corporate actions, fees and lag), market_margin (funded short/recall/default stress), market_full (multi-session integrated market), market_sensitivity (paired one-factor probes). Empty-market behavior is not a substitute for the trading/full profiles.

@@ -434,6 +434,32 @@
           "title": "Api Key Env",
           "type": "string"
         },
+        "aws_region": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aws Region"
+        },
+        "aws_profile": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Aws Profile"
+        },
         "fake_response": {
           "default": "{\"action\":\"hold\"}",
           "title": "Fake Response",
