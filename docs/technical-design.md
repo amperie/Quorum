@@ -1,5 +1,7 @@
 # Quorum: Agent Swarm Framework Technical Design
 
+> UI consolidation (November 26, 2026): use the [UI design specification](ui.md) for the maintained run explorer, analysis workflows, and web/application/storage API contracts. This document remains the framework design source; it does not define a competing UI endpoint plan.
+
 > Source: [Google Doc](https://docs.google.com/document/d/1zqHlMxKU9_ajdIF3LObRoxg83EzPlHRwuCxiDEIe5i0/edit). Exported November 25, 2026 (America/Los_Angeles). Formatting normalized; source wording retained.
 
 

@@ -66,3 +66,18 @@ The phase gate passed **50 tests in 780 seconds**, preceded by **13 live Postgre
 ## Final system review
 
 The first additional sweep traced run/model publication, finalization failures, access projections, exact replay, experiment ownership, report readers, and transfer identities. The second traced migration checksums, nested baseline adoption/resume, transaction boundaries, object intents, deletion dependencies, cleanup receipts, packaging, and CLI composition. Engine loop, scheduler, gateway, and original runner code remain unchanged from the consolidated implementation. Throughput optimization, checkpoint restoration, abandoned-run leases/fencing, and the frontend remain deferred.
+
+## Final acceptance
+
+The complete gate on source commit `914d709` passed **581 tests and 20 subtests in 2962.04 seconds (49m22s)**, with no failures or skips. The same harness first passed **13 live PostgreSQL migration integration tests**. Both physical backends were exercised; this was not a local-only run.
+
+Coverage includes the original framework/market/E1 regressions, all storage and migration unit tests, both batch-store E2E suites, 11 actual-engine/backend E2E cases, and the original 43 CLI E2E cases. The latter include **15 full 50-interval E1 runs and 15 exact fresh-process replays**, independent accounting/outcome checks, paired reporting, and 250 fake target model calls. No live-provider acceptance is claimed. [Verified E1 results](reports/engine-storage-e1-results.md) and [machine-readable results/provenance](reports/engine-storage-e1-results.json) are committed; large raw evidence and disposable credentials remain ignored.
+
+Reproduce the complete gate with fresh services and a new evidence directory:
+
+```powershell
+$testFiles = (Get-ChildItem tests -Filter 'test_*.py').FullName
+uv run --extra postgres python -m tests.run_services --config data/services.yaml tests/core tests/toy tests/market tests/e1 @testFiles tests/e2e --e2e-output data/engine-integration-final-e2e --junitxml data/engine-integration-final.xml -v
+```
+
+Retained local evidence: `data/engine-integration-final.log`, `data/engine-integration-final.xml`, and `data/engine-integration-final-e2e`. Source lint, typing, migration validation, installed-wheel execution/replay, and documentation link checks also passed. All six phases are complete; deferred capabilities above remain explicit.

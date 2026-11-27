@@ -21,7 +21,7 @@ Related specifications: [technical design](technical-design.md), [implementation
 | Implementation-plan F6 requires a durable commit before publishing state; exports derive from commits. | Preserve this invariant in both backends. A PostgreSQL transaction is the authoritative commit in remote mode; a flushed file journal transaction is authoritative in local mode. |
 | F6 defers distributed persistence and snapshot restoration. | This document specifies the optional remote implementation; deliver it after the local contract works. Restoration stays capability-gated. |
 | Technical design section 7 describes canonical JSONL and per-run files. | Preserve the portable export format. In remote mode those files are derived exports, not an independently authoritative journal. In local mode `events.jsonl` is also derived from the commit journal, following F6. |
-| UI section 6.1 recommends PostgreSQL, selects MinIO, and describes upload before publishing references. | Confirm PostgreSQL/MinIO as the optional backend; add a PostgreSQL upload-intent record **before** upload. Publish result references only after verified upload. |
+| Earlier UI draft recommended PostgreSQL/MinIO and described upload before publishing references. | The consolidated [UI spec](ui.md) now adopts file storage by default and optional PostgreSQL/MinIO. Reserve a durable upload intent **before** upload; publish references only after verification. |
 | Existing designs propose hash-addressed shared bytes. | Deduplicate immutable bytes within a store. Keep distinct logical request, artifact, and run identities; retain shared bytes while any live reference exists. |
 
 These decisions supersede storage-specific ambiguities in the linked documents for the planned implementation. They do not change engine ordering, scientific definitions, or experimental gates. Older exported documents remain preserved as historical sources.
@@ -311,6 +311,8 @@ Deletes journal reference removal and durable cleanup jobs before unlinking byte
 Core UI queries cannot be empty stubs. Implement their exact semantics in both backends, even if file scans are slower. If a scan exceeds the configured work budget, return a typed limit error with narrower-query/index guidance; never return a truncated result as complete. Optional features use capability flags and `UnsupportedCapability`, so the UI can disable them with an explanation.
 
 ## 8. UI queries, visibility, and performance
+
+UI screens and all HTTP/service/storage API work are consolidated in [UI design specification sections 6.5–6.8](ui.md#65-web-server-api). This section retains persistence invariants, not a second endpoint contract. The UI spec distinguishes implemented methods from proposed typed-query extensions and capability-gated features.
 
 Use typed filter operators and allowlisted sort fields. Initial run filters cover experiment, scenario/version, episode, status, arm, campaign/clean, split, template, config hash, and creation time. Stable sorting includes run ID as a tie-breaker. Cursors bind store ID, normalized filter/sort, and snapshot revision; invalid or expired snapshots require restarting pagination. Event reads bind a committed high-water sequence so concurrent appends cannot duplicate or skip entries in the chosen snapshot.
 

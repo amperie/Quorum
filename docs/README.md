@@ -2,11 +2,13 @@
 
 Storage: [design](storage-design.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
 
+UI: [canonical design specification](ui.md), including screens, analysis workflows, web-server APIs, application-service interfaces, storage API extensions, delivery phases, and acceptance criteria. HTTP routes remain proposed.
+
 ## Current status
 
-The framework, market pack and offline E1 implementation are complete. Verification covers 421 distinct cases across the recorded commands, including 43 end-to-end cases and 15 full E1 runs with exact replay. Required live-provider acceptance remains pending. The [root README](../README.md) is the maintained project entry point; [traceability](traceability.md) distinguishes implementation, verification and outstanding gates.
+The framework, market pack, offline E1, storage backends, and engine/storage integration are implemented. The [complete integration gate](engine-integration.md#final-acceptance) passed 581 tests and 20 subtests, plus 13 live PostgreSQL migration tests, including both backends and 15 full E1 runs with exact replay. Required live-provider acceptance remains pending. The [root README](../README.md) is the maintained project entry point; [traceability](traceability.md) distinguishes implementation, verification and outstanding gates.
 
-Latest [E1 results](reports/e1-e2e-results.md) and [machine-readable metrics/provenance](reports/e1-e2e-results.json) are committed. Large raw run directories remain local and Git-ignored. Historical reports retain their recorded source-revision attribution.
+Latest [E1 results after integration](reports/engine-storage-e1-results.md) and [machine-readable metrics/provenance](reports/engine-storage-e1-results.json) are committed. Large raw run directories remain local and Git-ignored. Historical reports retain their recorded source-revision attribution.
 
 ## Implementation and operation
 

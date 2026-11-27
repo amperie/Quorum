@@ -51,6 +51,8 @@ Run artifacts include resolved configuration, manifests, chained commits/model c
 
 ## Tests and verified results
 
+The consolidated engine/storage gate passed **581 tests and 20 subtests**, plus **13 live PostgreSQL migration tests**, with no skips. It exercised both file and PostgreSQL/MinIO backends and all 15 original full-window E1 runs/replays. See [final integration acceptance](docs/engine-integration.md#final-acceptance) and [verified E1 results after integration](docs/reports/engine-storage-e1-results.md).
+
 Before storage integration, **455 tests passed in one complete run (33m39s):** 412 regression cases and 43 end-to-end cases. This includes 33 new extension cases and an additional import-boundary regression. Ruff, strict mypy, external-package typing and installed-wheel CLI checks also passed. See the [extension audit and acceptance evidence](docs/framework-extension-refactor.md). Current storage integration validation is recorded separately in [engine integration](docs/engine-integration.md).
 
 | End-to-end suite | Cases | Coverage |

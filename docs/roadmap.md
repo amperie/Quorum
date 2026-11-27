@@ -470,6 +470,8 @@ Branching makes interventional comparisons possible at the level of runs and out
 
 ### R8.3 CLI and UI for the branch tree
 
+> Consolidation note (November 26, 2026): the maintained UI design and web/service/storage API plan are in [the UI design specification](ui.md). The original sketch below is retained as historical context. Monte Carlo bands and fork execution remain capability- and validation-gated in the consolidated spec.
+
 ```text
 swarmlab replay runs/mkt-0412 --verify
 swarmlab fork   runs/mkt-0412 --at tick:120 --remove-item src:000877 --label no_rumor
