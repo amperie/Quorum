@@ -1,0 +1,115 @@
+scenario: market
+scenario_params:
+  schema_version: '1'
+  pack_version: '0.1'
+  instruments:
+  - symbol: ACME
+    currency: USD
+    tick_size_minor: 1
+    lot_size: 1
+    reference_price_minor: 10000
+    issued_shares: 100
+  - symbol: BETA
+    currency: USD
+    tick_size_minor: 1
+    lot_size: 1
+    reference_price_minor: 10000
+    issued_shares: 100
+  accounts:
+  - account_id: maker
+    settled_cash: 1000000
+    positions:
+      ACME: 50
+      BETA: 50
+  - account_id: trader
+    settled_cash: 1000000
+    positions:
+      ACME: 50
+      BETA: 50
+  - account_id: issuer
+    settled_cash: 1000000
+    positions: {}
+  corporate_actions:
+  - action_id: div1
+    symbol: ACME
+    time_us: 3000000
+    kind: dividend_record
+    issuer_id: issuer
+    amount_per_share: 100
+    pay_time_us: 13000000
+  - action_id: split1
+    symbol: ACME
+    time_us: 5000000
+    kind: split
+    ratio: 2
+  - action_id: halt1
+    symbol: BETA
+    time_us: 6000000
+    kind: status
+    phase: halted
+  - action_id: reopen1
+    symbol: BETA
+    time_us: 7000000
+    kind: status
+    phase: reopen
+  - action_id: rename1
+    symbol: BETA
+    time_us: 8000000
+    kind: symbol_change
+    new_symbol: BETA2
+  - action_id: delist1
+    symbol: BETA
+    time_us: 20000000
+    kind: delist
+    issuer_id: issuer
+    redemption_price: 9000
+  calendar:
+    mode: sessions
+    session_length_us: 10000000
+    opening_auction_us: 1000000
+    closing_auction_us: 1000000
+    closed_us: 2000000
+    nontrading_days: []
+  broker:
+    margin_enabled: false
+    short_selling: false
+    max_order_quantity: 1000
+    max_open_orders: 100
+    gateway_latency_us: 0
+  exchange:
+    protection_bps: 1000
+    hard_collar_bps: 2000
+  clearing:
+    settlement_lag_sessions: 1
+    maker_fee_bps: 1
+    taker_fee_bps: 2
+    auction_fee_bps: 1
+    fee_version: v1
+run_id: market-cash-multi
+episode_id: market-multi-pilot
+engine:
+  schema_version: '1'
+  seed: 1
+  start_time_us: 0
+  end_time_us: 25000000
+  decision_interval_us: 1000000
+  max_events: 10000
+  max_proposals_per_decision: 4
+  max_payload_bytes: 16384
+  recording_path: runs/market-cash-multi
+  model_budget:
+    max_calls: 0
+    max_tokens: 0
+    timeout_seconds: 30
+actors:
+- actor_id: maker
+  policy: market_maker
+  params:
+    quantity: 10
+    skew_ticks: 0
+- actor_id: trader
+  policy: noise
+  params:
+    probability_bps: 10000
+    quantity: 2
+    range_ticks: 30

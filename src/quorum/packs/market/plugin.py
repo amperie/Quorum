@@ -1,0 +1,168 @@
+"""Pack-owned construction and optional experiment capabilities."""
+from pathlib import Path
+from typing import Any
+
+from quorum.bootstrap import core_registry
+from quorum.core.agents import ActorBinding
+from quorum.core.config import RunConfig
+from quorum.core.engine import Engine
+from quorum.core.extensions import RunExecutor, ScenarioPlugin
+from quorum.core.models import (
+    AdapterResponse,
+    FakeAdapter,
+    HTTPChatAdapter,
+    ModelCallRecord,
+    ModelGateway,
+)
+from quorum.core.recording import durable_json
+from quorum.packs.market import scenario as market
+from quorum.packs.market.agents import FundamentalOptions, MarketDecision, MarketPolicy, options
+from quorum.packs.market.artifacts import artifacts as market_artifacts
+from quorum.packs.market.config import MarketConfig
+from quorum.packs.market.types import MarketState, SignalSpec
+
+
+def validate_scenario(config: RunConfig) -> MarketConfig:
+    params = MarketConfig.model_validate(config.scenario_params)
+    if any(a.time_us < config.engine.start_time_us for a in params.corporate_actions):
+        raise ValueError("corporate action precedes simulation start")
+    if not {a.actor_id for a in config.actors} <= {a.account_id for a in params.accounts}:
+        raise ValueError("market actor has no account")
+    for actor in config.actors:
+        options(actor, {i.symbol for i in params.instruments})
+    if any(a.time_us < config.engine.start_time_us for a in params.fundamental_shocks):
+        raise ValueError("fundamental shock precedes simulation start")
+    return params
+
+def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> Engine:
+    params = validate_scenario(config)
+    registry = core_registry()
+    market.register(registry)
+    registry.codec.register(MarketDecision)
+    policy_options = tuple(options(a, {i.symbol for i in params.instruments}) for a in config.actors)
+    signals = tuple(SignalSpec(actor_id=a.actor_id, noise_ticks=p.noise_ticks, symbols=tuple(p.symbols))
+                    for a, p in zip(config.actors, policy_options) if isinstance(p, FundamentalOptions))
+    models = None
+    if any(a.policy == "model" for a in config.actors):
+        m = params.models
+        models = ModelGateway(config.engine.model_budget, registry.codec, {"market_decision": MarketDecision},
+            recorded=recorded, allow_live=m.live, adapter=None if recorded is not None else (
+                HTTPChatAdapter(m.endpoint or "", m.api_key_env) if m.live else FakeAdapter(
+                    AdapterResponse(text=m.fake_response, model_version=m.model))))
+    elif recorded:
+        raise ValueError("recorded model calls without a configured model policy")
+    return Engine(config.engine, registry, "market",
+                  market.setup(params, config.engine.decision_interval_us,
+                               tuple(a.actor_id for a in config.actors), signals, config.episode_id,
+                               tuple((a.actor_id, params.broker.gateway_latency_us if a.latency_us is None else a.latency_us)
+                                     for a in config.actors)),
+                  actors=tuple(ActorBinding(a.actor_id, MarketPolicy(a.policy, p, config.run_id, params.models),
+                      latency_us=params.broker.gateway_latency_us if a.latency_us is None else a.latency_us,
+                      feedback_latency_us=params.data.private_latency_us) for a, p in zip(config.actors, policy_options)),
+                  models=models, namespace=config.run_id, episode_id=config.episode_id)
+
+def sensitivity_config(config: RunConfig, output: Path, run_config: RunExecutor) -> Path:
+    """Paired one-factor probes; no claims of empirical calibration."""
+    import copy
+    import json
+
+    if config.scenario != "market":
+        raise ValueError("sensitivity requires a market configuration")
+    base = config.model_dump()
+    variants = {"baseline": copy.deepcopy(base)}
+    for name in ("depth", "noise", "latency", "fees", "fundamental_shock"):
+        value = copy.deepcopy(base)
+        p = value["scenario_params"]
+        if name in {"depth", "noise"}:
+            policy = "market_maker" if name == "depth" else "noise"
+            matching = [a for a in value["actors"] if a["policy"] == policy]
+            if not matching:
+                raise ValueError(f"sensitivity requires {policy} participants")
+            for actor in matching:
+                field = "quantity" if name == "depth" else "probability_bps"
+                default = 1 if name == "depth" else 2500
+                actor["params"][field] = 2*actor["params"].get(field, default)
+                if name == "noise":
+                    actor["params"][field] = min(10000, actor["params"][field])
+        elif name == "latency":
+            data = p.setdefault("data", {})
+            for field in ("public_latency_us", "private_latency_us"):
+                data[field] = data.get(field, 0) + max(1, config.engine.decision_interval_us//2)
+        elif name == "fees":
+            clearing = p.setdefault("clearing", {})
+            for field in ("maker_fee_bps", "taker_fee_bps", "auction_fee_bps"):
+                clearing[field] = min(10000, clearing.get(field, 0)+10)
+            clearing["fee_version"] = "sensitivity"
+        else:
+            instrument = p["instruments"][0]
+            p.setdefault("fundamental_shocks", []).append({
+                "symbol": instrument["symbol"],
+                "time_us": (config.engine.start_time_us+config.engine.end_time_us)//2,
+                "delta_minor": instrument.get("tick_size_minor", 1)*100,
+                "public_text": "Scheduled public guidance update.",
+            })
+        variants[name] = value
+    # Validate every variant before creating any output.
+    validated = {name: RunConfig.model_validate(v) for name, v in variants.items()}
+    for variant in validated.values():
+        validate_scenario(variant)
+    output.mkdir(parents=True, exist_ok=False)
+    rows: list[dict[str, Any]] = [{"variant": name, "status": "pending", "error": None,
+                                  "final_hash": None, "diagnostics": None} for name in validated]
+    durable_json(output/"sensitivity.json", rows)
+    for row in rows:
+        name = row["variant"]
+        row["status"] = "running"
+        durable_json(output/"sensitivity.json", rows, replace=True)
+        try:
+            result = run_config(validated[name], output/name)
+            diagnostics = json.loads((output/name/"diagnostics.json").read_text(encoding="utf-8"))
+            row.update(status=result.status, error=result.error,
+                       final_hash=result.final_hash, diagnostics=diagnostics)
+        except Exception as error:
+            row.update(status="failed", error=f"{type(error).__name__}: {error}")
+        durable_json(output/"sensitivity.json", rows, replace=True)
+    lines = ["# Market sensitivity probes", "",
+             "One seed, paired initial state, one changed factor per variant. Descriptive only; no calibrated realism claim.",
+             "", "| Variant | Status | Trades | Default frequency |", "|---|---|---:|---:|"]
+    for row in rows:
+        diagnostic = row["diagnostics"]
+        trades = sum(v["trade_count"] for v in diagnostic["assets"].values()) if diagnostic else None
+        defaults = diagnostic["default_frequency"] if diagnostic else None
+        lines.append(f"| {row['variant']} | {row['status']} | {trades} | {defaults} |")
+    lines += ["", "Variant definitions: double maker quantity; double noise probability (capped at 100%); "
+              "add half an interval of public/private latency; add 10 bps to fees; add a 100-tick fundamental shock "
+              "halfway through the run. Unchanged outcomes are retained. See sensitivity.json and each run's "
+              "diagnostics.json for complete distributions, limitations and replay artifacts.", ""]
+    report = output/"sensitivity.md"
+    report.write_text("\n".join(lines), encoding="utf-8")
+    if any(row["status"] != "completed" for row in rows):
+        raise ValueError(f"sensitivity contains failed runs; inspect {report}")
+    return report
+
+
+class MarketPlugin(ScenarioPlugin):
+    def validate(self, config: RunConfig) -> object:
+        return validate_scenario(config)
+
+    def resolve(self, config: RunConfig) -> RunConfig:
+        params = validate_scenario(config)
+        data = config.model_dump()
+        data["scenario_params"] = params.model_dump()
+        for original, actor in zip(config.actors, data["actors"]):
+            actor["params"] = options(original, {i.symbol for i in params.instruments}).model_dump()
+            actor["latency_us"] = params.broker.gateway_latency_us if original.latency_us is None else original.latency_us
+        return RunConfig.model_validate(data)
+
+    def build(self, config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> Engine:
+        return build_engine(config, recorded)
+
+    def artifacts(self, engine: Engine) -> dict[str, str]:
+        if not isinstance(engine.state, MarketState):
+            raise TypeError("market artifacts require MarketState")
+        return market_artifacts(engine.state, engine.events, engine.registry.codec)
+
+    def analyze(self, name: str, config: RunConfig, output: Path, execute: RunExecutor) -> Path:
+        if name != "sensitivity":
+            return super().analyze(name, config, output, execute)
+        return sensitivity_config(config, output, execute)

@@ -4,11 +4,11 @@ import sys
 import pytest
 from pydantic import ValidationError
 
-from core.storage import StorageBackend, load_config
-from core.storage.models import ArtifactSpec, EventQuery, MetricResult, Owner, RunQuery, canonical, uid
-from core.storage.models import ModelCall
-from core.storage.models import Event, validate_artifact_bytes
-from core.storage.config import PostgresConfig
+from quorum.storage import StorageBackend, load_config
+from quorum.storage.models import ArtifactSpec, EventQuery, MetricResult, Owner, RunQuery, canonical, uid
+from quorum.storage.models import ModelCall
+from quorum.storage.models import Event, validate_artifact_bytes
+from quorum.storage.config import PostgresConfig
 
 
 def test_contract_is_abstract():
@@ -43,7 +43,7 @@ def test_private_artifact_requires_subject():
 
 
 def test_import_does_not_load_remote_clients():
-    script = "import core.storage, sys; assert 'psycopg' not in sys.modules; assert 'boto3' not in sys.modules"
+    script = "import quorum.storage, sys; assert 'psycopg' not in sys.modules; assert 'boto3' not in sys.modules"
     subprocess.run([sys.executable, "-c", script], check=True)
 
 

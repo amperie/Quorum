@@ -1,7 +1,7 @@
 import pytest
 
-from core.storage.errors import Conflict, IntegrityError, Unavailable
-from core.storage.models import CommitBatch, EventQuery, RunQuery
+from quorum.storage.errors import Conflict, IntegrityError, Unavailable
+from quorum.storage.models import CommitBatch, EventQuery, RunQuery
 from tests.storage_contract import artifact, commit, seed
 
 
@@ -40,7 +40,7 @@ def test_remote_shared_versioned_objects_and_deletion(remote_backend):
 
 
 def test_remote_failed_publication_retries_without_duplicate_objects(remote_backend, monkeypatch):
-    from core.storage.models import ArtifactSpec, Owner
+    from quorum.storage.models import ArtifactSpec, Owner
     backend = remote_backend
     _, _, run = seed(backend)
     spec = ArtifactSpec(owner=Owner(kind="run", id=run.id), logical_name="retry")

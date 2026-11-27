@@ -5,9 +5,9 @@ from threading import Event
 
 import pytest
 
-from core.storage import StorageConfig, create_backend
-from core.storage.errors import Conflict, DependencyConflict, InvalidQuery, UnsupportedCapability
-from core.storage.models import (Analysis, Checkpoint, EventQuery, MetricDefinition, MetricResult,
+from quorum.storage import StorageConfig, create_backend
+from quorum.storage.errors import Conflict, DependencyConflict, InvalidQuery, UnsupportedCapability
+from quorum.storage.models import (Analysis, Checkpoint, EventQuery, MetricDefinition, MetricResult,
                                  ModelCall, Run, RunQuery, StateRecord, ArtifactSpec, Owner, Episode)
 from tests.storage_contract import artifact, commit, seed
 

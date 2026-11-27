@@ -1,0 +1,98 @@
+"""Trusted installed scenario extensions; the framework knows no domain names."""
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from importlib import import_module
+from importlib.metadata import entry_points
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Protocol
+
+from quorum.core.config import RunConfig
+from quorum.core.contracts import RunResult
+
+if TYPE_CHECKING:
+    from quorum.core.engine import Engine
+    from quorum.core.experiments import ArmSpec
+    from quorum.core.models import ModelCallRecord
+
+
+class RunExecutor(Protocol):
+    def __call__(self, config: RunConfig, output: Path) -> RunResult: ...
+
+
+class ArtifactExporter(Protocol):
+    def artifacts(self, engine: "Engine") -> dict[str, str]: ...
+
+
+class ScenarioPlugin(ABC):
+    """Required construction contract with explicit unsupported optional capabilities."""
+
+    _entry_point: dict[str, Any] | None = None
+
+    @abstractmethod
+    def validate(self, config: RunConfig) -> object:
+        """Reject invalid domain configuration without side effects."""
+
+    @abstractmethod
+    def build(self, config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> "Engine":
+        """Construct a fresh engine; recorded responses must disable live calls."""
+
+    def resolve(self, config: RunConfig) -> RunConfig:
+        """Override to persist domain defaults; otherwise preserve the input."""
+        self.validate(config)
+        return config
+
+    def artifacts(self, engine: "Engine") -> dict[str, str]:
+        return {}
+
+    def arms(self, config: RunConfig) -> list[ArmSpec]:
+        raise ValueError(f"{config.scenario} does not provide paired experiment arms")
+
+    def report(self, path: Path, manifest: dict[str, Any]) -> Path:
+        raise ValueError("scenario does not provide an experiment report")
+
+    def analyze(self, name: str, config: RunConfig, output: Path, execute: RunExecutor) -> Path:
+        raise ValueError(f"{config.scenario} does not provide analysis {name!r}")
+
+    def source_roots(self) -> tuple[Path, ...]:
+        """Python roots for replay identity; override to include extra implementation/resources."""
+        module = import_module(type(self).__module__.split(".")[0])
+        paths = getattr(module, "__path__", None)
+        if paths is not None:
+            return tuple(Path(p) for p in paths)
+        if module.__file__ is None:
+            raise ValueError("extension has no fingerprintable source")
+        return (Path(module.__file__),)
+
+    def provenance(self) -> dict[str, Any]:
+        import hashlib
+        sources = {}
+        for index, root in enumerate(self.source_roots()):
+            files = sorted(root.rglob("*.py")) if root.is_dir() else [root]
+            for file in files:
+                key = file.relative_to(root).as_posix() if root.is_dir() else file.name
+                sources[f"{index}/{key}"] = hashlib.sha256(file.read_bytes()).hexdigest()
+        if not sources:
+            raise ValueError("extension has no fingerprintable source")
+        return {"class": f"{type(self).__module__}:{type(self).__qualname__}",
+                "entry_point": getattr(self, "_entry_point", None), "sources": sources}
+
+
+def load_plugin(name: str) -> ScenarioPlugin:
+    matches = list(entry_points(group="quorum.scenarios", name=name))
+    if not matches:
+        raise ValueError(f"unknown scenario: {name}; install its quorum.scenarios extension")
+    if len(matches) != 1:
+        raise ValueError(f"duplicate scenario entry point: {name}")
+    entry = matches[0]
+    try:
+        cls = entry.load()
+    except (ImportError, AttributeError) as exc:
+        raise ValueError(f"cannot load scenario extension {name!r}: {exc}") from exc
+    if not isinstance(cls, type) or not issubclass(cls, ScenarioPlugin):
+        raise TypeError("scenario entry point must reference a ScenarioPlugin subclass")
+    plugin = cls()
+    plugin._entry_point = {"name": entry.name, "value": entry.value,
+                           "distribution": entry.dist.name if entry.dist else None,
+                           "version": entry.dist.version if entry.dist else None}
+    return plugin

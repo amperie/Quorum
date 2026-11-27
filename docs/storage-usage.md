@@ -7,10 +7,10 @@ The runner, UI, and analysis code depend on `StorageBackend` and typed models. S
 `storage.backend: file` is the default. `uv sync` installs the local dependencies; it does not require PostgreSQL or S3 clients. The configured root is resolved relative to YAML. The backend is single-host and serializes writes across processes.
 
 ```python
-from core.storage import create_backend, load_config
-from core.storage.models import Episode, Experiment, Run, CommitBatch, Event
-from core.recording import RecordingAdapter
-from services.results import ResultsService
+from quorum.storage import create_backend, load_config
+from quorum.storage.models import Episode, Experiment, Run, CommitBatch, Event
+from quorum.storage.recording import RecordingAdapter
+from quorum.services.results import ResultsService
 
 with create_backend(load_config("config.yaml")) as storage:
     experiment = Experiment(name="example", scenario="toy")
@@ -47,8 +47,8 @@ Both backends have the same domain behavior. PostgreSQL provides indexed run/eve
 Deletion returns a pending receipt until physical cleanup succeeds. Poll `get_operation(key)`; do not translate pending into deleted. Shared bytes remain until their final logical reference is removed. Parent/checkpoint/analysis dependencies block deletion unless explicitly included. `MaintenanceService.tick()` or the CLI runs backend-owned reconciliation and cleanup; schedule it regularly in the hosting application. A configured orphan grace period protects in-flight operations.
 
 ```powershell
-uv run python -m core.storage --config config.yaml health
-uv run python -m core.storage --config config.yaml maintain
+uv run python -m quorum.storage --config config.yaml health
+uv run python -m quorum.storage --config config.yaml maintain
 ```
 
 Use `uv run --extra postgres` for remote mode. An unavailable service produces a typed error, and pending work is retained. Reconciliation reports missing/corrupt referenced bytes without silently discarding research. Automatic retention, tombstone expiry, distributed file access, compression, and presigned download URLs are not enabled in this first implementation. Cleanup tombstones are retained for recovery/audit; configure production backup/retention policies separately.
@@ -60,8 +60,8 @@ Checkpoint manifests use kind `checkpoint_manifest` and UTF-8 JSON of the form `
 Export/import uses bounded portable ZIP bundles, preserving scientific identities, graph dependencies, and canonical hashes while remapping physical blob locations. Only the administrative API accepts bundle paths; the UI/runner does not inspect bundle contents or store paths.
 
 ```powershell
-uv run python -m core.storage --config source.yaml export data/cutover.zip
-uv run --extra postgres python -m core.storage --config destination.yaml import data/cutover.zip --key cutover-1
+uv run python -m quorum.storage --config source.yaml export data/cutover.zip
+uv run --extra postgres python -m quorum.storage --config destination.yaml import data/cutover.zip --key cutover-1
 ```
 
 Finish pending operations and quiesce source writers before export. Import checks all metadata and blob digests, stages object uploads with durable intents, and publishes the entire metadata graph in one transaction. Conflicting identities fail instead of overwriting records. Failed imports remain hidden and can be retried using the same key, or collected after the configured grace period. Verify counts, artifact reads, and replay boundaries before switching both runner and UI configuration. Do not dual-write stores. Rollback after destination-only writes requires reconciling those writes first.
@@ -87,4 +87,4 @@ Without service configuration, pytest explicitly skips the PostgreSQL/MinIO case
 
 ## Scope of this implementation
 
-The four storage phases provide the persistence foundation and consumer adapters. The repository still needs its actual engine and frontend. Engine restore/fencing, automatic abandoned-run detection, workload sizing/latency targets, production grants/backups, streaming imports, and derived legacy F6 export files remain separate integration/deployment work. Mark interrupted runs explicitly as `incomplete`; storage cannot infer that a remote runner has died without an engine lease protocol. Apply database migrations during exclusive maintenance, before serving traffic. The file upgrader rejects ordinary writes until its older logical schema is upgraded.
+The four storage phases provide the persistence foundation and consumer adapters. The existing engine, market pack, and E1 code are now consolidated into this repository; their backend integration and the frontend remain separate work. Engine restore/fencing, automatic abandoned-run detection, workload sizing/latency targets, production grants/backups, streaming imports, and derived legacy F6 export files remain separate integration/deployment work. Mark interrupted runs explicitly as `incomplete`; storage cannot infer that a remote runner has died without an engine lease protocol. Apply database migrations during exclusive maintenance, before serving traffic. The file upgrader rejects ordinary writes until its older logical schema is upgraded.

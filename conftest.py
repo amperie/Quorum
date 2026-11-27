@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from core.storage import create_backend, load_config
+from quorum.storage import create_backend, load_config
 from db.migrate import database_migrations, load_catalog, settings
 
 

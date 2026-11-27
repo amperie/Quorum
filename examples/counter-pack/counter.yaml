@@ -1,0 +1,10 @@
+scenario: counter_full
+run_id: counter-example
+episode_id: counter-episode
+engine:
+  end_time_us: 10
+scenario_params:
+  steps: 3
+  increment: 2
+  custom_scheduler: true
+actors: []

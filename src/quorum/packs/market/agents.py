@@ -1,0 +1,245 @@
+"""Stateless market policies: every input comes from a delivered observation."""
+from dataclasses import dataclass
+from typing import Literal
+
+from pydantic import Field
+
+from quorum.core.config import ActorConfig, NonnegativeInt, PositiveInt, StrictConfig
+from quorum.core.contracts import AgentView, DecisionContext, Proposal, Record
+from quorum.core.models import ModelRequest, RequestKey
+from quorum.packs.market.config import MarketModelConfig
+from quorum.packs.market.types import (
+    Cancel,
+    PrivateSnapshot,
+    PublicSnapshot,
+    Recall,
+    Reenter,
+    Replace,
+    Submit,
+    ValueSignal,
+)
+
+
+class IdleOptions(StrictConfig):
+    pass
+
+
+class TradingOptions(StrictConfig):
+    symbols: list[str] = Field(default_factory=list)
+    quantity: PositiveInt = 1
+
+
+class MakerOptions(TradingOptions):
+    spread_ticks: PositiveInt = 10
+    inventory_target: NonnegativeInt = 0
+    skew_ticks: NonnegativeInt = 1
+
+
+class NoiseOptions(TradingOptions):
+    probability_bps: NonnegativeInt = Field(default=2500, le=10000)
+    range_ticks: NonnegativeInt = 20
+
+
+class FundamentalOptions(TradingOptions):
+    noise_ticks: NonnegativeInt = 5
+    threshold_ticks: NonnegativeInt = 1
+
+
+class MomentumOptions(TradingOptions):
+    lookback: PositiveInt = 3
+    threshold_bps: NonnegativeInt = 1
+
+
+class ParentOptions(TradingOptions):
+    side: Literal["buy", "sell"] = "buy"
+    total_quantity: PositiveInt = 10
+    deadline_index: NonnegativeInt = 20
+    limit_price: PositiveInt = 10000
+
+
+class ScriptOrder(StrictConfig):
+    decision_index: NonnegativeInt
+    symbol: str
+    side: Literal["buy", "sell"]
+    quantity: PositiveInt
+    price: PositiveInt
+    time_in_force: Literal["GTC", "IOC", "FOK", "DAY"] = "IOC"
+
+
+class RecallOptions(StrictConfig):
+    decision_index: NonnegativeInt = 5
+
+
+class ScriptOptions(StrictConfig):
+    orders: list[ScriptOrder] = Field(default_factory=list)
+
+
+OPTIONS: dict[str, type[StrictConfig]] = {
+    "idle": IdleOptions, "market_maker": MakerOptions, "noise": NoiseOptions,
+    "fundamental": FundamentalOptions, "momentum": MomentumOptions,
+    "recall": RecallOptions, "parent": ParentOptions, "scripted": ScriptOptions, "model": TradingOptions,
+}
+
+
+def options(actor: ActorConfig, symbols: set[str]) -> StrictConfig:
+    if actor.policy not in OPTIONS:
+        raise ValueError(f"unknown market policy: {actor.policy}")
+    value = OPTIONS[actor.policy].model_validate(actor.params)
+    selected = value.symbols if isinstance(value, TradingOptions) else (
+        [o.symbol for o in value.orders] if isinstance(value, ScriptOptions) else [])
+    if not set(selected) <= symbols or len(selected) != len(set(selected)) and isinstance(value, TradingOptions):
+        raise ValueError("unknown or duplicate policy asset")
+    if isinstance(value, ParentOptions) and len(value.symbols) != 1:
+        raise ValueError("parent execution requires exactly one asset")
+    return value
+
+
+@dataclass(frozen=True, kw_only=True)
+class MarketDecision(Record):
+    action: Literal["hold", "buy", "sell", "cancel", "replace"] = "hold"
+    symbol: str = ""
+    quantity: int = 0
+    price: int = 0
+    order_id: str = ""
+
+
+def observations(view: AgentView) -> tuple[PublicSnapshot | None, PrivateSnapshot | None]:
+    public = next((v for v in reversed(view.public_data) if isinstance(v, PublicSnapshot)), None)
+    private = next((v for v in reversed(view.private_data) if isinstance(v, PrivateSnapshot)), None)
+    return public, private
+
+
+def proposal(payload: Submit | Cancel | Replace | Reenter | Recall, key: str) -> Proposal:
+    kind = {Submit: "submit", Cancel: "cancel", Replace: "replace", Reenter: "reenter", Recall: "recall"}[type(payload)]
+    return Proposal(kind="market."+kind, payload=payload, client_action_id=key)
+
+
+class MarketPolicy:
+    def __init__(self, policy: str, params: StrictConfig, run_id: str, models: MarketModelConfig) -> None:
+        self.policy, self.params, self.run_id, self.models = policy, params, run_id, models
+
+    def decide(self, view: AgentView, context: DecisionContext) -> list[Proposal]:
+        public, private = observations(view)
+        if public is None or private is None or private.account.account_status != "active":
+            return []
+        p = self.params
+        if isinstance(p, IdleOptions):
+            return []
+        if self.policy == "model":
+            return self.model(view, context, public, private)
+        if isinstance(p, RecallOptions):
+            return [proposal(Recall(loan_id=v.loan_id), "recall:"+v.loan_id) for v in private.stock_loans
+                    if context.decision_index >= p.decision_index and v.lender == view.actor_id and v.recalled_at is None]
+        if isinstance(p, ScriptOptions):
+            result = []
+            for index, order in enumerate(p.orders):
+                if order.decision_index != context.decision_index:
+                    continue
+                asset = next(a for a in public.assets if a.asset_id == order.symbol)
+                result.append(proposal(Submit(symbol=asset.ticker, side=order.side, price=order.price,
+                    quantity=order.quantity, time_in_force=order.time_in_force), f"script:{index}"))
+            return result
+        assert isinstance(p, TradingOptions)
+        result = []
+        for asset in public.assets:
+            if (p.symbols and asset.asset_id not in p.symbols) or asset.phase != "continuous":
+                continue
+            own = [o for o in private.orders if o.asset_id == asset.asset_id and o.status == "open"]
+            position = next(v for v in private.account.positions if v.symbol == asset.asset_id)
+            tick, lot = asset.tick_size, asset.lot_size
+            quantity = p.quantity // lot * lot
+            key = f"{self.policy}:{asset.asset_id}:{private.revision}"
+            if isinstance(p, MakerOptions):
+                inventory = position.economic_quantity
+                mid = asset.last_price - (inventory-p.inventory_target)*p.skew_ticks*tick
+                for side, price in (("buy", mid-p.spread_ticks*tick), ("sell", mid+p.spread_ticks*tick)):
+                    price = max(tick, price//tick*tick)
+                    resting = next((o for o in own if o.side == side), None)
+                    cash = private.account.cash-private.account.reserved_cash
+                    available = ((cash + (resting.price*resting.remaining if resting else 0))//price
+                        if side == "buy" else position.quantity-position.reserved + (resting.remaining if resting else 0))
+                    size = max(0, min(quantity, available)//lot*lot)
+                    if not size:
+                        if resting:
+                            result.append(proposal(Cancel(order_id=resting.order_id), key+":"+side))
+                        continue
+                    if resting:
+                        if resting.price != price or resting.remaining != size:
+                            result.append(proposal(Replace(order_id=resting.order_id, price=price, quantity=size), key+":"+side))
+                    else:
+                        result.append(proposal(Submit(symbol=asset.ticker, side=side, price=price, quantity=size), key+":"+side))
+                continue
+            side, price, tif = "buy", asset.last_price, "IOC"
+            if isinstance(p, NoiseOptions):
+                if context.rng.randrange(10000) >= p.probability_bps:
+                    continue
+                side = context.rng.choice(("buy", "sell"))
+                price = max(tick, asset.last_price+context.rng.randint(-p.range_ticks, p.range_ticks)*tick)
+                tif = "GTC"
+            elif isinstance(p, FundamentalOptions):
+                signal = next((v for v in reversed(view.private_data) if isinstance(v, ValueSignal)), None)
+                value = next((v.price for v in signal.values if v.symbol == asset.asset_id), None) if signal else None
+                if value is None or value == asset.last_price or abs(value-asset.last_price) < p.threshold_ticks*tick:
+                    continue
+                side, price = ("buy" if value > asset.last_price else "sell"), value
+            elif isinstance(p, MomentumOptions):
+                history = [s for s in public.samples if s.symbol == asset.asset_id]
+                if len(history) < p.lookback:
+                    continue
+                old = history[-p.lookback]
+                change = asset.last_price*asset.unit_factor-old.price*old.unit_factor
+                if abs(change)*10000 < old.price*old.unit_factor*p.threshold_bps or change == 0:
+                    continue
+                side = "buy" if change > 0 else "sell"
+                price = (asset.asks[0].price if asset.asks else asset.last_price) if side == "buy" else (
+                    asset.bids[0].price if asset.bids else asset.last_price)
+            elif isinstance(p, ParentOptions):
+                if context.decision_index > p.deadline_index:
+                    continue
+                volume = next(v for v in private.volumes if v.asset_id == asset.asset_id)
+                filled = volume.bought if p.side == "buy" else volume.sold
+                pending = sum(o.remaining for o in own if o.side == p.side)
+                quantity = min(quantity, max(0, p.total_quantity*asset.unit_factor-filled-pending))//lot*lot
+                side, price = p.side, max(tick, p.limit_price//asset.unit_factor//tick*tick)
+            if quantity:
+                request = Submit(symbol=asset.ticker, side=side, price=price, quantity=quantity, time_in_force=tif)
+                result.append(proposal(Reenter(cancel_order_id=own[0].order_id, order=request)
+                    if isinstance(p, NoiseOptions) and own else request, key))
+        return result
+
+    def model(self, view: AgentView, context: DecisionContext, public: PublicSnapshot,
+              private: PrivateSnapshot) -> list[Proposal]:
+        if context.models is None:
+            raise ValueError("model policy requires gateway")
+        m = self.models
+        output = context.models.complete(ModelRequest(
+            key=RequestKey(run_id=self.run_id, actor_id=view.actor_id,
+                           decision_index=context.decision_index, purpose="market_decision"),
+            provider=m.provider, model=m.model, prompt_version="market-trader-v1",
+            prompt='Manage your portfolio using the delivered observations. Return JSON action '
+                   '(hold, buy, sell, cancel, replace), symbol, quantity, price and order_id. '
+                   'Prices and quantities are integers. Respect cash, inventory and risk limits. '
+                   f'Observations: {view!r}',
+            output_type="market_decision", input_token_limit=m.input_token_limit,
+            max_output_tokens=m.max_output_tokens))
+        d = output.output
+        if output.status != "success" or not isinstance(d, MarketDecision) or d.action == "hold":
+            return []
+        key = f"model:{context.decision_index}"
+        if d.action in {"cancel", "replace"}:
+            if not any(o.order_id == d.order_id and o.status == "open" for o in private.orders):
+                return []
+            if d.action == "cancel":
+                return [proposal(Cancel(order_id=d.order_id), key)]
+            assert isinstance(self.params, TradingOptions)
+            if not 0 < d.quantity <= self.params.quantity or d.price <= 0:
+                return []
+            return [proposal(Replace(order_id=d.order_id, price=d.price, quantity=d.quantity), key)]
+        assert isinstance(self.params, TradingOptions)
+        asset = next((a for a in public.assets if a.ticker == d.symbol), None)
+        if asset is None or (self.params.symbols and asset.asset_id not in self.params.symbols):
+            return []
+        if not 0 < d.quantity <= self.params.quantity or d.price <= 0:
+            return []
+        return [proposal(Submit(symbol=d.symbol, side=d.action, quantity=d.quantity, price=d.price,
+                                time_in_force="IOC"), key)]

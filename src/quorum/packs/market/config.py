@@ -1,0 +1,212 @@
+"""Strict market configuration; monetary values are integer minor units."""
+from typing import Annotated, Literal, Self
+
+from pydantic import Field, model_validator
+
+from quorum.core.config import Identifier, NonnegativeInt, PositiveInt, StrictConfig
+
+
+class InstrumentConfig(StrictConfig):
+    symbol: Identifier
+    currency: Identifier = "USD"
+    tick_size_minor: PositiveInt = 1
+    lot_size: PositiveInt = 1
+    reference_price_minor: PositiveInt = 10000
+    issued_shares: NonnegativeInt = 0
+    fundamental_price_minor: PositiveInt | None = None
+
+    @model_validator(mode="after")
+    def aligned(self) -> Self:
+        if (self.reference_price_minor % self.tick_size_minor or self.issued_shares % self.lot_size or
+                self.fundamental_price_minor is not None and self.fundamental_price_minor % self.tick_size_minor):
+            raise ValueError("reference price or issued supply is off tick/lot grid")
+        return self
+
+
+class AccountConfig(StrictConfig):
+    account_id: Identifier
+    settled_cash: NonnegativeInt = 0
+    margin_enabled: bool = False
+    lending_enabled: bool = False
+    positions: dict[str, NonnegativeInt] = Field(default_factory=dict)
+
+
+class CalendarConfig(StrictConfig):
+    mode: Literal["continuous", "sessions"] = "continuous"
+    session_length_us: PositiveInt = 50_000_000
+    opening_auction_us: PositiveInt = 1_000_000
+    closing_auction_us: PositiveInt = 1_000_000
+    closed_us: PositiveInt = 1_000_000
+    nontrading_days: list[NonnegativeInt] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def duration(self) -> Self:
+        if self.nontrading_days != sorted(set(self.nontrading_days)):
+            raise ValueError("nontrading days must be sorted and unique")
+        if self.opening_auction_us + self.closing_auction_us >= self.session_length_us:
+            raise ValueError("auction windows must leave a continuous session")
+        return self
+
+
+class BrokerConfig(StrictConfig):
+    margin_enabled: bool = False
+    short_selling: bool = False
+    max_order_quantity: PositiveInt = 1000
+    max_open_orders: PositiveInt = 100
+    gateway_latency_us: NonnegativeInt = 0
+    cash_lender_id: str = ""
+    interest_annual_bps: NonnegativeInt = 0
+    borrow_fee_annual_bps: NonnegativeInt = 0
+    recall_grace_us: NonnegativeInt = 1_000_000
+
+
+class ExchangeConfig(StrictConfig):
+    protection_bps: PositiveInt = 1000
+    hard_collar_bps: PositiveInt = 2000
+
+    @model_validator(mode="after")
+    def collars(self) -> Self:
+        if self.protection_bps >= 10000 or self.hard_collar_bps >= 10000:
+            raise ValueError("collars must be below 10000 basis points")
+        return self
+
+
+class ClearingConfig(StrictConfig):
+    settlement_lag_sessions: NonnegativeInt = 0
+    maker_fee_bps: NonnegativeInt = Field(default=0, le=10000)
+    taker_fee_bps: NonnegativeInt = Field(default=0, le=10000)
+    auction_fee_bps: NonnegativeInt = Field(default=0, le=10000)
+    fee_version: Identifier = "v1"
+
+
+class CorporateConfig(StrictConfig):
+    action_id: Identifier
+    symbol: Identifier
+    time_us: NonnegativeInt
+
+
+class DividendConfig(CorporateConfig):
+    kind: Literal["dividend_record"] = "dividend_record"
+    issuer_id: Identifier
+    amount_per_share: PositiveInt
+    pay_time_us: NonnegativeInt
+
+    @model_validator(mode="after")
+    def payment_order(self) -> Self:
+        if self.pay_time_us < self.time_us:
+            raise ValueError("dividend payment precedes record date")
+        return self
+
+
+class SplitConfig(CorporateConfig):
+    kind: Literal["split"] = "split"
+    ratio: PositiveInt = Field(ge=2)
+
+
+class DelistConfig(CorporateConfig):
+    kind: Literal["delist"] = "delist"
+    issuer_id: Identifier
+    redemption_price: NonnegativeInt
+
+
+class SymbolChangeConfig(CorporateConfig):
+    kind: Literal["symbol_change"] = "symbol_change"
+    new_symbol: Identifier
+
+
+class StatusConfig(CorporateConfig):
+    kind: Literal["status"] = "status"
+    phase: Literal["halted", "reopen"]
+
+
+class DataConfig(StrictConfig):
+    public_latency_us: NonnegativeInt = 0
+    private_latency_us: NonnegativeInt = 0
+    depth_levels: PositiveInt = 5
+    history_limit: PositiveInt = 50
+
+
+class ShockConfig(StrictConfig):
+    symbol: Identifier
+    time_us: NonnegativeInt
+    delta_minor: Annotated[int, Field(strict=True)]
+    public_text: str = ""
+
+
+class MarketModelConfig(StrictConfig):
+    provider: str = "fake"
+    model: str = "market-v1"
+    live: bool = False
+    endpoint: str | None = None
+    api_key_env: str = "OPENAI_API_KEY"
+    fake_response: str = '{"action":"hold"}'
+    input_token_limit: PositiveInt = 4096
+    max_output_tokens: PositiveInt = 128
+
+    @model_validator(mode="after")
+    def provider_contract(self) -> Self:
+        if not self.provider.strip() or not self.model.strip():
+            raise ValueError("provider and model must be explicit nonblank values")
+        if self.live and not {"provider", "model"} <= self.model_fields_set:
+            raise ValueError("live calls require explicitly configured provider and model")
+        if self.live and (self.provider == "fake" or not self.endpoint or not self.endpoint.startswith("https://") or not self.api_key_env):
+            raise ValueError("live model requires provider, HTTPS endpoint and credential environment name")
+        if not self.live and (self.provider != "fake" or self.endpoint is not None):
+            raise ValueError("non-fake providers require explicit live opt-in")
+        return self
+
+
+class MarketConfig(StrictConfig):
+    schema_version: Literal["1"] = "1"
+    pack_version: Literal["0.1"] = "0.1"
+    instruments: list[InstrumentConfig]
+    accounts: list[AccountConfig]
+    corporate_actions: list[DividendConfig | SplitConfig | DelistConfig | SymbolChangeConfig | StatusConfig] = Field(default_factory=list)
+    calendar: CalendarConfig = Field(default_factory=CalendarConfig)
+    broker: BrokerConfig = Field(default_factory=BrokerConfig)
+    exchange: ExchangeConfig = Field(default_factory=ExchangeConfig)
+    clearing: ClearingConfig = Field(default_factory=ClearingConfig)
+    data: DataConfig = Field(default_factory=DataConfig)
+    models: MarketModelConfig = Field(default_factory=MarketModelConfig)
+    fundamental_shocks: list[ShockConfig] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def reconcile(self) -> Self:
+        symbols = {i.symbol: i for i in self.instruments}
+        if not symbols or len(symbols) != len(self.instruments):
+            raise ValueError("instruments must be nonempty and unique")
+        if len({i.currency for i in self.instruments}) != 1:
+            raise ValueError("only one cash currency is supported")
+        ids = [a.account_id for a in self.accounts]
+        if not ids or len(ids) != len(set(ids)) or any(a.startswith("__") for a in ids):
+            raise ValueError("duplicate or reserved account ID")
+        for account in self.accounts:
+            if not account.positions.keys() <= symbols.keys():
+                raise ValueError("position references unknown symbol")
+            if any(qty % symbols[sym].lot_size for sym, qty in account.positions.items()):
+                raise ValueError("initial position is off lot grid")
+        for symbol, instrument in symbols.items():
+            if sum(a.positions.get(symbol, 0) for a in self.accounts) != instrument.issued_shares:
+                raise ValueError(f"issued share supply does not reconcile for {symbol}")
+        if self.broker.short_selling and not self.broker.margin_enabled:
+            raise ValueError("short selling requires margin mode")
+        if any(a.margin_enabled for a in self.accounts) and not self.broker.margin_enabled:
+            raise ValueError("margin account requires margin mode")
+        if self.broker.margin_enabled:
+            lender = next((a for a in self.accounts if a.account_id == self.broker.cash_lender_id), None)
+            if lender is None or lender.margin_enabled:
+                raise ValueError("margin requires a named non-margin funded cash lender")
+        if any(shock.symbol not in symbols for shock in self.fundamental_shocks):
+            raise ValueError("shock references unknown asset")
+        if any(shock.delta_minor % symbols[shock.symbol].tick_size_minor for shock in self.fundamental_shocks):
+            raise ValueError("fundamental shock is off tick grid")
+        action_ids = [a.action_id for a in self.corporate_actions]
+        if len(action_ids) != len(set(action_ids)):
+            raise ValueError("duplicate corporate action ID")
+        for action in self.corporate_actions:
+            if action.symbol not in symbols:
+                raise ValueError("corporate action references unknown asset")
+            if isinstance(action, (DividendConfig, DelistConfig)) and action.issuer_id not in ids:
+                raise ValueError("unknown corporate funding account")
+        return self
+

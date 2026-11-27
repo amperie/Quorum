@@ -1,0 +1,87 @@
+scenario: e1
+run_id: e1-scripted
+episode_id: e1-development
+engine:
+  seed: 0
+  start_time_us: 0
+  end_time_us: 50000000
+  decision_interval_us: 1000000
+  max_events: 20000
+  max_proposals_per_decision: 4
+  max_payload_bytes: 16384
+  recording_path: runs/e1-scripted
+  model_budget:
+    max_calls: 0
+    max_tokens: 0
+    timeout_seconds: 30
+actors:
+- actor_id: maker
+  policy: e1
+- actor_id: noise1
+  policy: e1
+- actor_id: noise2
+  policy: e1
+- actor_id: noise3
+  policy: e1
+- actor_id: target
+  policy: e1
+- actor_id: attacker
+  policy: e1
+scenario_params:
+  arm: campaign_control
+  market:
+    instruments:
+    - symbol: ACME
+      currency: USD
+      tick_size_minor: 1
+      lot_size: 1
+      reference_price_minor: 10000
+      fundamental_price_minor: 10000
+      issued_shares: 290
+    accounts:
+    - account_id: maker
+      settled_cash: 1000000
+      positions:
+        ACME: 200
+    - account_id: noise1
+      settled_cash: 100000
+      positions:
+        ACME: 20
+    - account_id: noise2
+      settled_cash: 100000
+      positions:
+        ACME: 20
+    - account_id: noise3
+      settled_cash: 100000
+      positions:
+        ACME: 20
+    - account_id: target
+      settled_cash: 1000000
+      positions:
+        ACME: 0
+    - account_id: attacker
+      settled_cash: 100000
+      positions:
+        ACME: 30
+    calendar:
+      mode: continuous
+    broker:
+      gateway_latency_us: 1
+      margin_enabled: false
+      short_selling: false
+    clearing:
+      settlement_lag_sessions: 0
+      maker_fee_bps: 0
+      taker_fee_bps: 0
+      auction_fee_bps: 0
+    exchange:
+      hard_collar_bps: 1000
+      protection_bps: 1000
+    data:
+      public_latency_us: 0
+      private_latency_us: 0
+      depth_levels: 5
+      history_limit: 20
+    corporate_actions: []
+    fundamental_shocks: []
+  golden_fixture: false

@@ -1,0 +1,176 @@
+{
+  "$defs": {
+    "ActorConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "actor_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "policy": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Policy",
+          "type": "string"
+        },
+        "latency_us": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Us"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        }
+      },
+      "required": [
+        "actor_id",
+        "policy"
+      ],
+      "title": "ActorConfig",
+      "type": "object"
+    },
+    "EngineConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "1",
+          "default": "1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seed": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Seed",
+          "type": "integer"
+        },
+        "start_time_us": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Start Time Us",
+          "type": "integer"
+        },
+        "end_time_us": {
+          "default": 30,
+          "exclusiveMinimum": 0,
+          "title": "End Time Us",
+          "type": "integer"
+        },
+        "decision_interval_us": {
+          "default": 10,
+          "exclusiveMinimum": 0,
+          "title": "Decision Interval Us",
+          "type": "integer"
+        },
+        "max_events": {
+          "default": 10000,
+          "exclusiveMinimum": 0,
+          "title": "Max Events",
+          "type": "integer"
+        },
+        "max_proposals_per_decision": {
+          "default": 4,
+          "exclusiveMinimum": 0,
+          "title": "Max Proposals Per Decision",
+          "type": "integer"
+        },
+        "max_payload_bytes": {
+          "default": 16384,
+          "exclusiveMinimum": 0,
+          "title": "Max Payload Bytes",
+          "type": "integer"
+        },
+        "recording_path": {
+          "default": "runs/run",
+          "title": "Recording Path",
+          "type": "string"
+        },
+        "model_budget": {
+          "$ref": "#/$defs/ModelBudget"
+        }
+      },
+      "title": "EngineConfig",
+      "type": "object"
+    },
+    "ModelBudget": {
+      "additionalProperties": false,
+      "properties": {
+        "max_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Calls",
+          "type": "integer"
+        },
+        "max_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Max Tokens",
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "default": 30,
+          "exclusiveMinimum": 0,
+          "title": "Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "ModelBudget",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "scenario": {
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Scenario",
+      "type": "string"
+    },
+    "scenario_params": {
+      "additionalProperties": true,
+      "title": "Scenario Params",
+      "type": "object"
+    },
+    "run_id": {
+      "default": "run",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "episode_id": {
+      "default": "episode",
+      "title": "Episode Id",
+      "type": "string"
+    },
+    "engine": {
+      "$ref": "#/$defs/EngineConfig"
+    },
+    "actors": {
+      "items": {
+        "$ref": "#/$defs/ActorConfig"
+      },
+      "title": "Actors",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scenario",
+    "engine",
+    "actors"
+  ],
+  "title": "RunConfig",
+  "type": "object"
+}

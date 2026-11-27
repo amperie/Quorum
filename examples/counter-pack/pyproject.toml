@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "quorum-counter-example"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["quorum-sim>=0.1.0"]
+
+[project.entry-points."quorum.scenarios"]
+counter = "quorum_counter:CounterPlugin"
+counter_full = "quorum_counter:FullCounterPlugin"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/quorum_counter"]

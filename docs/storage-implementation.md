@@ -9,7 +9,7 @@ Implemented the inheritance boundary, portable typed records, typed errors, YAML
 - Sweep 1: checked missingness, query bounds, nonfinite JSON, and private-artifact ownership. Added validation tests.
 - Sweep 2: checked imports, schema isolation, and model-call completeness/cost. File-mode imports do not load remote clients; successful calls require a recorded response, and known costs require finite values and currency.
 
-The engine and UI have not been built in this repository. Phase 4 supplies tested adapters against the backend API rather than a separate engine or frontend.
+Correction: the storage work began in a stale checkout. The existing engine, market pack, and E1 implementation were already built in another checkout and are now consolidated here. Phase 4 supplied storage adapters; integrating the existing engine with them is the next task.
 
 ## Phase 2 — File backend
 
@@ -51,4 +51,4 @@ The batch suites record six completed runs across two episodes and three paired 
 
 Final acceptance on November 26, 2026: `uv run --extra postgres python -m tests.run_services --config data/services.yaml -q` passed **88 tests and 20 subtests**, with **13 additional real PostgreSQL migration integration tests** passing before pytest. Both end-to-end backend cases ran; none were skipped in this gate. The strengthened consumer-layer architecture check also passed separately. `python -m db.migrate validate` validated both checked-in migrations. Disposable service containers were stopped successfully.
 
-Remaining integration/deployment work is explicit in [usage and scope](storage-usage.md): actual engine/frontend integration, engine leases and restoration, representative workload measurements, and production backup/security provisioning. The storage foundation is implemented; this is not a claim of production-scale performance certification.
+Remaining integration/deployment work is explicit in [usage and scope](storage-usage.md): existing engine/frontend integration, engine leases and restoration, representative workload measurements, and production backup/security provisioning. The storage foundation is implemented; this is not a claim of production-scale performance certification.

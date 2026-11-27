@@ -3,10 +3,10 @@ from zipfile import ZipFile
 
 import pytest
 
-from core.storage import StorageConfig, create_backend
-from core.storage.errors import Conflict, IntegrityError, DependencyConflict
-from core.storage.models import EventQuery, RunQuery
-from services.results import ResultsService
+from quorum.storage import StorageConfig, create_backend
+from quorum.storage.errors import Conflict, IntegrityError, DependencyConflict
+from quorum.storage.models import EventQuery, RunQuery
+from quorum.services.results import ResultsService
 from tests.storage_contract import artifact, commit, seed
 
 
@@ -127,7 +127,7 @@ def test_import_requires_deletion_protecting_bindings(source, tmp_path):
 
 
 def test_import_rejects_unreferenced_blob_inventory(source, tmp_path):
-    from core.storage.models import uid
+    from quorum.storage.models import uid
     _, _, run = seed(source)
     artifact(source, run)
     commit(source, run)

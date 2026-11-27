@@ -39,7 +39,7 @@ Runner / recording adapter       UI API / analysis service       Maintenance CLI
 
 Use abstract base classes, typed request/result models, and constructor injection. A factory maps the validated `storage.backend` enum to a concrete subclass. A backend encapsulates both metadata and bytes; do not let callers independently choose a metadata writer and blob writer. Internal serialization, object transport, and query planning can use composition.
 
-Suggested implementation location: `core/storage/{base,models,config,factory,file,postgres_minio}.py`, with private `migrations/` and backend workers. The exact package root should follow the framework implementation map rather than create a competing package.
+Implementation location: `src/quorum/storage/{base,models,config,file,postgres_minio}.py`, with the factory in `__init__.py` and administration/migrations in `db/`. Storage shares the existing `quorum` package with the engine and scenario extensions.
 
 ### 2.1 Public contract
 

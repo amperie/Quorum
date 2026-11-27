@@ -1,19 +1,58 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
-name = "quorum-storage-tools"
+name = "quorum-sim"
 version = "0.1.0"
-description = "Quorum run storage and migration tooling"
+description = "Deterministic agent simulation and intervention research"
 requires-python = ">=3.11"
-dependencies = ["PyYAML>=6,<7", "python-dotenv>=1,<2", "sqlparse>=0.5,<1", "pydantic>=2.10,<3", "portalocker>=3,<4"]
+dependencies = ["pydantic>=2.10,<3", "PyYAML>=6,<7", "python-dotenv>=1,<2", "sqlparse>=0.5,<1", "portalocker>=3,<4"]
 
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.2,<4", "boto3>=1.35,<2"]
 
+[project.scripts]
+quorum = "quorum.cli:main"
+
+[project.entry-points."quorum.scenarios"]
+toy_transfer = "quorum.packs.toy_transfer.plugin:ToyPlugin"
+market = "quorum.packs.market.plugin:MarketPlugin"
+e1 = "quorum.experiments.e1.plugin:E1Plugin"
+
 [dependency-groups]
-dev = ["pytest>=8,<10"]
+dev = ["pytest>=8,<10", "ruff>=0.9,<1", "mypy>=1.14,<2", "types-PyYAML>=6"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/quorum", "db"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--tb=short"
+addopts = "-ra --tb=short"
 
-[tool.uv]
-package = false
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src/quorum"]
+
+# Storage/services predate the typed engine integration; retain their existing
+# gradual typing while keeping the original engine and scenario code strict.
+[[tool.mypy.overrides]]
+module = ["quorum.storage.*", "quorum.services.*", "db.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disallow_any_generics = false
+check_untyped_defs = false
+warn_return_any = false
+
+[[tool.mypy.overrides]]
+module = ["boto3.*", "botocore.*"]
+ignore_missing_imports = true

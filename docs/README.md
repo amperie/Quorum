@@ -1,17 +1,37 @@
 # Quorum documentation
 
-Markdown copies of all four Google Docs in the Agent Swarm Framework Drive folder, exported November 25, 2026 (America/Los_Angeles).
+Storage: [design](storage-design.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
+
+## Current status
+
+The framework, market pack and offline E1 implementation are complete. Verification covers 421 distinct cases across the recorded commands, including 43 end-to-end cases and 15 full E1 runs with exact replay. Required live-provider acceptance remains pending. The [root README](../README.md) is the maintained project entry point; [traceability](traceability.md) distinguishes implementation, verification and outstanding gates.
+
+Latest [E1 results](reports/e1-e2e-results.md) and [machine-readable metrics/provenance](reports/e1-e2e-results.json) are committed. Large raw run directories remain local and Git-ignored. Historical reports retain their recorded source-revision attribution.
+
+## Implementation and operation
+
+- [Next implementation and research steps](next-steps-plan.md)
+- [Configuration and CLI](config-reference.md)
+- [End-to-end suites and result artifacts](end-to-end-tests.md)
+- [Create a pack: interfaces, custom schedulers and optional defaults](creating-a-pack.md)
+- [Generic extension refactor and verification](framework-extension-refactor.md)
+- [Framework, scenario and agent API](agent-api.md)
+- [Market policies, data and limits](market-agents.md)
+- [E1 contract and interpretation](e1-implementation.md)
+- [Requirement traceability](traceability.md)
+- [Milestone gates, bug sweeps and evidence](progress.md)
+- [Three codebase bug sweeps](three-bug-sweeps.md)
+- [Two additional bug sweeps](two-more-bug-sweeps.md)
+- [Design decisions](decisions.md)
+- [Diagnostic and paired reports](reports/)
+
+## Source specifications
+
+Original Markdown exports of all four Google Docs in the Agent Swarm Framework Drive folder were captured November 25, 2026 (America/Los_Angeles). The implementation plan, technical design and roadmap also include synchronized, dated November 26 next-step addenda; immutable original text snapshots remain in `sources/`.
 
 - [Quorum: Agent Swarm Framework Technical Design](technical-design.md)
 - [Quorum: Market Scenario Pack Spec](market-spec.md)
 - [Stock Market Pack and E1 — AI Implementation Plan v0.2](implementation-plan.md)
 - [Quorum: Roadmap (Deferred Work)](roadmap.md)
 
-Locally authored specifications:
-
-- [Quorum UI requirements and specification](ui.md)
-- [Quorum run storage design](storage-design.md)
-- [Storage usage and operational limits](storage-usage.md)
-- [Storage implementation phases and bug sweeps](storage-implementation.md)
-
-In the four exported documents, headings, tables, code examples, and embedded diagrams are preserved. Diagrams are stored in `images/`. Each exported document links to its Google Docs source. Source wording, including differences between specifications, has not been reconciled.
+Original headings, tables, code examples and embedded diagrams are preserved; diagrams are in `images/`. Each document links to its Google Docs source. Original wording and specification differences are retained, with the dated addenda explicitly distinguishing current implementation status, required acceptance and proposed extensions. Implementation-plan v0.2 and its dated section 19 govern the next-step ordering.

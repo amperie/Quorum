@@ -5,14 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from core.recording import RecordingAdapter
-from core.storage import StorageConfig, create_backend
-from core.storage.errors import AccessDenied, Conflict, DependencyConflict, IntegrityError, InvalidQuery, NotFound
-from core.storage.file import FileStorageBackend
-from core.storage.models import (AccessContext, ArtifactSpec, Checkpoint, CommitBatch, Event, EventQuery,
+from quorum.storage.recording import RecordingAdapter
+from quorum.storage import StorageConfig, create_backend
+from quorum.storage.errors import AccessDenied, Conflict, DependencyConflict, IntegrityError, InvalidQuery, NotFound
+from quorum.storage.file import FileStorageBackend
+from quorum.storage.models import (AccessContext, ArtifactSpec, Checkpoint, CommitBatch, Event, EventQuery,
                                  MetricDefinition, MetricResult, Owner, Run, RunQuery, canonical)
 from tests.storage_contract import artifact, commit, seed
-from core.storage.models import digest
+from quorum.storage.models import digest
 
 
 @pytest.fixture
@@ -236,7 +236,7 @@ def test_separate_processes_serialize_the_same_request(backend):
     _, _, run = seed(backend)
     script = """
 import sys
-from core.storage import create_backend, StorageConfig
+from quorum.storage import create_backend, StorageConfig
 with create_backend(StorageConfig(file={'root':sys.argv[1]})) as store:
     store.update_run_metadata(sys.argv[2], {'user':{'notes':'processes'}}, expected_revision=1, key='process-update')
 """
