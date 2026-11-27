@@ -14,3 +14,7 @@ Initial implementation choices: FastAPI with a small bundled browser client; ser
 ## Phase 1
 
 Implemented shared discovery, name search, joined run summaries, revision-bound pagination, read views, bounded evidence/lineage, definition lookup and bounded logical artifact reads. No schema migration is needed. Sweep 1 checked empty-result validation, stale cursors, scope/access and resource limits. Sweep 2 added rejection of forged event boundaries and unsupported timestamp filtering, and checked ancestor capture and fork cutoffs. Gates: 29 initial checks, then 28 final checks across live PostgreSQL/MinIO and files; each service run also passed 13 PostgreSQL migration tests. Lint and typing pass. Queries remain correctness-first bounded scans inside backend transactions.
+
+## Phase 2
+
+Added `ExplorerService`, authenticated FastAPI routes, typed query DTOs/OpenAPI, counter-safe wire serialization, bounded attachment downloads, safe errors and a YAML/.env composition root (`quorum serve`). Sweep 1 checked authentication, unknown fields, ownership, decimal-string counters and stale views. Sweep 2 fixed actual-body limits even with a false Content-Length, uniform HTTP errors and discovery revision races; added response-budget and write-route rejection checks. Final combined gate: 24 tests on PostgreSQL/MinIO and files plus 13 live migration tests. The supported HTTP test client replaces its deprecated predecessor; five local adapter checks passed after that dependency change. Lint and typing pass.

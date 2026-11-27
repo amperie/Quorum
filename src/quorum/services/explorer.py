@@ -1,0 +1,83 @@
+"""Read-only application composition over the public storage boundary."""
+
+from typing import Any
+
+from quorum.storage.base import StorageBackend
+from quorum.storage.errors import Conflict, NotFound
+from quorum.storage.queries import (
+    DiscoveryQuery,
+    EvidenceQuery,
+    LineageQuery,
+    ReadView,
+    ViewRequest,
+)
+
+
+class ExplorerService:
+    def __init__(self, storage: StorageBackend, expected_store_id: str | None = None) -> None:
+        self.storage = storage
+        self.context = storage.get_public_context()
+        if expected_store_id and self.context["store_id"] != expected_store_id:
+            raise Conflict("Explorer is connected to a different store")
+
+    def metadata(self, view: ReadView | None = None) -> dict[str, Any]:
+        source = view.model_dump() if view is not None else self.storage.get_public_context()
+        return {"api_version": "1", "store_id": source["store_id"], "revision": source["revision"],
+                "read_view": view.model_dump() if view is not None else None}
+
+    def discover(self, query: DiscoveryQuery) -> dict[str, Any]:
+        before = self.storage.get_public_context()
+        page = self.storage.discover(DiscoveryQuery.model_validate(query))
+        meta = self.metadata()
+        if before["revision"] != meta["revision"]:
+            raise Conflict("Discovery changed; refresh")
+        return {"data": page.items, "meta": meta, "page": {"next_cursor": page.next_cursor, "has_more": page.next_cursor is not None}}
+
+    def capture(self, request: ViewRequest) -> ReadView:
+        return self.storage.capture_read_view(ViewRequest.model_validate(request))
+
+    def public_context(self) -> dict[str, Any]:
+        context = self.storage.get_public_context()
+        return {"data": context, "meta": {"api_version": "1", "store_id": context["store_id"], "revision": context["revision"]}}
+
+    def experiment(self, id: str) -> dict[str, Any]:
+        before = self.metadata()
+        data = self.storage.get_experiment(id)
+        if self.metadata() != before:
+            raise Conflict("Discovery changed; refresh")
+        return {"data": data, "meta": before}
+
+    def definitions(self, ids: list[str]) -> dict[str, Any]:
+        return {"data": self.storage.get_metric_definitions(ids), "meta": self.metadata()}
+
+    def run(self, id: str, view: ReadView | None = None) -> dict[str, Any]:
+        view = ReadView.model_validate(view) if view is not None else self.capture(ViewRequest(run_ids=[id]))
+        for row in self.storage.get_view_runs(view):
+            if row["id"] == id:
+                return {"data": row, "meta": self.metadata(view)}
+        raise NotFound("Run is outside the read view")
+
+    def evidence(self, query: EvidenceQuery) -> dict[str, Any]:
+        query = EvidenceQuery.model_validate(query)
+        page = self.storage.query_evidence(query)
+        return {"data": page.items, "meta": self.metadata(query.view),
+                "page": {"next_cursor": page.next_cursor, "has_more": page.next_cursor is not None}}
+
+    def lineage(self, query: LineageQuery) -> dict[str, Any]:
+        query = LineageQuery.model_validate(query)
+        page = self.storage.query_lineage(query)
+        return {"data": page.items, "meta": {**self.metadata(query.view), "unexpanded_edges": page.high_water},
+                "page": {"next_cursor": page.next_cursor, "has_more": page.next_cursor is not None}}
+
+    def exact(self, kind: str, run_id: str, id: str, view: ReadView) -> dict[str, Any]:
+        result = self.evidence(EvidenceQuery.model_validate(dict(kind=kind, run_id=run_id, view=view, filters={"id": id}, limit=1)))
+        if not result["data"]:
+            raise NotFound("Evidence not found in the selected run")
+        result["data"] = result["data"][0]
+        result.pop("page")
+        return result
+
+    def download(self, artifact_id: str, view: ReadView) -> bytes:
+        content = self.storage.read_view_artifact(artifact_id, view)
+        # Downloads are attachments, never executable inline stored content.
+        return content

@@ -1,0 +1,178 @@
+"""Authenticated HTTP adapter. Persistence is accessed only through services."""
+
+import json
+import secrets
+from typing import Annotated, Any, Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import ValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from quorum.services.explorer import ExplorerService
+from quorum.storage.errors import (
+    AccessDenied,
+    Conflict,
+    IntegrityError,
+    InvalidQuery,
+    NotFound,
+    StorageError,
+    Unavailable,
+    UnsupportedCapability,
+)
+from quorum.storage.queries import (
+    DiscoveryQuery,
+    EvidenceQuery,
+    LineageQuery,
+    ReadView,
+    ViewRequest,
+)
+
+from .models import DiscoveryParams, Envelope, EvidenceParams, LineageParams, ViewParams, wire
+
+
+class BodyLimit:
+    def __init__(self, app: Any, limit: int) -> None:
+        self.app, self.limit = app, limit
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        count = 0
+        async def bounded_receive() -> Any:
+            nonlocal count
+            message = await receive()
+            count += len(message.get("body", b""))
+            if count > self.limit:
+                raise HTTPException(413, "Request exceeds byte budget")
+            return message
+        await self.app(scope, bounded_receive, send)
+
+
+def create_app(service: ExplorerService, token: str, *, max_response_bytes: int = 8388608, max_request_bytes: int = 65536) -> FastAPI:
+    if len(token) < 32:
+        raise ValueError("Configure a random explorer token of at least 32 characters")
+    app = FastAPI(title="Quorum Explorer", version="1", docs_url=None, redoc_url=None)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
+    app.add_middleware(BodyLimit, limit=max_request_bytes)
+    bearer = HTTPBearer(auto_error=False)
+
+    def authenticate(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> None:
+        if credentials is None or not secrets.compare_digest(credentials.credentials.encode(), token.encode()):
+            raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Bearer"})
+
+    def error(status: int, code: str, message: str) -> JSONResponse:
+        return JSONResponse({"error": {"code": code, "message": message, "retryable": status in {409, 503},
+                                       "request_id": str(uuid4()), "details": {}}}, status_code=status)
+
+    @app.middleware("http")
+    async def headers(request: Request, call_next: Any) -> Response:
+        length = request.headers.get("content-length", "0")
+        if len(length) > 12 or not length.isascii() or not length.isdecimal() or int(length) > max_request_bytes or request.headers.get("transfer-encoding"):
+            return error(413, "request_limit", "Request exceeds the bounded JSON contract")
+        response: Response = await call_next(request)
+        response.headers.update({"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                                 "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+                                 "Referrer-Policy": "no-referrer"})
+        return response
+
+    @app.exception_handler(StorageError)
+    async def storage_error(request: Request, exc: StorageError) -> JSONResponse:
+        mappings = {AccessDenied: (403, "forbidden"), NotFound: (404, "not_found"), Conflict: (409, "conflict"),
+                    InvalidQuery: (400, "invalid_query"), UnsupportedCapability: (422, "unsupported"),
+                    Unavailable: (503, "unavailable"), IntegrityError: (500, "integrity")}
+        status, code = mappings.get(type(exc), (500, "storage_error"))
+        return error(status, code, "Read view changed; refresh all panels" if status == 409 else "Requested evidence is unavailable or the request is invalid")
+
+    @app.exception_handler(RequestValidationError)
+    @app.exception_handler(ValidationError)
+    @app.exception_handler(ValueError)
+    async def invalid(request: Request, exc: Exception) -> JSONResponse:
+        return error(400, "invalid_request", "Request does not match the documented schema")
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        response = error(exc.status_code, "http_error", str(exc.detail))
+        response.headers.update(exc.headers or {})
+        return response
+
+    @app.exception_handler(Exception)
+    async def internal(request: Request, exc: Exception) -> JSONResponse:
+        return error(500, "internal", "Unable to complete the request")
+
+    def respond(result: dict[str, Any]) -> JSONResponse:
+        data = wire(Envelope.model_validate(result).model_dump(exclude_none=True))
+        if len(json.dumps(data, ensure_ascii=False).encode()) > max_response_bytes:
+            raise HTTPException(413, "Response exceeds byte budget; narrow the query")
+        return JSONResponse(data)
+
+    api = APIRouter(prefix="/api/v1", dependencies=[Depends(authenticate)], default_response_class=JSONResponse)
+
+    @api.get("/context", response_model=Envelope)
+    def context() -> Response:
+        return respond(service.public_context())
+
+    @api.post("/read-views", response_model=Envelope)
+    def read_view(request: ViewRequest) -> Response:
+        view = service.capture(request)
+        return respond({"data": view.model_dump(), "meta": service.metadata(view)})
+
+    @api.get("/experiments/{id}", response_model=Envelope)
+    def experiment(id: str) -> Response:
+        return respond(service.experiment(id))
+
+    @api.get("/experiments/{id}/episodes", response_model=Envelope)
+    def episodes(id: str, params: Annotated[DiscoveryParams, Query()]) -> Response:
+        values = params.model_dump()
+        values["filters"] = json.loads(values["filters"])
+        query = DiscoveryQuery(kind="episodes", **values)
+        query.filters["experiment_id"] = id
+        return respond(service.discover(query))
+
+    @api.get("/runs/{id}", response_model=Envelope)
+    def run(id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        return respond(service.run(id, ReadView.model_validate_json(params.view)))
+
+    @api.get("/runs/{id}/lineage", response_model=Envelope)
+    def lineage(id: str, params: Annotated[LineageParams, Query()]) -> Response:
+        values = params.model_dump()
+        values["view"] = json.loads(values["view"])
+        return respond(service.lineage(LineageQuery(run_id=id, **values)))
+
+    @api.get("/runs/{run_id}/events/{id}", response_model=Envelope)
+    def event(run_id: str, id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        return respond(service.exact("events", run_id, id, ReadView.model_validate_json(params.view)))
+
+    @api.get("/runs/{run_id}/model-calls/{id}", response_model=Envelope)
+    def model(run_id: str, id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        return respond(service.exact("models", run_id, id, ReadView.model_validate_json(params.view)))
+
+    @api.get("/artifacts/{id}/content")
+    def download(id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        content = service.download(id, ReadView.model_validate_json(params.view))
+        if len(content) > max_response_bytes:
+            raise HTTPException(413, "Artifact exceeds byte budget")
+        return Response(content, media_type="application/octet-stream", headers={"Content-Disposition": 'attachment; filename="artifact.bin"'})
+
+    @api.get("/metric-definitions", response_model=Envelope)
+    def definitions(ids: Annotated[list[str], Query(max_length=1000)]) -> Response:
+        return respond(service.definitions(ids))
+
+    @api.get("/runs/{run_id}/{kind}", response_model=Envelope)
+    def evidence(run_id: str, kind: Literal["timeline", "events", "commits", "state", "metrics", "model-calls", "artifacts", "checkpoints", "links", "dependencies"],
+                 params: Annotated[EvidenceParams, Query()]) -> Response:
+        values = params.model_dump()
+        values.update(view=json.loads(values["view"]), filters=json.loads(values["filters"]))
+        selected = {"timeline": "events", "model-calls": "models"}.get(kind, kind)
+        return respond(service.evidence(EvidenceQuery.model_validate({"kind": selected, "run_id": run_id, **values})))
+
+    @api.get("/{kind}", response_model=Envelope)
+    def discovery(kind: Literal["experiments", "runs"], params: Annotated[DiscoveryParams, Query()]) -> Response:
+        values = params.model_dump()
+        values["filters"] = json.loads(values["filters"])
+        return respond(service.discover(DiscoveryQuery(kind=kind, **values)))
+
+    app.include_router(api)
+    return app
