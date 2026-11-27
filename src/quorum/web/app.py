@@ -2,12 +2,13 @@
 
 import json
 import secrets
+from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -175,4 +176,15 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return respond(service.discover(DiscoveryQuery(kind=kind, **values)))
 
     app.include_router(api)
+
+    assets = Path(__file__).parent / "static"
+
+    @app.get("/", include_in_schema=False)
+    def index() -> FileResponse:
+        return FileResponse(assets / "index.html", media_type="text/html")
+
+    @app.get("/assets/{name}", include_in_schema=False)
+    def asset(name: Literal["app.js", "app.css"]) -> FileResponse:
+        return FileResponse(assets / name, media_type="text/javascript" if name.endswith(".js") else "text/css")
+
     return app

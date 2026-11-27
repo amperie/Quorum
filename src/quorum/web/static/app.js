@@ -1,0 +1,90 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const state = {token: "", context: null, experiment: "", cursor: null, experimentsCursor: null, runs: [], selected: new Set(), active: null, view: null, listEpoch: 0, detailEpoch: 0, pages: {}};
+const node = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = String(text); if (cls) n.className = cls; return n; };
+function notice(message = "") { $("notice").textContent = message; $("notice").hidden = !message; }
+function failure(error) { notice(error.message); if (error.status === 409) { state.view = null; $("detail").hidden = true; $("comparison").hidden = true; } }
+function query(values) { const params = new URLSearchParams(); for (const [key, value] of Object.entries(values)) { if (value === null || value === undefined || value === "") continue; if (Array.isArray(value)) value.forEach(v => params.append(key, v)); else params.set(key, typeof value === "object" ? JSON.stringify(value) : String(value)); } return params.toString(); }
+async function api(path, options = {}) {
+  const response = await fetch("/api/v1" + path, {...options, headers: {Authorization: "Bearer " + state.token, ...(options.body ? {"Content-Type": "application/json"} : {}), ...options.headers}});
+  if (!response.ok) { const body = await response.json().catch(() => ({})); const error = new Error(body.error?.message || `Request failed (${response.status})`); error.status = response.status; throw error; }
+  return options.binary ? response.blob() : response.json();
+}
+const limit = () => Math.min(100, state.context.limits.max_page_size);
+const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(body)});
+function selection() { $("selection-count").textContent = state.selected.size; $("compare").disabled = state.selected.size !== 2 || !window.compareRuns; }
+async function loadExperiments(append = false) {
+  const result = await api("/experiments?" + query({limit: limit(), cursor: append ? state.experimentsCursor : null, descending: true}));
+  if (!append) $("experiments").replaceChildren();
+  for (const experiment of result.data) { const button = node("button", experiment.name); button.title = experiment.id; button.dataset.id = experiment.id; button.append(node("small", experiment.scenario + " · v" + experiment.version)); button.onclick = () => {state.experiment = experiment.id; $("scope-label").textContent = experiment.name; document.querySelectorAll(".experiment-list button").forEach(b => b.classList.toggle("active", b === button)); $("all-runs").classList.remove("active"); loadRuns().catch(failure);}; $("experiments").append(button); }
+  state.experimentsCursor = result.page.next_cursor; $("more-experiments").hidden = !state.experimentsCursor;
+}
+async function loadRuns(append = false) {
+  const epoch = ++state.listEpoch;
+  notice(); $("run-count").textContent = "Loading runs…";
+  const filters = {}; if (state.experiment) filters.experiment_id = state.experiment; if ($("status").value) filters.status = $("status").value; if ($("scenario").value.trim()) filters.scenario = $("scenario").value.trim();
+  const result = await api("/runs?" + query({filters, search: $("search").value, sort: $("sort").value, descending: $("sort").value === "created_at", limit: limit(), cursor: append ? state.cursor : null}));
+  if (epoch !== state.listEpoch) return;
+  if (!append) { state.runs = []; state.selected.clear(); $("runs").replaceChildren(); selection(); }
+  state.runs.push(...result.data); state.cursor = result.page.next_cursor;
+  for (const run of result.data) {
+    const tr = node("tr"), checkCell = node("td"), check = node("input"); check.type = "checkbox"; check.setAttribute("aria-label", "Select " + run.name); check.onchange = () => {if (check.checked) state.selected.add(run.id); else state.selected.delete(run.id); selection();}; checkCell.append(check); tr.append(checkCell);
+    const title = node("td"), open = node("button", run.name || run.id.slice(0, 8)); open.onclick = () => openRun(run.id).catch(failure); title.append(open, node("small", run.id.slice(0, 8))); tr.append(title, node("td", run.scenario), node("td", run.arm));
+    const episode = node("td", run.episode_key || run.episode_id.slice(0, 8)); episode.append(node("small", "Seed " + run.continuation_seed)); tr.append(episode);
+    const status = node("td"); status.append(node("span", run.status, "badge " + run.status)); tr.append(status, node("td", run.last_commit_seq)); $("runs").append(tr);
+  }
+  $("empty").hidden = state.runs.length !== 0; $("run-count").textContent = `${state.runs.length} runs loaded${state.cursor ? " · more available" : ""}`; $("more-runs").hidden = !state.cursor;
+}
+function fact(label, value) { const n = node("div", undefined, "fact"); n.append(node("small", label), node("span", value ?? "Unavailable")); return n; }
+async function openRun(id) {
+  const epoch = ++state.detailEpoch; state.active = id; state.view = null; $("detail").hidden = true; notice("Loading recorded evidence…");
+  const captured = await post("/read-views", {run_ids: [id]}); if (epoch !== state.detailEpoch) return;
+  const view = captured.data, params = query({view});
+  const [run, metrics, artifacts, lineage] = await Promise.all([api(`/runs/${id}?${params}`), api(`/runs/${id}/metrics?${query({view, limit: limit()})}`), api(`/runs/${id}/artifacts?${query({view, limit: limit()})}`), api(`/runs/${id}/lineage?${params}`)]);
+  if (epoch !== state.detailEpoch) return;
+  state.view = view; state.pages = {metrics: metrics.page.next_cursor, artifacts: artifacts.page.next_cursor};
+  $("run-title").textContent = run.data.name || "Run details"; $("run-identity").textContent = id;
+  $("run-facts").replaceChildren(fact("Status", run.data.status), fact("Arm", run.data.arm), fact("Seed", run.data.continuation_seed), fact("Committed boundary", run.data.last_commit_seq), fact("Horizon · μs", run.data.horizon));
+  $("metrics").replaceChildren(); $("artifacts").replaceChildren(); $("lineage").replaceChildren(); $("inspection-mount").replaceChildren();
+  await renderMetrics(metrics.data, epoch); if (epoch !== state.detailEpoch) return;
+  renderArtifacts(artifacts.data); renderLineage(lineage); updateMore(); $("detail").hidden = false; notice();
+  if (window.mountInspection) await window.mountInspection(run.data, view, epoch);
+}
+async function renderMetrics(rows, epoch) {
+  const ids = [...new Set(rows.map(m => m.definition_id))];
+  const definitions = ids.length ? (await api("/metric-definitions?" + query({ids}))).data : [];
+  if (epoch !== state.detailEpoch) return;
+  const lookup = new Map(definitions.map(d => [d.id, d]));
+  if (!rows.length && !$("metrics").children.length) $("metrics").append(node("p", "No recorded metrics at this boundary.", "muted"));
+  for (const metric of rows) {
+    const row = node("div", undefined, "metric-row"), label = node("span", metric.metric_key), definition = lookup.get(metric.definition_id);
+    label.append(node("small", `${definition?.units || "Units unavailable"} · ${definition?.direction || "neutral"} · commit ${metric.source_commit_seq}`)); row.append(label);
+    if (metric.missing_reason) { const value = node("span", "Unavailable"); value.title = metric.missing_reason; row.append(value); }
+    else if (typeof metric.value_json === "object") { const details = node("details"); details.append(node("summary", "View result"), node("pre", JSON.stringify(metric.value_json, null, 2))); row.append(details); }
+    else row.append(node("strong", metric.value_json));
+    $("metrics").append(row);
+  }
+}
+function renderArtifacts(rows) {
+  if (!rows.length && !$("artifacts").children.length) $("artifacts").append(node("p", "No available artifacts.", "muted"));
+  for (const artifact of rows) { const row = node("div", undefined, "artifact-row"), label = node("span", artifact.logical_name); label.append(node("small", `${artifact.media_type} · ${artifact.size_bytes} bytes`)); const button = node("button", "Download"); button.onclick = async () => { try {const blob = await api(`/artifacts/${artifact.id}/content?${query({view: state.view})}`, {binary: true}); const url = URL.createObjectURL(blob), link = node("a"); link.href = url; link.download = artifact.logical_name.replace(/[^a-zA-Z0-9_.-]/g, "_"); link.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);} catch(error) {failure(error);} }; row.append(label, button); $("artifacts").append(row); }
+}
+function renderLineage(result) {
+  if (!result.data.length) $("lineage").append(node("p", "Root run · no inherited prefix.", "muted"));
+  for (const edge of result.data) { const row = node("div", undefined, "lineage-row"), parent = node("button", "Parent " + edge.parent_run_id.slice(0, 8)); parent.onclick = () => openRun(edge.parent_run_id).catch(failure); row.append(parent, node("p", "Inherited through commit " + edge.inherited_through_seq)); $("lineage").append(row); }
+  if (result.page.has_more || result.meta.unexpanded_edges) $("lineage").append(node("p", "Additional ancestors are available by opening the last parent.", "muted"));
+}
+function updateMore() { for (const kind of ["metrics", "artifacts"]) $("more-" + kind).hidden = !state.pages[kind]; }
+async function moreEvidence(kind) { const epoch = state.detailEpoch, button = $("more-" + kind); button.disabled = true; try { const result = await api(`/runs/${state.active}/${kind}?${query({view: state.view, limit: limit(), cursor: state.pages[kind]})}`); if (epoch !== state.detailEpoch) return; state.pages[kind] = result.page.next_cursor; if (kind === "metrics") await renderMetrics(result.data, epoch); else renderArtifacts(result.data); updateMore(); } finally { button.disabled = false; } }
+$("login-form").onsubmit = async event => {event.preventDefault(); $("login-error").textContent = ""; state.token = $("token").value; try {state.context = (await api("/context")).data; $("token").value = ""; $("store-id").textContent = state.context.store_id; $("login").hidden = true; $("workspace").hidden = false; await Promise.all([loadExperiments(), loadRuns()]);} catch(error) {if ($("workspace").hidden) $("login-error").textContent = error.message; else failure(error);} };
+$("filters").onsubmit = event => {event.preventDefault(); loadRuns().catch(failure);};
+$("more-runs").onclick = () => loadRuns(true).catch(failure);
+$("more-experiments").onclick = () => loadExperiments(true).catch(failure);
+$("more-metrics").onclick = () => moreEvidence("metrics").catch(failure);
+$("more-artifacts").onclick = () => moreEvidence("artifacts").catch(failure);
+$("all-runs").onclick = () => {state.experiment = ""; $("scope-label").textContent = "Browse recorded runs across your experiments."; $("all-runs").classList.add("active"); document.querySelectorAll(".experiment-list button").forEach(b => b.classList.remove("active")); loadRuns().catch(failure);};
+$("refresh").onclick = async () => {++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true; await Promise.all([loadExperiments(), loadRuns()]).catch(failure);};
+$("logout").onclick = () => {state.token = ""; location.reload();};
+$("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;};
+$("compare").onclick = () => window.compareRuns?.([...state.selected]).catch(failure);
+window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection};
