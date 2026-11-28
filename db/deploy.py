@@ -229,7 +229,7 @@ Wants=network-online.target {' '.join(units)}
 [Service]
 Type=simple
 User={user}
-WorkingDirectory="{root}"
+WorkingDirectory={root}
 ExecStart="{root}/.venv/bin/python" -m quorum ui serve --config "{root}/data/deployment.yaml"
 Restart=on-failure
 RestartSec=5
@@ -252,11 +252,16 @@ def wait_ui(path):
     raise RuntimeError("UI did not become ready; run sudo journalctl -u quorum.service")
 
 
+def owns_unit(body, root):
+    # Accept the original quoted form so setup can repair already-installed units.
+    return bool({f'WorkingDirectory="{root}"', f"WorkingDirectory={root}"}.intersection(body.splitlines()))
+
+
 def setup(root, values, migrate_only=False, no_service=False):
     path = root / "data/deployment.yaml"
     if not no_service:
         installed = Path("/etc/systemd/system") / SERVICE
-        if installed.exists() and f'WorkingDirectory="{root}"' not in installed.read_text():
+        if installed.exists() and not owns_unit(installed.read_text(), root):
             raise ValueError("Existing quorum.service belongs to another installation; leave it unchanged")
         systemctl("start", *dependencies(values))
         if subprocess.run(["systemctl", "is-active", "--quiet", SERVICE]).returncode == 0:
@@ -295,6 +300,9 @@ def setup(root, values, migrate_only=False, no_service=False):
         print("PostgreSQL and MinIO health checks passed")
     if not no_service:
         unit = unit_text(root, getpass.getuser(), dependencies(values))
+        candidate = root / "data/quorum.service"
+        write_private(candidate, unit)
+        subprocess.run(["systemd-analyze", "verify", str(candidate)], check=True)
         subprocess.run(["sudo", "tee", "/etc/systemd/system/" + SERVICE], input=unit, text=True,
                        stdout=subprocess.DEVNULL, check=True)
         systemctl("daemon-reload")

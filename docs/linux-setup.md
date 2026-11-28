@@ -120,3 +120,11 @@ Ruff, mypy (96 files), and Bash syntax checks passed.
 Service command ordering and failed-upgrade behavior are unit-tested. The native
 systemd installation has not been executed on z440 from this workstation; the
 first server setup performs its own storage and authenticated UI readiness checks.
+
+The first native installation exposed an incorrectly quoted `WorkingDirectory`
+setting. It was reproduced with systemd 255 and corrected; the generated unit now
+passes `systemd-analyze verify`, including paths containing spaces. Setup validates
+the candidate unit before installation and recognizes the original broken unit
+for repair. Seven focused regression checks passed. If an older setup reported
+"bad unit file setting", pull the fix and rerun `bash setup.sh`; no database reset
+or manual unit deletion is needed.

@@ -48,9 +48,20 @@ def test_dependency_names_and_service_paths():
         deploy.dependencies({"QUORUM_MINIO_SERVICE": "--all.service"})
     unit = deploy.unit_text(PurePosixPath("/srv/quorum checkout"), "researcher", deploy.dependencies({}))
     assert 'User=researcher' in unit and '"/srv/quorum checkout/.venv/bin/python"' in unit
+    assert "WorkingDirectory=/srv/quorum checkout\n" in unit
     assert "postgresql.service minio.service" in unit and "Restart=on-failure" in unit
     with pytest.raises(ValueError):
         deploy.unit_text(Path("/srv/%n"), "researcher", [])
+
+
+@pytest.mark.parametrize("line, expected", [
+    ('WorkingDirectory="/srv/quorum"', True),
+    ('WorkingDirectory=/srv/quorum', True),
+    ('WorkingDirectory=/srv/quorum-other', False),
+    ('# WorkingDirectory=/srv/quorum', False),
+])
+def test_unit_ownership_accepts_legacy_for_repair(line, expected):
+    assert deploy.owns_unit(line + "\n", PurePosixPath("/srv/quorum")) is expected
 
 
 def test_network_host_policy_keeps_authentication(tmp_path):
