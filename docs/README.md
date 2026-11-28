@@ -14,6 +14,7 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 
 - [Next implementation and research steps](next-steps-plan.md)
 - [Configuration and CLI](config-reference.md)
+- [Linux server setup, upgrades and component lifecycle](linux-setup.md)
 - [Model errors, diagnostics and retries](model-errors.md)
 - [End-to-end suites and result artifacts](end-to-end-tests.md)
 - [Create a pack: interfaces, custom schedulers and optional defaults](creating-a-pack.md)

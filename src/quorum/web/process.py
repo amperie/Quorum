@@ -19,7 +19,8 @@ from .server import WebConfig, configuration, deployment, serve
 
 
 def request(web: WebConfig, token: str, config_id: str, instance: str | None = None) -> dict[str, Any] | None:
-    connection = http.client.HTTPConnection(web.host, web.port, timeout=web.control_timeout_seconds)
+    connection = http.client.HTTPConnection("127.0.0.1" if web.host == "0.0.0.0" else web.host,
+                                            web.port, timeout=web.control_timeout_seconds)
     try:
         connection.request("POST" if instance else "GET", "/control/v1/server/stop" if instance else "/control/v1/server",
                            body=json.dumps({"instance_id": instance}) if instance else None,
@@ -63,7 +64,7 @@ def manage(command: str, path: Path) -> dict[str, Any]:
     path = path.resolve()
     web, token, config_id = configuration(path)
     current = request(web, token, config_id)
-    host = f"[{web.host}]" if ":" in web.host else web.host
+    host = "127.0.0.1" if web.host == "0.0.0.0" else f"[{web.host}]" if ":" in web.host else web.host
     url = f"http://{host}:{web.port}"
     if command == "status":
         return {**(current or {"status": "stopped"}), "url": url}
@@ -73,7 +74,12 @@ def manage(command: str, path: Path) -> dict[str, Any]:
         request(web, token, config_id, current["instance_id"])
         deadline = time.monotonic() + web.shutdown_timeout_seconds
         while time.monotonic() < deadline:
-            status = request(web, token, config_id)
+            try:
+                status = request(web, token, config_id)
+            except (ConnectionResetError, ConnectionAbortedError, http.client.RemoteDisconnected):
+                # A closing listener may accept then reset. Confirm refusal on a later probe.
+                time.sleep(.1)
+                continue
             if status is None:
                 return {"status": "stopped", "url": url}
             if status["instance_id"] != current["instance_id"]:

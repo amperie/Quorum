@@ -1,3 +1,4 @@
+import http.client
 import json
 import socket
 import subprocess
@@ -35,7 +36,12 @@ def test_token_initialization_preserves_secrets_and_relative_paths(deployment):
     assert token == values["QUORUM_EXPLORER_TOKEN"]
 
 
-def test_real_cli_lifecycle_and_instance_fencing(deployment):
+@pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0"])
+def test_real_cli_lifecycle_and_instance_fencing(deployment, host):
+    data = yaml.safe_load(deployment.read_text())
+    data["web"]["host"] = host
+    data["web"]["allowed_hosts"] = ["z440"]  # Local lifecycle probes remain available.
+    deployment.write_text(yaml.safe_dump(data))
     init_token(deployment)
     web, token, config_id = configuration(deployment)
     assert manage("status", deployment)["status"] == "stopped"
@@ -72,7 +78,7 @@ def test_invalid_settings_and_short_token_fail_before_launch(deployment, capsys)
     assert "short-secret" not in capsys.readouterr().err
     assert not (deployment.parent / "logs/ui.log").exists()
     data = yaml.safe_load(deployment.read_text())
-    data["web"]["host"] = "0.0.0.0"
+    data["web"]["host"] = "not-an-address"
     deployment.write_text(yaml.safe_dump(data))
     with pytest.raises(ValueError):
         configuration(deployment)
@@ -99,3 +105,17 @@ def test_failed_startup_is_reported_and_does_not_leave_a_server(deployment):
     with pytest.raises(ValueError, match="server exited"):
         manage("start", deployment)
     assert manage("status", deployment)["status"] == "stopped"
+
+
+def test_shutdown_retries_reset_before_confirming_refusal(deployment, monkeypatch):
+    init_token(deployment)
+    answers = iter([{"instance_id": "instance"}, {}, ConnectionAbortedError(),
+                    http.client.RemoteDisconnected(), None])
+    def probe(*args):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    monkeypatch.setattr("quorum.web.process.request", probe)
+    monkeypatch.setattr("quorum.web.process.time.sleep", lambda seconds: None)
+    assert manage("stop", deployment)["status"] == "stopped"

@@ -38,7 +38,15 @@ storage:
     root: ./data/quorum
 ```
 
-Only loopback hosts (`127.0.0.1` or `::1`) are accepted. Stop the server before changing its address or token; then start it with the updated configuration. A second start returns the existing instance. Stop authenticates to `/control/v1/server`, verifies the configuration identity and submits the exact instance ID to `/control/v1/server/stop`; it does not kill a process from a stored PID. A different listener/configuration or stale instance is rejected. A timeout is a failure/pending state, not confirmation that a process stopped. The CLI writes operational logs to `web.log_file`; it does not print secrets. The lifecycle endpoints do not modify research runs.
+The default bind address is loopback (`127.0.0.1` or `::1`). Set `web.host: 0.0.0.0`
+for network access and configure `web.allowed_hosts` with browser hostnames/IPs
+(or `["*"]` to accept any Host header). The [Linux setup script](linux-setup.md)
+configures network access automatically. Token authentication remains required.
+Start/stop probes use localhost when bound to all interfaces. Stop the server
+before changing its address or token, then restart. A second start returns the
+existing instance. Stop authenticates, verifies configuration and instance IDs,
+and never kills a process based on a stored PID. Lifecycle endpoints do not modify
+research runs. Errors/timeouts are not confirmation that the server stopped.
 
 ## Inspecting results
 

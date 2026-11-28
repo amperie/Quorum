@@ -1,6 +1,11 @@
 # Database migrations
 
-This is the initial PostgreSQL migration structure, not the complete run-storage implementation. The default application backend remains files. Database administration uses a separate migration role and explicitly invoked CLI; application startup must not migrate automatically.
+The initial migrations create the store metadata and complete run-storage tables,
+constraints and indexes. The default application backend remains files. Database
+administration uses a separate migration role and explicitly invoked CLI;
+application startup does not migrate automatically. For a native Linux server,
+[the setup script](../docs/linux-setup.md) provisions the database, runs migrations
+and starts Quorum against existing PostgreSQL and MinIO services.
 
 ## Initial setup
 
@@ -20,7 +25,10 @@ The example YAML requires TLS and a CA certificate. For a deliberate local-only 
 
 `init-db` creates the configured database through the maintenance database. It requires an existing role with CREATEDB permission; managed deployments can provision the database externally and skip this command. It never drops or replaces a database. Database creation is separate because PostgreSQL does not allow it inside a transaction ([PostgreSQL documentation](https://www.postgresql.org/docs/current/sql-createdatabase.html)). Provision production roles/grants externally; do not give runtime services the migration credentials.
 
-`apply` creates the dedicated schema and bootstrap migration ledger, then executes `0001_initial_store.sql`, which creates the store identity/version table. The remaining domain tables in the storage design are future migrations. The schema's owner must be the migration role; do not grant schema CREATE or ledger writes to application roles.
+`apply` creates the dedicated schema and bootstrap migration ledger, then executes
+`0001_initial_store.sql` for store identity/version and `0002_storage_records.sql`
+for the domain tables and indexes. The schema's owner must be the migration role;
+do not grant schema CREATE or ledger writes to application roles.
 
 ## Applied migration tracking
 

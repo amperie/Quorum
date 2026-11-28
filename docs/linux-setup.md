@@ -1,0 +1,122 @@
+# Native Linux installation and upgrades
+
+Quorum uses the PostgreSQL and MinIO services already installed on the server.
+Run these scripts as the ordinary Linux account that will own the checkout and
+run Quorum. The scripts use `sudo` only for systemd operations and unit installation.
+Python 3 with `venv`, Git, systemd and sudo must be available. If `uv` is missing,
+setup installs it in `data/setup-tools`; uv installs the locked Python 3.12 environment.
+No Docker is needed on the deployment host.
+
+## First installation
+
+From the checkout:
+
+```bash
+cp deploy.env.example .env
+chmod 600 .env
+nano .env
+bash setup.sh
+```
+
+Fill in the existing PostgreSQL administrator username/password and MinIO access
+key/secret. Adjust endpoints, TLS settings, and systemd unit names if needed.
+Local service defaults are PostgreSQL `127.0.0.1:5432` and MinIO
+`http://127.0.0.1:9000`, with units `postgresql.service` and `minio.service`.
+For remote services configure TLS and CA paths in `.env`.
+
+Setup starts these existing services, generates and saves missing Quorum role
+passwords and the browser token, creates the dedicated database and roles, applies
+all pending SQL, grants runtime access, creates a private bucket, verifies storage
+access, and installs/enables/starts `quorum.service`. The MinIO account supplied
+must already exist and have bucket-management and object read/write/delete access;
+setup does not create MinIO users or modify existing bucket policies/versioning.
+Use a dedicated MinIO account where possible.
+
+The initial migrations are `db/migrations/0001_initial_store.sql` and
+`0002_storage_records.sql`. Database creation is a separate setup step because
+PostgreSQL forbids it within a migration transaction. The migration runner creates
+the schema and ledger, then runs the SQL tables, constraints and indexes.
+
+Open `http://z440:8000` (or the server's IP) and enter `QUORUM_EXPLORER_TOKEN` from
+`.env`. The generated deployment binds to **0.0.0.0**. It accepts any Host header
+by default; restrict `QUORUM_WEB_ALLOWED_HOSTS` to comma-separated hostnames/IPs
+if desired. Authentication is still required for data and control endpoints.
+Localhost remains allowed for authenticated service readiness/start/stop checks.
+HTTP is suitable for a trusted LAN; use a TLS reverse proxy for access across
+untrusted networks. Firewall changes are left to the server's existing policy.
+
+Generated files are ignored by Git: `data/deployment.yaml`, `data/runtime.env`,
+and recordings under `data/recordings`. The runtime credential file excludes
+PostgreSQL administrator and migration passwords. Do not delete these or `.env`
+when updating. The migration owner and runtime roles must be dedicated,
+unprivileged login roles, distinct from the administrator. Existing passwords
+are checked, never silently reset; existing database/schema ownership must match.
+
+## Updating
+
+Finish any running simulations first, then:
+
+```bash
+git pull --ff-only
+bash setup.sh
+```
+
+The same command preserves credentials/data, synchronizes dependencies, applies
+only pending migrations, updates grants and restarts the UI. Failed migrations
+leave the UI stopped and can be retried after correcting the cause. Migrations
+are transactional individually; earlier successful migrations remain applied.
+
+To apply migrations to an already configured installation without repeating
+database/bucket provisioning:
+
+```bash
+bash setup.sh --migrate-only
+```
+
+This still synchronizes dependencies, stops/restarts the managed UI and verifies
+storage. It uses the existing generated configuration. Changes to `.env` deployment
+settings require normal setup. PostgreSQL administrator credentials are not
+required in migration-only mode; migration and runtime credentials are required.
+
+**Never edit SQL that was already applied.** Add a new numbered SQL file and its
+entry in `db/migrations/catalog.yaml`. Changed historical checksums fail closed;
+the script does not reset migration history or discard existing data.
+
+## Component lifecycle
+
+```bash
+bash start.sh    # Start PostgreSQL, MinIO and Quorum; wait for authenticated UI readiness.
+bash status.sh   # Show status for all three systemd units.
+bash stop.sh     # Stop Quorum only; shared PostgreSQL/MinIO remain running.
+sudo journalctl -u quorum.service -n 100 --no-pager
+```
+
+Quorum starts after reboot through systemd and requests its PostgreSQL and MinIO
+dependencies. Simulations are explicit CLI jobs, not permanent background
+workers. For example:
+
+```bash
+.venv/bin/quorum store run --config configs/toy.yaml --storage-config data/deployment.yaml
+.venv/bin/quorum store replay --run <returned-run-id> --storage-config data/deployment.yaml
+```
+
+`bash setup.sh --no-service` provisions/migrates and checks storage without
+systemd or sudo. It is useful for a manually supervised deployment. It does not
+stop a manually running UI; stop it yourself before upgrading. Provider credentials
+in `.env` are used by explicitly configured experiment commands; the UI does not
+need them and they are excluded from its runtime file.
+
+## Verification
+
+The disposable-service gate passed 57 tests and 20 subtests, plus 13 PostgreSQL
+migration integration tests. It covered a fresh database, dedicated roles, a new
+bucket, repeat installation without data loss, a subsequent migration and identity
+sequence grants, checksum rejection, runtime run/replay, HTTP authentication and
+browser behavior. The first run exposed a shutdown connection-reset race, which
+was fixed and regression-tested. After preserving local control access with a
+restricted network hostname list, all 11 focused deployment/UI tests passed.
+Ruff, mypy (96 files), and Bash syntax checks passed.
+
+Service command ordering and failed-upgrade behavior are unit-tested. The native
+systemd installation has not been executed on z440 from this workstation; the
+first server setup performs its own storage and authenticated UI readiness checks.

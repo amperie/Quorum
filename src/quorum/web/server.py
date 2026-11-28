@@ -22,7 +22,8 @@ from .app import create_app
 
 
 class WebConfig(Model):
-    host: Literal["127.0.0.1", "::1"] = "127.0.0.1"
+    host: Literal["127.0.0.1", "::1", "0.0.0.0"] = "127.0.0.1"
+    allowed_hosts: list[str] = Field(default_factory=lambda: ["localhost", "127.0.0.1", "[::1]"])
     port: int = Field(default=8000, ge=1, le=65535)
     token_env: str = Field(default="QUORUM_EXPLORER_TOKEN", pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")
     expected_store_id: str | None = None
@@ -61,7 +62,9 @@ def serve(path: Path) -> int:
     web, token, config_id = configuration(path)
     with create_backend(load_config(path)) as store:
         service = ExplorerService(store, web.expected_store_id)
-        app = create_app(service, token, max_response_bytes=web.max_response_bytes, max_request_bytes=web.max_request_bytes)
+        app = create_app(service, token, max_response_bytes=web.max_response_bytes,
+                         max_request_bytes=web.max_request_bytes,
+                         allowed_hosts=["localhost", "127.0.0.1", "[::1]", *web.allowed_hosts])
         server = uvicorn.Server(uvicorn.Config(app, host=web.host, port=web.port, access_log=False))
         identity = {"instance_id": str(uuid4()), "config_id": config_id, "status": "running"}
         bearer = HTTPBearer(auto_error=False)

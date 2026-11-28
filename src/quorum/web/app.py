@@ -61,11 +61,13 @@ class BodyLimit:
         await self.app(scope, bounded_receive, send)
 
 
-def create_app(service: ExplorerService, token: str, *, max_response_bytes: int = 8388608, max_request_bytes: int = 65536) -> FastAPI:
+def create_app(service: ExplorerService, token: str, *, max_response_bytes: int = 8388608,
+               max_request_bytes: int = 65536, allowed_hosts: list[str] | None = None) -> FastAPI:
     if len(token) < 32:
         raise ValueError("Configure a random explorer token of at least 32 characters")
     app = FastAPI(title="Quorum Explorer", version="1", docs_url=None, redoc_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts if allowed_hosts is not None
+                       else ["localhost", "127.0.0.1", "[::1]"])
     app.add_middleware(BodyLimit, limit=max_request_bytes)
     bearer = HTTPBearer(auto_error=False)
 

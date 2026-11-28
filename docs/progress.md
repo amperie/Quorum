@@ -467,3 +467,31 @@ Independent JUnit check: 827 entries, zero failures/errors/skips. Services clean
 up successfully. Ruff and mypy (96 files) passed. Runtime fingerprint stayed
 17aff527e45e794698bf7d9d8079e324b76ddb8b94963245b5118ad363ca160a.
 No paid provider calls were made. Changes remain uncommitted for this sweep.
+
+## Live E1 performance attempt - 2026-11-27
+
+Pushed the additional sweep fixes as 8346d5f. Nova Micro experiment
+f8e67c85-5a14-4a63-997a-ed1a3bbf4195 passed two smoke calls and clean control
+(50 live decisions plus exact replay). Concurrent web source edits changed the
+fingerprint and stopped expansion before the other four arms. User requested
+waiting until concurrent work finishes; no further model calls are running.
+Execution: 188.54s total, 59.40s model, 20.11s storage, 109.03s other.
+Replay: 183.26s total, including 82.64s storage. Query reads and post-run catalog
+work remain performance targets. See docs/e1-live-performance.md for scope,
+measurements, sampling limitations and retained evidence. Full live experiment
+is incomplete; restart requires a stable source window.
+
+## Native Linux deployment - 2026-11-27
+
+Added setup/start/stop/status scripts for existing native PostgreSQL and MinIO,
+.env deployment example, dedicated PostgreSQL role/database provisioning,
+private bucket setup, immutable pending migrations with runtime grants, and
+systemd installation. Generated UI configuration binds to 0.0.0.0 with token
+authentication. Local control probes remain available with restricted hostnames.
+Fixed and regression-tested a reset-connection race during UI shutdown.
+
+Validation: 57 tests + 20 subtests and 13 migration integration tests passed,
+including fresh/repeated installation, upgrade, identity sequence permissions,
+runtime run/replay, HTTP and browsers. Final hostname/control follow-up: 11 passed.
+Ruff, mypy (96 files), and Bash syntax passed. Native systemd installation on z440
+has not been performed here. See docs/linux-setup.md for setup and upgrade commands.
