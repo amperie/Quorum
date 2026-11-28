@@ -9,7 +9,7 @@ Use [UI usage](ui-usage.md), [pack contracts](scenario-presentation.md), and
 [review evidence](ui-design-review.md) for delivered behavior. The broader screen
 and API designs below remain targets wherever not explicitly implemented.
 
-Status: the read-only explorer includes phase 4 synchronized recorded inspection, series and descriptive comparison, plus YAML/.env-configured CLI lifecycle commands; see [implementation evidence](ui-implementation.md) and [startup/usage](ui-usage.md). Saved statistical analyses and execution/fork capabilities remain deferred. The full API catalog below is the target contract, not a claim that every listed route exists. Updated November 27, 2026.
+Status: the explorer includes confirmed single/bulk run deletion, phase 4 synchronized recorded inspection, series and descriptive comparison, plus YAML/.env-configured CLI lifecycle commands; see [implementation evidence](ui-implementation.md) and [startup/usage](ui-usage.md). Saved statistical analyses and execution/fork capabilities remain deferred. The full API catalog below is the target contract, not a claim that every listed route exists. Updated November 28, 2026.
 
 This is the canonical UI design spec. It consolidates the run-explorer discussion and mockup, roadmap R8.3's tree/timeline/inspector/diff, and storage-design section 8's UI-facing requirements. Maintain screens, interaction behavior, and all UI API plans here. The storage design remains authoritative for persistence and lifecycle invariants; historical source exports are retained rather than deleted.
 
@@ -404,3 +404,19 @@ All these paths use public storage APIs with the same strict revision consistenc
 - Initial fork changes supported by the engine and scenario.
 
 These choices must not introduce a second experiment engine inside the UI.
+
+### Run deletion delivery — November 28, 2026
+
+The UI now exposes single-row and checkbox bulk deletion (up to 100 explicitly
+selected runs), with a modal backend-generated preview and permanent-delete
+confirmation. `POST /api/v1/runs/delete` without `fingerprint` previews the selected
+`run_ids`; sending the returned fingerprint executes that exact revision-bound
+selection. The fingerprint supplies the stable idempotency identity. No arbitrary
+client-supplied deletion plan, subtree expansion, or analysis cascade is accepted.
+The storage planner now accepts multiple run roots in one transaction.
+
+This is a focused subset of A08/W17–W18. Current implementation differences from
+the full lifecycle design: cleanup makes one synchronous backend pass per
+submission/retry, and pending receipts expose a retry control rather than a full
+operations dashboard. Existing maintenance handles durable outstanding jobs.
+The UI is therefore no longer read-only; execution controls remain unavailable.

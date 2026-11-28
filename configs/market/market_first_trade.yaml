@@ -1,0 +1,36 @@
+# Learning question: when do two limit orders trade, and at whose price?
+# Prices and cash are integer cents; simulation time is in microseconds.
+scenario: market
+run_id: market-first-trade
+episode_id: learning
+engine:
+  seed: 1
+  end_time_us: 4000000
+  decision_interval_us: 1000000
+  recording_path: runs/market-first-trade
+  model_budget: {max_calls: 0, max_tokens: 0}
+actors:
+  - actor_id: seller
+    policy: scripted
+    params:
+      orders:
+        # At 1 second, offer five shares at $100 and leave them on the book.
+        - {decision_index: 1, symbol: ACME, side: sell, quantity: 5, price: 10000, time_in_force: GTC}
+  - actor_id: buyer
+    policy: scripted
+    params:
+      orders:
+        # At 2 seconds, $99 is too low. IOC cancels any unfilled quantity.
+        - {decision_index: 2, symbol: ACME, side: buy, quantity: 3, price: 9900, time_in_force: IOC}
+        # At 3 seconds, a $101 limit crosses the resting $100 offer.
+        - {decision_index: 3, symbol: ACME, side: buy, quantity: 3, price: 10100, time_in_force: IOC}
+scenario_params:
+  instruments:
+    - {symbol: ACME, reference_price_minor: 10000, issued_shares: 5}
+  accounts:
+    - {account_id: seller, settled_cash: 0, positions: {ACME: 5}}
+    - {account_id: buyer, settled_cash: 100000, positions: {ACME: 0}}
+  calendar: {mode: continuous}
+  broker: {margin_enabled: false, short_selling: false, gateway_latency_us: 0}
+  clearing: {settlement_lag_sessions: 0, maker_fee_bps: 0, taker_fee_bps: 0}
+  data: {public_latency_us: 0, private_latency_us: 0}

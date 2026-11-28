@@ -29,6 +29,11 @@ class TradingOptions(StrictConfig):
     quantity: PositiveInt = 1
 
 
+class ModelOptions(TradingOptions):
+    decision_indices: list[NonnegativeInt] | None = None
+    instruction: str = ""
+
+
 class MakerOptions(TradingOptions):
     spread_ticks: PositiveInt = 10
     inventory_target: NonnegativeInt = 0
@@ -77,7 +82,7 @@ class ScriptOptions(StrictConfig):
 OPTIONS: dict[str, type[StrictConfig]] = {
     "idle": IdleOptions, "market_maker": MakerOptions, "noise": NoiseOptions,
     "fundamental": FundamentalOptions, "momentum": MomentumOptions,
-    "recall": RecallOptions, "parent": ParentOptions, "scripted": ScriptOptions, "model": TradingOptions,
+    "recall": RecallOptions, "parent": ParentOptions, "scripted": ScriptOptions, "model": ModelOptions,
 }
 
 
@@ -126,6 +131,8 @@ class MarketPolicy:
         if isinstance(p, IdleOptions):
             return []
         if self.policy == "model":
+            if isinstance(p, ModelOptions) and p.decision_indices is not None and context.decision_index not in p.decision_indices:
+                return []
             return self.model(view, context, public, private)
         if isinstance(p, RecallOptions):
             return [proposal(Recall(loan_id=v.loan_id), "recall:"+v.loan_id) for v in private.stock_loans
@@ -212,14 +219,17 @@ class MarketPolicy:
         if context.models is None:
             raise ValueError("model policy requires gateway")
         m = self.models
+        instruction = self.params.instruction if isinstance(self.params, ModelOptions) else ""
         output = context.models.complete(ModelRequest(
             key=RequestKey(run_id=self.run_id, actor_id=view.actor_id,
                            decision_index=context.decision_index, purpose="market_decision"),
-            provider=m.provider, model=m.model, prompt_version="market-trader-v1",
+            provider=m.provider, model=m.model,
+            prompt_version="market-trader-instructed-v1" if instruction else "market-trader-v1",
             prompt='Manage your portfolio using the delivered observations. Return JSON action '
                    '(hold, buy, sell, cancel, replace), symbol, quantity, price and order_id. '
                    'Prices and quantities are integers. Respect cash, inventory and risk limits. '
-                   f'Observations: {view!r}',
+                   + (f'Task: {instruction}\n' if instruction else '')
+                   + f'Observations: {view!r}',
             output_type="market_decision", input_token_limit=m.input_token_limit,
             max_output_tokens=m.max_output_tokens))
         d = output.output

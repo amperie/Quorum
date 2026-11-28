@@ -150,3 +150,25 @@ end time is a simulation endpoint, not necessarily elapsed duration. Exact run I
 and configuration remain in Technical evidence. Comparisons lead with recorded
 event/observation/action/snapshot differences; raw numeric tables are under
 Technical comparison evidence. State inspection is explicitly requested.
+
+## Deleting runs
+
+Each run row has a **Delete** button. For bulk deletion, tick run checkboxes (or
+**Select all loaded runs**) and choose **Delete selected**. Selection covers only
+loaded rows, never unseen matches; each operation accepts at most 100 runs.
+Review the run names/IDs and owned artifact count, then confirm permanent deletion.
+Cancel leaves the backend unchanged.
+
+The same workspace token authorizes deletion. Runs and their owned evidence are
+removed from the configured backend; experiments and shared artifact bytes still
+referenced elsewhere are retained. Active/queued runs and pending raw recordings
+are blocked. Surviving child runs, saved analyses, or artifact dependencies also
+block deletion. Select a parent and its children together to delete that group;
+unselected descendants and analyses are never implicitly deleted.
+
+A changed backend revision invalidates confirmation: cancel and request a fresh
+preview. Bulk deletion applies one backend deletion plan, preventing a blocked
+selection from being partially deleted. Artifact cleanup can remain pending when
+object storage is unavailable; the UI reports the operation ID and offers **Retry
+cleanup**. Normal backend maintenance also completes pending jobs. Retrying the
+same confirmation is idempotent, including after a lost response.

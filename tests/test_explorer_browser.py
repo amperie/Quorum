@@ -442,3 +442,36 @@ def test_exact_seconds_and_refresh_preserve_scope(browser_app):
     expect(page.locator("#experiments button.active")).to_have_count(1)
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     assert errors == []
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+def test_single_and_bulk_deletion_with_cancel(browser_app, explorer_store, bulk):
+    from quorum.storage.queries import DiscoveryQuery
+    page, _, errors = browser_app
+    login(page)
+    dialog = page.locator('#delete-dialog')
+    page.locator('#runs tr').first.get_by_role('button', name='Delete').click()
+    expect(page.locator('#delete-confirm')).to_be_enabled()
+    page.get_by_role('button', name='Cancel', exact=True).click()
+    expect(dialog).not_to_be_visible()
+    expect(page.locator('#runs tr')).to_have_count(2)
+    if bulk:
+        page.get_by_label('Select all loaded runs', exact=True).check()
+        expect(page.locator('#selection-count')).to_have_text('2')
+        page.get_by_role('button', name='Delete selected', exact=True).click()
+    else:
+        page.locator('#runs tr').first.get_by_role('button', name='Delete').click()
+    expect(page.locator('#delete-run-list li')).to_have_count(2 if bulk else 1)
+    expect(page.locator('#delete-confirm')).to_be_enabled()
+    if bulk:
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
+        page.screenshot(path="data/ui-evidence/run-deletion-mobile.png", full_page=True)
+    page.get_by_role('button', name='Delete permanently', exact=True).click()
+    expect(dialog).not_to_be_visible()
+    expect(page.locator('#runs tr')).to_have_count(0 if bulk else 1)
+    expect(page.locator('#notice')).to_have_text('Selected runs deleted.')
+    expect(page.get_by_role('button', name='Delete selected', exact=True)).to_be_disabled()
+    assert len(explorer_store.discover(DiscoveryQuery(kind='runs')).items) == (0 if bulk else 1)
+    assert errors == []

@@ -70,3 +70,28 @@ Completed gates:
 An extra broad invocation included the concurrently developed Bedrock pilot's long full-window test; it was stopped without a completion claim. The established regression gate above was then run to completion. No acceptance of the separate live-pilot work, no live provider call, and no new full 15-run E1 research result is claimed by this UI task. Concurrent changes were preserved; only UI-related documentation hunks were staged in shared files.
 
 Delivered scope is the read-only explorer with recorded evidence and descriptive comparison, plus UI-only CLI lifecycle. Saved statistical analyses, data lifecycle mutations, checkpoint resume and executable forks remain deferred. Historical state availability and conservative read/byte/work budgets are documented in [UI usage](ui-usage.md).
+
+### Single and bulk run deletion — November 28, 2026
+
+Delivered row-level Delete, checkbox selection, Select all loaded runs, and Delete
+selected with a backend-generated confirmation. The service reuses one storage
+plan for the entire selection, rejects stale previews and active/pending-recording
+runs, preserves surviving dependencies/shared bytes, and uses the plan fingerprint
+for retry identity. Pending artifact cleanup is reported with a retry action.
+Experiments and unselected descendants/analyses are not implicitly deleted.
+
+Validation: the HTTP/storage/browser regression gate passed 63 tests plus 13 real
+PostgreSQL migration checks. The final expanded deletion gate passed 18 tests on
+file and PostgreSQL/MinIO backends, plus 13 migration checks. Coverage includes
+single/bulk confirmation and cancellation, backend removal, shared artifact
+preservation, parent/child selections, authentication, stale previews, analysis
+and active-run blockers, and cleanup outage/retry. Ruff and mypy (106 source files)
+passed. The mobile confirmation screenshot was visually inspected at
+`data/ui-evidence/run-deletion-mobile.png`. All stores and service containers used
+for deletion testing were disposable; no existing project runs were deleted.
+
+Final focused command:
+
+```powershell
+.venv/Scripts/python.exe -m tests.run_services --config data/services.yaml tests/test_run_deletion.py tests/test_storage_contract.py tests/test_explorer_browser.py -k 'deletion or lineage_and_subtree_cleanup' -q
+```

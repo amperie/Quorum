@@ -25,7 +25,7 @@ function api(path, options = {}) {
 }
 const limit = () => Math.min(100, state.context.limits.max_page_size);
 const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(body)});
-function selection() { $("selection-count").textContent = state.selected.size; $("compare").disabled = state.selected.size !== 2 || !window.compareRuns; }
+function selection() { $("delete-selected").disabled = !state.selected.size; const all = $("select-all-runs"); all.checked = state.runs.length > 0 && state.selected.size === state.runs.length; all.indeterminate = state.selected.size > 0 && !all.checked; $("selection-count").textContent = state.selected.size; $("compare").disabled = state.selected.size !== 2 || !window.compareRuns; }
 let experimentsEpoch = 0;
 async function loadExperiments(append = false) {
   const epoch = ++experimentsEpoch;
@@ -50,12 +50,12 @@ async function loadRuns(append = false) {
   if (!append) { state.runs = []; state.selected.clear(); $("runs").replaceChildren(); selection(); }
   state.runs.push(...result.data); state.cursor = result.page.next_cursor;
   for (const run of result.data) {
-    const tr = node("tr"), checkCell = node("td"), check = node("input"); check.type = "checkbox"; check.setAttribute("aria-label", "Select " + run.name); check.onchange = () => {if (check.checked) state.selected.add(run.id); else state.selected.delete(run.id); selection();}; checkCell.append(check); tr.append(checkCell);
+    const tr = node("tr"), checkCell = node("td"), check = node("input"); check.type = "checkbox"; check.dataset.runId = run.id; check.setAttribute("aria-label", "Select " + run.name); check.onchange = () => {if (check.checked) state.selected.add(run.id); else state.selected.delete(run.id); selection();}; checkCell.append(check); tr.append(checkCell);
     const title = node("td"), open = node("button", run.condition_label || run.name || "Recorded run"); open.dataset.runName = run.name; open.title = run.condition_description || run.name; open.onclick = () => openRun(run.id).catch(failure); title.append(open); tr.append(title, node("td", run.experiment_name || "Recorded study"), node("td", run.continuation_seed));
-    const status = node("td"); status.append(node("span", run.status, "badge " + run.status)); tr.append(status, node("td", seconds(run.horizon))); $("runs").append(tr);
+    const status = node("td"); status.append(node("span", run.status, "badge " + run.status)); tr.append(status, node("td", seconds(run.horizon))); const actions = node("td"), remove = node("button", "Delete"); remove.setAttribute("aria-label", "Delete " + run.name); remove.onclick = () => confirmDeletion([run.id]); actions.append(remove); tr.append(actions); $("runs").append(tr);
   }
   $("empty").hidden = state.runs.length !== 0; $("run-count").textContent = `${state.runs.length} runs loaded${state.cursor ? " · more available" : ""}`; $("more-runs").hidden = !state.cursor;
-  state.listRevision = result.meta.revision;
+  selection(); state.listRevision = result.meta.revision;
   if (!append) window.dispatchEvent(new Event("quorum:runs-loaded"));
 }
 function fact(label, value) { const n = node("div", undefined, "fact"); n.append(node("small", label), node("span", value ?? "Unavailable")); return n; }
@@ -115,3 +115,51 @@ $("logout").onclick = () => {state.token = ""; location.reload();};
 $("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;};
 $("compare").onclick = () => window.compareRuns?.([...state.selected]).catch(failure);
 window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros};
+
+let deletion = null, deleting = false;
+$("select-all-runs").onchange = event => {
+  state.selected = new Set(event.target.checked ? state.runs.map(run => run.id) : []);
+  document.querySelectorAll("#runs input[type=checkbox]").forEach(check => {check.checked = state.selected.has(check.dataset.runId);});
+  selection();
+};
+$("delete-selected").onclick = () => confirmDeletion([...state.selected]);
+$("delete-cancel").onclick = () => {deletion = null; $("delete-dialog").close();};
+$("delete-dialog").addEventListener("cancel", event => {if (deleting) event.preventDefault(); else deletion = null;});
+async function confirmDeletion(ids) {
+  if (ids.length > 100) {notice("Select at most 100 runs per deletion."); return;}
+  const current = {run_ids: ids}; deletion = current;
+  $("delete-run-list").replaceChildren(...ids.map(id => node("li", `${state.runs.find(run => run.id === id)?.name || "Run"} (${id})`)));
+  $("delete-summary").textContent = "Checking dependencies…"; $("delete-confirm").disabled = true;
+  $("delete-dialog").showModal();
+  try {
+    const result = (await post("/runs/delete", current)).data;
+    if (deletion !== current) return;
+    current.fingerprint = result.fingerprint;
+    $("delete-summary").textContent = result.blockers.length ? "Deletion blocked. Stop active runs or resolve surviving child runs, saved analyses, and artifact dependencies first: " + result.blockers.join(", ") : `${ids.length} run(s) and ${result.artifact_count} owned artifact(s) will be deleted.`;
+    $("delete-confirm").disabled = result.blockers.length > 0;
+  } catch(error) {if (deletion === current) $("delete-summary").textContent = error.message;}
+}
+$("delete-confirm").onclick = async () => {
+  if (!deletion?.fingerprint || deleting) return;
+  deleting = true; $("delete-confirm").disabled = true; $("delete-cancel").disabled = true;
+  $("delete-summary").textContent = "Deleting selected runs…";
+  try {
+    const result = (await post("/runs/delete", deletion)).data;
+    const submitted = deletion;
+    deletion = null; $("delete-dialog").close(); inFlight.clear();
+    ++state.detailEpoch; state.active = null; state.view = null;
+    $("detail").hidden = true; $("comparison").hidden = true; $("story").hidden = true;
+    window.dispatchEvent(new Event("quorum:refresh"));
+    await Promise.all([loadExperiments(), loadRuns()]);
+    deletionStatus(result, submitted);
+  } catch(error) {if (!deletion) failure(error); else {$("delete-summary").textContent = error.status === 409 ? "The data changed or deletion is blocked. Cancel and review a fresh preview." : error.message; $("delete-confirm").disabled = error.status === 409;}}
+  finally {deleting = false; $("delete-cancel").disabled = false;}
+};
+function deletionStatus(result, submitted) {
+  notice(result.state === "succeeded" ? "Selected runs deleted." : "Deletion accepted; backend artifact cleanup is pending.");
+  if (result.state !== "succeeded") {
+    const retry = node("button", "Retry cleanup");
+    retry.onclick = async () => {retry.disabled = true; try {deletionStatus((await post("/runs/delete", submitted)).data, submitted);} catch(error) {notice(error.message); $("notice").append(retry);} finally {retry.disabled = false;}};
+    $("notice").append(node("p", "Operation " + result.operation_id), retry);
+  }
+}

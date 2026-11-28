@@ -73,7 +73,8 @@ def test_model_state_metrics_and_analysis_dependencies(store):
     assert store.get_operation("delete").state == "succeeded"
 
 
-def test_lineage_and_subtree_cleanup(store):
+@pytest.mark.parametrize("bulk", [False, True])
+def test_lineage_and_subtree_cleanup(store, bulk):
     experiment, episode, parent = seed(store, capabilities_json={"checkpoint": True})
     commit(store, parent)
     snapshot = artifact(store, parent, "snapshot", content=b'{"schema_version":1,"artifacts":[]}', kind="checkpoint_manifest")
@@ -84,7 +85,13 @@ def test_lineage_and_subtree_cleanup(store):
     store.create_child_run(child, checkpoint.id, {"seed": "changed"}, key="child")
     commit(store, child, key="child-commit")
     assert store.get_lineage(child.id)[0]["inherited_through_seq"] == 1
-    store.delete_run(parent.id, subtree=True, key="tree")
+    if bulk:
+        assert store.plan_delete(run_ids=[parent.id]).blockers == ["child:" + child.id]
+        plan = store.plan_delete(run_ids=[parent.id, child.id])
+        assert not plan.blockers
+        store.delete(plan, key="tree")
+    else:
+        store.delete_run(parent.id, subtree=True, key="tree")
     store.process_pending_operations()
     assert store.get_operation("tree").state == "succeeded"
 

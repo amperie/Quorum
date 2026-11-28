@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from quorum.services.deletion import RunDeletion, delete_runs
 from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import DiffRequest, InspectionRequest, InspectionService
 from quorum.services.story import StoryRequest, StoryService
@@ -123,6 +124,10 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
 
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(authenticate)], default_response_class=JSONResponse)
     inspector = InspectionService(service)
+
+    @api.post("/runs/delete", response_model=Envelope)
+    def remove_runs(request: RunDeletion) -> Response:
+        return respond(delete_runs(service, request))
 
     @api.post("/experiment-summary", response_model=Envelope)
     def experiment_summary(request: StoryRequest) -> Response:

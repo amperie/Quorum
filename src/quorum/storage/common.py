@@ -564,9 +564,9 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
         with self._transaction() as state:
             return deepcopy(require(state, "analyses", analysis_id))
 
-    def plan_delete(self, *, run_id=None, experiment_id=None, artifact_id=None, subtree=False, include_analyses=False):
+    def plan_delete(self, *, run_id=None, run_ids=None, experiment_id=None, artifact_id=None, subtree=False, include_analyses=False):
         self._researcher()
-        if sum(v is not None for v in (run_id, experiment_id, artifact_id)) != 1:
+        if sum(v is not None for v in (run_id, run_ids, experiment_id, artifact_id)) != 1 or run_ids == []:
             raise ValueError("Select exactly one deletion root")
         with self._transaction() as state:
             runs, experiments, artifacts, analyses, blockers = set(), set(), set(), set(), set()
@@ -577,6 +577,9 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             if run_id:
                 require(state, "runs", run_id)
                 runs.add(run_id)
+            for id in run_ids or []:
+                require(state, "runs", id)
+                runs.add(id)
             if artifact_id:
                 require(state, "artifacts", artifact_id)
                 artifacts.add(artifact_id)
