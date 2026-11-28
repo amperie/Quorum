@@ -152,7 +152,9 @@ def test_missing_provenance_blocks_external_replay(external, tmp_path):
         replay_config(output)
 
 
-@pytest.mark.parametrize("name", ["../outside", "C:escape", "a/b", "a\\b", "..", "manifest.json", "summary.md", "MANIFEST.JSON", "trailing.", "trailing ", "NUL.txt", "COM1", "bad?file"])
+@pytest.mark.parametrize("name", ["../outside", "C:escape", "a/b", "a\\b", "..", "manifest.json", "summary.md", "MANIFEST.JSON", "trailing.", "trailing ", "NUL.txt", "COM1", "bad?file",
+                                "final_state.json", "FINAL_STATE.JSON", "manifest.initial.json",
+                                "manifest.final.json", "timing.json", "recording.raw.jsonl"])
 def test_artifact_names_cannot_escape_or_replace_framework_files(external, name):
     engine = build_engine(config())
     exporter = engine.registry.scenarios[engine.scenario_name].artifacts

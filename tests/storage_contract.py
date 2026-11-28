@@ -1,4 +1,4 @@
-from quorum.storage.models import Episode, Experiment, Run, CommitBatch, Event, Owner, ArtifactSpec
+from quorum.storage.models import ArtifactSpec, CommitBatch, Episode, Event, Experiment, Owner, Run
 
 
 def seed(backend, **run_options):

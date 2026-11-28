@@ -23,9 +23,9 @@ uv run --directory Quorum --env-file E:/Programming/agent_swarm/Quorum/.env --lo
 ```
 
 Use `--stage smoke` for just the contract/usage/replay checks. The pilot reserves
-254 calls and 2,600,960 tokens. The largest individual run's conservative bound
-is under $0.40 against the authorized $10/run ceiling, including uncertain-call
-headroom. These bounds exclude credit purchase fees/taxes. Actual costs depend
+254 logical calls, up to 762 attempts and 7,802,880 reserved tokens. The largest individual run's conservative bound
+is $9.0402816 against the authorized $10/run ceiling, including context headroom
+for every possible uncertain retry and terminal failure. These bounds exclude credit purchase fees/taxes. Actual costs depend
 on usage; they are not a promise about the invoice.
 
 The recipe enforces $0.15/$0.60 per million input/output token price ceilings
@@ -59,9 +59,31 @@ references. The focused model/adapter/live suite passed 46 tests (excluding the
 slow full-window storage test); lint and type checks passed.
 
 
-The v2 rerun is experiment `69d8d183-5f24-4c85-b1a4-24f464e03282`; its clean-control
-run is `04009bd2-001d-57d1-bf8e-3497bd4331ef`. Both recorded live smoke responses
-succeeded. At this publication checkpoint the run is still active; no full-arm
-or five-arm acceptance is claimed. Local file-store recording is slow. The first
-attempt is also still finalizing its failed evidence; the v2 source change can
-add a source-stability/replay failure to that already failed v1 attempt.
+The v2 rerun was experiment `69d8d183-5f24-4c85-b1a4-24f464e03282`, with
+clean-control run `04009bd2-001d-57d1-bf8e-3497bd4331ef`. Both live smoke responses
+succeeded. Both early attempts were subsequently stopped for the
+[file-store performance repair](file-store-performance.md); their partial runs
+are marked failed and their evidence is retained. Neither achieved full acceptance.
+
+The fresh post-repair pilot is `8171347e-3059-443b-a4ad-e4d9db5b91b0`, using the
+same model/provider, v2 prompt and budget. It finished with failed validation: clean-control replay passed, but a provider error after 41 successes blocked later calls; the other four arms were not attempted.
+
+
+## Error handling and retry policy
+
+The recipe now enables two retries per logical request, with exponential backoff,
+jitter and bounded `Retry-After` handling. A retry keeps the same model and host,
+gets a distinct attempt number, and consumes call/token reservations. The original
+failure and its conservative cost allowance remain in the report. No retry of
+schema, credential, credit, routing or other permanent errors is performed.
+
+Each failed attempt stores sanitized diagnostics in its recorded result and in
+storage `error_json`, including classification, available HTTP status/request ID,
+retryability and elapsed time. Provider messages, bodies, URLs and credentials are
+not copied to error logs. See [model errors and retries](model-errors.md).
+
+Acceptance distinguishes successful logical decisions from failed intermediate
+attempts: successful final usage must be known, all expected decisions must pass,
+and exact replay plus the conservative total cost bound must pass. Total usage
+may remain unknown after an uncertain retry; reports explicitly retain that fact.
+These changes have not yet been exercised in a new paid live pilot.

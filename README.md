@@ -11,6 +11,7 @@ Use **`E:\Programming\agent_swarm\Quorum`**, on **`main`**, for all project work
 ## Core capabilities
 
 - **Agent simulation:** coordinate agents on a shared event timeline, with explicit action ordering, public and private observations, and configurable information delays.
+- **Information spaces:** opt-in named spaces with static membership, versioned identity/delay/redaction routes, and recorded source-to-projection provenance. See the [guide and runnable example](docs/information-spaces.md).
 - **Scripted and model-driven behavior:** use deterministic policies or model-backed agents, with call budgets and recorded requests, responses, and failures.
 - **Controlled experiments:** run matched scenarios across seeds and intervention arms, compare outcomes, and retain failed or incomplete runs in reports.
 - **Reproducibility and replay:** record committed transitions, configuration, model evidence, and implementation provenance. Replay compatible recordings without calling model providers again.
@@ -55,10 +56,13 @@ uv run --directory Quorum --locked --all-extras python -m quorum.experiments.e1.
 ```
 
 The guide provides the live execution command with explicit `.env` loading. The
-seed-0 recipe reserves 254 calls, keeps the $10/run limit, records failures and
+seed-0 recipe plans 254 logical calls with up to two retries each, keeps the
+$10/run limit, records failures and
 usage, and checks exact offline replay. The v2 prompt clarifies field types;
 unused null order IDs normalize only for hold/buy/sell. Both v2 live smoke checks
-passed; the full five-arm pilot is running and is **not yet accepted**.
+passed; the latest pilot failed on a provider error and is **not yet accepted**.
+[Sanitized diagnostics and bounded retries](docs/model-errors.md) are now implemented;
+a new paid pilot has not yet tested them.
 
 For AWS inference, install the `bedrock` extra and follow [Bedrock setup](docs/bedrock.md)
 and [staged validation](docs/e1-bedrock-validation.md). Nova Micro and Haiku recipes

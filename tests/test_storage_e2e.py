@@ -4,15 +4,28 @@ import json
 
 import pytest
 
-from quorum.storage.recording import RecordingAdapter
-from quorum.storage.replay import ReplayAdapter
-from quorum.storage import StorageConfig, create_backend
-from quorum.storage.errors import DependencyConflict, NotFound
-from quorum.storage.models import (Analysis, ArtifactSpec, Checkpoint, CommitBatch, Episode,
-                                 Event, Experiment, MetricDefinition, MetricResult, ModelCall,
-                                 Owner, Run, RunQuery, StateRecord)
 from quorum.services.analysis import AnalysisService
 from quorum.services.results import MaintenanceService, ResultsService
+from quorum.storage import StorageConfig, create_backend
+from quorum.storage.errors import DependencyConflict, NotFound
+from quorum.storage.models import (
+    Analysis,
+    ArtifactSpec,
+    Checkpoint,
+    CommitBatch,
+    Episode,
+    Event,
+    Experiment,
+    MetricDefinition,
+    MetricResult,
+    ModelCall,
+    Owner,
+    Run,
+    RunQuery,
+    StateRecord,
+)
+from quorum.storage.recording import RecordingAdapter
+from quorum.storage.replay import ReplayAdapter
 
 
 @pytest.fixture(params=["file", "postgres_minio"])

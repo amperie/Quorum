@@ -1,7 +1,7 @@
 import pytest
 
-from quorum.storage.errors import Conflict, IntegrityError, Unavailable
-from quorum.storage.models import CommitBatch, EventQuery, RunQuery
+from quorum.storage.errors import IntegrityError, Unavailable
+from quorum.storage.models import EventQuery, RunQuery
 from tests.storage_contract import artifact, commit, seed
 
 

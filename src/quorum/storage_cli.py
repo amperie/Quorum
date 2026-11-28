@@ -18,7 +18,7 @@ from quorum.storage import load_config as load_storage
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="quorum store")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("validate", "run", "experiment", "replay", "report"):
+    for name in ("validate", "run", "experiment", "replay", "report", "ingest"):
         command = sub.add_parser(name)
         command.add_argument("--storage-config", type=Path, default=Path("config.yaml"))
         if name in {"validate", "run", "experiment"}:
@@ -26,8 +26,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             command.add_argument("--seed", type=int)
         if name == "experiment":
             command.add_argument("--seeds", required=True, help="start:end, end exclusive")
-        if name == "replay":
+        if name in {"replay", "ingest"}:
             command.add_argument("--run", required=True, help="Stored run UUID")
+        if name == "ingest":
+            command.add_argument("--recover", action="store_true", help="Import an interrupted recording as incomplete")
         if name == "report":
             command.add_argument("--experiment", required=True, help="Stored experiment UUID")
     args = parser.parse_args(argv)
@@ -55,6 +57,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = EngineExperiments(storage).execute(config, list(range(start, end)))
             elif args.command == "replay":
                 result = EngineReplay(storage).replay(args.run)
+            elif args.command == "ingest":
+                result = storage.ingest_recording(args.run, recover=args.recover)
             else:
                 result = EngineExperiments(storage).report(args.experiment)
             print(json.dumps(result, sort_keys=True))

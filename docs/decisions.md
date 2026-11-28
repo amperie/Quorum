@@ -29,3 +29,25 @@ M6: margin uses a named finite cash lender and opt-in stock lenders. Owned share
 The new construction boundary uses the `ScenarioPlugin` abstract base class. Existing narrow runtime contracts remain interfaces (`ScenarioProtocol`, `AgentPolicy`, `ObserverPolicy`, `ModelAdapter`, `CommitSink`); scheduler substitution adds `SchedulerProtocol`. This extends D004 without introducing domain-specific inheritance into the engine.
 
 Installed `quorum.scenarios` entry points replace runner dispatch. Domain validation/defaults, policies, artifacts, experiment arms/reports and analyses belong to providers. There are no implicit toy policies or fallback toy reports. The market, toy and E1 providers use the same discovery path as the separate counter example. See [pack authoring](creating-a-pack.md) and [audit evidence](framework-extension-refactor.md).
+
+## Minimal information spaces — 2026-11-27
+
+User requested phased implementation of named information spaces on existing
+abstractions, with two bug sweeps and tests at each gate. The optional
+`engine.information_spaces` topology uses static explicit reader/writer lists,
+system publication permissions, source/projection records, and versioned
+identity/delay/top-level-redaction routes. Queued delivery triggers downstream
+routing, so a held intermediate item cannot propagate. The existing transaction,
+observer, scheduler and replay contracts remain in use; no inheritance rewrite.
+
+Reader-visible `SpaceItem` omits audit lineage and original data. Redaction returns
+an immutable field projection rather than constructing an invalid original record.
+Ordinary observer membership grants delivered content, not intervention authority.
+Raw space events require privileged observer access. Existing scenario views and
+direct messages remain explicit parallel paths; packs must deliberately migrate
+them. Historical recordings retain strict source-fingerprint checks.
+
+This is a subset of design section 6, not a claim that all communication now flows
+through spaces. Dynamic membership, hierarchy, retention, runtime edits,
+generative transforms and branching are deferred. See [the implementation
+guide](information-spaces.md) and [phase acceptance](information-spaces-progress.md).

@@ -1,8 +1,11 @@
 """Budgeted model calls with explicit recording and fail-closed replay."""
 import json
+import logging
 import os
 import queue
+import random
 import threading
+import time
 import urllib.request
 from collections.abc import Callable, Mapping
 from contextlib import closing
@@ -13,6 +16,12 @@ from typing import Any, Literal, Protocol
 from quorum.core.codec import Codec
 from quorum.core.config import ModelBudget
 from quorum.core.contracts import Record
+from quorum.core.model_errors import (
+    ProviderFailure,
+    check_response_error,
+    classify_error,
+    diagnostic,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -64,6 +73,15 @@ class ModelCallRecord(Record):
     charged_tokens: int
 
 
+def final_attempts(records: tuple[ModelCallRecord, ...] | list[ModelCallRecord]) -> list[ModelCallRecord]:
+    final: dict[RequestKey, ModelCallRecord] = {}
+    for record in records:
+        key = replace(record.request.key, attempt=1)
+        if key not in final or record.request.key.attempt > final[key].request.key.attempt:
+            final[key] = record
+    return list(final.values())
+
+
 class ModelAdapter(Protocol):
     def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse: ...
 
@@ -102,13 +120,14 @@ class HTTPChatAdapter:
     def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse:
         key = os.environ.get(self.api_key_env)
         if not key:
-            raise ValueError("configured provider credential is unavailable")
+            raise ProviderFailure("missing_credentials")
         body = json.dumps(self.request_body(request)).encode()
         http_request = urllib.request.Request(self.endpoint, data=body, headers={
             "Authorization": f"Bearer {key}", "Content-Type": "application/json",
         })
         with urllib.request.build_opener(NoRedirect()).open(http_request, timeout=timeout_seconds) as response:
             data = json.load(response)
+        check_response_error(data)
         return self.parse_response(data)
 
     def parse_response(self, data: dict[str, Any]) -> AdapterResponse:
@@ -138,8 +157,9 @@ class OpenRouterAdapter(HTTPChatAdapter):
         }
 
     def parse_response(self, data: dict[str, Any]) -> AdapterResponse:
+        check_response_error(data)
         if str(data.get("provider", "")).lower() != self.provider.lower():
-            raise ValueError("OpenRouter returned an unexpected hosting provider")
+            raise ProviderFailure("unexpected_hosting_provider")
         return super().parse_response(data)
 
 
@@ -220,8 +240,32 @@ class ModelGateway:
         self._seen: set[RequestKey] = set()
         self._failed = False
         self._halted = False
+        self.provider_wait_seconds = 0.0
+        self.retry_wait_seconds = 0.0
 
     def complete(self, request: ModelRequest) -> ModelResult:
+        for retry in range(self.budget.max_retries + 1):
+            result = self._complete_attempt(request)
+            info = diagnostic(result.raw_text) if result.status in {"provider_error", "timeout"} else {}
+            reserved = request.input_token_limit + request.max_output_tokens
+            delay = max(float(info.get("retry_after_seconds", 0)),
+                        min(self.budget.retry_max_seconds, self.budget.retry_base_seconds * 2**retry))
+            again = (info.get("retryable") is True and retry < self.budget.max_retries
+                     and delay <= self.budget.retry_max_seconds and self.calls < self.budget.max_calls
+                     and self.tokens + reserved <= self.budget.max_tokens)
+            if not again:
+                if (info.get("code") == "deadline_exceeded_inflight"
+                        or self.budget.stop_on_error and result.status != "success"):
+                    self._halted = True
+                return result
+            if self.recorded is None:
+                wait_started = time.perf_counter()
+                time.sleep(min(self.budget.retry_max_seconds, delay + random.uniform(0, delay * 0.25)))
+                self.retry_wait_seconds += time.perf_counter() - wait_started
+            request = replace(request, key=replace(request.key, attempt=request.key.attempt + 1))
+        raise AssertionError("unreachable retry state")
+
+    def _complete_attempt(self, request: ModelRequest) -> ModelResult:
         if self._failed:
             raise RecordingError("gateway stopped after recording failure")
         if request.key in self._seen:
@@ -274,8 +318,6 @@ class ModelGateway:
                 self._failed = True
                 raise RecordingError("model response recording failed") from exc
         self.records.append(record)
-        if self.budget.stop_on_error and record.result.status != "success":
-            self._halted = True
         return record.result
 
     def assert_replay_consumed(self) -> None:
@@ -287,7 +329,9 @@ class ModelGateway:
         if (self._halted or self.calls >= self.budget.max_calls
                 or self.tokens + reserved > self.budget.max_tokens):
             return ModelCallRecord(request=request, request_hash=request_hash,
-                result=ModelResult(status="budget_exhausted"), dispatched=False, charged_tokens=0)
+                result=ModelResult(status="budget_exhausted", raw_text=json.dumps({"model_error": {
+                    "code": "prior_failure" if self._halted else "call_budget" if self.calls >= self.budget.max_calls
+                    else "token_budget", "retryable": False}})), dispatched=False, charged_tokens=0)
         if self.adapter is None:
             raise ValueError("a model adapter must be configured")
         responses: queue.Queue[AdapterResponse | Exception] = queue.Queue(maxsize=1)
@@ -300,13 +344,21 @@ class ModelGateway:
         threading.Thread(target=invoke, daemon=True).start()
         charged = reserved
         response: AdapterResponse | Exception | None = None
+        started = time.monotonic()
         try:
-            response = responses.get(timeout=self.budget.timeout_seconds)
+            wait_started = time.perf_counter()
+            try:
+                response = responses.get(timeout=self.budget.timeout_seconds)
+            finally:
+                self.provider_wait_seconds += time.perf_counter() - wait_started
             if isinstance(response, Exception):
-                if isinstance(response, TimeoutError):
-                    raise response
+                details = classify_error(response)
+                details["duration_ms"] = round((time.monotonic() - started) * 1000)
+                logging.getLogger(__name__).warning("Model call %s attempt %s failed: %s (HTTP %s, retryable=%s)",
+                    request_hash[:12], request.key.attempt, details["code"], details.get("http_status"), details["retryable"])
                 return ModelCallRecord(request=request, request_hash=request_hash,
-                    result=ModelResult(status="provider_error"), dispatched=True,
+                    result=ModelResult(status="timeout" if isinstance(response, TimeoutError) else "provider_error",
+                                       raw_text=json.dumps({"model_error": details}, sort_keys=True)), dispatched=True,
                     charged_tokens=charged)
             if not isinstance(response, AdapterResponse):
                 raise TypeError("adapter returned wrong response type")
@@ -331,8 +383,11 @@ class ModelGateway:
                        or self.tokens + charged > self.budget.max_tokens)
             result = (ModelResult(status="budget_exhausted") if overrun else
                       ModelResult(status="success", output=output))
-        except (queue.Empty, TimeoutError):
-            result = ModelResult(status="timeout")
+        except queue.Empty:
+            # The worker may still be sending a billable request. Never overlap it.
+            result = ModelResult(status="timeout", raw_text=json.dumps({"model_error": {
+                "code": "deadline_exceeded_inflight", "retryable": False,
+                "duration_ms": self.budget.timeout_seconds * 1000}}))
         except (ValueError, TypeError, KeyError):
             result = ModelResult(status="schema_error")
         except Exception:

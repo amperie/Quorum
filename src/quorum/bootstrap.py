@@ -1,5 +1,5 @@
 """Composition root: register framework schemas without domain imports in core."""
-from quorum.core import agents, contracts, delivery, engine, models, observers, scheduler
+from quorum.core import agents, contracts, delivery, engine, models, observers, scheduler, spaces
 from quorum.core.codec import Codec
 from quorum.core.contracts import Phase, Record
 from quorum.core.engine import Rejection
@@ -8,7 +8,7 @@ from quorum.core.registry import Registry
 
 def core_registry() -> Registry:
     codec = Codec()
-    for module in (contracts, scheduler, engine, agents, delivery, models, observers):
+    for module in (contracts, scheduler, engine, agents, delivery, models, observers, spaces):
         for cls in vars(module).values():
             if (isinstance(cls, type) and issubclass(cls, Record)
                     and cls.__module__ == module.__name__):
@@ -27,4 +27,8 @@ def core_registry() -> Registry:
     registry.action("core.hold", observers.HoldRequest)
     registry.event("core.observed", observers.ObserverOutcome)
     registry.event("core.held", observers.HoldOutcome)
+    registry.action("space.write", spaces.SpaceWrite)
+    registry.event("core.space_write", spaces.SpaceWrite)
+    registry.event("core.space_source", spaces.SourceItem)
+    registry.event("core.space_projected", spaces.ProjectedItem)
     return registry

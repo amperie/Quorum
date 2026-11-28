@@ -1,10 +1,10 @@
 import pytest
 
-from quorum.storage.replay import ReplayAdapter
+from quorum.services.analysis import AnalysisService
 from quorum.storage import StorageConfig, create_backend
 from quorum.storage.errors import Conflict, IntegrityError
 from quorum.storage.models import MetricDefinition, MetricResult, Run
-from quorum.services.analysis import AnalysisService
+from quorum.storage.replay import ReplayAdapter
 from tests.storage_contract import commit, seed
 
 

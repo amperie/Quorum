@@ -27,9 +27,11 @@ from quorum.core.delivery import (
     hold,
 )
 from quorum.core.models import ModelCallRecord, ModelGateway
-from quorum.core.observers import HoldOutcome, HoldRequest, Observe, ObserverRuntime
+from quorum.core.observers import HoldOutcome, HoldRequest, Observation, Observe, ObserverRuntime
 from quorum.core.registry import Registry
 from quorum.core.scheduler import Scheduler, SchedulerProtocol, SchedulerSnapshot
+from quorum.core.space_runtime import forward, publish
+from quorum.core.spaces import ProjectedItem, SpaceState, SpaceWrite
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -46,6 +48,11 @@ class EngineSnapshot(Record):
     next_event_sequence: int
     seen_commands: frozenset[str]
     seen_actions: frozenset[tuple[str, str]]
+
+
+@dataclass(frozen=True, kw_only=True)
+class SpaceEngineSnapshot(EngineSnapshot):
+    spaces: SpaceState
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -82,6 +89,14 @@ class Engine:
         self.actors = tuple(sorted(actors, key=lambda a: a.actor_id))
         self.models, self.episode_id = models, episode_id
         self.observers = observers or ObserverRuntime()
+        self.spaces: SpaceState | None = None
+        if config.information_spaces is not None:
+            topology = config.information_spaces.topology()
+            topology.validate_principals(frozenset(a.actor_id for a in actors), frozenset(self.observers.bindings))
+            if any(p.kind in {"core.space_source", "core.space_projected", "core.space_write"}
+                   and p.access != "privileged" for p in self.observers.projections.values()):
+                raise ValueError("space audit events require privileged observer access")
+            self.spaces = SpaceState(topology=topology)
         self._model_calls: tuple[ModelCallRecord, ...] = ()
         self.delivery = DeliveryState()
         self.scenario = registration.factory()
@@ -115,12 +130,19 @@ class Engine:
         self.metrics_result: Record | None = None
 
     def snapshot(self) -> EngineSnapshot:
-        return EngineSnapshot(
+        snapshot = EngineSnapshot(
             state=self.state, delivery=self.delivery, model_calls=self._model_calls,
             scheduler=self.scheduler.snapshot(),
             next_event_sequence=self._next_event_sequence,
             seen_commands=self._seen_commands, seen_actions=self._seen_actions,
         )
+        return self._space_snapshot(snapshot, self.spaces)
+
+    @staticmethod
+    def _space_snapshot(snapshot: EngineSnapshot, spaces: SpaceState | None) -> EngineSnapshot:
+        if spaces is None:
+            return snapshot
+        return SpaceEngineSnapshot(**{f.name: getattr(snapshot, f.name) for f in fields(snapshot)}, spaces=spaces)
 
     def step(self) -> bool:
         if self._result is not None:
@@ -153,6 +175,8 @@ class Engine:
         failure_reason = None
         next_state = self.state
         delivery = self.delivery
+        spaces = self.spaces
+        projections: tuple[ProjectedItem, ...] = ()
         pending: list[CommandEnvelope] = []
         if outcome.accepted:
             transition = self._transition(command)
@@ -173,6 +197,17 @@ class Engine:
                 assert isinstance(command.payload, Deliver)
                 delivery = DeliveryStore.deliver(delivery, command.payload.message_id,
                                                  command.due_time_us)
+                if spaces is not None:
+                    parent = next((p for p in spaces.projections if p.item.item_id == command.payload.message_id), None)
+                    entry = next(e for e in self.delivery.entries if e.message.message_id == command.payload.message_id)
+                    if parent is not None and entry.status == "pending":
+                        spaces, projections = forward(spaces, parent, command.due_time_us)
+                        readers = spaces.topology.space(parent.item.space_id).readers
+                        for observer_id in sorted(readers & self.observers.bindings.keys()):
+                            pending.append(queue.schedule(ScheduledRequest(
+                                due_time_us=command.due_time_us, phase=Phase.MODERATION, kind="core.observe",
+                                payload=Observe(observer_id=observer_id, observation=Observation(
+                                    time_us=command.due_time_us, items=(parent.item,))), causal_id=command.command_id)))
         else:
             domain_events = (DomainEvent(kind="rejected", payload=Rejection(
                 reason_code=outcome.reason_code or "rejected"
@@ -187,15 +222,39 @@ class Engine:
                 stream_key="receipt:"+command.kind, payload=CommandReceipt(command_id=command.command_id,
                     client_action_id=command.client_action_id, kind=command.kind, accepted=outcome.accepted,
                     reason=outcome.reason_code if not outcome.accepted else None, time_us=command.due_time_us))),)
-        for event in domain_events:
+        audit_events: tuple[DomainEvent, ...] = ()
+        for index, event in enumerate(domain_events):
+            if event.kind == "core.space_write":
+                if spaces is None or not isinstance(event.payload, SpaceWrite):
+                    raise ValueError("space publication requires configured spaces and SpaceWrite")
+                available = command.due_time_us + int(command.phase > Phase.DELIVERY)
+                origin = command.actor_id if command.kind == "space.write" else None
+                spaces, source, root = publish(spaces, event.payload, origin,
+                    f"{command.command_id}:space:{index}", command.due_time_us, available)
+                projections += (root,)
+                audit_events += (DomainEvent(kind="core.space_source", payload=source),)
             if event.kind == "core.publish":
                 if not isinstance(event.payload, DeliveryEnvelope):
                     raise TypeError("publish requires DeliveryEnvelope")
                 message = event.payload
+                if spaces is not None and message.message_id.startswith("space:"):
+                    raise ValueError("space delivery IDs are reserved")
                 delivery = DeliveryStore.publish(delivery, message, frozenset(a.actor_id for a in self.actors))
                 pending.append(queue.schedule(ScheduledRequest(
                     due_time_us=message.available_at, phase=Phase.DELIVERY,
                     kind="core.deliver", payload=Deliver(message_id=message.message_id), causal_id=command.command_id)))
+        for projection in projections:
+            assert spaces is not None
+            space = spaces.topology.space(projection.item.space_id)
+            message = DeliveryEnvelope(message_id=projection.item.item_id, sender_id="information_spaces",
+                recipient_ids=tuple(sorted(space.readers)), channel="private" if space.kind == "private" else "public",
+                available_at=projection.item.visible_at, payload=projection.item)
+            delivery = DeliveryStore.publish(delivery, message,
+                frozenset(a.actor_id for a in self.actors) | self.observers.bindings.keys(), allow_empty=True)
+            pending.append(queue.schedule(ScheduledRequest(due_time_us=message.available_at, phase=Phase.DELIVERY,
+                kind="core.deliver", payload=Deliver(message_id=message.message_id), causal_id=command.command_id)))
+            audit_events += (DomainEvent(kind="core.space_projected", payload=projection),)
+        domain_events += audit_events
         scheduled = tuple(pending)
         events = []
         sequence = self._next_event_sequence
@@ -219,6 +278,7 @@ class Engine:
             scheduler=queue.snapshot(), next_event_sequence=sequence,
             seen_commands=seen_commands, seen_actions=seen_actions,
         )
+        candidate = self._space_snapshot(candidate, spaces)
         commit = Commit(sequence=len(self.commits), command=command, outcome=outcome,
                         events=tuple(events), scheduled=scheduled,
                         state_hash=self.registry.codec.digest(candidate), failure_reason=failure_reason)
@@ -226,6 +286,7 @@ class Engine:
         if self.sink is not None:
             self.sink.append(commit)
         self.state, self.scheduler, self.delivery = next_state, queue, delivery
+        self.spaces = spaces
         self._seen_commands, self._seen_actions = seen_commands, seen_actions
         self._next_event_sequence = sequence
         self._model_calls = candidate.model_calls
@@ -236,6 +297,15 @@ class Engine:
         return True
 
     def _validate(self, command: CommandEnvelope) -> ValidationResult:
+        if command.kind == "space.write":
+            if self.spaces is None:
+                return ValidationResult(accepted=False, reason_code="spaces_disabled")
+            assert isinstance(command.payload, SpaceWrite)
+            try:
+                allowed = self.spaces.topology.can_write(command.payload.space_id, command.actor_id)
+            except ValueError:
+                return ValidationResult(accepted=False, reason_code="unknown_space")
+            return ValidationResult(accepted=allowed, reason_code=None if allowed else "space_write_forbidden")
         if command.kind.startswith("core."):
             if command.actor_id is not None:
                 return ValidationResult(accepted=False, reason_code="reserved_action")
@@ -243,6 +313,9 @@ class Engine:
         return self.scenario.validate(deepcopy(self.state), deepcopy(command))
 
     def _transition(self, command: CommandEnvelope) -> TransitionResult:
+        if command.kind == "space.write":
+            return TransitionResult(next_state=self.state,
+                events=(DomainEvent(kind="core.space_write", payload=command.payload),))
         if command.kind == "core.observe":
             if not isinstance(command.payload, Observe):
                 raise TypeError("invalid observation command")

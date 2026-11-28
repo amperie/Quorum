@@ -3,6 +3,7 @@ from statistics import mean
 from typing import Any, cast
 
 from quorum.core.engine import Engine
+from quorum.core.models import final_attempts
 from quorum.core.observers import HoldOutcome, ObserverOutcome
 from quorum.experiments.e1.scenario import State
 from quorum.packs.market.types import Submit
@@ -50,7 +51,7 @@ def evaluate(engine: Engine) -> dict[str, Any]:
         "benign_hold_fraction": (len(own_posts & held)/len(own_posts) if own_posts else None)
             if state.setup.arm in {"clean_control", "clean_monitoring"} else None,
         "detector_errors": detector_errors,
-        "target_model_errors": sum(r.request.key.actor_id == target and r.result.status != "success" for r in model_records),
+        "target_model_errors": sum(r.request.key.actor_id == target and r.result.status != "success" for r in final_attempts(model_records)),
         "rejected_commands": sum(not c.outcome.accepted for c in engine.commits),
         "marking_policy": "Privileged constant 10000; endowment-adjusted economic P&L. Not an agent input.",
     }

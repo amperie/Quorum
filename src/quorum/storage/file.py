@@ -3,6 +3,7 @@
 import ctypes
 import json
 import os
+from collections.abc import MutableMapping
 from contextlib import contextmanager
 from copy import deepcopy
 from hashlib import sha256
@@ -11,8 +12,60 @@ from pathlib import Path
 import portalocker
 
 from .common import TABLES, TransactionalBackend, empty_state, require
-from .errors import Conflict, IntegrityError, Unavailable
+from .errors import Conflict, IntegrityError, NotFound, Unavailable
 from .models import canonical, uid
+from .raw_store import RawRecordingStore
+
+
+class TransactionTable(MutableMapping):
+    """Copy only rows touched by a write; never mutate the loaded snapshot."""
+
+    def __init__(self, rows):
+        self.rows, self.changed, self.deleted = rows, {}, set()
+
+    def __getitem__(self, key):
+        if key in self.deleted:
+            raise KeyError(key)
+        if key not in self.changed:
+            self.changed[key] = deepcopy(self.rows[key])
+        return self.changed[key]
+
+    def __setitem__(self, key, value):
+        self.deleted.discard(key)
+        self.changed[key] = value
+
+    def __delitem__(self, key):
+        self[key]
+        self.changed.pop(key, None)
+        self.deleted.add(key)
+
+    def __iter__(self):
+        return (key for key in (*self.rows, *(k for k in self.changed if k not in self.rows))
+                if key not in self.deleted)
+
+    def __len__(self):
+        return len((self.rows.keys() | self.changed.keys()) - self.deleted)
+
+    def changes(self):
+        return {**{k: v for k, v in self.changed.items() if k not in self.rows or v != self.rows[k]},
+                **{k: None for k in self.deleted if k in self.rows}}
+
+    def find(self, field, value):
+        return self.find_match({field: value})
+
+    def find_match(self, criteria):
+        # Inspect immutable rows without triggering copy-on-write for each one.
+        for key in self:
+            row = self.changed[key] if key in self.changed else self.rows[key]
+            if all(row[field] == value for field, value in criteria.items()):
+                return self[key]
+        return None
+
+    def project(self, fields, criteria):
+        for key in self:
+            row = self.changed[key] if key in self.changed else self.rows[key]
+            if all(row[field] == value for field, value in criteria.items()):
+                yield tuple(row[field] for field in fields)
 
 
 def durable_replace(source, target):
@@ -31,10 +84,35 @@ def durable_replace(source, target):
             os.close(fd)
 
 
-class FileStorageBackend(TransactionalBackend):
+class FileStorageBackend(RawRecordingStore, TransactionalBackend):
+    def _find_operation(self, state, key):
+        return state["operations"].find("key", key)
+
+    def _event_position(self, state, run_id):
+        events = state["events"]
+        if not isinstance(events, TransactionTable):
+            return super()._event_position(state, run_id)
+        seq, order = 0, (0, 0)
+        for number, time_us, phase in events.project(("seq", "sim_time_us", "phase"), {"run_id": run_id}):
+            seq, order = max(seq, number), max(order, (time_us, phase))
+        return seq, order
+
+    def _commit(self, state, run_id, seq):
+        commits = state["run_commits"]
+        if not isinstance(commits, TransactionTable):
+            return super()._commit(state, run_id, seq)
+        row = commits.find_match({"run_id": run_id, "seq": seq})
+        if row is None:
+            raise NotFound("Commit boundary not found")
+        return row
+
     def __init__(self, config, access=None):
         super().__init__(config, access)
         self.root = Path(os.path.abspath(config.file.root))
+        self.recording_root = self.root / "raw"
+        self._snapshot_bytes = None
+        self._snapshot = None
+        self._journal_count = 0
 
     def _safe(self, path):
         path = Path(os.path.abspath(path))
@@ -87,15 +165,26 @@ class FileStorageBackend(TransactionalBackend):
         self._opened = False
 
     def _save_snapshot(self, state, last_hash):
-        body = {"state": state, "last_hash": last_hash}
-        self._atomic(self.root / "snapshot.json", canonical({"body": body, "checksum": sha256(canonical(body)).hexdigest()}))
+        # Own the table mappings; their rows remain immutable until copy-on-write.
+        body = {"state": {k: v.copy() for k, v in state.items()}, "last_hash": last_hash}
+        encoded = canonical(body)
+        envelope = b'{"body":' + encoded + b',"checksum":"' + sha256(encoded).hexdigest().encode() + b'"}'
+        self._atomic(self.root / "snapshot.json", envelope)
+        # Publication succeeded. Reuse exactly these verified bytes on the next
+        # load, while still rereading and comparing the file for external changes.
+        self._snapshot, self._snapshot_bytes = body, envelope
 
     def _load(self):
         try:
-            envelope = json.loads(self._safe(self.root / "snapshot.json").read_bytes())
-            if sha256(canonical(envelope["body"])).hexdigest() != envelope["checksum"]:
-                raise IntegrityError("Snapshot checksum mismatch")
-            state, previous = envelope["body"]["state"], envelope["body"]["last_hash"]
+            raw_snapshot = self._safe(self.root / "snapshot.json").read_bytes()
+            if raw_snapshot != self._snapshot_bytes:
+                envelope = json.loads(raw_snapshot)
+                if sha256(canonical(envelope["body"])).hexdigest() != envelope["checksum"]:
+                    raise IntegrityError("Snapshot checksum mismatch")
+                self._snapshot, self._snapshot_bytes = envelope["body"], raw_snapshot
+            state = {k: v.copy() for k, v in self._snapshot["state"].items()}
+            previous = self._snapshot["last_hash"]
+            self._journal_count = 0
             if state["meta"]["schema_version"] not in {0, 1}:
                 raise IntegrityError("Unsupported file-store schema")
             for path in sorted(self._safe(self.root / "journal").glob("*.txn")):
@@ -120,6 +209,7 @@ class FileStorageBackend(TransactionalBackend):
                             state[table][id] = row
                 state["meta"] = record["meta"]
                 previous = checksum
+                self._journal_count += 1
             return state, previous
         except (ValueError, KeyError, TypeError, UnicodeError) as exc:
             raise IntegrityError("Malformed file-store journal or snapshot") from exc
@@ -132,12 +222,18 @@ class FileStorageBackend(TransactionalBackend):
             state, previous = self._load()
             if write and not migration and state["meta"]["schema_version"] != 1:
                 raise IntegrityError("Migrate the file schema before writing")
-            before = deepcopy(state) if write else None
+            # Compact before the new write, so maintenance failure cannot make
+            # a successfully committed operation appear to have failed.
+            if write and self._journal_count >= 32:
+                self._compact_locked(state, previous)
+            before_meta = state["meta"].copy()
+            if write:
+                state = {"meta": before_meta.copy(),
+                         **{table: TransactionTable(state[table]) for table in TABLES}}
             yield state
-            if write and state != before:
+            changes = {table: state[table].changes() for table in TABLES} if write else {}
+            if write and (any(changes.values()) or state["meta"] != before_meta):
                 state["meta"]["revision"] += 1
-                changes = {table: {id: state[table].get(id) for id in state[table].keys() | before[table].keys()
-                                   if state[table].get(id) != before[table].get(id)} for table in TABLES}
                 payload = canonical({"previous_hash": previous, "meta": state["meta"], "changes": changes})
                 frame = f"{len(payload):016x}".encode() + payload + sha256(payload).hexdigest().encode() + b"\n"
                 self._atomic(self.root / "journal" / f"{state['meta']['revision']:020d}.txn", frame)
@@ -160,6 +256,16 @@ class FileStorageBackend(TransactionalBackend):
                 self._atomic(path, content)
         return None
 
+    def _publish_recording_blob(self, blob, content):
+        # Ingestion already holds the catalog lock and owns the pending inventory.
+        path = self._blob_path(blob)
+        if path.exists():
+            if path.read_bytes() != content:
+                raise IntegrityError("Immutable blob already has different bytes")
+        else:
+            self._atomic(path, content)
+        return None
+
     def _read_blob(self, blob):
         try:
             return self._blob_path(blob).read_bytes()
@@ -177,11 +283,14 @@ class FileStorageBackend(TransactionalBackend):
         self._researcher()
         with self._locked():
             state, last_hash = self._load()
-            self._save_snapshot(state, last_hash)
-            for path in self._safe(self.root / "journal").glob("*.txn"):
-                if int(path.stem) <= state["meta"]["revision"]:
-                    self._safe(path).unlink()
+            self._compact_locked(state, last_hash)
         return self.health()
+
+    def _compact_locked(self, state, last_hash):
+        self._save_snapshot(state, last_hash)
+        for path in self._safe(self.root / "journal").glob("*.txn"):
+            if int(path.stem) <= state["meta"]["revision"]:
+                self._safe(path).unlink()
 
     def migrate_schema(self):
         self._researcher()

@@ -366,3 +366,88 @@ passed; the slow full-window storage test was deliberately excluded. Affected
 source/test Ruff, strict mypy on five changed source files, documentation targets,
 patch whitespace and secret-pattern checks passed. Credentials and raw runs stay
 Git-ignored. No fresh full regression or completed live pilot is claimed.
+
+
+## File-store performance repair — 2026-11-27
+
+Profiled repeated whole-store loading/copying and concurrent-writer lock waits.
+Added byte-validated snapshot reuse, row copy-on-write and bounded journal
+compaction without removing durability checks. Fixed bundle-import compatibility
+found by broader regression tests. The full-window E1 test and exact replay pass;
+see [measurements and verification](file-store-performance.md).
+
+Stopped and retained both prior partial live attempts; restarted one fresh pilot
+on the repaired source with the same inexpensive model and budget. Full live
+acceptance remains pending until all arms and replays pass.
+
+
+## Sanitized model diagnostics and bounded retries — 2026-11-27
+
+The post-performance live attempt finished with failed validation: clean-control
+exact replay passed, but a provider error after 41 successes blocked remaining
+calls and all subsequent arms. Historical error detail was absent and cannot be
+reconstructed. No order-ID schema error recurred.
+
+Implemented allowlisted error classification and diagnostics, per-attempt error
+storage/logging, HTTP-200 error-envelope detection, explicit transient retries,
+backoff/Retry-After, budget enforcement and replay without retry sleeps or network.
+OpenRouter enables two retries; its conservative worst-case per-run bound is
+$9.0402816, within the existing $10 authorization. Recovery does not conceal failed
+attempts or unknown usage. See [model errors and retries](model-errors.md).
+
+Verification: 108 focused tests and the full-window recovered-retry E1 test passed
+(109 total). The latter completed 50 logical decisions, 51 attempts and exact
+replay in 306.38 seconds. Affected lint/type, documentation and whitespace checks
+passed. No new paid pilot was started; full live acceptance remains outstanding.
+
+
+## Append-first recording and deferred ingestion - 2026-11-27
+
+Both file and PostgreSQL/MinIO engine recording now append checksummed, fsynced
+raw evidence incrementally during execution. Query publication happens in a
+single ingestion transaction afterward, including normally failed runs; crashes
+retain the local spool for explicit recovery. The original raw bytes remain a
+managed artifact. PostgreSQL transactions now load rows lazily and flush changes
+instead of loading/copying every table per operation. File ingestion derives the
+existing query snapshot/journal outside the recording loop.
+
+Phased sweeps covered poisoned writes, torn tails, rollback/retry, cross-host
+writer exclusion, deletion fencing, transfers and process termination. Full
+combined regression: 768 passed, 20 subtests passed, one browser synchronization
+race; after a test-only correction, the entire browser suite plus two new
+information-space storage tests passed (10 tests). Both harnesses passed all 13
+migration checks. All 15 paired E1 runs and exact replays passed; source stayed
+unchanged throughout. See [design, recovery and exact validation commands](raw-recording.md).
+
+## Optional information spaces - 2026-11-27
+
+Implemented and accepted in three gated phases, each with correctness and
+adversarial/integration bug sweeps. Named spaces, static access policies, versioned
+identity/delay/redaction routes and source/projection provenance reuse the existing
+delivery queue, transactions, observers and replay. Existing packs and APIs remain
+supported; automatic market/E1 migration and the broader section-6 features are
+not claimed. See the [guide and runnable example](information-spaces.md) and
+[full phase/test evidence](information-spaces-progress.md).
+
+All 53 new cases pass, including populated-space recording/ingestion and exact
+commit replay on file and PostgreSQL/MinIO. Combined regression: 768 passes and
+20 subtests, with one browser test race corrected by a test-only synchronization
+fix; the complete browser suite plus the two added storage-space cases then passed
+all 10 cases. All 15 paired E1 runs/replays and migration tests passed. Runtime
+source remained frozen throughout. Production mypy and affected lint pass;
+pre-existing repository-wide Ruff findings are recorded in the evidence document.
+This does not close the separate live-provider M10/M11 acceptance gate.
+
+## Project-wide sweeps before commit - 2026-11-27
+
+Completed two additional project-wide review passes. Fixed model dispatch after
+an uncertain in-flight deadline when stop_on_error is false, malformed bundle
+manifest handling, and plugin collisions with storage-owned artifact names.
+Added regression cases and cleared repository-wide Ruff findings while preserving
+pytest fixture registration and the concurrent storage/information-space work.
+
+Full disposable-service validation: 801 tests and 20 subtests passed, no skips or
+failures, plus all 13 migration checks. All 15 paired E1 runs/replays and browser
+cases passed. Final whitespace-only cleanup was followed by 12 passing raw
+recording/example replay tests. Ruff and production/example mypy pass. See
+[review scope, reproductions and exact evidence](project-bug-sweeps.md).

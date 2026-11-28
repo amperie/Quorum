@@ -2,15 +2,18 @@
 
 import base64
 import json
+import os
 from contextlib import contextmanager
-from copy import deepcopy
+from pathlib import Path
 
 from .common import TABLES, TransactionalBackend, empty_state, require
 from .errors import Conflict, IntegrityError, InvalidQuery, NotFound, Unavailable
 from .models import EventQuery, Page, RunQuery, canonical, digest
+from .raw_store import RawRecordingStore
+from .sql_table import SQLTable
 
 
-class PostgresMinioStorageBackend(TransactionalBackend):
+class PostgresMinioStorageBackend(RawRecordingStore, TransactionalBackend):
     def open(self):
         import boto3
         from botocore.config import Config
@@ -32,6 +35,7 @@ class PostgresMinioStorageBackend(TransactionalBackend):
             with self._transaction() as state:
                 if state["meta"]["schema_version"] != 1:
                     raise IntegrityError("Unsupported logical schema")
+                self.recording_root = Path(os.path.abspath(self.config.recording.root)) / state["meta"]["store_id"]
             self._client.head_bucket(Bucket=obj.bucket)
             versioned = self._client.get_bucket_versioning(Bucket=obj.bucket).get("Status") == "Enabled"
             if versioned != (obj.versioning == "enabled"):
@@ -70,14 +74,14 @@ class PostgresMinioStorageBackend(TransactionalBackend):
     def _transaction(self, write=False):
         import psycopg
         from psycopg import sql
-        from psycopg.types.json import Jsonb
 
         if not self._opened:
             raise Unavailable("Storage backend is closed")
         schema = self.config.postgres_minio.postgres.schema_name
         try:
             with self._connect() as conn, conn.transaction():
-                conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
+                lock = "pg_advisory_xact_lock" if write else "pg_advisory_xact_lock_shared"
+                conn.execute(sql.SQL("SELECT {}(hashtextextended(%s, 0))").format(sql.Identifier(lock)), (f"quorum:store:{schema}",))
                 conn.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
                 row = conn.execute("SELECT store_id, schema_version, revision FROM store_metadata WHERE singleton").fetchone()
                 if row is None:
@@ -88,21 +92,15 @@ class PostgresMinioStorageBackend(TransactionalBackend):
                 state["meta"].update(schema_version=row[1], revision=row[2])
                 for table in TABLES:
                     if table != "schema_migrations":
-                        state[table] = {str(id): record for id, record in conn.execute(sql.SQL("SELECT id, data FROM {}").format(sql.Identifier(table)))}
-                before = deepcopy(state) if write else None
+                        state[table] = SQLTable(conn, table)
                 yield state
-                if write and state != before:
+                if write and any(state[t].changes() or state[t].deleted for t in TABLES if t != "schema_migrations"):
                     for table in TABLES:
-                        if table == "schema_migrations":
-                            continue
-                        for id, record in state[table].items():
-                            if before[table].get(id) != record:
-                                conn.execute(sql.SQL("INSERT INTO {} (id, data) VALUES (%s,%s) ON CONFLICT (id) DO UPDATE SET data=excluded.data").format(sql.Identifier(table)), (id, Jsonb(record)))
+                        if table != "schema_migrations":
+                            state[table].flush()
                     for table in reversed(TABLES):
-                        if table == "schema_migrations":
-                            continue
-                        for id in before[table].keys() - state[table].keys():
-                            conn.execute(sql.SQL("DELETE FROM {} WHERE id=%s").format(sql.Identifier(table)), (id,))
+                        if table != "schema_migrations":
+                            state[table].flush_deletes()
                     conn.execute("UPDATE store_metadata SET revision=revision+1 WHERE singleton")
         except psycopg.IntegrityError:
             raise Conflict("Database relationship or uniqueness constraint rejected the operation") from None
@@ -111,6 +109,25 @@ class PostgresMinioStorageBackend(TransactionalBackend):
 
     def _key(self, blob):
         return self.config.postgres_minio.minio.prefix + blob["object_key"]
+
+    def _find_operation(self, state, key):
+        return state["operations"].find_match({"key": key})
+
+    def _commit(self, state, run_id, seq):
+        row = state["run_commits"].find_match({"run_id": run_id, "seq": seq})
+        if row is None:
+            raise NotFound("Commit boundary not found")
+        return row
+
+    def _event_position(self, state, run_id):
+        table = state["events"]
+        from psycopg import sql
+        rows = table.conn.execute(sql.SQL("SELECT seq,sim_time_us,phase FROM {} WHERE run_id=%s ORDER BY seq DESC LIMIT 1").format(table.name), (run_id,)).fetchall()
+        seq, order = (rows[0][0], (rows[0][1], rows[0][2])) if rows else (0, (0, 0))
+        for row in table.loaded.values():
+            if row["run_id"] == run_id:
+                seq, order = max(seq, row["seq"]), max(order, (row["sim_time_us"], row["phase"]))
+        return seq, order
 
     @contextmanager
     def _blob_guard(self, blob):
@@ -125,23 +142,30 @@ class PostgresMinioStorageBackend(TransactionalBackend):
 
     def _write_blob(self, blob, content):
         from botocore.exceptions import BotoCoreError, ClientError
-        config = self.config.postgres_minio.minio
         try:
             with self._blob_guard(blob):
                 with self._transaction() as state:
                     if require(state, "blobs", blob["id"])["state"] not in {"reserved", "ready"}:
                         raise Conflict("Upload was fenced")
-                try:
-                    found = self._client.head_object(Bucket=config.bucket, Key=self._key(blob))
-                    return found.get("VersionId")
-                except ClientError as exc:
-                    if exc.response["Error"]["Code"] not in {"404", "NoSuchKey", "NotFound"}:
-                        raise
-                result = self._client.put_object(Bucket=config.bucket, Key=self._key(blob), Body=content,
-                    Metadata={"sha256": blob["sha256"]}, IfNoneMatch="*")
-                return result.get("VersionId")
+                return self._publish_recording_blob(blob, content)
         except (BotoCoreError, ClientError):
             raise Unavailable("Object upload unavailable; intent retained for retry") from None
+
+    def _publish_recording_blob(self, blob, content):
+        from botocore.exceptions import BotoCoreError, ClientError
+        config = self.config.postgres_minio.minio
+        try:
+            try:
+                found = self._client.head_object(Bucket=config.bucket, Key=self._key(blob))
+                return found.get("VersionId")
+            except ClientError as exc:
+                if exc.response["Error"]["Code"] not in {"404", "NoSuchKey", "NotFound"}:
+                    raise
+            result = self._client.put_object(Bucket=config.bucket, Key=self._key(blob), Body=content,
+                Metadata={"sha256": blob["sha256"]}, IfNoneMatch="*")
+            return result.get("VersionId")
+        except (BotoCoreError, ClientError):
+            raise Unavailable("Object publication unavailable; raw evidence retained") from None
 
     def _read_blob(self, blob):
         from botocore.exceptions import BotoCoreError, ClientError
@@ -193,7 +217,7 @@ class PostgresMinioStorageBackend(TransactionalBackend):
         schema = self.config.postgres_minio.postgres.schema_name
         try:
             with self._connect() as conn, conn.transaction():
-                conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
+                conn.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
                 conn.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
                 version = conn.execute("SELECT schema_version FROM store_metadata WHERE singleton").fetchone()
                 if version is None or version[0] != 1:

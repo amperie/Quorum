@@ -1,11 +1,10 @@
-from copy import deepcopy
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
-from quorum.storage import create_backend, load_config
 from db.migrate import database_migrations, load_catalog, settings
+from quorum.storage import create_backend, load_config
 
 
 def pytest_addoption(parser):

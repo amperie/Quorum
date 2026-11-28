@@ -41,7 +41,7 @@ MODELS = {"experiments": Experiment, "episodes": Episode, "runs": Run, "artifact
 
 
 def validate_graph(tables):
-    if set(tables) != set(TRANSFER):
+    if not isinstance(tables, dict) or set(tables) != set(TRANSFER):
         raise IntegrityError("Bundle table set is incompatible")
     for table, rows in tables.items():
         if not isinstance(rows, dict):
@@ -56,6 +56,8 @@ def validate_graph(tables):
     for episode in tables["episodes"].values():
         require(tables, "experiments", episode["experiment_id"])
     for run in tables["runs"].values():
+        if run.get("recording_pending"):
+            raise Conflict("Ingest pending raw recordings before transferring runs")
         validate_scientific_config(run["config_json"])
         if require(tables, "episodes", run["episode_id"])["experiment_id"] != run["experiment_id"]:
             raise DependencyConflict("Run/episode experiment mismatch")
@@ -256,7 +258,9 @@ def read_bundle(backend, path):
             if len(set(names)) != len(names) or sum(f.file_size for f in files) > backend.config.artifacts.max_bundle_bytes:
                 raise IntegrityError("Duplicate archive entries or oversized bundle")
             manifest = json.loads(bundle.read("manifest.json"))
-            if manifest.get("format") != 1 or set(manifest) != {"format", "source_store_id", "source_revision", "tables"}:
+            if (not isinstance(manifest, dict) or type(manifest.get("format")) is not int
+                    or manifest["format"] != 1
+                    or set(manifest) != {"format", "source_store_id", "source_revision", "tables"}):
                 raise IntegrityError("Unsupported bundle format")
             validate_graph(manifest["tables"])
             tables = manifest["tables"]
@@ -349,7 +353,7 @@ def import_bundle(backend, path, key):
                         raise Conflict("Concurrent import identity conflict")
                 else:
                     state[table][id] = row
-        validate_graph({t: state[t] for t in TRANSFER})
+        validate_graph({t: dict(state[t]) for t in TRANSFER})
         for id in receipt.result["intents"]:
             intent = state["upload_intents"][id]
             if intent["state"] != "pending":

@@ -33,7 +33,9 @@ def run_artifacts(engine: Engine) -> dict[str, str]:
     exporter = engine.registry.scenarios[engine.scenario_name].artifacts
     files = dict(exporter.artifacts(engine)) if exporter is not None else {}
     reserved = {"summary.md", "manifest.json", "resolved_config.json", "commits.jsonl",
-                "events.jsonl", "model_calls.jsonl", "metrics.json", "result.json", "initial_state.json"}
+                "events.jsonl", "model_calls.jsonl", "metrics.json", "result.json", "initial_state.json",
+                "final_state.json", "manifest.initial.json", "manifest.final.json", "timing.json",
+                "recording.raw.jsonl"}
     seen: set[str] = set()
     devices = {"con", "prn", "aux", "nul"} | {f"{p}{n}" for p in ("com", "lpt") for n in range(1, 10)}
     for name, content in files.items():

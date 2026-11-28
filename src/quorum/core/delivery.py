@@ -35,10 +35,11 @@ class Deliver(Record):
 
 class DeliveryStore:
     @staticmethod
-    def publish(state: DeliveryState, message: DeliveryEnvelope, actors: frozenset[str]) -> DeliveryState:
+    def publish(state: DeliveryState, message: DeliveryEnvelope, actors: frozenset[str], *,
+                allow_empty: bool = False) -> DeliveryState:
         if not message.message_id or message.available_at < 0 or message.stream_key == "":
             raise ValueError("invalid message identity or availability")
-        if not message.recipient_ids or len(set(message.recipient_ids)) != len(message.recipient_ids):
+        if (not message.recipient_ids and not allow_empty) or len(set(message.recipient_ids)) != len(message.recipient_ids):
             raise ValueError("message recipients must be nonempty and unique")
         if not set(message.recipient_ids) <= actors:
             raise ValueError("unknown message recipient")

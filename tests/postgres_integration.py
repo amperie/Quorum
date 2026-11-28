@@ -1,16 +1,16 @@
 """Run only against a disposable PostgreSQL server: --config PATH."""
 
 import argparse
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from uuid import uuid4
 
 import psycopg
-from psycopg import sql
 import yaml
+from psycopg import sql
 
 from db.migrate import connect, database_migrations, init_database, load_catalog, settings, squash
 

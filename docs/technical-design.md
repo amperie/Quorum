@@ -872,6 +872,14 @@ Each action is an event that includes the signal values that triggered it. In **
 
 ## 6. Information spaces
 
+> Implementation update (November 27, 2026): the optional minimal layer now provides
+> named spaces, static reader/writer membership, source/projection provenance,
+> versioned identity/delay/top-level-redaction routes, queued delivery, holds, and
+> exact replay. See the [maintained implementation guide](information-spaces.md)
+> and [acceptance evidence](information-spaces-progress.md). The richer design
+> below remains the target: dynamic membership, hierarchy, retention, generative
+> transforms and universal adoption by existing packs are not implemented.
+
 Information spaces are the central abstraction of the framework. The concept is from Pablo.
 
 ### 6.1 Concept

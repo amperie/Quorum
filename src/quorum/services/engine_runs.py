@@ -1,6 +1,8 @@
 """Existing engine lifecycle through an injected storage API; no result paths."""
 
 from dataclasses import fields, is_dataclass
+from time import perf_counter
+from typing import cast
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from quorum.core.config import RunConfig
@@ -8,6 +10,7 @@ from quorum.core.extensions import load_plugin
 from quorum.core.recording import code_fingerprint, environment_metadata
 from quorum.runner import build_engine, run_artifacts
 from quorum.services.engine_recording import BackendRecorder
+from quorum.services.timing import TimedStorage
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import Conflict, NotFound, Unavailable
 from quorum.storage.models import (
@@ -35,6 +38,11 @@ class EngineRuns:
         self.storage = storage
 
     def execute(self, config: RunConfig, *, run_id=None, experiment_id=None, episode_id=None, arm="default"):
+        # A new service instance scopes counters to this execution.
+        if not isinstance(self.storage, TimedStorage):
+            return EngineRuns(cast(StorageBackend, TimedStorage(self.storage))).execute(
+                config, run_id=run_id, experiment_id=experiment_id, episode_id=episode_id, arm=arm)
+        started = perf_counter()
         if (experiment_id is None) != (episode_id is None):
             raise ValueError("Provide both experiment and episode identities")
         inputs = scientific_config(config)
@@ -53,22 +61,32 @@ class EngineRuns:
                   continuation_seed=str(config.engine.seed), dependency_versions_json=environment_metadata())
         self.storage.create_run(run, key=run.id)
         try:
-            recorder = BackendRecorder(self.storage, run.id, engine)
-            manifest = {"schema_version": 1, "inputs": inputs, "config_hash": digest(inputs),
-                        "code_hash": fingerprint, "environment": environment_metadata(),
-                        "implementation": engine.implementation, "initial_hash": recorder.initial_hash,
-                        "run_id": engine.scheduler.namespace, "episode_id": engine.episode_id}
-            manifest_id = recorder.artifact("manifest.initial.json", canonical(manifest))
-            result = engine.run()
+            with self.storage.recording_session(run.id) as writer:
+                recorder = BackendRecorder(writer, run.id, engine)
+                manifest = {"schema_version": 1, "inputs": inputs, "config_hash": digest(inputs),
+                            "code_hash": fingerprint, "environment": environment_metadata(),
+                            "implementation": engine.implementation, "initial_hash": recorder.initial_hash,
+                            "run_id": engine.scheduler.namespace, "episode_id": engine.episode_id}
+                manifest_id = recorder.artifact("manifest.initial.json", canonical(manifest))
+                simulation_started = perf_counter()
+                result = engine.run()
+                simulation_seconds = perf_counter() - simulation_started
+                if not recorder.failed:
+                    artifacts = {"result.json": recorder.codec.dumps(result),
+                                 "metrics.json": recorder.codec.dumps(engine.metrics_result),
+                                 "final_state.json": recorder.codec.dumps(engine.snapshot()),
+                                 **run_artifacts(engine)}
+                    required = [manifest_id]
+                    for name, content in artifacts.items():
+                        required.append(recorder.artifact(name, content.encode()))
+                    manifest.update(status=result.status, result=recorder.codec.encode(result),
+                                    commit_count=recorder.sequence, commit_head=recorder.previous_hash,
+                                    model_count=len(recorder.model_records),
+                                    artifacts={name: digest(content) for name, content in artifacts.items()})
+                    required.append(recorder.artifact("manifest.final.json", canonical(manifest), dependencies=required))
+            recorder.storage = self.storage
             if recorder.failed:
                 raise Unavailable("Engine stopped after recording failure")
-            artifacts = {"result.json": recorder.codec.dumps(result),
-                         "metrics.json": recorder.codec.dumps(engine.metrics_result),
-                         "final_state.json": recorder.codec.dumps(engine.snapshot()),
-                         **run_artifacts(engine)}
-            required = [manifest_id]
-            for name, content in artifacts.items():
-                required.append(recorder.artifact(name, content.encode()))
             state_id = recorder.identity("state:final")
             self.storage.record_state(StateRecord(id=state_id, created_at=recorder.created_at, run_id=run.id,
                 commit_seq=recorder.sequence, sim_time_us=engine.scheduler.time_us, kind="engine_snapshot",
@@ -81,18 +99,22 @@ class EngineRuns:
                                     metric_key=name, source_commit_seq=recorder.sequence, value_json=value,
                                     missing_reason="engine did not produce metrics" if value is None else None)
                        for name, value in values.items()]
-            manifest.update(status=result.status, result=recorder.codec.encode(result),
-                            commit_count=recorder.sequence, commit_head=recorder.previous_hash,
-                            model_count=len(recorder.model_records), artifacts={name: digest(content) for name, content in artifacts.items()})
-            required.append(recorder.artifact("manifest.final.json", canonical(manifest), dependencies=required))
             self.storage.finalize_run(run.id, result.status, expected_revision=recorder.revision,
                                       metrics=metrics, required_artifacts=required, key=run.id + ":finalize")
-            return {"run_id": run.id, "status": result.status, "final_hash": result.final_hash, "error": result.error}
+            timing = self.storage.report()
+            timing.update(total_seconds=perf_counter() - started, simulation_seconds=simulation_seconds,
+                          model_seconds=engine.models.provider_wait_seconds if engine.models else 0.0,
+                          retry_wait_seconds=engine.models.retry_wait_seconds if engine.models else 0.0)
+            timing["other_seconds"] = max(0, timing["total_seconds"] - timing["storage_seconds"]
+                                          - timing["model_seconds"] - timing["retry_wait_seconds"])
+            recorder.artifact("timing.json", canonical(timing))
+            return {"run_id": run.id, "status": result.status, "final_hash": result.final_hash,
+                    "error": result.error, "timing": timing}
         except Exception:
             # A live process can classify its own interrupted attempt. No lease/resume claim.
             try:
                 current = self.storage.get_run(run.id)
-                if current["status"] in {"queued", "running"}:
+                if current["status"] in {"queued", "running"} and not self.storage.has_pending_recording(run.id):
                     self.storage.finalize_run(run.id, "incomplete", expected_revision=current["revision"], key=run.id + ":incomplete")
             except Exception:
                 pass  # An unavailable store retains the last durable boundary.

@@ -1,18 +1,33 @@
 from concurrent.futures import ThreadPoolExecutor
-from copy import deepcopy
-import json
 from pathlib import Path
 
 import pytest
 
-from quorum.storage.recording import RecordingAdapter
 from quorum.storage import StorageConfig, create_backend
-from quorum.storage.errors import AccessDenied, Conflict, DependencyConflict, IntegrityError, InvalidQuery, NotFound
+from quorum.storage.errors import (
+    AccessDenied,
+    Conflict,
+    DependencyConflict,
+    IntegrityError,
+    InvalidQuery,
+    NotFound,
+)
 from quorum.storage.file import FileStorageBackend
-from quorum.storage.models import (AccessContext, ArtifactSpec, Checkpoint, CommitBatch, Event, EventQuery,
-                                 MetricDefinition, MetricResult, Owner, Run, RunQuery, canonical)
+from quorum.storage.models import (
+    AccessContext,
+    ArtifactSpec,
+    Checkpoint,
+    CommitBatch,
+    EventQuery,
+    MetricDefinition,
+    MetricResult,
+    Owner,
+    Run,
+    RunQuery,
+    digest,
+)
+from quorum.storage.recording import RecordingAdapter
 from tests.storage_contract import artifact, commit, seed
-from quorum.storage.models import digest
 
 
 @pytest.fixture

@@ -12,6 +12,8 @@ web:
 storage:
   backend: file
   secrets_file: .env
+  recording:
+    root: ./data/recordings  # Local spool for PostgreSQL-backed execution.
   file:
     root: ./data/quorum
     lock_timeout_seconds: 30

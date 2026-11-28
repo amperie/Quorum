@@ -11,7 +11,7 @@ not a new market-realism or detector-efficacy claim. Keep the accepted E1 fixtur
 - Offline planning resolves the existing E1 profile, seeds, models, region, prompts,
   stage order and maximum requested call/token reservations before any AWS access.
 - Execution requires explicit total call/token authorization. A two-call schema and
-  usage smoke check precedes simulation; no hidden retries or automatic reruns.
+  usage smoke check precedes simulation; no hidden SDK retries or automatic study reruns. Gateway retries are explicit in the recipe (zero in these Bedrock recipes).
 - Run all clean/campaign/oracle comparisons before detector/clean-monitoring arms.
   All arms for a seed share their episode identity and background configuration.
 - Store plans, model evidence, run artifacts, failures and reports through the existing

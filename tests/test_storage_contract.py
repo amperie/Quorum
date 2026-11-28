@@ -7,8 +7,19 @@ import pytest
 
 from quorum.storage import StorageConfig, create_backend
 from quorum.storage.errors import Conflict, DependencyConflict, InvalidQuery, UnsupportedCapability
-from quorum.storage.models import (Analysis, Checkpoint, EventQuery, MetricDefinition, MetricResult,
-                                 ModelCall, Run, RunQuery, StateRecord, ArtifactSpec, Owner, Episode)
+from quorum.storage.models import (
+    Analysis,
+    ArtifactSpec,
+    Checkpoint,
+    Episode,
+    MetricDefinition,
+    MetricResult,
+    ModelCall,
+    Owner,
+    Run,
+    RunQuery,
+    StateRecord,
+)
 from tests.storage_contract import artifact, commit, seed
 
 

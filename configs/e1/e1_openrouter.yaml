@@ -16,6 +16,7 @@ model:
     input_usd_per_million: 0.15
     output_usd_per_million: 0.60
 timeout_seconds: 60
+max_retries: 2
 max_run_cost_usd: 10.0
 # Twice Groq's published $0.075/$0.30 rates. Also enforced by router max_price.
 pricing:

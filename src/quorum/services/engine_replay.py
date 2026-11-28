@@ -1,4 +1,6 @@
 """Reset replay through the existing engine/codec/verifier and public storage API."""
+from time import perf_counter
+from typing import cast
 
 from quorum.core.config import RunConfig
 from quorum.core.engine import Commit
@@ -11,6 +13,7 @@ from quorum.core.recording import (
 )
 from quorum.core.replay import ReplayVerifier
 from quorum.runner import build_engine, run_artifacts
+from quorum.services.timing import TimedStorage
 from quorum.storage.base import StorageBackend
 from quorum.storage.models import Event, EventQuery, Owner, canonical_commit_hash, digest
 
@@ -20,6 +23,9 @@ class EngineReplay:
         self.storage = storage
 
     def replay(self, run_id):
+        if not isinstance(self.storage, TimedStorage):
+            return EngineReplay(cast(StorageBackend, TimedStorage(self.storage))).replay(run_id)
+        started = perf_counter()
         run = self.storage.get_run(run_id)
         if run["status"] not in {"completed", "failed"}:
             raise IncompleteRunError(f"Run not finalized; last durable boundary {run['last_commit_seq']}")
@@ -124,4 +130,8 @@ class EngineReplay:
         for name, content in expected.items():
             if read(name) != content or digest(content) != manifest["artifacts"][name]:
                 raise IntegrityError("Result artifact projection differs: " + name)
-        return {"run_id": run_id, "status": result.status, "final_hash": result.final_hash, "replay_verified": True}
+        timing = self.storage.report()
+        timing["total_seconds"] = perf_counter() - started
+        timing["other_seconds"] = max(0, timing["total_seconds"] - timing["storage_seconds"])
+        return {"run_id": run_id, "status": result.status, "final_hash": result.final_hash,
+                "replay_verified": True, "timing": timing}

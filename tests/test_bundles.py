@@ -3,10 +3,10 @@ from zipfile import ZipFile
 
 import pytest
 
-from quorum.storage import StorageConfig, create_backend
-from quorum.storage.errors import Conflict, IntegrityError, DependencyConflict
-from quorum.storage.models import EventQuery, RunQuery
 from quorum.services.results import ResultsService
+from quorum.storage import StorageConfig, create_backend
+from quorum.storage.errors import Conflict, DependencyConflict, IntegrityError
+from quorum.storage.models import EventQuery, RunQuery
 from tests.storage_contract import artifact, commit, seed
 
 
@@ -53,7 +53,7 @@ def test_cross_backend_roundtrip(source, remote_backend, tmp_path):
 
 def test_corrupt_bundle_is_rejected_before_publication(source, tmp_path):
     _, _, run = seed(source)
-    spec = artifact(source, run)
+    artifact(source, run)
     commit(source, run)
     original, corrupted = tmp_path / "original.zip", tmp_path / "corrupted.zip"
     source.export_bundle(original)
@@ -64,6 +64,17 @@ def test_corrupt_bundle_is_rejected_before_publication(source, tmp_path):
         with pytest.raises(IntegrityError):
             target.import_bundle(corrupted, key="bad")
         assert target.list_runs(RunQuery()).items == []
+
+
+@pytest.mark.parametrize("manifest", [None, [], "invalid", 1, True])
+def test_non_object_bundle_manifest_is_rejected_without_mutation(source, tmp_path, manifest):
+    path = tmp_path / "invalid.zip"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("manifest.json", json.dumps(manifest))
+    before = source.health()
+    with pytest.raises(IntegrityError):
+        source.import_bundle(path, key="invalid-shape")
+    assert source.health() == before
 
 
 def test_import_retry_after_blob_write_failure_is_atomic(source, tmp_path, monkeypatch):

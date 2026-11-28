@@ -25,6 +25,34 @@ def test_exact_reset_replay_never_calls_a_provider(recorded, monkeypatch):
     assert result["replay_verified"] and result["final_hash"] == original["final_hash"]
 
 
+def test_retry_diagnostics_persist_and_replay_without_dispatch(tmp_path, monkeypatch):
+    from quorum.core.model_errors import ProviderFailure
+    from quorum.core.models import FakeAdapter
+
+    cfg = load_config(Path("configs/toy.yaml"))
+    cfg = cfg.model_copy(update={"engine": cfg.engine.model_copy(update={"model_budget":
+        cfg.engine.model_budget.model_copy(update={"max_retries": 1, "max_calls": 10,
+            "max_tokens": 100000, "retry_base_seconds": 0.0, "retry_max_seconds": 0.0})})})
+    original = FakeAdapter.complete
+    attempts = []
+    def complete(self, request, timeout):
+        attempts.append(request)
+        if len(attempts) == 1:
+            raise ProviderFailure("server_error", True, http_status=503)
+        return original(self, request, timeout)
+    monkeypatch.setattr(FakeAdapter, "complete", complete)
+    with create_backend(StorageConfig(file={"root": tmp_path / "retry"})) as storage:
+        result = EngineRuns(storage).execute(cfg)
+        assert result["status"] == "completed"
+        rows = storage.read_model_calls(result["run_id"])
+        failed = next(row for row in rows if row["status"] == "provider_error")
+        assert failed["error_json"]["http_status"] == 503
+        assert failed["duration_ms"] is not None
+        assert len(rows) == len(attempts) == 4
+        monkeypatch.setattr(FakeAdapter, "complete", lambda *args: pytest.fail("dispatch during replay"))
+        assert EngineReplay(storage).replay(result["run_id"])["replay_verified"]
+
+
 @pytest.mark.parametrize("fault", ["commit", "missing_model", "event", "unfinished", "artifact"])
 def test_replay_rejects_incomplete_or_changed_evidence(recorded, monkeypatch, fault):
     storage, original = recorded

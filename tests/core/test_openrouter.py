@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from quorum.core.model_errors import ProviderFailure
 from quorum.core.models import ModelRequest, OpenRouterAdapter, RequestKey
 from quorum.experiments.e1.live import LiveStudy
 from quorum.packs.market.config import MarketModelConfig
@@ -44,7 +45,7 @@ def test_openrouter_transport_routing_and_reasoning_usage(monkeypatch):
     result = adapter.complete(request, 60)
     assert (result.input_tokens, result.output_tokens) == (30, 120)
     response["provider"] = "Another provider"
-    with pytest.raises(ValueError, match="unexpected hosting provider"):
+    with pytest.raises(ProviderFailure, match="unexpected_hosting_provider"):
         adapter.complete(request, 60)
 
 

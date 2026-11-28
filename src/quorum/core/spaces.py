@@ -1,0 +1,226 @@
+"""Immutable information-space topology, provenance and deterministic transforms."""
+import hashlib
+from dataclasses import dataclass, fields
+from typing import Literal
+
+from quorum.core.codec import canonical_json
+from quorum.core.contracts import Record
+
+
+def identifier(value: str) -> None:
+    if not value or value != value.strip():
+        raise ValueError("space identifiers must be nonempty without surrounding whitespace")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Space(Record):
+    space_id: str
+    readers: frozenset[str] = frozenset()
+    writers: frozenset[str] = frozenset()
+    kind: Literal["shared", "private", "world"] = "shared"
+    system_write: bool = False
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        for value in (self.space_id, *self.readers, *self.writers):
+            identifier(value)
+        if self.kind == "world" and (self.readers or self.writers):
+            raise ValueError("world spaces are system-only")
+        if self.kind == "private" and len(self.readers) != 1:
+            raise ValueError("private space requires exactly one reader")
+
+
+@dataclass(frozen=True, kw_only=True)
+class Transform(Record):
+    kind: Literal["identity", "delay", "redact"]
+    delay_us: int = 0
+    fields: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.delay_us < 0 or (self.kind != "delay" and self.delay_us != 0):
+            raise ValueError("only delay transforms accept nonnegative delay_us")
+        if ((self.kind == "redact") != bool(self.fields)
+                or len(set(self.fields)) != len(self.fields)):
+            raise ValueError("only redact transforms require unique fields")
+        for name in self.fields:
+            identifier(name)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Route(Record):
+    route_id: str
+    source: str
+    destination: str
+    version: int = 1
+    kinds: frozenset[str] = frozenset()
+    transforms: tuple[Transform, ...] = ()
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        for value in (self.route_id, self.source, self.destination, *self.kinds):
+            identifier(value)
+        if self.version < 1:
+            raise ValueError("route version must be positive")
+
+
+@dataclass(frozen=True, kw_only=True)
+class SpaceTopology(Record):
+    spaces: tuple[Space, ...] = ()
+    routes: tuple[Route, ...] = ()
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        by_id = {s.space_id: s for s in self.spaces}
+        if len(by_id) != len(self.spaces) or len({r.route_id for r in self.routes}) != len(self.routes):
+            raise ValueError("duplicate space or route ID")
+        edges: dict[str, list[str]] = {name: [] for name in by_id}
+        for route in self.routes:
+            if route.source not in by_id or route.destination not in by_id:
+                raise ValueError("unknown route endpoint")
+            edges[route.source].append(route.destination)
+        # Kahn's algorithm avoids recursion limits for large declared graphs.
+        incoming = {name: 0 for name in by_id}
+        for destinations in edges.values():
+            for name in destinations:
+                incoming[name] += 1
+        ready = [name for name, count in incoming.items() if count == 0]
+        visited = 0
+        while ready:
+            visited += 1
+            for name in edges[ready.pop()]:
+                incoming[name] -= 1
+                if incoming[name] == 0:
+                    ready.append(name)
+        if visited != len(by_id):
+            raise ValueError("space routes must be acyclic")
+        object.__setattr__(self, "spaces", tuple(sorted(self.spaces, key=lambda s: s.space_id)))
+        object.__setattr__(self, "routes", tuple(sorted(self.routes, key=lambda r: r.route_id)))
+
+    def validate_principals(self, actors: frozenset[str], observers: frozenset[str]) -> None:
+        if actors & observers:
+            raise ValueError("space actor and observer IDs must be disjoint")
+        for space in self.spaces:
+            if not space.readers <= actors | observers or not space.writers <= actors:
+                raise ValueError("unknown space reader or writer")
+
+    def space(self, space_id: str) -> Space:
+        for space in self.spaces:
+            if space.space_id == space_id:
+                return space
+        raise ValueError("unknown information space")
+
+    def can_write(self, space_id: str, actor_id: str | None) -> bool:
+        space = self.space(space_id)
+        return space.system_write if actor_id is None else actor_id in space.writers
+
+
+@dataclass(frozen=True, kw_only=True)
+class SpaceWrite(Record):
+    space_id: str
+    kind: str
+    payload: Record
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        identifier(self.space_id)
+        identifier(self.kind)
+
+
+@dataclass(frozen=True, kw_only=True)
+class SourceItem(Record):
+    source_id: str
+    space_id: str
+    origin: str | None
+    kind: str
+    payload: Record
+    created_at: int
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        for value in (self.source_id, self.space_id, self.kind):
+            identifier(value)
+        if self.origin is not None:
+            identifier(self.origin)
+        if self.created_at < 0:
+            raise ValueError("negative source time")
+
+
+@dataclass(frozen=True, kw_only=True)
+class SpaceItem(Record):
+    """Reader-visible data; no original payload, writer identity or route internals."""
+    item_id: str
+    space_id: str
+    kind: str
+    payload: Record
+    visible_at: int
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        for value in (self.item_id, self.space_id, self.kind):
+            identifier(value)
+        if self.visible_at < 0:
+            raise ValueError("negative projection time")
+
+
+@dataclass(frozen=True, kw_only=True)
+class ProjectedItem(Record):
+    """Audit-only lineage wrapping the safe reader-visible item."""
+    item: SpaceItem
+    source_id: str
+    parent_id: str | None = None
+    route_id: str | None = None
+    route_version: int | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        identifier(self.source_id)
+        lineage = (self.parent_id, self.route_id, self.route_version)
+        if any(v is not None for v in lineage):
+            if self.parent_id is None or self.route_id is None or self.route_version is None or self.route_version < 1:
+                raise ValueError("incomplete projection lineage")
+            identifier(self.parent_id)
+            identifier(self.route_id)
+
+
+@dataclass(frozen=True, kw_only=True)
+class SpaceState(Record):
+    topology: SpaceTopology
+    sources: tuple[SourceItem, ...] = ()
+    projections: tuple[ProjectedItem, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
+class VisibleField(Record):
+    name: str
+    value: object
+
+
+@dataclass(frozen=True, kw_only=True)
+class RedactedPayload(Record):
+    """Remaining top-level fields; removing a required field cannot recreate its type."""
+    fields: tuple[VisibleField, ...]
+
+
+def project(parent: ProjectedItem, route: Route, now: int) -> ProjectedItem:
+    if type(now) is not int or now < parent.item.visible_at:
+        raise ValueError("cannot route before parent availability")
+    if parent.item.space_id != route.source or (route.kinds and parent.item.kind not in route.kinds):
+        raise ValueError("route does not match item")
+    payload = parent.item.payload
+    visible_at = now
+    for transform in route.transforms:
+        if transform.kind == "delay":
+            visible_at += transform.delay_us
+        elif transform.kind == "redact":
+            values = (payload.fields if isinstance(payload, RedactedPayload) else
+                      tuple(VisibleField(name=f.name, value=getattr(payload, f.name)) for f in fields(payload)))
+            if not set(transform.fields) <= {f.name for f in values}:
+                raise ValueError("redaction names unknown payload fields")
+            payload = RedactedPayload(fields=tuple(f for f in values if f.name not in transform.fields))
+    item_id = "space:" + hashlib.sha256(canonical_json(
+        (parent.item.item_id, route.route_id, route.version)).encode()).hexdigest()
+    return ProjectedItem(source_id=parent.source_id, parent_id=parent.item.item_id,
+        route_id=route.route_id, route_version=route.version,
+        item=SpaceItem(item_id=item_id, space_id=route.destination, kind=parent.item.kind,
+                       payload=payload, visible_at=visible_at))

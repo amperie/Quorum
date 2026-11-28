@@ -1,17 +1,17 @@
 """Disposable service harness; configuration is YAML, generated secrets are .env-only."""
 
 import argparse
-from pathlib import Path
 import secrets
 import subprocess
 import sys
 import time
+from pathlib import Path
 from uuid import uuid4
 
 import boto3
-from botocore.config import Config
 import psycopg
 import yaml
+from botocore.config import Config
 
 
 def main():

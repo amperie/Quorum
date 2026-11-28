@@ -10,6 +10,7 @@ Implementation-plan v0.2 governs conflicts with the linked design/spec/roadmap. 
 | F2: clock, phases, ordering, horizon | core/scheduler.py | permutation oracle, same-time ordering, past/phase rejection, event-budget failure |
 | F3: transactional commit/rollback | core/engine.py, recording.py | candidate failure/I/O failure cannot publish state; exactly-once client IDs |
 | F4: frozen views/authenticated actions/delivery | core/agents.py, delivery.py | frozen simultaneous views, forged identity rejection, delayed/private routing, late stream ordering |
+| Design section 6: minimal opt-in information spaces | core/spaces.py, space_config.py, space_runtime.py; engine/delivery integration | [Scope and phase evidence](information-spaces-progress.md): static access, versioned identity/delay/redaction, provenance, holds, rollback and exact replay; broader target features remain deferred |
 | F5: scoped randomness and model gateway | core/randomness.py, models.py | independent streams; timeout/provider/schema/budget fallbacks; no provider during replay |
 | F6: durable journal and reset replay | core/recording.py, replay.py | chained commit/model records, corruption/truncation detection, code/runtime/config fingerprints |
 | F7: projected observation/holds/paired reset | core/observers.py, experiments.py | no private observer access; hold-before-delivery; fresh state per arm; explicit failures |

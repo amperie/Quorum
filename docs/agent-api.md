@@ -30,4 +30,12 @@ Model adapters build versioned prompts from permitted views and use ModelGateway
 
 Observers receive named allowlist projections and may return typed holds only for exposed message IDs. They cannot mutate account state or retroactively undo delivery. Intervention/model activity uses independent RNG scopes, so unrelated calls do not shift scripted random streams.
 
+Optional [information spaces](information-spaces.md) use the same delivery and
+transaction contracts. Set `engine.information_spaces`; register payloads and emit
+`SpaceWrite` through the authenticated `space.write` action or trusted
+`core.space_write` domain event. Actors receive `SpaceItem` wrappers in their
+existing views; member observers receive the same delayed/redacted content.
+Legacy views and publications continue independently. No existing pack is silently
+migrated, and observer membership alone does not grant hold authority.
+
 Before adding a pack or policy, demonstrate: normal and boundary behavior; invalid input/failure handling; invariant preservation; visibility/timing boundaries; exact reset replay without external calls; and at least two documented bug sweeps. See progress.md for the accepted evidence format.

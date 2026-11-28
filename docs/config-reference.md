@@ -6,6 +6,11 @@ RunConfig (core/config.py) owns scenario, run_id, episode_id, engine, actors and
 
 Engine fields: seed; start_time_us/end_time_us (half-open); decision_interval_us; max_events; max_proposals_per_decision; max_payload_bytes; recording_path; model_budget.max_calls/max_tokens/timeout_seconds. All financial prices/quantities and event times are integers. Model token limits reserve requested input/output capacity, then reconcile provider-reported usage; unknown usage stays charged.
 
+`engine.information_spaces` defaults to `null`. When configured it declares static
+spaces, reader/writer memberships and versioned routing pipelines; see the
+[information-space guide and example](information-spaces.md). Existing packs are
+not automatically migrated: they must emit space writes and consume space items.
+
 `model_budget.stop_on_error` stops further provider dispatch after the first non-success;
 `require_usage` rejects missing/non-integer usage. Both default to false for existing
 profiles and are enabled in the [staged Bedrock validation](e1-bedrock-validation.md).
@@ -50,6 +55,13 @@ Scenario names resolve through installed `quorum.scenarios` entry points referen
 
 ## CLI
 
+Backend-managed execution uses `storage.backend: file` or `postgres_minio`.
+Both record incrementally to a local raw stream and ingest after recording closes.
+`storage.recording.root` sets the PostgreSQL-backed local spool directory (default
+`data/recordings`, resolved against deployment YAML and namespaced by store UUID).
+File-backed runs use `<storage.file.root>/raw`. Neither setting contains secrets.
+See [recording, ingestion and interrupted-run recovery](raw-recording.md).
+
 For the browser explorer, see [UI startup/configuration](ui-usage.md). `quorum ui init-token/start/status/stop/serve --config config.yaml` manages the UI server only. `web` configures loopback host, port, byte limits, log path and lifecycle timeouts; `storage.secrets_file` selects `.env`, and `web.token_env` names its access token. Relative deployment paths resolve against the YAML file.
 
 - uv run --locked python -m quorum validate --config configs/toy.yaml
@@ -64,3 +76,14 @@ Seed ranges are start-inclusive/end-exclusive. For independent seed processes, s
 Outputs include manifest/resolved_config, commits/model_calls/events, result/core metrics, trade/order CSVs, account journal, market/experiment metrics, diagnostics and summary. Plain-market experiment_metrics explicitly says not_applicable. Paired reports retain failed/partial runs, raw outcomes and unclipped differences. An interrupted run remains incomplete; there is no automatic crash resume.
 
 Replay fingerprints the installed package when using a wheel and the source plus project/lock files in a checkout. Keep the same distribution form and exact recorded environment for replay; switching forms is not an implicit migration.
+
+
+### Model retry policy
+
+`model_budget.max_retries` defaults to 0 (maximum 5). `retry_base_seconds` defaults
+to 1 and `retry_max_seconds` to 30. `max_calls` and `max_tokens` include every
+physical attempt, including failed attempts; enabling retries does not enlarge
+those budgets automatically. The staged E1 planner explicitly reserves retry
+attempts and uncertain-usage cost headroom. OpenRouter's recipe enables two retries;
+Bedrock recipes retain zero retries until configured otherwise. See
+[diagnostics, retry classification and replay](model-errors.md).

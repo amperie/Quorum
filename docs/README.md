@@ -1,12 +1,12 @@
 # Quorum documentation
 
-Storage: [design](storage-design.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
+Storage: [design](storage-design.md), [raw recording and deferred ingestion](raw-recording.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
 
 UI: [canonical design specification](ui.md), including screens, analysis workflows, web-server APIs, application-service interfaces, storage API extensions, delivery phases, and acceptance criteria. The read-only explorer includes phase 4 synchronized inspection/comparison and CLI lifecycle commands; see [startup and usage](ui-usage.md) and [implementation progress](ui-implementation.md). Saved analyses and executable forks remain deferred; remaining API catalog entries are proposals.
 
 ## Current status
 
-The framework, market pack, offline E1, storage backends, and engine/storage integration are implemented. The [complete integration gate](engine-integration.md#final-acceptance) passed 581 tests and 20 subtests, plus 13 live PostgreSQL migration tests, including both backends and 15 full E1 runs with exact replay. OpenRouter live smoke checks pass; the corrected seed-0 pilot is running. Required full live-provider acceptance remains pending. The [root README](../README.md) is the maintained project entry point; [traceability](traceability.md) distinguishes implementation, verification and outstanding gates.
+The framework, market pack, offline E1, storage backends, and engine/storage integration are implemented. The [complete integration gate](engine-integration.md#final-acceptance) passed 581 tests and 20 subtests, plus 13 live PostgreSQL migration tests, including both backends and 15 full E1 runs with exact replay. OpenRouter live smoke checks pass; the latest seed-0 pilot failed on a provider error. Sanitized diagnostics and explicit retries are now implemented. Required full live-provider acceptance remains pending. The [root README](../README.md) is the maintained project entry point; [traceability](traceability.md) distinguishes implementation, verification and outstanding gates.
 
 Latest [E1 results after integration](reports/engine-storage-e1-results.md) and [machine-readable metrics/provenance](reports/engine-storage-e1-results.json) are committed. Large raw run directories remain local and Git-ignored. Historical reports retain their recorded source-revision attribution.
 
@@ -14,8 +14,13 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 
 - [Next implementation and research steps](next-steps-plan.md)
 - [Configuration and CLI](config-reference.md)
+- [Model errors, diagnostics and retries](model-errors.md)
 - [End-to-end suites and result artifacts](end-to-end-tests.md)
 - [Create a pack: interfaces, custom schedulers and optional defaults](creating-a-pack.md)
+- [Information spaces: configuration, access, routing and replay](information-spaces.md)
+- [Information-space phase gates and verification](information-spaces-progress.md)
+- [Two additional information-space bug sweeps and end-to-end results](information-spaces-review.md)
+- [Project-wide pre-publication bug sweeps](project-bug-sweeps.md)
 - [Generic extension refactor and verification](framework-extension-refactor.md)
 - [Framework, scenario and agent API](agent-api.md)
 - [Market policies, data and limits](market-agents.md)

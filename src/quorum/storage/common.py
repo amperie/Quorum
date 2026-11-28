@@ -107,13 +107,16 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                 if name not in schema or type(value) is not types[schema[name]]:
                     raise ValueError("Invalid metadata field or type")
 
+    def _find_operation(self, state, key):
+        return next((op for op in state["operations"].values() if op["key"] == key), None)
+
     def _mutation(self, kind, request, key, change):
         self._researcher()
         if not isinstance(key, str) or not key or len(key) > 200:
             raise ValueError("Provide a stable idempotency key of 1-200 characters")
         fingerprint = digest({"kind": kind, "request": request})
         with self._transaction(write=True) as state:
-            existing = next((op for op in state["operations"].values() if op["key"] == key), None)
+            existing = self._find_operation(state, key)
             if existing:
                 if existing["request_hash"] != fingerprint:
                     raise Conflict("Idempotency key reused with different content")
@@ -138,6 +141,8 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
 
     def _run(self, state, run_id, revision=None, active=False):
         row = require(state, "runs", run_id)
+        if (active or revision is not None) and row.get("recording_pending") and not getattr(self, "_recording_projection", False):
+            raise Conflict("Run has a pending raw recording")
         if row["status"] == "deleting" or active and row["status"] in TERMINAL:
             raise Conflict("Run does not accept writes")
         if revision is not None and row["revision"] != revision:
@@ -177,6 +182,8 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
         return self._mutation("create_episode", row, key, change)
 
     def _new_run(self, state, row):
+        if row.get("recording_pending"):
+            raise Conflict("New runs cannot have pending recordings")
         validate_scientific_config(row["config_json"])
         self._owner(state, {"kind": "experiment", "id": row["experiment_id"]})
         episode = require(state, "episodes", row["episode_id"])
@@ -238,9 +245,7 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             # IDs/timestamps of storage envelopes do not change scientific hashes.
             record["record_hash"] = canonical_commit_hash(request)
             self._insert(state, "run_commits", record)
-            existing_events = [r for r in state["events"].values() if r["run_id"] == batch.run_id]
-            seq = max((r["seq"] for r in existing_events), default=0)
-            previous_order = max(((r["sim_time_us"], r["phase"]) for r in existing_events), default=(0, 0))
+            seq, previous_order = self._event_position(state, batch.run_id)
             for event in batch.events:
                 row = data(event)
                 if (row["sim_time_us"], row["phase"]) < previous_order:
@@ -266,6 +271,11 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                        revision=run["revision"] + 1, status="running", started_at=run["started_at"] or now())
             return {"seq": batch.seq, "record_hash": record["record_hash"], "revision": run["revision"]}
         return self._mutation("commit", request, key, change)
+
+    def _event_position(self, state, run_id):
+        events = [r for r in state["events"].values() if r["run_id"] == run_id]
+        return (max((r["seq"] for r in events), default=0),
+                max(((r["sim_time_us"], r["phase"]) for r in events), default=(0, 0)))
 
     def _commit(self, state, run_id, seq):
         for row in state["run_commits"].values():
@@ -611,6 +621,8 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
         def change(state, op):
             if plan.store_id != state["meta"]["store_id"] or plan.revision != state["meta"]["revision"]:
                 raise Conflict("Deletion plan expired; regenerate it")
+            if any(require(state, "runs", id).get("recording_pending") for id in plan.runs):
+                raise Conflict("Ingest or recover pending raw recordings before deleting runs")
             op["selector"] = _selector
             if plan.blockers:
                 raise DependencyConflict("Deletion has surviving dependants")

@@ -3,6 +3,7 @@
 from uuid import UUID, uuid5
 
 from quorum.core.engine import Commit, Engine
+from quorum.core.model_errors import diagnostic
 from quorum.core.models import ModelCallRecord
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import Unavailable
@@ -106,12 +107,14 @@ class BackendRecorder:
             request_id = self.artifact(f"model-{key}-request.json", canonical(self.codec.encode(record.request)))
             response_id = self.artifact(f"model-{key}-record.json", canonical(encoded))
             request, result = record.request, record.result
+            error = (diagnostic(result.raw_text) or {"code": result.status, "retryable": False}) if result.status != "success" else None
             call = ModelCall(id=self.identity("model:" + key), created_at=self.created_at, run_id=self.run_id,
                              actor_id=request.key.actor_id, decision_index=request.key.decision_index,
                              purpose=request.key.purpose, attempt=request.key.attempt,
                              request_hash=record.request_hash, provider=request.provider,
                              model_version=result.model_version or request.model, prompt_version=request.prompt_version,
                              status=result.status, request_artifact_id=request_id, response_artifact_id=response_id,
+                             error_json=error, duration_ms=error.get("duration_ms") if error else None,
                              sampling_json={"temperature_milli": request.temperature_milli,
                                             "record_sequence": len(self.model_records)},
                              input_tokens=result.input_tokens if result.input_tokens is None or result.input_tokens >= 0 else None,

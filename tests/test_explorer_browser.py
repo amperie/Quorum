@@ -14,7 +14,7 @@ from quorum.services.engine_experiments import EngineExperiments
 from quorum.services.explorer import ExplorerService
 from quorum.web.app import create_app
 from tests.test_explorer_http import TOKEN
-from tests.test_explorer_storage import explorer_store
+from tests.test_explorer_storage import explorer_store as explorer_store
 
 # Real backend requests include filesystem locking and remote artifact reads.
 expect.set_options(timeout=20000)
@@ -96,7 +96,9 @@ def test_browser_authentication_and_stale_view(browser_app, explorer_store):
     page.get_by_role("button", name="Connect to workspace").click()
     expect(page.locator("#login-error")).to_contain_text("Authentication required")
     login(page)
-    page.get_by_role("button", name="seed0-control", exact=True).click()
+    # Await inspection requests too, so the mutation invalidates the download,
+    # rather than racing an unfinished initial detail request.
+    page.evaluate("() => window.quorum.openRun(window.quorum.state.runs.find(r => r.name === 'seed0-control').id)")
     expect(page.locator("#detail")).to_be_visible()
     explorer_store.create_experiment(Experiment(name="Concurrent experiment", scenario="toy"), key="concurrent")
     page.locator("#artifacts button").first.click()

@@ -122,6 +122,7 @@ def test_explorer_is_researcher_only(explorer_store):
 
 def test_lineage_captures_ancestors_and_retains_fork_cutoff(explorer_store):
     import json
+
     from quorum.storage.models import Checkpoint
     from quorum.storage.queries import LineageQuery
     store = explorer_store

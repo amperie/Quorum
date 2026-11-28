@@ -112,7 +112,19 @@ return Engine(
 
 Use `actors=()`, `models=None`, `observers=None` and `scheduler=None` for omitted components. `artifacts=self` connects the plugin's artifact interface; without this registration hook, direct engines export no pack-specific files. You may supply a separate object implementing `ArtifactExporter` instead.
 
+Artifact names cannot collide with framework files, case-insensitively. This
+includes storage-owned `final_state.json`, `manifest.initial.json`,
+`manifest.final.json`, `timing.json` and `recording.raw.jsonl`, as well as the
+standard runner manifests, journals, results, metrics and summary. Use a
+pack-specific name for additional exports.
+
 ## 6. Choose optional components and understand the defaults
+
+For named spaces, static membership, versioned routes, delayed/redacted views and
+provenance, see [information spaces](information-spaces.md). Configure
+`engine.information_spaces` and emit `SpaceWrite`; no new plugin interface is
+required. This is opt-in. Legacy scenario views and direct deliveries continue to
+work, so remove duplicate legacy feeds deliberately when migrating a pack.
 
 | Extension | How to provide it | Framework behavior when omitted |
 |---|---|---|

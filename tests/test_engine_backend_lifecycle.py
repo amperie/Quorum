@@ -42,25 +42,30 @@ def test_failed_engine_is_finalized_as_failed(storage):
 
 
 def test_failed_required_artifact_never_marks_run_completed(storage, monkeypatch):
-    original = storage.put_artifact
-    def fail(spec, content, *, key):
+    from quorum.storage.raw import RawRunWriter
+    original = RawRunWriter.put_artifact
+    def fail(self, spec, content, *, key):
         if spec.logical_name == "result.json":
             raise OSError("failed result publication")
-        return original(spec, content, key=key)
-    monkeypatch.setattr(storage, "put_artifact", fail)
+        return original(self, spec, content, key=key)
+    monkeypatch.setattr(RawRunWriter, "put_artifact", fail)
     run_id = uid()
     with pytest.raises(OSError):
         EngineRuns(storage).execute(load_config(Path("configs/toy.yaml")), run_id=run_id)
+    assert storage.has_pending_recording(run_id)
+    assert storage.get_run(run_id)["status"] == "queued"
+    storage.ingest_recording(run_id, recover=True)
     assert storage.get_run(run_id)["status"] == "incomplete"
 
 
 def test_storage_outage_stops_execution_and_retains_boundary(storage, monkeypatch):
-    original = storage.commit_transition
-    def fail(batch, *, key):
+    from quorum.storage.raw import RawRunWriter
+    original = RawRunWriter.commit_transition
+    def fail(self, batch, *, key):
         if batch.seq > 1:
             raise OSError("offline")
-        return original(batch, key=key)
-    monkeypatch.setattr(storage, "commit_transition", fail)
+        return original(self, batch, key=key)
+    monkeypatch.setattr(RawRunWriter, "commit_transition", fail)
     run_id = uid()
     from quorum.storage.errors import Unavailable
     with pytest.raises(Unavailable):

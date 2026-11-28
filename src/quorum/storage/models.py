@@ -109,6 +109,7 @@ class Run(Root):
     continuation_seed: str = "0"
     execution_mode: Literal["fresh", "replay"] = "fresh"
     status: Status = "queued"
+    recording_pending: bool = False
     config_json: dict[str, Any] = Field(default_factory=dict)
     code_fingerprint: str = ""
     dependency_versions_json: dict = Field(default_factory=dict)

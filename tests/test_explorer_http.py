@@ -1,4 +1,3 @@
-import json
 
 import pytest
 
@@ -10,7 +9,7 @@ from quorum.storage.queries import ViewRequest
 from quorum.web.app import create_app
 from quorum.web.models import wire
 from tests.storage_contract import artifact, commit, seed
-from tests.test_explorer_storage import explorer_store
+from tests.test_explorer_storage import explorer_store as explorer_store
 
 TOKEN = "test-only-explorer-token-" * 2
 

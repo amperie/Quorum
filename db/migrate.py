@@ -1,18 +1,17 @@
 """Transactional PostgreSQL migrations and portable squashed baselines."""
 
 import argparse
-from dataclasses import dataclass
-from hashlib import sha256
-from pathlib import Path
 import re
 import shutil
 import sys
+from dataclasses import dataclass
+from hashlib import sha256
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import yaml
 import sqlparse
+import yaml
 from sqlparse import tokens
-
 
 ID_PATTERN = r"[0-9]{4,}_[a-z0-9_]+"
 

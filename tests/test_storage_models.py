@@ -5,10 +5,19 @@ import pytest
 from pydantic import ValidationError
 
 from quorum.storage import StorageBackend, load_config
-from quorum.storage.models import ArtifactSpec, EventQuery, MetricResult, Owner, RunQuery, canonical, uid
-from quorum.storage.models import ModelCall
-from quorum.storage.models import Event, validate_artifact_bytes
 from quorum.storage.config import PostgresConfig
+from quorum.storage.models import (
+    ArtifactSpec,
+    Event,
+    EventQuery,
+    MetricResult,
+    ModelCall,
+    Owner,
+    RunQuery,
+    canonical,
+    uid,
+    validate_artifact_bytes,
+)
 
 
 def test_contract_is_abstract():

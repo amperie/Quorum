@@ -6,6 +6,8 @@ from typing import Annotated, Any, Literal, Self
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from quorum.core.space_config import InformationSpaceConfig
+
 PositiveInt = Annotated[int, Field(strict=True, gt=0)]
 NonnegativeInt = Annotated[int, Field(strict=True, ge=0)]
 Identifier = Annotated[str, Field(strict=True, min_length=1, pattern=r"^[A-Za-z0-9_-]+$")]
@@ -21,6 +23,9 @@ class ModelBudget(StrictConfig):
     timeout_seconds: PositiveInt = 30
     stop_on_error: bool = False
     require_usage: bool = False
+    max_retries: int = Field(default=0, strict=True, ge=0, le=5)
+    retry_base_seconds: float = Field(default=1.0, ge=0, le=60, allow_inf_nan=False)
+    retry_max_seconds: float = Field(default=30.0, ge=0, le=300, allow_inf_nan=False)
 
 
 class EngineConfig(StrictConfig):
@@ -34,6 +39,7 @@ class EngineConfig(StrictConfig):
     max_payload_bytes: PositiveInt = 16384
     recording_path: str = "runs/run"
     model_budget: ModelBudget = Field(default_factory=ModelBudget)
+    information_spaces: InformationSpaceConfig | None = None
 
     @model_validator(mode="after")
     def check_range(self) -> Self:

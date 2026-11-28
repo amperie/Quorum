@@ -99,9 +99,44 @@
         },
         "model_budget": {
           "$ref": "#/$defs/ModelBudget"
+        },
+        "information_spaces": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InformationSpaceConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "title": "EngineConfig",
+      "type": "object"
+    },
+    "InformationSpaceConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "spaces": {
+          "items": {
+            "$ref": "#/$defs/SpaceConfig"
+          },
+          "title": "Spaces",
+          "type": "array"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/RouteConfig"
+          },
+          "title": "Routes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "spaces"
+      ],
+      "title": "InformationSpaceConfig",
       "type": "object"
     },
     "ModelBudget": {
@@ -134,9 +169,147 @@
           "default": false,
           "title": "Require Usage",
           "type": "boolean"
+        },
+        "max_retries": {
+          "default": 0,
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Max Retries",
+          "type": "integer"
+        },
+        "retry_base_seconds": {
+          "default": 1.0,
+          "maximum": 60,
+          "minimum": 0,
+          "title": "Retry Base Seconds",
+          "type": "number"
+        },
+        "retry_max_seconds": {
+          "default": 30.0,
+          "maximum": 300,
+          "minimum": 0,
+          "title": "Retry Max Seconds",
+          "type": "number"
         }
       },
       "title": "ModelBudget",
+      "type": "object"
+    },
+    "RouteConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "route_id": {
+          "title": "Route Id",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "destination": {
+          "title": "Destination",
+          "type": "string"
+        },
+        "version": {
+          "default": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "kinds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Kinds",
+          "type": "array"
+        },
+        "transforms": {
+          "items": {
+            "$ref": "#/$defs/TransformConfig"
+          },
+          "title": "Transforms",
+          "type": "array"
+        }
+      },
+      "required": [
+        "route_id",
+        "source",
+        "destination"
+      ],
+      "title": "RouteConfig",
+      "type": "object"
+    },
+    "SpaceConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "space_id": {
+          "title": "Space Id",
+          "type": "string"
+        },
+        "kind": {
+          "default": "shared",
+          "enum": [
+            "shared",
+            "private",
+            "world"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "readers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Readers",
+          "type": "array"
+        },
+        "writers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Writers",
+          "type": "array"
+        },
+        "system_write": {
+          "default": false,
+          "title": "System Write",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "space_id"
+      ],
+      "title": "SpaceConfig",
+      "type": "object"
+    },
+    "TransformConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "identity",
+            "delay",
+            "redact"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "delay_us": {
+          "default": 0,
+          "title": "Delay Us",
+          "type": "integer"
+        },
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "TransformConfig",
       "type": "object"
     }
   },

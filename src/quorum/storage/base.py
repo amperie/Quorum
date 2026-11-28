@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from contextlib import contextmanager
 
 from .errors import UnsupportedCapability
 from .models import AccessContext
@@ -18,6 +19,17 @@ class StorageBackend(ABC):
 
     def __exit__(self, *exc):
         self.close()
+
+    @contextmanager
+    def recording_session(self, run_id):
+        """Backends may defer query publication until the recording is closed."""
+        yield self
+
+    def has_pending_recording(self, run_id):
+        return False
+
+    def ingest_recording(self, run_id, *, recover=False):
+        raise UnsupportedCapability("Backend does not use local raw recordings")
 
     @abstractmethod
     def open(self): ...

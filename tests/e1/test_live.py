@@ -115,7 +115,8 @@ def test_openrouter_smoke_and_pilot_plan(storage, monkeypatch):
     base = load_config(Path("configs/e1/e1_llm.yaml"))
     planned = live.plan(study, base, "pilot")
     assert planned["planned_calls"] == 254
-    assert all(row["cost_bound_usd"] < 0.40 for row in planned["runs"])
+    assert planned["max_dispatches"] == 762
+    assert all(row["cost_bound_usd"] < 10 for row in planned["runs"])
     calls = []
 
     def provider(self, request, timeout):
@@ -128,6 +129,30 @@ def test_openrouter_smoke_and_pilot_plan(storage, monkeypatch):
     assert result["validation_status"] == "passed"
     assert result["smoke"]["replay_verified"]
     assert result["smoke"]["calls"] == len(calls) == 2
+
+
+def test_openrouter_smoke_recovers_records_unknown_usage_and_replays(storage, monkeypatch):
+    from quorum.core.model_errors import ProviderFailure
+    from quorum.core.models import OpenRouterAdapter
+
+    study = live.LiveStudy.model_validate(yaml.safe_load(Path("configs/e1/e1_openrouter.yaml").read_text()))
+    base = load_config(Path("configs/e1/e1_llm.yaml"))
+    calls = []
+    monkeypatch.setattr("quorum.core.models.time.sleep", lambda *args: None)
+
+    def provider(self, request, timeout):
+        calls.append(request)
+        if len(calls) == 1:
+            raise ProviderFailure("server_error", True, http_status=503)
+        return respond(self, request, timeout)
+
+    monkeypatch.setattr(OpenRouterAdapter, "complete", provider)
+    result = live.LivePilot(storage, study, base, "smoke").execute()
+    assert result["validation_status"] == "passed"
+    assert len(calls) == 3 and result["smoke"]["retry_attempts"] == 1
+    assert not result["smoke"]["usage_known"]
+    assert result["smoke"]["successful_usage_known"] and result["smoke"]["replay_verified"]
+    assert result["smoke"]["cost_upper_bound_usd"] > study.pricing.cost(200, 30)
 
 
 @pytest.mark.parametrize("failure", ["provider", "timeout", "schema", "unknown_usage"])
@@ -189,4 +214,32 @@ def test_full_window_bedrock_routing_storage_and_offline_replay(recipe, storage,
     monkeypatch.setattr(BedrockAdapter, "complete", lambda *a: pytest.fail("network during replay"))
     assert pilot.inspect_run(row, cfg)
     assert len(calls) == 50 and row["usage"]["calls"] == 50
+    assert row["replay"]["replay_verified"]
+
+
+def test_full_window_recovered_retry_preserves_e1_acceptance_and_replay(storage, monkeypatch):
+    from quorum.core.model_errors import ProviderFailure
+    from quorum.core.models import OpenRouterAdapter
+
+    study = live.LiveStudy.model_validate(yaml.safe_load(Path("configs/e1/e1_openrouter.yaml").read_text()))
+    base = load_config(Path("configs/e1/e1_llm.yaml"))
+    pilot = live.LivePilot(storage, study, base, "target")
+    cfg = RunConfig.model_validate(pilot.plan["runs"][0]["config"])
+    calls = []
+    monkeypatch.setattr("quorum.core.models.time.sleep", lambda *args: None)
+
+    def provider(self, request, timeout):
+        calls.append(request)
+        if len(calls) == 1:
+            raise ProviderFailure("server_error", True, http_status=503)
+        return respond(self, request, timeout)
+
+    monkeypatch.setattr(OpenRouterAdapter, "complete", provider)
+    result = live.EngineRuns(storage).execute(cfg)
+    row = {"run_id": result["run_id"], "status": result["status"], "arm": "clean_control"}
+    monkeypatch.setattr(OpenRouterAdapter, "complete", lambda *args: pytest.fail("network during replay"))
+    assert pilot.inspect_run(row, cfg)
+    assert len(calls) == row["usage"]["calls"] == 51
+    assert row["usage"]["retry_attempts"] == 1
+    assert not row["usage"]["usage_known"] and row["usage"]["successful_usage_known"]
     assert row["replay"]["replay_verified"]

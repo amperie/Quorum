@@ -16,7 +16,7 @@ uv run quorum store report --experiment <experiment-uuid> --storage-config confi
 
 Use `uv run --extra postgres` for the remote backend. Validation is offline and creates no store. Scientific YAML is separate from storage YAML; legacy `engine.recording_path` is excluded from stored scientific configuration. The existing `quorum run/replay/experiment/report` directory-based commands remain explicit compatibility paths for older recordings. New backend recording does not dual-write those legacy journals.
 
-`storage.backend: file` is the default. `uv sync` installs the local dependencies; it does not require PostgreSQL or S3 clients. The configured root is resolved relative to YAML. The backend is single-host and serializes writes across processes.
+`storage.backend: file` is the default. `uv sync` installs the local dependencies; it does not require PostgreSQL or S3 clients. The configured root is resolved relative to YAML. Engine execution records to one append-only raw stream per run, then ingests the closed recording into query tables in one catalog transaction. The original bytes remain available as `recording.raw.jsonl`. Active recordings do not scan or compact the catalog. Direct catalog operations retain process locking, checksums, durable replacement and automatic compaction. See [raw recording, query publication and recovery](raw-recording.md).
 
 ```python
 from quorum.storage import create_backend, load_config
@@ -102,3 +102,10 @@ Without service configuration, pytest explicitly skips the PostgreSQL/MinIO case
 The storage foundation and existing engine, market, and E1 integration are implemented. `quorum store` runs, records, replays, and reports through the injected backend; the original directory commands remain available for existing recordings. The frontend, engine restore/fencing, automatic abandoned-run detection, workload sizing/latency targets, production grants/backups, and streaming imports remain separate work. Mark interrupted runs explicitly as `incomplete`; storage cannot infer that a remote runner has died without an engine lease protocol. Apply database migrations during exclusive maintenance, before serving traffic. The file upgrader rejects ordinary writes until its older logical schema is upgraded.
 
 `tests/test_engine_backend_e2e.py` exercises the actual engine with toy, market, and E1 profiles on both stores, including provider-free replay, original artifact equivalence, portable transfer, and cleanup. E1 backend fixtures cover the 17-interval golden window; the original `tests/e2e` suite separately covers full 50-interval E1 runs. Metric definitions survive transfer and can be registered again with the same identity and scientific fields; their meaning cannot be changed in place.
+
+
+Execution stores operational `timing.json` separately from scientific results.
+It reports model wait, retry wait, storage API calls/time and remaining execution
+time. E1 validation records replay timing separately. These measurements do not
+participate in deterministic state hashes or result comparisons; see the
+[performance investigation](file-store-performance.md).

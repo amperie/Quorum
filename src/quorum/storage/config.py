@@ -15,6 +15,11 @@ class FileConfig(Model):
     max_scan_records: int = Field(default=1000000, gt=0)
 
 
+class RecordingConfig(Model):
+    # Remote-backed execution spools locally before publishing into PostgreSQL/MinIO.
+    root: Path = Path("data/recordings")
+
+
 class PostgresConfig(Model):
     host: str = "localhost"
     port: int = Field(default=5432, ge=1, le=65535)
@@ -90,6 +95,7 @@ class StorageConfig(Model):
     schema_version: Literal[1] = 1
     secrets_file: Path = Path(".env")
     file: FileConfig = Field(default_factory=FileConfig)
+    recording: RecordingConfig = Field(default_factory=RecordingConfig)
     postgres_minio: RemoteConfig = Field(default_factory=RemoteConfig)
     query: QueryConfig = Field(default_factory=QueryConfig)
     artifacts: ArtifactConfig = Field(default_factory=ArtifactConfig)
@@ -105,6 +111,7 @@ def load_config(path):
     raw.pop("migrations", None)  # Validated separately by the administration CLI.
     config = StorageConfig.model_validate(raw)
     for obj, field in [(config, "secrets_file"), (config.file, "root"),
+                       (config.recording, "root"),
                        (config.postgres_minio.postgres, "sslrootcert"), (config.postgres_minio.minio, "ca_file")]:
         value = getattr(obj, field)
         if value is not None:
