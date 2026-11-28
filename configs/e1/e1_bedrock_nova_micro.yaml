@@ -8,6 +8,7 @@ model:
   model: us.amazon.nova-micro-v1:0
   live: true
   aws_region: us-west-2
+  # Uses AWS credentials or AWS_PROFILE from the environment (q loads .env).
   input_token_limit: 8192
   max_output_tokens: 256
 timeout_seconds: 60

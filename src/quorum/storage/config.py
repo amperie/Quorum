@@ -105,6 +105,11 @@ class StorageConfig(Model):
     metadata_max_bytes: int = Field(default=65536, gt=0)
 
 
+def default_config_path() -> Path:
+    deployed = Path("data/deployment.yaml")
+    return deployed if deployed.exists() else Path("config.yaml")
+
+
 def load_config(path):
     path = Path(path).resolve()
     raw = dict(read_yaml(path)["storage"])

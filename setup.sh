@@ -7,4 +7,5 @@ if ! command -v uv >/dev/null 2>&1; then
   export PATH="$PWD/data/setup-tools/bin:$PATH"
 fi
 uv sync --locked --python 3.12 --no-dev --extra postgres --extra web --extra bedrock
-exec .venv/bin/python -m db.deploy setup "$@"
+.venv/bin/python -m db.deploy setup "$@"
+.venv/bin/python -m quorum.install_cli

@@ -13,6 +13,7 @@ from quorum.services.engine_replay import EngineReplay
 from quorum.services.engine_runs import EngineRuns
 from quorum.storage import create_backend
 from quorum.storage import load_config as load_storage
+from quorum.storage.config import default_config_path
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -20,7 +21,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("validate", "run", "experiment", "replay", "report", "ingest"):
         command = sub.add_parser(name)
-        command.add_argument("--storage-config", type=Path, default=Path("config.yaml"))
+        command.add_argument("--storage-config", type=Path, default=default_config_path())
         if name in {"validate", "run", "experiment"}:
             command.add_argument("--config", type=Path, required=True)
             command.add_argument("--seed", type=int)

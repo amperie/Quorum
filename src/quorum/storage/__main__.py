@@ -3,12 +3,14 @@
 import argparse
 import json
 
+from quorum.storage.config import default_config_path
+
 from . import create_backend, load_config
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", default="config.yaml")
+    parser.add_argument("--config", default=default_config_path())
     sub = parser.add_subparsers(dest="command", required=True)
     for command in ("health", "maintain", "migrate"):
         sub.add_parser(command)

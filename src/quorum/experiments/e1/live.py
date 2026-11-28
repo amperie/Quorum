@@ -47,6 +47,7 @@ from quorum.services.engine_replay import EngineReplay
 from quorum.services.engine_runs import EngineRuns
 from quorum.storage import StorageBackend, create_backend
 from quorum.storage import load_config as load_storage
+from quorum.storage.config import default_config_path
 from quorum.storage.models import ArtifactSpec, Episode, Experiment, Owner, canonical
 
 Stage = Literal["smoke", "target", "pilot"]
@@ -330,7 +331,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("plan", "run"))
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--storage-config", type=Path, default=Path("config.yaml"))
+    parser.add_argument("--storage-config", type=Path, default=default_config_path())
     parser.add_argument("--stage", choices=("smoke", "target", "pilot"), default="smoke")
     args = parser.parse_args(argv)
     try:

@@ -15,6 +15,8 @@ from typing import Any, Sequence
 import portalocker
 from dotenv import dotenv_values
 
+from quorum.storage.config import default_config_path
+
 from .server import WebConfig, configuration, deployment, serve
 
 
@@ -116,7 +118,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("start", "status", "stop", "serve", "init-token"):
         command = sub.add_parser(name)
-        command.add_argument("--config", type=Path, default=Path("config.yaml"))
+        command.add_argument("--config", type=Path, default=default_config_path())
     args = parser.parse_args(argv)
     try:
         if args.command == "serve":

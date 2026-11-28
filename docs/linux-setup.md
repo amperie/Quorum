@@ -82,7 +82,44 @@ required in migration-only mode; migration and runtime credentials are required.
 entry in `db/migrations/catalog.yaml`. Changed historical checksums fail closed;
 the script does not reset migration history or discard existing data.
 
-## Component lifecycle
+## Running a live E1 experiment
+
+From the checkout, after setup:
+
+```bash
+q configs/e1/e1_bedrock_nova_micro.yaml
+```
+
+The equivalent uv command is `uv run q configs/e1/e1_bedrock_nova_micro.yaml`.
+Setup registers `~/.local/bin/q`, which uses this checkout's virtual environment
+and working directory. If the current shell does not include that directory, run
+`export PATH="$HOME/.local/bin:$PATH"` (and add it to your shell profile if needed).
+For an already configured server, after updating and syncing dependencies, register
+the launcher without restarting services using
+`.venv/bin/python -m quorum.install_cli`. Registration refuses to overwrite a
+different command or another checkout's launcher.
+
+`q` accepts one live E1 study YAML. It runs smoke checks, every configured seed's
+five arms, exact replay and timing capture. It loads provider credentials from
+the checkout's `.env` without shell expansion or overriding existing environment
+variables. Nova uses the AWS credential chain; set `AWS_PROFILE` in `.env` for a
+named profile. Blank `.env` values are ignored so the template's empty profile
+does not select a nonexistent AWS profile. You can also configure credentials
+there. Other recipes' explicit `aws_profile` fields still take precedence.
+
+Storage commands, live studies, and UI commands now prefer `data/deployment.yaml`
+when present; otherwise they use `config.yaml`. Thus z440 uses its configured
+PostgreSQL/MinIO backend by default. An explicit `--storage-config` or UI `--config`
+still overrides this choice. An invalid deployment config fails rather than
+silently switching to file storage. These defaults are relative to the working
+directory; the registered `q` launcher always selects its checkout.
+
+Do not update source or dependencies during a study: exact replay and stage
+validation reject changes. The Nova recipe selects seed 0; this is a full five-arm
+experiment, not the ten-seed acceptance pilot. Completed arms appear in the UI
+after ingestion; `timing.json` and validation evidence retain stage measurements.
+
+## Component lifecycle commands
 
 ```bash
 bash start.sh    # Start PostgreSQL, MinIO and Quorum; wait for authenticated UI readiness.
@@ -107,6 +144,15 @@ in `.env` are used by explicitly configured experiment commands; the UI does not
 need them and they are excluded from its runtime file.
 
 ## Verification
+
+The config-only `q` entry point and deployment defaults passed 35 focused tests
+(one service-dependent case skipped, two full-window cases excluded), followed
+by 13 deployment/launcher tests with disposable PostgreSQL/MinIO and 13 migration
+checks. The final blank-environment correction passed all five launcher tests.
+Both installed `q --help` and `uv run q --help` were exercised; Ruff and mypy
+(98 source files) passed. Registration is covered for repeat installation,
+quoted paths and preservation of unrelated commands. The launcher still needs
+registration on z440 by setup or the standalone installation command above.
 
 The disposable-service gate passed 57 tests and 20 subtests, plus 13 PostgreSQL
 migration integration tests. It covered a fresh database, dedicated roles, a new

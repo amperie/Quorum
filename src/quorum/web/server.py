@@ -16,6 +16,7 @@ from pydantic import Field
 from db.migrate import read_yaml
 from quorum.services.explorer import ExplorerService
 from quorum.storage import StorageConfig, create_backend, load_config
+from quorum.storage.config import default_config_path
 from quorum.storage.models import Model
 
 from .app import create_app
@@ -90,6 +91,6 @@ def serve(path: Path) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="quorum serve")
-    parser.add_argument("--config", type=Path, default=Path("config.yaml"))
+    parser.add_argument("--config", type=Path, default=default_config_path())
     args = parser.parse_args(argv)
     return serve(args.config)
