@@ -16,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import DiffRequest, InspectionRequest, InspectionService
+from quorum.services.story import StoryRequest, StoryService
 from quorum.storage.errors import (
     AccessDenied,
     Conflict,
@@ -123,6 +124,10 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(authenticate)], default_response_class=JSONResponse)
     inspector = InspectionService(service)
 
+    @api.post("/experiment-summary", response_model=Envelope)
+    def experiment_summary(request: StoryRequest) -> Response:
+        return respond(StoryService(service).summary(request))
+
     @api.post("/inspection", response_model=Envelope)
     def inspection(request: InspectionRequest) -> Response:
         return respond(inspector.inspect(request))
@@ -215,7 +220,7 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return FileResponse(assets / "index.html", media_type="text/html")
 
     @app.get("/assets/{name}", include_in_schema=False)
-    def asset(name: Literal["app.js", "inspection.js", "app.css"]) -> FileResponse:
+    def asset(name: Literal["app.js", "inspection.js", "story.js", "story-timeline.js", "app.css"]) -> FileResponse:
         return FileResponse(assets / name, media_type="text/javascript" if name.endswith(".js") else "text/css")
 
     return app

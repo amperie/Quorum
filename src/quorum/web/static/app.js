@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const state = {token: "", context: null, experiment: "", cursor: null, experimentsCursor: null, runs: [], selected: new Set(), active: null, view: null, listEpoch: 0, detailEpoch: 0, pages: {}};
 const node = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = String(text); if (cls) n.className = cls; return n; };
 function notice(message = "") { $("notice").textContent = message; $("notice").hidden = !message; }
-function failure(error) { notice(error.message); if (error.status === 409) { state.view = null; $("detail").hidden = true; $("comparison").hidden = true; } }
+function failure(error) { notice(error.message); if (error.status === 409) { state.view = null; $("detail").hidden = true; $("comparison").hidden = true; $("story").hidden = true; } }
 function query(values) { const params = new URLSearchParams(); for (const [key, value] of Object.entries(values)) { if (value === null || value === undefined || value === "") continue; if (Array.isArray(value)) value.forEach(v => params.append(key, v)); else params.set(key, typeof value === "object" ? JSON.stringify(value) : String(value)); } return params.toString(); }
 async function api(path, options = {}) {
   const response = await fetch("/api/v1" + path, {...options, headers: {Authorization: "Bearer " + state.token, ...(options.body ? {"Content-Type": "application/json"} : {}), ...options.headers}});
@@ -21,6 +21,7 @@ async function loadExperiments(append = false) {
 }
 async function loadRuns(append = false) {
   const epoch = ++state.listEpoch;
+  window.dispatchEvent(new Event("quorum:runs-loading"));
   notice(); $("run-count").textContent = "Loading runs…";
   const filters = {}; if (state.experiment) filters.experiment_id = state.experiment; if ($("status").value) filters.status = $("status").value; if ($("scenario").value.trim()) filters.scenario = $("scenario").value.trim();
   for (const key of ["arm", "split", "campaign_kind", "template_id", "config_hash"]) {const value = $("filter-" + key)?.value.trim(); if (value) filters[key] = value;}
@@ -35,11 +36,12 @@ async function loadRuns(append = false) {
     const status = node("td"); status.append(node("span", run.status, "badge " + run.status)); tr.append(status, node("td", run.last_commit_seq)); $("runs").append(tr);
   }
   $("empty").hidden = state.runs.length !== 0; $("run-count").textContent = `${state.runs.length} runs loaded${state.cursor ? " · more available" : ""}`; $("more-runs").hidden = !state.cursor;
+  window.dispatchEvent(new Event("quorum:runs-loaded"));
 }
 function fact(label, value) { const n = node("div", undefined, "fact"); n.append(node("small", label), node("span", value ?? "Unavailable")); return n; }
-async function openRun(id) {
+async function openRun(id, pinnedView = null, selectedEvent = null) {
   const epoch = ++state.detailEpoch; state.active = id; state.view = null; $("detail").hidden = true; $("comparison").hidden = true; notice("Loading recorded evidence…");
-  const captured = await post("/read-views", {run_ids: [id]}); if (epoch !== state.detailEpoch) return;
+  const captured = pinnedView ? {data: pinnedView} : await post("/read-views", {run_ids: [id]}); if (epoch !== state.detailEpoch) return;
   const view = captured.data, params = query({view});
   const [run, metrics, artifacts, lineage] = await Promise.all([api(`/runs/${id}?${params}`), api(`/runs/${id}/metrics?${query({view, limit: limit()})}`), api(`/runs/${id}/artifacts?${query({view, limit: limit()})}`), api(`/runs/${id}/lineage?${params}`)]);
   if (epoch !== state.detailEpoch) return;
@@ -49,7 +51,10 @@ async function openRun(id) {
   $("metrics").replaceChildren(); $("artifacts").replaceChildren(); $("lineage").replaceChildren(); $("inspection-mount").replaceChildren();
   await renderMetrics(metrics.data, epoch); if (epoch !== state.detailEpoch) return;
   renderArtifacts(artifacts.data); renderLineage(lineage); updateMore(); $("detail").hidden = false; notice();
-  if (window.mountInspection) await window.mountInspection(run.data, view, epoch);
+  if (window.mountInspection) {
+    const jump = await window.mountInspection(run.data, view, epoch);
+    if (jump && selectedEvent && epoch === state.detailEpoch) await jump(selectedEvent.sim_time_us, selectedEvent);
+  }
 }
 async function renderMetrics(rows, epoch) {
   const ids = [...new Set(rows.map(m => m.definition_id))];

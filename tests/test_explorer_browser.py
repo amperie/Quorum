@@ -57,6 +57,87 @@ def login(page):
     expect(page.locator("#runs tr")).to_have_count(2)
 
 
+def test_experiment_explanation_uses_actual_metrics_and_handles_stale_evidence(browser_app, explorer_store):
+    from quorum.storage.models import Experiment
+    from tests.test_story_api import stored_story
+    page, manifest, errors = browser_app
+    login(page)
+    experiment, runs = stored_story(explorer_store)
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    page.locator(f'#experiments button[data-id="{experiment.id}"]').click()
+    story = page.locator("#story")
+    expect(story).to_be_visible()
+    expect(story).to_contain_text("6 cents higher")
+    expect(story).to_contain_text("4 cents lower")
+    expect(story).to_contain_text("3/5 conditions")
+    expect(story).to_contain_text("No run for this condition")
+    expect(story).to_contain_text("Not verified by this summary")
+    Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
+    page.screenshot(path="data/ui-evidence/actual-experiment-story.png", full_page=True)
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.screenshot(path="data/ui-evidence/actual-experiment-story-mobile.png", full_page=True)
+    story.get_by_role("button", name="Evidence & technical details", exact=True).click()
+    expect(story).to_contain_text("Recorded evidence, not an inferred narrative")
+    explorer_store.create_experiment(Experiment(name="concurrent", scenario="toy"), key="story-change")
+    story.get_by_role("button", name="Read source metrics").first.click()
+    expect(page.locator("#notice")).to_contain_text("refresh")
+    expect(story).to_be_hidden()
+    assert errors == []
+
+
+def test_non_e1_experiment_has_no_fabricated_summary(browser_app):
+    page, manifest, errors = browser_app
+    login(page)
+    page.locator("#experiments button").first.click()
+    expect(page.locator("#story")).to_contain_text("Scenario-specific explanation unavailable")
+    expect(page.locator("#story")).not_to_contain_text("cents higher")
+    page.get_by_role("button", name="All runs", exact=False).click()
+    expect(page.locator("#story")).to_be_hidden()
+    assert errors == []
+
+
+def test_experiment_timeline_uses_recorded_branches_and_event_boundaries(browser_app, explorer_store):
+    from quorum.storage.models import Checkpoint, Run
+    from tests.storage_contract import artifact, commit, seed
+    page, manifest, errors = browser_app
+    login(page)
+    experiment, episode, parent = seed(explorer_store, name="Timeline parent", horizon=10,
+                                       capabilities_json={"checkpoint": True})
+    batch, _ = commit(explorer_store, parent)
+    checkpoint_artifact = artifact(explorer_store, parent, "checkpoint", b'{"schema_version":1,"artifacts":[]}', kind="checkpoint_manifest")
+    checkpoint = Checkpoint(run_id=parent.id, commit_seq=1, sim_time_us=1, state_hash=batch.state_hash,
+        manifest_artifact_id=checkpoint_artifact.id, capabilities_json={"fork": True})
+    explorer_store.register_checkpoint(checkpoint, key="timeline-checkpoint")
+    child = Run(experiment_id=experiment.id, episode_id=episode.id, name="Timeline child", horizon=10)
+    explorer_store.create_child_run(child, checkpoint.id, {}, key="timeline-child")
+    commit(explorer_store, parent, 2)
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    page.locator(f'#experiments button[data-id="{experiment.id}"]').click()
+    story = page.locator("#story")
+    story.get_by_role("button", name="What happened", exact=True).click()
+    expect(story.get_by_role("group", name="Recorded experiment event lanes")).to_be_visible()
+    expect(story.locator('path[aria-label="Recorded branch at 1 μs through parent commit 1"]')).to_have_count(1)
+    inherited = story.get_by_role("button", name="1 μs · tick · #1 · inherited", exact=True)
+    panel = story.locator("details").filter(has=page.get_by_text("Timeline child ·", exact=False)).first
+    panel.locator(":scope > summary").click()
+    expect(inherited).to_be_visible()
+    page.screenshot(path="data/ui-evidence/actual-experiment-timeline.png", full_page=True)
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.screenshot(path="data/ui-evidence/actual-experiment-timeline-mobile.png", full_page=True)
+    inherited.click()
+    expect(story).to_contain_text("inherited from parent")
+    expect(panel).not_to_contain_text("2 μs")
+    story.get_by_role("button", name="Inspect state / agent view at this event", exact=True).click()
+    expect(page.locator("#inspection-mount")).to_contain_text("exact source commit")
+    page.get_by_label("Timeline start (μs)").fill("2")
+    page.get_by_label("Timeline end (μs)").fill("1")
+    story.get_by_role("button", name="Apply timeline window", exact=True).click()
+    expect(page.locator("#notice")).to_contain_text("start no later than end")
+    assert errors == []
+
+
 def test_large_recorded_state_is_lazy_and_paged(browser_app):
     page, manifest, errors = browser_app
 

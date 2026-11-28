@@ -186,9 +186,14 @@
     for (const [key, text] of keys) {const o = node("option", text); o.value = key; seriesSelect.append(o);}
     if (!keys.size) chartInfo.textContent = "No recorded series for these runs. Scalar metrics remain available above.";
     await Promise.all([inspect(), ...lanes.map(l => l.load()), ...lanes.map(l => l.loadCheckpoints())]);
-    return async value => {clock.value = String(value); await inspect();};
+    return async (value, event = null) => {
+      clock.value = String(value);
+      if (event) {phase = event.phase; through = {[event.source_run_id]: event.commit_seq};}
+      await inspect(Boolean(event));
+    };
   }
   window.mountInspection = (run, view, epoch) => mount($("inspection-mount"), [run], view, epoch);
+  window.quorum.evidenceDetails = details;
   window.compareRuns = async ids => {
     const epoch = ++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;
     window.quorum.notice("Loading pinned comparison…");

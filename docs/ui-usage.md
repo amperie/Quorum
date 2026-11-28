@@ -50,6 +50,43 @@ research runs. Errors/timeouts are not confirmation that the server stopped.
 
 ## Inspecting results
 
+Select an experiment in the sidebar, then select a paired episode/seed. The
+experiment panel has three views:
+
+- **Results explained** computes descriptive E1 comparisons from recorded
+  `experiment_metrics.json` artifacts. It names each condition, explains the
+  price-deviation metric, shows treatment-minus-baseline differences and links
+  to the source evidence. The text changes with the results, including zero or
+  adverse effects. It does not call a model to generate a narrative.
+- **What happened** aligns run lanes on simulation time. Markers identify
+  publications, deliveries, decisions, holds, orders, trades and other recorded
+  events. Adjust the time window or event category and page each lane separately;
+  markers represent the loaded pages, not every event in the experiment.
+  Dashed connections show actual parent/child checkpoint relationships. Paired
+  experimental conditions are separate runs, not automatically branches.
+- **Evidence & technical details** opens the existing run inspector and downloads
+  source metrics using the same pinned read view.
+
+Select a timeline marker or listed event to inspect its fields, then choose
+**Inspect state / agent view at this event**. This pins the event's source commit,
+time and phase. Inherited events stop at their recorded checkpoint boundary.
+An event does not guarantee a world snapshot exists at that instant; the inspector
+still identifies the observation time and any unavailable evidence.
+
+Automatic explanations currently support E1's complete 50-interval primary
+window (34 measured samples). Missing, failed, duplicate, branched or incomplete
+conditions remain unavailable. Comparisons additionally require compatible
+configuration, seed, episode, code/runtime provenance and execution mode. A
+single seed is a case study, not evidence of a reliable population effect; live
+and fake/scripted results are identified separately. Replay success is not
+inferred. Other scenarios retain generic evidence and timeline views.
+
+Episode discovery is independent of the run-table filters. The experiment panel
+supports up to 20 selected runs, subject to the read-view ancestor limit; larger
+episodes require individual run inspection. Refresh to acquire a new consistent
+view when records change. This is recorded-history inspection, not a live stream
+or a control for creating/resuming branches.
+
 Filter runs globally, open one run, or select the baseline first and treatment second and choose **Compare selected**. Swap the baseline explicitly if needed. Full-run metric differences are descriptive; incompatible versions, horizons or provenance suppress numeric differences.
 
 Enter a simulation time, use the slider, click an event, or activate a chart point with Enter/Space. Events pin the exact source commit as well as time/phase; shared time updates both comparison lanes. Filter and page timelines by actor/type/space. Inherited history retains source run IDs and stops at the ancestor checkpoint cutoff.

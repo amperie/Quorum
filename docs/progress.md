@@ -495,3 +495,18 @@ including fresh/repeated installation, upgrade, identity sequence permissions,
 runtime run/replay, HTTP and browsers. Final hostname/control follow-up: 11 passed.
 Ruff, mypy (96 files), and Bash syntax passed. Native systemd installation on z440
 has not been performed here. See docs/linux-setup.md for setup and upgrade commands.
+
+## 2026-11-27: Interpretable experiment UI and recorded evolution
+
+Implemented actual E1 metric summaries, named conditions, conservative pairing
+checks and evidence links. Added aligned simulation-time lanes, actual checkpoint
+branch connections, bounded event pages and exact event-to-state inspection.
+Generic scenarios keep their existing inspection tools. No inferred replay result,
+agent intent, missing snapshot or executable branching is introduced.
+
+Three phases received two review sweeps each. The 78-case API/browser/inspection
+scope finished with 76 passing and two fixture mistakes; corrected E1 arm metadata
+and reran all affected tests: 6 passed across file and PostgreSQL/MinIO. All 13
+migration checks passed. Additional mobile checks and visual review passed; Ruff
+and mypy (99 files) passed. See docs/interpretable-ui-progress.md for exact gates,
+commands and limitations, and docs/ui-usage.md for use.
