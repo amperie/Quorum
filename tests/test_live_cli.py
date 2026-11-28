@@ -99,3 +99,12 @@ def test_blank_profile_in_deployment_template_does_not_break_aws(tmp_path, monke
 
     monkeypatch.setattr(live_cli, "live_main", check)
     assert live_cli.main(["study.yaml"]) == 0
+
+
+def test_dashboard_flag_is_forwarded(tmp_path, monkeypatch):
+    from quorum import live_cli
+    monkeypatch.chdir(tmp_path)
+    calls = []
+    monkeypatch.setattr(live_cli, "live_main", lambda args: calls.append(args) or 0)
+    assert live_cli.main(["study.yaml", "--live"]) == 0
+    assert calls == [["run", "--config", "study.yaml", "--stage", "pilot", "--live"]]

@@ -119,6 +119,30 @@ validation reject changes. The Nova recipe selects seed 0; this is a full five-a
 experiment, not the ten-seed acceptance pilot. Completed arms appear in the UI
 after ingestion; `timing.json` and validation evidence retain stage measurements.
 
+Plain timestamped logs are the default. Opt into the dashboard with
+`q configs/e1/e1_bedrock_nova_micro.yaml --live` (also supported by `uv run q`).
+With `--live` in an interactive terminal, commands show a fixed header with the current
+stage, stage number, stages remaining after it, and elapsed time. Below it is an
+automatically scrolling tail of timestamped logs, sized to the terminal. A
+five-arm study has 12 stages: smoke, execution and validation/replay for each arm,
+then report publication. Failure skips later arms and reports their unattempted
+count. The terminal screen and cursor are restored on exit, including Ctrl-C.
+
+When output is redirected (or `TERM=dumb`), live commands instead write plain,
+immediately flushed progress to stderr: smoke
+calls, arm starts, completed model attempts, every 100 durable commits, ingestion,
+replay phases and final report publication. A heartbeat every 30 seconds covers
+long waits. It indicates the process is alive, not proof that the provider or
+storage operation is advancing. Prompts, responses, credentials and raw exception
+messages are not logged. Final JSON remains on stdout. To keep both streams:
+`q configs/e1/e1_bedrock_nova_micro.yaml 2>&1 | tee data/e1-console.log`.
+
+Progress/dashboard verification: 31 tests passed, including heartbeat cleanup,
+plain-terminal default, dashboard stage counts and scrolling tail, terminal/cursor
+restoration on interruption, CLI flag forwarding, and both full-window provider
+routing/retry cases with exact replay. Providers were mocked; no paid calls were
+made. Ruff and mypy (99 source files) passed.
+
 ## Component lifecycle commands
 
 ```bash

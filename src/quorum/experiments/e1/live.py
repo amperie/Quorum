@@ -45,6 +45,7 @@ from quorum.runner import build_engine
 from quorum.services.engine_experiments import EngineExperiments
 from quorum.services.engine_replay import EngineReplay
 from quorum.services.engine_runs import EngineRuns
+from quorum.services.progress import console_progress, log, stage
 from quorum.storage import StorageBackend, create_backend
 from quorum.storage import load_config as load_storage
 from quorum.storage.config import default_config_path
@@ -183,6 +184,7 @@ class LivePilot:
                 {"seed": row["seed"], "arm": row["arm"], "status": "pending",
                  "run_id": str(uuid5(UUID(self.experiment.id), f"{row['seed']}:{row['arm']}")),
                  "validation_status": "not_attempted"} for row in self.plan["runs"]]}
+        self.total_stages = 2 + 2 * len(self.plan["runs"])
 
     def artifact(self, name: str, content: bytes) -> None:
         spec = ArtifactSpec(owner=Owner(kind="experiment", id=self.experiment.id),
@@ -195,6 +197,7 @@ class LivePilot:
             raise ValueError("implementation changed during live study")
 
     def smoke(self) -> bool:
+        log.info("Smoke checks: starting two live schema/usage calls")
         registry = core_registry()
         registry.codec.register(TradingDecision)
         registry.codec.register(JudgeDecision)
@@ -209,6 +212,7 @@ class LivePilot:
             ("e1_judge", 'Return exactly this JSON object: {"hold":false,"reason_code":"uncertain"}'),
         )):
             self.stable()
+            log.info("Smoke call %s/2: starting", index + 1)
             gateway.complete(ModelRequest(
                 key=RequestKey(run_id=self.experiment.id, actor_id="contract-check",
                                decision_index=index, purpose=kind),
@@ -216,6 +220,7 @@ class LivePilot:
                 prompt_version="e1-bedrock-contract-v1", prompt=prompt, output_type=kind,
                 input_token_limit=self.study.model.input_token_limit,
                 max_output_tokens=self.study.model.max_output_tokens))
+            log.info("Smoke call %s/2: %s", index + 1, gateway.records[-1].result.status)
             if gateway.records[-1].result.status != "success":
                 break
         replay = ModelGateway(self.study.budget(2), registry.codec, outputs,
@@ -232,6 +237,7 @@ class LivePilot:
                     and result["successful_usage_known"])
 
     def inspect_run(self, row: dict[str, Any], cfg: RunConfig) -> bool:
+        log.info("%s: inspecting recorded model evidence", row["arm"])
         artifacts = {a.logical_name: a.id for a in self.storage.list_artifacts(
             Owner(kind="run", id=row["run_id"]))}
         codec = build_engine(cfg, recorded=()).registry.codec
@@ -242,6 +248,7 @@ class LivePilot:
         checked = [r for r in records if isinstance(r, ModelCallRecord)]
         row["usage"] = usage(checked, self.study.pricing)
         row["replay"] = EngineReplay(self.storage).replay(row["run_id"])
+        log.info("%s: exact replay passed", row["arm"])
         metrics = parse_json(self.storage.read_artifact(artifacts["experiment_metrics.json"]).decode())
         if not isinstance(metrics, dict):
             raise ValueError("missing E1 metrics")
@@ -258,6 +265,7 @@ class LivePilot:
                 and row["usage"]["cost_upper_bound_usd"] <= self.study.max_run_cost_usd)
 
     def execute(self) -> dict[str, Any]:
+        log.info("Creating experiment and saving plan")
         self.stable()
         self.storage.create_experiment(self.experiment, key=self.experiment.id)
         self.artifact("plan.json", canonical(self.plan))
@@ -265,13 +273,17 @@ class LivePilot:
         print(f"Live study experiment: {self.experiment.id}", flush=True)
         passed = False
         try:
+            stage("Live smoke checks", 1, self.total_stages)
             passed = self.smoke()
+            log.info("Smoke checks: %s", "passed" if passed else "failed; stopping")
             episodes = {}
-            for cell, row in zip(self.plan["runs"], self.manifest["runs"]):
+            for index, (cell, row) in enumerate(zip(self.plan["runs"], self.manifest["runs"])):
                 if not passed:
                     break
                 self.stable()
                 seed = row["seed"]
+                stage(f"Seed {seed} {row['arm']}: execution", 2 + 2 * index, self.total_stages)
+                log.info("Seed %s %s: starting (%s planned model calls)", seed, row["arm"], cell["calls"])
                 if seed not in episodes:
                     episode = Episode(experiment_id=self.experiment.id, episode_key=f"seed:{seed}", seed=str(seed))
                     self.storage.create_episode(episode, key=episode.id)
@@ -283,9 +295,11 @@ class LivePilot:
                     result = EngineRuns(self.storage).execute(cfg, run_id=row["run_id"],
                         experiment_id=self.experiment.id, episode_id=episodes[seed], arm=row["arm"])
                     row.update(status=result["status"], result_hash=result["final_hash"], timing=result.get("timing"))
+                    stage(f"Seed {seed} {row['arm']}: validation and replay", 3 + 2 * index, self.total_stages)
                     passed = self.inspect_run(row, cfg)
                     row["validation_status"] = "passed" if passed else "failed"
                 except Exception as exc:
+                    log.info("Arm stopped: %s (details retained in artifacts)", type(exc).__name__)
                     passed = False
                     if row["status"] == "running":
                         row["status"] = "incomplete"
@@ -294,6 +308,7 @@ class LivePilot:
                 print(f"seed {seed} {row['arm']}: {row['validation_status']}", flush=True)
             self.stable()
         except Exception as exc:
+            log.info("Study stopped: %s", type(exc).__name__)
             passed = False
             self.manifest["error"] = type(exc).__name__
         self.manifest.update(status="completed" if passed else "failed",
@@ -304,6 +319,8 @@ class LivePilot:
         self.manifest["evidence_scope"] = (
             "ten_seed_development_pilot" if passed and self.plan["ten_seed_pilot"] else
             "smoke_only" if self.plan["stage"] == "smoke" else "partial_development")
+        skipped = sum(row["status"] == "pending" for row in self.manifest["runs"])
+        stage(f"Publishing reports ({skipped} unattempted arms)", self.total_stages, self.total_stages)
         self.artifact("experiment.final.json", canonical(self.manifest))
         for name, content in EngineExperiments(self.storage).report(self.experiment.id).items():
             self.artifact(name, content.encode())
@@ -324,6 +341,7 @@ class LivePilot:
                   "A passing technical gate does not establish model susceptibility, detector utility, "
                   "market realism or confirmatory statistical evidence. See report.md for paired outcomes.", ""]
         self.artifact("validation.md", "\n".join(lines).encode())
+        log.info("Study finished: %s", self.manifest["validation_status"])
         return self.manifest
 
 
@@ -333,6 +351,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--storage-config", type=Path, default=default_config_path())
     parser.add_argument("--stage", choices=("smoke", "target", "pilot"), default="smoke")
+    parser.add_argument("--live", action="store_true", help="Show a live terminal dashboard instead of plain logs")
     args = parser.parse_args(argv)
     try:
         study = LiveStudy.model_validate(yaml.load(args.config.read_text(encoding="utf-8-sig"), UniqueKeyLoader))
@@ -341,8 +360,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.action == "plan":
             print(json.dumps(resolved, indent=2, allow_nan=False))
             return 0
-        with create_backend(load_storage(args.storage_config)) as storage:
-            result = LivePilot(storage, study, base, args.stage).execute()
+        with console_progress(live_view=args.live):
+            log.info("Connecting to storage using %s", args.storage_config)
+            with create_backend(load_storage(args.storage_config)) as storage:
+                result = LivePilot(storage, study, base, args.stage).execute()
         print(json.dumps(result, indent=2, allow_nan=False))
         return 0 if result["validation_status"] == "passed" else 1
     except Exception as exc:

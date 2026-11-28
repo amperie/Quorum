@@ -5,6 +5,7 @@ from uuid import UUID, uuid5
 from quorum.core.engine import Commit, Engine
 from quorum.core.model_errors import diagnostic
 from quorum.core.models import ModelCallRecord
+from quorum.services.progress import log
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import Unavailable
 from quorum.storage.models import (
@@ -79,6 +80,8 @@ class BackendRecorder:
         self.sequence, self.previous_hash = batch.seq, receipt.result["record_hash"]
         self.revision = receipt.result["revision"]
         self.pending_calls.clear()
+        if self.sequence % 100 == 0:
+            log.info("Simulation: %s durable commits; simulated time %sus", self.sequence, time_us)
 
     def append(self, commit: Commit) -> None:
         if self.failed:
@@ -125,3 +128,5 @@ class BackendRecorder:
             raise
         self.pending_calls.append(call.id)
         self.model_records[key] = encoded
+        log.info("Model attempt %s recorded: %s (attempt %s)",
+                 len(self.model_records), result.status, request.key.attempt)

@@ -10,6 +10,7 @@ from quorum.core.extensions import load_plugin
 from quorum.core.recording import code_fingerprint, environment_metadata
 from quorum.runner import build_engine, run_artifacts
 from quorum.services.engine_recording import BackendRecorder
+from quorum.services.progress import log
 from quorum.services.timing import TimedStorage
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import Conflict, NotFound, Unavailable
@@ -43,6 +44,7 @@ class EngineRuns:
             return EngineRuns(cast(StorageBackend, TimedStorage(self.storage))).execute(
                 config, run_id=run_id, experiment_id=experiment_id, episode_id=episode_id, arm=arm)
         started = perf_counter()
+        log.info("Execution: preparing engine and recording")
         if (experiment_id is None) != (episode_id is None):
             raise ValueError("Provide both experiment and episode identities")
         inputs = scientific_config(config)
@@ -69,7 +71,9 @@ class EngineRuns:
                             "run_id": engine.scheduler.namespace, "episode_id": engine.episode_id}
                 manifest_id = recorder.artifact("manifest.initial.json", canonical(manifest))
                 simulation_started = perf_counter()
+                log.info("Simulation: starting")
                 result = engine.run()
+                log.info("Simulation: %s; writing final artifacts", result.status)
                 simulation_seconds = perf_counter() - simulation_started
                 if not recorder.failed:
                     artifacts = {"result.json": recorder.codec.dumps(result),
@@ -84,6 +88,8 @@ class EngineRuns:
                                     model_count=len(recorder.model_records),
                                     artifacts={name: digest(content) for name, content in artifacts.items()})
                     required.append(recorder.artifact("manifest.final.json", canonical(manifest), dependencies=required))
+                log.info("Recording: sealing and ingesting into query storage")
+            log.info("Recording: ingestion finished; publishing metrics")
             recorder.storage = self.storage
             if recorder.failed:
                 raise Unavailable("Engine stopped after recording failure")
@@ -108,6 +114,8 @@ class EngineRuns:
             timing["other_seconds"] = max(0, timing["total_seconds"] - timing["storage_seconds"]
                                           - timing["model_seconds"] - timing["retry_wait_seconds"])
             recorder.artifact("timing.json", canonical(timing))
+            log.info("Execution finished in %.1fs (model %.1fs, storage %.1fs, other %.1fs)",
+                     timing["total_seconds"], timing["model_seconds"], timing["storage_seconds"], timing["other_seconds"])
             return {"run_id": run.id, "status": result.status, "final_hash": result.final_hash,
                     "error": result.error, "timing": timing}
         except Exception:

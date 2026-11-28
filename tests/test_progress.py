@@ -1,0 +1,78 @@
+import io
+import logging
+import threading
+
+import pytest
+
+from quorum.services.progress import console_progress, log
+
+
+def test_heartbeat_is_flushed_and_handler_is_removed_on_error(capsys):
+    received = threading.Event()
+
+    class Signal(logging.Handler):
+        def emit(self, record):
+            if "Still running" in record.getMessage():
+                received.set()
+
+    signal = Signal()
+    log.addHandler(signal)
+    before, level = list(log.handlers), log.level
+    try:
+        with pytest.raises(ValueError), console_progress(interval=.01):
+            log.info("Smoke checks: starting")
+            assert "Smoke checks: starting" in capsys.readouterr().err
+            assert received.wait(2)
+            raise ValueError("private failure detail")
+        output = capsys.readouterr().err
+        assert "Still running" in output
+        assert "private failure detail" not in output
+        assert log.handlers == before and log.level == level
+    finally:
+        log.removeHandler(signal)
+
+
+def test_dashboard_stage_count_and_scrolling_tail():
+    from rich.console import Console
+
+    from quorum.services.progress import Dashboard
+    stream = io.StringIO()
+    console = Console(file=stream, width=90, height=12, color_system=None)
+    dashboard = Dashboard(console)
+    for i in range(20):
+        record = logging.LogRecord("quorum.progress", logging.INFO, "", 0, f"message-{i}", (), None)
+        record.stage = ("Campaign: execution", 4, 12)
+        dashboard.handle(record)
+    console.print(dashboard.render())
+    output = stream.getvalue()
+    assert "Stage 4/12" in output and "Stages after this: 8" in output
+    assert "message-19" in output and "message-0\n" not in output
+
+
+@pytest.mark.parametrize("live_view", [False, True])
+def test_terminal_screen_is_opt_in_and_restored_on_interrupt(monkeypatch, live_view):
+    import sys
+
+    from rich.console import Console
+
+    from quorum.services import progress
+
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    output = Terminal()
+    monkeypatch.setattr(sys, "stdout", output)
+    monkeypatch.setattr(sys, "stderr", output)
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.setattr(progress, "Console", lambda **kw: Console(
+        file=output, force_terminal=True, legacy_windows=False, width=90, height=15))
+    with pytest.raises(KeyboardInterrupt), console_progress(live_view=live_view):
+        progress.stage("Smoke", 1, 12)
+        raise KeyboardInterrupt
+    rendered = output.getvalue()
+    if live_view:
+        assert "\x1b[?1049h" in rendered and "\x1b[?1049l" in rendered
+        assert "\x1b[?25h" in rendered  # Cursor restored as well as alternate screen.
+    else:
+        assert "Stage 1/12: Smoke" in rendered and "\x1b" not in rendered

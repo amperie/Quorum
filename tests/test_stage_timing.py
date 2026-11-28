@@ -25,7 +25,8 @@ def test_storage_timing_includes_failures_without_swallowing_them(monkeypatch):
                               "storage_operations": {"read": {"seconds": 2.0, "calls": 1}}}
 
 
-def test_timing_is_separate_from_exact_replay_evidence(tmp_path):
+def test_timing_is_separate_from_exact_replay_evidence(tmp_path, caplog):
+    caplog.set_level("INFO", logger="quorum.progress")
     with create_backend(StorageConfig(file={"root": tmp_path})) as storage:
         result = EngineRuns(storage).execute(load_config(Path("configs/toy.yaml")))
         timing = result["timing"]
@@ -38,3 +39,6 @@ def test_timing_is_separate_from_exact_replay_evidence(tmp_path):
         replay = EngineReplay(storage).replay(result["run_id"])
         assert replay["replay_verified"] and replay["final_hash"] == result["final_hash"]
         assert replay["timing"]["total_seconds"] >= replay["timing"]["storage_seconds"]
+        assert "Simulation: starting" in caplog.text
+        assert "ingestion finished" in caplog.text
+        assert "Replay: simulation finished" in caplog.text

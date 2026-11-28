@@ -13,6 +13,7 @@ from quorum.core.recording import (
 )
 from quorum.core.replay import ReplayVerifier
 from quorum.runner import build_engine, run_artifacts
+from quorum.services.progress import log
 from quorum.services.timing import TimedStorage
 from quorum.storage.base import StorageBackend
 from quorum.storage.models import Event, EventQuery, Owner, canonical_commit_hash, digest
@@ -26,6 +27,7 @@ class EngineReplay:
         if not isinstance(self.storage, TimedStorage):
             return EngineReplay(cast(StorageBackend, TimedStorage(self.storage))).replay(run_id)
         started = perf_counter()
+        log.info("Replay: loading and verifying stored evidence (no provider calls)")
         run = self.storage.get_run(run_id)
         if run["status"] not in {"completed", "failed"}:
             raise IncompleteRunError(f"Run not finalized; last durable boundary {run['last_commit_seq']}")
@@ -116,7 +118,9 @@ class EngineReplay:
             raise IntegrityError("Replay omitted the recorded gateway")
         verifier = ReplayVerifier(decoded)
         engine.sink = verifier
+        log.info("Replay: evidence loaded; replaying simulation")
         result = engine.run()
+        log.info("Replay: simulation finished; checking final hashes and artifacts")
         if engine.models is not None:
             engine.models.assert_replay_consumed()
         if verifier.index != len(decoded) or codec.encode(result) != manifest.get("result"):
