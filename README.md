@@ -6,21 +6,7 @@ outcomes. Agents can use scripted policies or language models.
 
 ## Architecture
 
-```mermaid
-flowchart TD
-    Config["YAML configuration"] --> Q["q: framework entry point"]
-    Q --> Pack["Installed scenario pack"]
-    Pack --> Engine["Engine: clock, agents, rules and information spaces"]
-    Engine --> Recording["Durable recording and ingestion"]
-    Recording --> Storage["File storage or PostgreSQL + MinIO"]
-    Storage --> Replay["Exact replay with recorded model responses"]
-    Replay --> Engine
-    Storage --> Explorer["Read-only explorer services"]
-    Pack -. "Outcome definitions, summaries and chart decoders" .-> Explorer
-    Explorer --> UI["Browser: results, timelines and evidence"]
-    Engine --> Gateway["Optional model gateway: budgets and recorded calls"]
-    Gateway --> Providers["Model providers"]
-```
+![Quorum architecture: configuration and scenario packs feed the engine; recorded runs support replay and a pack-driven browser UI.](docs/images/architecture.png)
 
 The framework owns execution, recording, storage, replay and shared UI components.
 Packs define the domain and scientific meaning; adding a pack does not require
