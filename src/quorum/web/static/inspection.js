@@ -37,6 +37,32 @@
     return box;
   }
   function label(text, input) { const box = node("label", text); box.append(input); return box; }
+  function eventSummary(event, horizon = event.sim_time_us) {
+    const box = node("section", undefined, "event-summary"), summary = event.presentation;
+    box.append(node("h3", "Recorded event · " + (summary?.title || event.type)),
+      node("p", `${window.quorum.seconds(event.sim_time_us, horizon)}${event.actor_id ? " · " + event.actor_id : ""}`, "muted"));
+    if (summary) {
+      const render = (summary, parent) => {
+      const facts = node("dl", undefined, "event-facts");
+      for (const [key, value] of Object.entries(summary.fields || {}).slice(0, 20)) {
+        facts.append(node("dt", key), node("dd", String(value).slice(0, 2000)));
+      }
+      parent.append(facts);
+      const list = node("ul");
+      for (const item of (summary.items || []).slice(0, 51)) list.append(node("li", String(item).slice(0, 3000)));
+      parent.append(list);
+      };
+      render(summary, box);
+      for (const section of (summary.sections || []).slice(0, 20)) {
+        const content = node("section"); content.append(node("h4", section.title));
+        render(section, content); box.append(content);
+      }
+    } else box.append(node("p", "No compact interpretation is available for this recorded event.", "muted"));
+    const {presentation, ...raw} = event;
+    box.append(details("Raw recorded event · technical details", raw));
+    return box;
+  }
+  window.quorum.eventSummary = eventSummary;
   function input(name, value = "") { const control = node("input"); control.setAttribute("aria-label", name); control.value = value; return control; }
   function button(text, action) { const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(action).catch(failure); return b; }
   function select(name, options) { const s = node("select"); s.setAttribute("aria-label", name); for (const [value, text] of options) { const o = node("option", text); o.value = value; s.append(o); } return s; }
@@ -44,6 +70,7 @@
   async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}) {
     const current = () => state.detailEpoch === epoch && state.view === view;
     let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
+    const formatTime = value => window.quorum.seconds(value, horizon);
     const horizon = time, clock = input("Selected simulation time in seconds", timeValue(time)); clock.inputMode = "decimal";
     const scrub = input("Simulation time scrubber"); scrub.type = "range"; scrub.min = "0"; scrub.max = "1000"; scrub.value = "1000";
     const perspective = select("Recorded perspective", [["researcher", "Researcher-only world state"], ["agent", "Recorded agent view"], ["monitor", "Recorded monitor view"]]);
@@ -68,6 +95,10 @@
       lane.append(node("h3", "Events and decisions"), node("p", "Events are ordered by simulation time. Select one to see its recorded fields and the available state or agent view.", "muted"));
       const actor = input("Timeline actor " + run.id), type = input("Timeline type " + run.id), space = input("Timeline space " + run.id), filters = node("div", undefined, "timeline-filters");
       actor.placeholder = "Actor"; type.placeholder = "Event type"; space.placeholder = "Space";
+      const routine = input("Show routine events"); routine.type = "checkbox";
+      const hiddenCount = node("p", "", "muted");
+      lane.append(label("Show routine events", routine), hiddenCount);
+      routine.onchange = () => load().catch(failure);
       let cursor = null, timelineEpoch = 0;
       const more = button("Next event page", () => load(true)), first = button("First event page", () => load());
       first.disabled = true;
@@ -81,19 +112,22 @@
           events.replaceChildren();
           cursor = result.page.next_cursor;
           first.disabled = !append;
+          const hidden = result.data.filter(e => e.presentation?.routine && !routine.checked && !type.value).length;
+          hiddenCount.textContent = hidden ? `${hidden} routine events hidden on this page. Show routine events to inspect them.` : "";
           for (const event of result.data) {
+            if (event.presentation?.routine && !routine.checked && !type.value) continue;
             const names = {...window.quorum.eventLabels, ...eventLabels};
-            const b = button(`${window.quorum.seconds(event.sim_time_us)} · ${names[event.type] || event.type}${event.actor_id ? " · " + event.actor_id : ""}${event.inherited ? " · inherited" : ""}`, async () => {
+            const b = button(`${formatTime(event.sim_time_us)} · ${event.presentation?.title || names[event.type] || event.type}${event.actor_id ? " · " + event.actor_id : ""}${event.inherited ? " · inherited" : ""}`, async () => {
               const chosen = ++selectionEpoch; ++inspectionEpoch;
               clock.value = timeValue(event.sim_time_us); phase = event.phase; through = {[event.source_run_id]: event.commit_seq};
               const selected = await api(`/runs/${event.source_run_id}/events/${event.id}?${query({view})}`);
               if (!current() || chosen !== selectionEpoch) return;
-              eventDetail.replaceChildren(details("Recorded event · " + event.id, selected.data)); eventDetail.firstChild.open = true;
+              eventDetail.replaceChildren(eventSummary(selected.data, horizon));
               await inspect(true);
             });
             b.dataset.time = event.sim_time_us; b.dataset.phase = event.phase; b.dataset.commit = event.commit_seq; b.dataset.source = event.source_run_id; events.append(b);
           }
-          if (!events.children.length) events.append(node("p", cursor ? "No events in this inherited segment; continue to the next segment." : "No matching recorded events.", "muted"));
+          if (!events.children.length) events.append(node("p", hidden ? "Only routine events on this page. Show them or continue to the next page." : cursor ? "No events in this inherited segment; continue to the next segment." : "No matching recorded events.", "muted"));
           more.hidden = !cursor;
         } finally { if (generation === timelineEpoch) more.disabled = false; }
       };
@@ -107,7 +141,7 @@
           const response = await api(`/runs/${run.id}/checkpoints?${query({view, limit: limit(), cursor: append ? checkpointCursor : null})}`);
           if (!current()) return;
           if (!append) checkpoints.replaceChildren();
-          for (const checkpoint of response.data) checkpoints.append(details(`${checkpoint.sim_time_us} μs · commit ${checkpoint.commit_seq} · ${checkpoint.completeness}`, checkpoint));
+          for (const checkpoint of response.data) checkpoints.append(details(`${formatTime(checkpoint.sim_time_us)} · commit ${checkpoint.commit_seq} · ${checkpoint.completeness}`, checkpoint));
           if (!checkpoints.children.length) checkpoints.append(node("p", "No recorded checkpoints.", "muted"));
           checkpointCursor = response.page.next_cursor; checkpointMore.hidden = !checkpointCursor;
         } finally {checkpointMore.disabled = false;}
@@ -125,7 +159,7 @@
       const generation = ++inspectionEpoch; time = selectedTime;
       if (!keepBoundary) {++selectionEpoch; phase = null; through = {};}
       scrub.value = horizon ? String(time > horizon ? 1000n : time * 1000n / horizon) : "0";
-      boundary.textContent = `Selected ${window.quorum.seconds(time)} (${time} μs)${phase === null ? " · end of timestamp" : " · phase " + phase + " · exact source commit"}`;
+      boundary.textContent = `Selected ${formatTime(time)}${phase === null ? " · end of timestamp" : " · phase " + phase + " · exact source commit"}`;
       markChart();
       mount.querySelectorAll(".event-list button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.time === String(time) && (phase === null || b.dataset.phase === String(phase)) && (!through[b.dataset.source] || b.dataset.commit === String(through[b.dataset.source])))));
       for (const lane of lanes) lane.status.textContent = "Loading selected boundary…";
@@ -133,7 +167,7 @@
       if (!current() || generation !== inspectionEpoch) return;
       result.data.forEach((row, index) => {
         const lane = lanes[index], observed = row.observation;
-        lane.status.textContent = `${row.perspective === "researcher" ? "Researcher-only evidence" : "Recorded " + row.perspective + " input"} · ${row.boundary ? "commit " + row.boundary.seq : "no committed boundary"} · ${observed ? "observed at " + observed.sim_time_us + " μs" : "observation unavailable"}`;
+        lane.status.textContent = `${row.perspective === "researcher" ? "Researcher-only evidence" : "Recorded " + row.perspective + " input"} · ${row.boundary ? "commit " + row.boundary.seq : "no committed boundary"} · ${observed ? "observed at " + formatTime(observed.sim_time_us) : "observation unavailable"}`;
         lane.snapshot.replaceChildren(row.availability === "available" ? details("Recorded state / view", row.state) : node("p", row.reason, "missing"));
         lane.models.replaceChildren(node("h3", "Model calls at this boundary"));
         if (!row.models.length) lane.models.append(node("p", "No model calls bound to this boundary and perspective.", "muted"));
@@ -171,6 +205,11 @@
       if (!seriesSelect.value) return;
       const key = seriesSelect.value, results = await Promise.all(runs.map(r => api(`/runs/${r.id}/metric-series?${query({view, metric_key: key, points: Math.min(500, state.context.limits.max_points)})}`)));
       if (!current() || generation !== chartEpoch) return;
+      for (const {data} of results) {
+        const divisor = data.definition?.display_divisor || 1;
+        if (data.definition) data.definition = {...data.definition, units: data.definition.display_units || data.definition.units};
+        data.points = (data.points || []).map(p => ({...p, value: Number(p.value) / divisor}));
+      }
       const available = results.map(r => r.data).filter(r => r.availability === "available" && r.points.length);
       if (!available.length) {chartInfo.textContent = "Recorded series unavailable."; return;}
       if (available.some(r => r.definition.units !== available[0].definition.units || r.definition.version !== available[0].definition.version)) {chartInfo.textContent = "Series definitions are incompatible; overlay unavailable."; return;}
@@ -185,17 +224,17 @@
         if (result.availability !== "available") return;
         const line = document.createElementNS(svg.namespaceURI, "polyline"); line.setAttribute("points", result.points.map(p => `${x(p)},${y(p)}`).join(" ")); line.setAttribute("fill", "none"); line.setAttribute("stroke", color); line.setAttribute("stroke-width", "2"); svg.append(line);
         for (const point of result.points) {
-          const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", y(point)); dot.setAttribute("r", "4"); dot.setAttribute("fill", color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", `${runs[index].name} · ${point.time_us} μs · ${point.value} ${result.definition.units}`);
+          const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", y(point)); dot.setAttribute("r", "4"); dot.setAttribute("fill", color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", `${runs[index].name} · ${formatTime(point.time_us)} · ${point.value} ${result.definition.units}`);
           const pick = async () => {
             const exact = await api(`/runs/${runs[index].id}/metric-series?${query({view, metric_key: key, start_us: point.time_us, end_us: point.time_us, points: 2, exact: true})}`);
             if (!current() || generation !== chartEpoch) return;
-            chartInfo.textContent = `${runs[index].name} · exact ${point.time_us} μs: ${exact.data.points[0]?.value ?? "unavailable"} ${result.definition.units}`;
+            chartInfo.textContent = `${runs[index].name} · exact ${formatTime(point.time_us)}: ${(exact.data.points[0] ? Number(exact.data.points[0].value) / (exact.data.definition?.display_divisor || 1) : "unavailable")} ${result.definition.units}`;
             clock.value = timeValue(point.time_us); await inspect();
           };
           dot.onclick = () => pick().catch(failure); dot.onkeydown = event => {if (["Enter", " "].includes(event.key)) {event.preventDefault(); pick().catch(failure);}}; svg.append(dot);
         }
       });
-      chart.append(svg, node("p", `${minT}–${maxT} μs · ${minY}–${maxY} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."}`, "muted"));
+      chart.append(svg, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${minY}–${maxY} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."}`, "muted"));
       markChart();
       chartInfo.textContent = available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");
     }

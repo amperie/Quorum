@@ -1,7 +1,14 @@
 """Optional pack-owned, data-only descriptions for the recorded-results UI."""
+from decimal import Decimal
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+def readable_time(value: int, horizon: int) -> str:
+    scale, unit = (3_600_000_000, "h") if horizon >= 3_600_000_000 else (60_000_000, "min") if horizon >= 60_000_000 else (1_000_000, "s")
+    number = format(Decimal(value) / Decimal(scale), ".6f").rstrip("0").rstrip(".")
+    return f"{number or '0'} {unit}"
 
 
 class Description(BaseModel):
@@ -11,10 +18,25 @@ class Description(BaseModel):
     description: str
 
 
+class EventSection(BaseModel):
+    """Plain-text projection; no HTML, storage access, or model calls."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    title: str
+    fields: dict[str, str] = Field(default_factory=dict)
+    items: tuple[str, ...] = ()
+
+
+class EventSummary(EventSection):
+    routine: bool = False
+    sections: tuple[EventSection, ...] = ()
+
+
 class MetricDescription(Description):
     units: str
     scope: str
     metric_version: str = "1"
+    display_divisor: float = Field(default=1, gt=0)
+    display_units: str | None = None
     scope_json: dict[str, Any] = Field(default_factory=dict)
     parameters_json: dict[str, Any] = Field(default_factory=dict)
     horizon_json: dict[str, Any] = Field(default_factory=dict)

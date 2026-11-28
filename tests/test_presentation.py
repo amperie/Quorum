@@ -9,6 +9,49 @@ from quorum.packs.toy_transfer.plugin import ToyPlugin
 from quorum.services.presentation import presentation_for
 
 
+@pytest.mark.parametrize("time,horizon,expected", [(0, 5000000, "0 s"),
+    (3000000, 5000000, "3 s"), (30000000, 120000000, "0.5 min"),
+    (1800000000, 7200000000, "0.5 h")])
+def test_readable_time_uses_run_scale(time, horizon, expected):
+    from quorum.core.presentation import readable_time
+    assert readable_time(time, horizon) == expected
+
+
+def test_recorded_market_projections_preserve_proposals_and_unknown_events():
+    from pathlib import Path
+
+    from quorum.core.config import load_config
+    from quorum.runner import build_engine
+    from quorum.services.presentation import event_summary
+    config = load_config(Path("configs/market/market_first_trade.yaml"))
+    engine = build_engine(config)
+    engine.run()
+    summaries = [(e.kind, event_summary({"type": e.kind, "payload_json": {
+        "engine_event": engine.registry.codec.encode(e)}}, config.model_dump())) for e in engine.events]
+    decisions = [s for k, s in summaries if k == "core.decided"]
+    assert all(not s["routine"] for s in decisions)
+    assert any("No actions proposed" in str(s["items"]) for s in decisions)
+    assert any("Submit order" in str(s["items"]) for s in decisions)
+    trade = next(s for k, s in summaries if k == "market.trade")
+    assert trade["fields"]["Buyer"] == "buyer"
+    assert trade["fields"]["Shares"] == "3"
+    assert trade["fields"]["Price"] == "$100.00 USD"
+    assert any(s and s["routine"] for _, s in summaries)
+
+
+def test_event_projection_is_optional_and_pack_owned(monkeypatch):
+    from quorum.core.presentation import EventSummary
+    from quorum.services.presentation import event_summary
+    event = {"type": "custom.done", "payload_json": {"engine_event": {
+        "version": 1, "fields": {"payload": {"version": 1, "fields": {"count": 2}}}}}}
+    plugin = SimpleNamespace(event_summary=lambda kind, payload, config: EventSummary(
+        title="Custom result", fields={"Custom count": str(payload["count"])}))
+    monkeypatch.setattr("quorum.services.presentation.load_plugin", lambda _: plugin)
+    assert event_summary(event, {"scenario": "custom"})["fields"] == {"Custom count": "2"}
+    plugin.event_summary = lambda *args: None
+    assert event_summary(event, {"scenario": "custom"})["routine"] is False
+
+
 def test_pack_presentation_is_versioned_and_optional(monkeypatch):
     assert E1Plugin().presentation().summary_artifact == "experiment_metrics.json"
     assert ToyPlugin().presentation().metrics[0].units == "toy units"
@@ -27,6 +70,8 @@ def test_e1_nested_market_series_is_pack_owned():
     plugin = E1Plugin()
     config = {"scenario_params": {"market": {"instruments": [{"symbol": "ABC", "currency": "USD"}]}}}
     assert plugin.series(config)[0].key == "market.price:ABC"
+    assert plugin.series(config)[0].display_divisor == 100
+    assert plugin.series(config)[0].display_units == "USD"
     sample = {"type": "quorum.packs.market.types.PriceSample", "version": 1,
               "fields": {"time_us": 1, "symbol": "ABC", "price": 105, "volume": 3}}
     market = {"type": "quorum.packs.market.types.MarketState", "version": 1,

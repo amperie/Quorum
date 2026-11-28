@@ -55,7 +55,7 @@ def test_story_reads_recorded_artifacts_and_rejects_stale_or_outside_views(explo
         response = client.post("/api/v1/experiment-summary", json=body)
         assert response.status_code == 200, response.text
         story = response.json()["data"]
-        assert [p["delta"] for p in story["pairs"][:3]] == [6, -4, 2]
+        assert [p["delta"] for p in story["pairs"][:3]] == [0.06, -0.04, 0.02]
         assert story["conditions"][0]["artifact_id"]
         assert client.post("/api/v1/experiment-summary", json={**body, "run_ids": [runs[0].id]*2}).status_code == 400
         assert client.post("/api/v1/experiment-summary", json={**body, "run_ids": ["outside"]}).status_code == 404
@@ -72,7 +72,7 @@ def test_real_e1_run_summary_matches_its_recorded_metrics(explorer_store):
     condition = next(c for c in data["conditions"] if c["run_id"] == result["run_id"])
     metric = json.loads(explorer_store.read_view_artifact(condition["artifact_id"], view))
     assert condition["available"] and condition["sample_count"] == 34
-    assert condition["deviation"] == metric["deviation_minor"]
+    assert condition["deviation"] == metric["deviation_minor"] / 100
     assert all(pair["delta"] is None for pair in data["pairs"])
 
 

@@ -25,7 +25,7 @@ def test_summary_arithmetic_direction_and_provenance(a, b, delta, word):
     records = pair(a,b)
     original = deepcopy(records)
     story = summarize(records)
-    assert story["pairs"][0]["delta"] == delta
+    assert story["pairs"][0]["delta"] == delta / 100
     assert word in story["pairs"][0]["statement"]
     assert story["conditions"][0]["artifact_id"] == "artifact-clean_control"
     assert story["conditions"][0]["no_trade_fraction"] == .5
@@ -70,7 +70,7 @@ def test_detector_allows_negative_zero_and_no_preventable_effect():
     records = [record(arm, value) for arm, value in zip(CONDITIONS, [2, 2, 2, 4, 3])]
     result = summarize(records)
     assert result["pairs"][0]["delta"] == 0
-    assert result["pairs"][1]["delta"] == 2  # Worsening is not clipped to zero.
+    assert result["pairs"][1]["delta"] == 0.02  # Worsening is not clipped to zero.
     assert "higher" in result["pairs"][1]["statement"]
 
 

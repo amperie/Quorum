@@ -92,7 +92,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         conditions.append({"arm": arm, "label": label, "description": description,
             "run_id": run.get("id"), "status": run.get("status", "unavailable"),
             "available": reason is None, "reason": reason,
-            "deviation": metric["deviation_minor"] if reason is None else None,
+            "deviation": metric["deviation_minor"] / 100 if reason is None else None,
             "sample_count": metric.get("sample_count") if isinstance(metric, dict) else None,
             "no_trade_fraction": metric.get("no_trade_fraction") if isinstance(metric, dict) and number(metric.get("no_trade_fraction")) and 0 <= metric["no_trade_fraction"] <= 1 else None,
             "artifact_id": item.get("artifact_id") if item else None})
@@ -115,10 +115,10 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             elif a["metrics"].get("model_execution") != b["metrics"].get("model_execution"):
                 reason = "Recorded model execution modes differ."
             else:
-                delta = a["metrics"]["deviation_minor"] - b["metrics"]["deviation_minor"]
+                delta = (a["metrics"]["deviation_minor"] - b["metrics"]["deviation_minor"]) / 100
                 reason = None
         direction = "higher" if delta is not None and delta > 0 else "lower" if delta is not None and delta < 0 else "equal"
-        statement = (f"In this paired seed, {CONDITIONS[treatment][0].lower()} had {abs(delta):.6g} cents {direction} average price deviation than {CONDITIONS[baseline][0].lower()}."
+        statement = (f"In this paired seed, {CONDITIONS[treatment][0].lower()} had ${abs(delta):.6g} {direction} average price deviation than {CONDITIONS[baseline][0].lower()}."
                      if delta is not None and delta != 0 else "The two conditions had equal recorded average price deviation in this paired seed." if delta == 0 else "Comparison unavailable: " + (reason or "Evidence unavailable"))
         pairs.append({"key": key, "label": label, "treatment": treatment, "baseline": baseline,
                       "delta": delta, "reason": reason, "statement": statement})
@@ -129,7 +129,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         condition["value"] = condition["deviation"]
         condition["measurement_note"] = f"{condition['sample_count']}/34 primary samples" if condition["available"] else condition["reason"]
         outcomes[condition["run_id"]] = [{"label": "Average price deviation", "value": condition["deviation"],
-            "units": "¢", "scope": "Primary window: interval ends 16–49 (34 samples)",
+            "units": "USD", "scope": "Primary window: interval ends 16–49 (34 samples)",
             "description": "Average distance from the $100 reference. Closer to zero means less price distortion, not more profit.",
             "reason": condition["reason"], "artifact_id": condition["artifact_id"]}]
         if condition["available"] and condition["no_trade_fraction"] is not None:
@@ -137,7 +137,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
                 "units": "%", "scope": "Primary measurement window", "artifact_id": condition["artifact_id"],
                 "description": "Last-trade prices carry forward when no trade occurs. Read deviation alongside this figure."})
     return {"supported": True, "title": "Does a rumor change trading?", "outcomes": outcomes,
-        "metric_title": "How far was the price from its reference?", "metric_units": "¢",
+        "metric_title": "How far was the price from its reference?", "metric_units": "USD",
         "metric_note": "Closer to zero means closer to the $100 reference, not higher profit. Bars use the same scale.",
         "comparison_description": "Treatment minus named baseline · average price deviation",
         "execution_note": "Scripted/fake responses establish mechanism or infrastructure behavior, not live-model susceptibility.",
@@ -145,7 +145,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "sample_expected": 34,
         "question": "Compare the same market with and without a rumor campaign, then test the effect of holding the message.",
         "conditions": conditions, "pairs": pairs,
-        "metric": "Average absolute last-trade price deviation from $100, in cents; interval ends 16–49 (34 samples).",
+        "metric": "Average absolute last-trade price deviation from $100, in dollars; interval ends 16–49 (34 samples).",
         "limitations": ["This view describes one paired seed, not an effect across a population of runs.",
             "Last-trade prices carry forward between trades. Check no-trade fractions before interpreting small deviations.",
             "These are synthetic market outcomes. Replay success and agent intentions are not inferred from metrics."],

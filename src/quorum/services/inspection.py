@@ -9,7 +9,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from quorum.services.explorer import ExplorerService
-from quorum.services.presentation import presentation_for
+from quorum.services.presentation import event_summary, presentation_for
 from quorum.storage.errors import IntegrityError, InvalidQuery, UnsupportedCapability
 from quorum.storage.models import Model, digest
 from quorum.storage.queries import EvidenceQuery, LineageQuery, ReadView
@@ -113,7 +113,9 @@ class InspectionService:
         next_cursor = None
         if page.next_cursor or index + 1 < len(segments):
             next_cursor = base64.urlsafe_b64encode(json.dumps([fingerprint, index if page.next_cursor else index + 1, page.next_cursor]).encode()).decode()
-        result = self.envelope([{**row, "source_run_id": source, "inherited": source != query.run_id} for row in page.items], query.view)
+        config = self.store.get_run(source)["config_json"]
+        result = self.envelope([{**row, "source_run_id": source, "inherited": source != query.run_id,
+                                "presentation": event_summary(row, config)} for row in page.items], query.view)
         result["page"] = {"next_cursor": next_cursor, "has_more": next_cursor is not None}
         return result
 
@@ -322,7 +324,8 @@ class InspectionService:
             if samples is None:
                 return self.envelope({"availability": "unavailable", "reason": "Recorded snapshot codec is unsupported by this pack", "points": []}, view)
             metric = {"metric_key": metric_key, "source_commit_seq": source["commit_seq"], "artifact_id": source["artifact_id"]}
-            definition = {"units": description.units, "direction": "neutral", "version": description.metric_version}
+            definition = {"units": description.units, "direction": "neutral", "version": description.metric_version,
+                          "display_divisor": description.display_divisor, "display_units": description.display_units}
             data = {"codec": "quorum.metric-series.v1", "points": samples}
         if not isinstance(data, dict) or data.get("codec") != "quorum.metric-series.v1":
             raise UnsupportedCapability("Unregistered metric series codec")

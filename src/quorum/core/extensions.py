@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from quorum.core.engine import Engine
     from quorum.core.experiments import ArmSpec
     from quorum.core.models import ModelCallRecord
-    from quorum.core.presentation import MetricDescription, ScenarioPresentation
+    from quorum.core.presentation import EventSummary, MetricDescription, ScenarioPresentation
 
 
 class RunExecutor(Protocol):
@@ -49,6 +49,10 @@ class ScenarioPlugin(ABC):
 
     def presentation(self) -> ScenarioPresentation | None:
         """Describe recorded data; never construct an engine or call a provider."""
+        return None
+
+    def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
+        """Pure optional projection of a recorded event or proposed action; return EventSummary or None."""
         return None
 
     def explain(self, records: list[dict[str, Any]]) -> dict[str, Any] | None:

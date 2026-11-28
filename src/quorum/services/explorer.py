@@ -85,6 +85,10 @@ class ExplorerService:
         if not result["data"]:
             raise NotFound("Evidence not found in the selected run")
         result["data"] = result["data"][0]
+        if kind == "events":
+            from quorum.services.presentation import event_summary
+            config = self.storage.get_run(run_id)["config_json"]
+            result["data"] = dict(result["data"], presentation=event_summary(result["data"], config))
         result.pop("page")
         return result
 

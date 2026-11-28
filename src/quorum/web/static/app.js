@@ -3,7 +3,11 @@ const $ = id => document.getElementById(id);
 const state = {token: "", context: null, experiment: "", cursor: null, experimentsCursor: null, runs: [], selected: new Set(), active: null, view: null, listEpoch: 0, detailEpoch: 0, pages: {}};
 const node = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = String(text); if (cls) n.className = cls; return n; };
 const timeValue = value => {const n = BigInt(value), fraction = String(n % 1000000n).padStart(6,"0").replace(/0+$/,""); return `${n / 1000000n}${fraction ? "." + fraction : ""}`;};
-const seconds = value => timeValue(value) + " s";
+const seconds = (value, horizon = value) => {
+  const span = BigInt(horizon), scale = span >= 3600000000n ? 3600000000n : span >= 60000000n ? 60000000n : 1000000n;
+  const n = BigInt(value), fraction = String(n % scale * 1000000n / scale).padStart(6, "0").replace(/0+$/, "");
+  return `${n / scale}${fraction ? "." + fraction : ""} ${scale === 3600000000n ? "h" : scale === 60000000n ? "min" : "s"}`;
+};
 const timeMicros = value => {if (!/^\d+(\.\d{1,6})?$/.test(value)) throw new Error("Enter nonnegative seconds with at most six decimal places."); const [whole, fraction=""] = value.split("."); return BigInt(whole)*1000000n + BigInt(fraction.padEnd(6,"0"));};
 function notice(message = "") { $("notice").textContent = message; $("notice").hidden = !message; }
 function failure(error) { notice(error.message); if (error.status === 409) { state.view = null; $("detail").hidden = true; $("comparison").hidden = true; $("story").hidden = true; } }

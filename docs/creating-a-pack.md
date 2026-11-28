@@ -464,6 +464,38 @@ scenario-name checks in the shared frontend.
 
 ## 14. Two-review handoff checklist
 
+### Compact event projections
+
+Implement the optional pure `event_summary(kind, payload, config)` hook to return
+`quorum.core.presentation.EventSummary`, or `None` for unsupported kinds.
+`payload` is the recorded payload's codec `fields` mapping; nested records retain
+their codec wrappers. No engine execution, provider calls, or storage reads belong
+in this hook. Select domain-relevant fields and label their units in the pack.
+
+The generic UI renders `title`, the `fields` label/value mapping, `items` text,
+and optional `sections` directly, without expandable object layers. All values
+are plain text. The original event remains in one collapsed technical panel.
+For series, `MetricDescription.display_divisor` and `display_units` declare
+presentation conversion without changing recorded points: USD minor-unit prices
+use divisor 100 and display units USD. Pack-owned summaries similarly format money
+in dollars; do not make the shared frontend guess units from field names. Timeline
+labels use seconds, minutes, or hours consistently for the run's horizon. Exact
+raw timestamps remain in the technical record; time-entry controls accept seconds.
+Return `routine=True` only for events appropriate to hide in the default timeline;
+the user can show them and sees the number hidden on each page. Unknown events
+remain visible, and explicit event-type filters show routine events too.
+
+For `core.decided`, the framework summarizes participants, proposal counts and
+policy-issue counts. It invokes the same hook for each proposed action's kind and
+for `core.agent_view` with each recorded agent view. Use the latter to surface the
+observations important to your scenario. These are recorded inputs, not inferred
+reasoning. Zero-action decisions remain visible; a lack of proposals does not
+prove an intentional hold. Previews are bounded; the raw record retains full data.
+
+The market pack implements trade/order summaries and account/book observations;
+E1 explicitly reuses those hooks with its nested market configuration. Shared UI
+and services contain no market-specific field lists or currency assumptions.
+
 **Review 1: contract and science.** Compare every implemented signature with the
 source interfaces. Trace each card/series/summary backward to its actual artifact,
 metric binding or snapshot. Check units, sample boundaries, missingness,

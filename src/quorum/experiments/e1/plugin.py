@@ -11,7 +11,7 @@ from quorum.core.extensions import ScenarioPlugin
 from quorum.core.models import (
     ModelCallRecord,
 )
-from quorum.core.presentation import MetricDescription, ScenarioPresentation
+from quorum.core.presentation import EventSummary, MetricDescription, ScenarioPresentation
 from quorum.experiments.e1.config import ARMS
 from quorum.experiments.e1.config import validate as validate_e1
 from quorum.experiments.e1.factory import build as build_e1
@@ -23,6 +23,10 @@ from quorum.packs.market.artifacts import artifacts as market_artifacts
 
 
 class E1Plugin(ScenarioPlugin):
+    def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
+        from quorum.packs.market.presentation import event_summary
+        return event_summary(kind, payload, {**config, "scenario_params": config.get("scenario_params", {}).get("market", {})})
+
     def series(self, config: dict[str, Any]) -> list[MetricDescription]:
         from quorum.packs.market.presentation import series
         return series({"scenario_params": config.get("scenario_params", {}).get("market", {})})

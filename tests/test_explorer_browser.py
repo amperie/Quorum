@@ -57,6 +57,54 @@ def login(page):
     expect(page.locator("#runs tr")).to_have_count(2)
 
 
+def test_compact_market_event_surfaces_observations_and_keeps_raw_collapsed(browser_app):
+    from quorum.runner import build_engine
+    from quorum.services.presentation import event_summary
+    page, _, errors = browser_app
+    login(page)
+    assert page.evaluate("window.quorum.seconds(30000000, 120000000)") == "0.5 min"
+    assert page.evaluate("window.quorum.seconds(1800000000, 7200000000)") == "0.5 h"
+    config = load_config(Path("configs/market/market_first_trade.yaml"))
+    engine = build_engine(config)
+    engine.run()
+    event = next(e for e in engine.events if e.kind == "core.decided" and e.time_us == 3000000)
+    row = {"type": event.kind, "sim_time_us": str(event.time_us), "payload_json": {
+        "engine_event": engine.registry.codec.encode(event)}}
+    row["presentation"] = event_summary(row, config.model_dump())
+    row["presentation"]["fields"]["Untrusted label"] = '<img src=x onerror="window.injected=true">'
+    page.evaluate("e => document.querySelector('main').prepend(window.quorum.eventSummary(e))", row)
+    card = page.locator(".event-summary")
+    expect(card).to_contain_text("Submit order")
+    expect(card.get_by_role("heading", name="What buyer observed")).to_be_visible()
+    expect(card).to_contain_text("best ask $100.00 USD")
+    assert card.locator("details[open]").count() == 0
+    assert card.locator("img").count() == 0
+    Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
+    card.screenshot(path="data/ui-evidence/compact-market-event.png")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    card.get_by_text("Raw recorded event · technical details", exact=True).click()
+    expect(card.locator("details[open]")).to_have_count(1)
+    assert errors == []
+
+
+def test_market_routine_events_can_be_restored(browser_app, explorer_store):
+    from quorum.services.engine_runs import EngineRuns
+    page, _, errors = browser_app
+    login(page)
+    run = EngineRuns(explorer_store).execute(load_config(Path("configs/market/market_first_trade.yaml")))
+    page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
+    run_tab(page, "Timeline & decisions")
+    mount = page.locator("#inspection-mount")
+    expect(mount).to_contain_text("routine events hidden")
+    expect(mount.locator(".event-list").get_by_role("button", name="Market feed updated", exact=False)).to_have_count(0)
+    mount.get_by_label("Show routine events", exact=True).check()
+    expect(mount.locator(".event-list").get_by_role("button", name="Market feed updated", exact=False).first).to_be_visible()
+    mount.locator(".event-list").get_by_role("button", name="Agent decision", exact=False).first.click()
+    expect(mount.locator(".event-summary")).to_contain_text("No actions proposed")
+    assert errors == []
+
+
 def run_tab(page, title):
     page.evaluate("title => [...document.querySelectorAll('#run-tabs button')].find(b => b.textContent === title).onclick()", title)
 
@@ -71,8 +119,8 @@ def test_experiment_explanation_uses_actual_metrics_and_handles_stale_evidence(b
     page.locator(f'#experiments button[data-id="{experiment.id}"]').click()
     story = page.locator("#story")
     expect(story).to_be_visible()
-    expect(story).to_contain_text("6 cents higher")
-    expect(story).to_contain_text("4 cents lower")
+    expect(story).to_contain_text("$0.06 higher")
+    expect(story).to_contain_text("$0.04 lower")
     expect(story).to_contain_text("3/5 conditions")
     expect(story).to_contain_text("No run for this condition")
     expect(story).to_contain_text("Not verified by this summary")
@@ -117,7 +165,7 @@ def test_run_details_explain_outcomes_and_defer_expensive_evidence(browser_app, 
     page.evaluate("id => window.quorum.openRun(id)", runs[0].id)
     expect(page.locator("#run-title")).to_have_text("No rumor")
     expect(page.locator("#run-facts")).to_contain_text("50 s")
-    expect(page.locator("#run-overview")).to_contain_text("2 ¢")
+    expect(page.locator("#run-overview")).to_contain_text("0.02 USD")
     expect(page.locator("#run-overview")).to_contain_text("34 samples")
     assert len(requests) == 2  # Capture a view, then read its pack-defined overview.
     assert not any(any(path in url for path in ("/inspection", "/views?", "/artifacts?", "/timeline?")) for url in requests)
@@ -222,8 +270,8 @@ def test_experiment_timeline_uses_recorded_branches_and_event_boundaries(browser
     story = page.locator("#story")
     story.get_by_role("button", name="What happened", exact=True).click()
     expect(story.get_by_role("group", name="Recorded experiment event lanes")).to_be_visible()
-    expect(story.locator('path[aria-label="Recorded branch at 1 μs through parent commit 1"]')).to_have_count(1)
-    inherited = story.get_by_role("button", name="1 μs · tick · #1 · inherited", exact=True)
+    expect(story.locator('path[aria-label="Recorded branch at 0.000001 s through parent commit 1"]')).to_have_count(1)
+    inherited = story.get_by_role("button", name="0.000001 s · tick · #1 · inherited", exact=True)
     panel = story.locator("details").filter(has=page.get_by_text("Timeline child ·", exact=False)).first
     panel.locator(":scope > summary").click()
     expect(inherited).to_be_visible()
@@ -233,7 +281,7 @@ def test_experiment_timeline_uses_recorded_branches_and_event_boundaries(browser
     page.screenshot(path="data/ui-evidence/actual-experiment-timeline-mobile.png", full_page=True)
     inherited.click()
     expect(story).to_contain_text("inherited from parent")
-    expect(panel).not_to_contain_text("2 μs")
+    expect(panel).not_to_contain_text("0.000002 s")
     story.get_by_role("button", name="Inspect state / agent view at this event", exact=True).click()
     expect(page.locator("#inspection-mount")).to_contain_text("exact source commit")
     page.get_by_label("Timeline start (seconds)").fill("2")
@@ -361,7 +409,7 @@ def test_synchronized_inspection_and_comparison(browser_app, request):
     expect(page.get_by_text("Follow the recorded sequence", exact=True)).to_be_visible()
     expect(page.locator(".event-list button").first).to_be_visible()
     page.locator(".event-list button").first.click()
-    expect(page.get_by_text("Recorded event ·", exact=False)).to_be_visible()
+    expect(page.get_by_role("heading", name="Recorded event ·", exact=False)).to_be_visible()
     expect(page.locator("#inspection-mount")).to_contain_text("exact source commit")
     page.get_by_label("Recorded subject ID", exact=True).fill("A")
     page.get_by_label("Recorded perspective", exact=True).select_option("agent")
@@ -423,7 +471,7 @@ def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_st
     expect(page.locator(".chart-box circle")).to_have_count(2)
     page.locator(".chart-box circle").first.focus()
     page.keyboard.press("Enter")
-    expect(page.locator(".chart-box")).to_contain_text("exact 1 μs: 7 count")
+    expect(page.locator(".chart-box")).to_contain_text("exact 0.000001 s: 7 count")
     expect(page.get_by_label("Selected simulation time in seconds", exact=True)).to_have_value("0.000001")
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.screenshot(path=f"data/ui-evidence/phase4-chart-{request.node.callspec.id}.png", full_page=True)
