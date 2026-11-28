@@ -27,9 +27,13 @@ cannot be reconstructed from these new diagnostics.
 - Use bounded exponential backoff plus jitter; respect `Retry-After`. If the
   requested wait exceeds the configured maximum, stop rather than retry early.
 - Do not retry a gateway deadline while its worker might still be in flight.
+  Reading and sanitizing HTTP error bodies also runs inside that deadline.
   This also blocks all later decisions on that gateway, even with
   `stop_on_error: false`; Python cannot forcibly cancel the worker. Replay applies
   the same halt. A worker that returns a transport timeout is eligible for a bounded retry.
+- Preserve the HTTP status classification when an error body has no recognized
+  classification; a generic JSON error or malformed response shape must not turn
+  a retryable HTTP 503 into a permanent failure.
 - Persist and charge each attempt before the next dispatch. Recording failures
   stop immediately. No implicit SDK retries, provider fallback or study reruns.
 

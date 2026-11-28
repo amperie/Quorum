@@ -12,6 +12,7 @@ from contextlib import closing
 from dataclasses import dataclass, replace
 from email.message import Message
 from typing import Any, Literal, Protocol
+from urllib.error import HTTPError
 
 from quorum.core.codec import Codec
 from quorum.core.config import ModelBudget
@@ -340,6 +341,9 @@ class ModelGateway:
             try:
                 responses.put(adapter.complete(request, self.budget.timeout_seconds))
             except Exception as exc:
+                if isinstance(exc, HTTPError):
+                    # Error bodies can block too; keep their reads inside the deadline.
+                    exc = ProviderFailure(**classify_error(exc))
                 responses.put(exc)
         threading.Thread(target=invoke, daemon=True).start()
         charged = reserved

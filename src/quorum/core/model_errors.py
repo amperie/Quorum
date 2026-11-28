@@ -80,7 +80,8 @@ def classify_error(exc: Exception) -> dict[str, Any]:
         try:
             check_response_error(json.loads(exc.read(65536)))
         except ProviderFailure as failure:
-            result.update(failure.details)
+            if failure.details["code"] not in {"invalid_response", "provider_response_error"}:
+                result.update(failure.details)
             result["http_status"] = exc.code
         except (ValueError, OSError, TypeError):
             pass

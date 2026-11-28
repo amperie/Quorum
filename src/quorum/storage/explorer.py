@@ -31,10 +31,9 @@ class ExplorerReads:
                     "access": self.access.role, "read_consistency": "revision-pinned"}
 
     def _read_rows(self, state, table):
-        rows = state[table].values()
         if len(state[table]) > self.config.query.max_scan_records:
             raise InvalidQuery("Read exceeds configured scan budget")
-        return rows
+        return state[table].values()
 
     def _read_page(self, state, query, rows):
         if query.limit > self.config.query.max_page_size:

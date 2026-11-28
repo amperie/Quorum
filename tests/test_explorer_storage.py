@@ -45,6 +45,18 @@ def test_empty_store_still_rejects_unknown_filters(explorer_store):
         explorer_store.discover(DiscoveryQuery(kind="episodes", sort="status"))
 
 
+def test_scan_budget_is_checked_before_rows_are_materialized(explorer_store):
+    class OversizedTable:
+        def __len__(self):
+            return explorer_store.config.query.max_scan_records + 1
+
+        def values(self):
+            pytest.fail('Oversized table was materialized before enforcing scan budget')
+
+    with pytest.raises(InvalidQuery, match='scan budget'):
+        explorer_store._read_rows({'runs': OversizedTable()}, 'runs')
+
+
 def test_view_and_event_commit_boundaries(explorer_store):
     store = explorer_store
     _, _, run = seed(store)

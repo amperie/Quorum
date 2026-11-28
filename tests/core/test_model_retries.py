@@ -1,5 +1,6 @@
 import io
 import json
+import threading
 from dataclasses import replace
 from email.message import Message
 from urllib.error import HTTPError
@@ -151,3 +152,53 @@ def test_finished_transport_timeout_can_retry(monkeypatch):
     g = gateway(adapter=adapter, budget=budget())
     assert g.complete(request()).status == 'success'
     assert count == 2 and g.records[0].result.status == 'timeout'
+
+
+@pytest.mark.parametrize('body', [{'error': 'secret'}, {'error': {'message': 'secret'}}, []])
+def test_untyped_http_body_preserves_retryable_status(body):
+    info = classify_error(HTTPError('secret', 503, 'secret', {}, io.BytesIO(json.dumps(body).encode())))
+    assert info['http_status'] == 503 and info['retryable']
+    assert 'secret' not in repr(info)
+
+
+def test_http_error_body_is_inside_gateway_deadline(monkeypatch):
+    reading, release, finished, closed = (threading.Event() for _ in range(4))
+
+    class SlowBody(io.BytesIO):
+        def read(self, *args):
+            reading.set()
+            release.wait(10)
+            return super().read(*args)
+
+        def close(self):
+            super().close()
+            closed.set()
+
+    adapter = FakeAdapter(AdapterResponse(text='{}'))
+    def fail(*args):
+        raise HTTPError('secret', 503, 'secret', {}, SlowBody(b'{"error":"secret"}'))
+    monkeypatch.setattr(adapter, 'complete', fail)
+    g = gateway(adapter=adapter, budget=budget(timeout_seconds=1, stop_on_error=False))
+    results = []
+    def call():
+        try:
+            results.append(g.complete(request()))
+        finally:
+            finished.set()
+    caller = threading.Thread(target=call)
+    caller.start()
+    try:
+        assert reading.wait(2)
+        assert finished.wait(2), 'Error-body read escaped the gateway deadline'
+        assert results[0].status == 'timeout'
+        assert diagnostic(results[0].raw_text)['code'] == 'deadline_exceeded_inflight'
+        assert g.complete(request(1)).status == 'budget_exhausted'
+        assert g.calls == 1
+        replay = gateway(recorded=tuple(g.records), budget=g.budget)
+        assert replay.complete(request()) == results[0]
+        assert replay.complete(request(1)) == g.records[1].result
+        replay.assert_replay_consumed()
+    finally:
+        release.set()
+        caller.join(3)
+        assert closed.wait(3)

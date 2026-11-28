@@ -451,3 +451,19 @@ failures, plus all 13 migration checks. All 15 paired E1 runs/replays and browse
 cases passed. Final whitespace-only cleanup was followed by 12 passing raw
 recording/example replay tests. Ruff and production/example mypy pass. See
 [review scope, reproductions and exact evidence](project-bug-sweeps.md).
+
+## Additional full-project sweep - 2026-11-27
+
+Reviewed the project from main at 580f968. Reproduced and fixed three defects:
+HTTP error-body reads outside the model deadline, generic error bodies erasing
+retryable HTTP status classification, and explorer scan limits checked after
+row materialization. Added deadline/replay, error-shape, and both-backend scan
+budget regressions. See docs/project-bug-sweeps.md for commands and evidence.
+
+Full disposable-service acceptance: 807 tests and 20 subtests passed in
+3037.97 seconds; 13 migration integration tests passed. All 15 paired E1 runs
+and exact replays, information spaces, both backends, and browsers passed.
+Independent JUnit check: 827 entries, zero failures/errors/skips. Services cleaned
+up successfully. Ruff and mypy (96 files) passed. Runtime fingerprint stayed
+17aff527e45e794698bf7d9d8079e324b76ddb8b94963245b5118ad363ca160a.
+No paid provider calls were made. Changes remain uncommitted for this sweep.

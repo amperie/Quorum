@@ -80,3 +80,52 @@ checks pass. No second full-suite execution is claimed after that EOF-only chang
 No paid provider calls were made; live-provider acceptance remains a separate
 open gate. A passing suite is evidence of tested behavior, not a claim that every
 possible defect has been eliminated.
+
+## Additional full-project sweep
+
+Follow-up from clean `main` at `580f968`. The related storage chat was idle.
+Reviewed boundary behavior across provider errors/budgets, codec/configuration,
+experiment orchestration, scheduling/delivery and information spaces, market
+auctions/corporate actions, recordings/replay, database query limits, deletion
+fencing, and UI process management. Existing scenario, storage and browser
+regressions are included in a new full-suite run.
+
+Three confirmed defects were reproduced before fixing them:
+
+1. HTTP error headers could arrive within the deadline, but the caller then read
+   the error body outside it. A deliberately blocked response stream reproduced
+   the hang. Error-body reads and sanitization now run in the existing worker,
+   under the gateway deadline. The regression uses real thread synchronization,
+   checks the timeout and subsequent dispatch halt, closes the stream, and verifies
+   exact replay without network access.
+2. Generic JSON errors and non-object JSON bodies overwrote a retryable HTTP 503
+   classification with a permanent response-format error. Three regression shapes
+   now preserve the HTTP classification, while recognized provider diagnostics
+   retain their existing precedence. Raw error text remains excluded from records.
+3. Explorer `_read_rows` called `values()` before checking its scan budget.
+   PostgreSQL therefore fetched and copied the entire table before rejecting it.
+   The size check now precedes materialization. Both backend fixture cases verify
+   rejection without invoking the table's row loader.
+
+The initial reproducer failed all five selected cases as expected. After fixes,
+67 focused model/provider/explorer cases passed; all 21 retry/deadline cases passed
+after adding the new deadline replay assertions. No other confirmed defect was
+identified in the reviewed paths.
+
+Full acceptance passed:
+
+```powershell
+.venv/Scripts/python.exe -m tests.run_services --config data/services.yaml --basetemp=data/project-next-full --junitxml=data/project-next-full.xml --durations=15 -q
+```
+
+Result: **807 tests and 20 subtests passed** in 3037.97 seconds, with no failures,
+errors or skips. All **13 migration integration tests** also passed. This includes
+all 15 paired E1 runs and exact replays, full-window routing/retry checks,
+information-space E2E, both storage backends, and browser tests. Independently
+reading JUnit confirmed 827 entries and zero failures/errors/skips. The harness
+exited successfully and cleaned up both disposable services.
+
+Whole-repository Ruff and production/example mypy (96 files) passed. Source
+remained unchanged during the full suite; its fingerprint is
+`17aff527e45e794698bf7d9d8079e324b76ddb8b94963245b5118ad363ca160a`.
+No paid provider calls are part of this validation.
