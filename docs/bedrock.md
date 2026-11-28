@@ -7,7 +7,8 @@ Alternatively, set `AWS_BEARER_TOKEN_BEDROCK` to a Bedrock API key (Boto3 >=1.39
 the locked SDK supports this). See `.env.example` for all authentication options.
 Copy it to `.env`, uncomment and fill only the option you use, then load it with
 `uv run --env-file .env --locked python -m quorum run --config PATH --output NEW_PATH`.
-The CLI does not automatically load `.env`. `AWS_DEFAULT_REGION` and `AWS_PROFILE`
+The directory `quorum run` CLI does not automatically load `.env`; the installed
+`q` wrapper does, and storage/UI commands load their configured secrets file. `AWS_DEFAULT_REGION` and `AWS_PROFILE`
 provide defaults when the corresponding YAML settings are omitted.
 The calling identity needs `bedrock:InvokeModel` and access to the chosen model;
 model availability and inference-profile requirements depend on the AWS region.

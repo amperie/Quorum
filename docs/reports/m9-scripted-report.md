@@ -1,5 +1,9 @@
 # E1 paired development report
 
+> Recorded report retained as evidence, not recomputed by the documentation audit.
+> Interpret its own configuration, source attribution and limitations; current
+> interfaces and verification are indexed in [../README.md](../README.md).
+
 Status: completed; completed 5/5 runs.
 
 | Seed | Arm | Status | Deviation (cents) | Target signed fills | Target P&L (cents) | Volume | Holds | Detector errors |

@@ -9,6 +9,7 @@ from quorum.core.experiments import ExperimentSpec, merge
 from quorum.core.extensions import load_plugin
 from quorum.core.models import parse_json
 from quorum.services.engine_runs import EngineRuns, scientific_config
+from quorum.services.progress import stage
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import NotFound
 from quorum.storage.models import ArtifactSpec, Episode, Experiment, Owner, canonical, uid
@@ -42,7 +43,9 @@ class EngineExperiments:
                 manifest["runs"].append({"seed": seed, "arm": arm.arm_id, "status": "pending",
                     "run_id": str(uuid5(UUID(experiment.id), f"{seed}:{arm.arm_id}"))})
         self._artifact(experiment, "experiment.initial.json", canonical(manifest))
-        for entry in manifest["runs"]:
+        total_stages = len(manifest["runs"]) + 1
+        for index, entry in enumerate(manifest["runs"], 1):
+            stage(f"Seed {entry['seed']}: {entry['arm']}", index, total_stages)
             data = deepcopy(configs[entry["arm"]])
             data["engine"]["seed"] = entry["seed"]
             data.update(episode_id=f"seed:{entry['seed']}", run_id=f"seed{entry['seed']}-{entry['arm']}")
@@ -54,6 +57,7 @@ class EngineExperiments:
                 entry.update(status="incomplete", error=type(exc).__name__)
         manifest["status"] = "completed" if all(e["status"] == "completed" for e in manifest["runs"]) else "failed"
         self._artifact(experiment, "experiment.final.json", canonical(manifest))
+        stage("Publishing experiment reports", total_stages, total_stages)
         files = self.report(experiment.id)
         for name, content in files.items():
             if name not in {"report.json", "report.md"}:

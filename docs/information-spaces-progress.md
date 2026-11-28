@@ -1,5 +1,11 @@
 # Information spaces implementation gates
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 Scope: opt-in named spaces, static reader/writer membership, immutable source and
 projection records, versioned identity/delay/top-level-redaction routes, and exact
 record/replay using the existing engine and delivery infrastructure. Existing

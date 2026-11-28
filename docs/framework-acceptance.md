@@ -1,5 +1,11 @@
 # Framework acceptance — F0–F8 passed
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 Environment: Python 3.12.10; installed editable distribution quorum-sim 0.1.0; dependencies pinned by uv.lock.
 
 ## Executed checks

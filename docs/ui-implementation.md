@@ -1,5 +1,11 @@
 # Read-only explorer implementation
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 Scope: the agreed read-only explorer, recorded-evidence inspection and descriptive comparison. Follow `ui.md`; execution/forks, saved analyses, statistical estimators and lifecycle mutations remain deferred. PostgreSQL/MinIO is the development and acceptance backend; file parity remains required.
 
 1. Shared bounded discovery/evidence queries and consistent read views; live database and file contract tests.

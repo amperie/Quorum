@@ -1,10 +1,18 @@
 # Configuration and operation
 
+Current entry points: generic packs use `quorum validate/run/experiment` for
+directory recordings or `quorum store ...` for UI-queryable backend recordings.
+`q CONFIG.yaml [--live]` is the framework entry point for any installed scenario,
+paired experiment, or pack-owned custom study. Plain logs are default.
+Deployment selection prefers `data/deployment.yaml`, falling back to `config.yaml`;
+explicit flags override it. See [Linux setup](linux-setup.md).
+
 Use the locked Python 3.12 development environment: uv sync --locked. The package supports Python >=3.11, but exact replay requires the recorded Python/dependency/source fingerprints.
 
 RunConfig (core/config.py) owns scenario, run_id, episode_id, engine, actors and scenario_params. Unknown top-level/schema/type values fail. YAML duplicate keys fail. The selected pack validates scenario_params before output creation. Runs create their output directory exclusively.
 
-Engine fields: seed; start_time_us/end_time_us (half-open); decision_interval_us; max_events; max_proposals_per_decision; max_payload_bytes; recording_path; model_budget.max_calls/max_tokens/timeout_seconds. All financial prices/quantities and event times are integers. Model token limits reserve requested input/output capacity, then reconcile provider-reported usage; unknown usage stays charged.
+Engine fields: seed; start_time_us/end_time_us (half-open); decision_interval_us; max_events; max_proposals_per_decision; max_payload_bytes; recording_path; model_budget.max_calls/max_tokens/timeout_seconds. Core event times are integer microseconds. Price/quantity representation is a
+pack contract; the bundled market uses integer monetary minor units and quantities. Model token limits reserve requested input/output capacity, then reconcile provider-reported usage; unknown usage stays charged.
 
 `engine.information_spaces` defaults to `null`. When configured it declares static
 spaces, reader/writer memberships and versioned routing pipelines; see the
@@ -87,3 +95,54 @@ those budgets automatically. The staged E1 planner explicitly reserves retry
 attempts and uncertain-usage cost headroom. OpenRouter's recipe enables two retries;
 Bedrock recipes retain zero retries until configured otherwise. See
 [diagnostics, retry classification and replay](model-errors.md).
+
+
+## Config-only framework command
+
+`q CONFIG.yaml` and `uv run q CONFIG.yaml` are framework commands, independent
+of E1 or any bundled pack. `quorum execute CONFIG.yaml` is the module/CLI form;
+`quorum live` remains a compatibility alias. `--live` selects terminal presentation,
+not whether a provider may be called; provider permissions still come from config.
+
+| Configuration | Framework behavior |
+|---|---|
+| Standard `RunConfig` with `scenario`, `engine`, `actors`, etc. | Validate the selected installed plugin, execute one run through `EngineRuns`, print the stored result UUID/status |
+| `workflow: experiment` envelope below | Load its relative base run config, execute the plugin's `arms()` for each seed, publish the standard experiment/report artifacts |
+| Custom study with `base_config` and no `workflow` | Resolve the plugin from that base run's `scenario`, then call `plugin.run_study(path, live=...)`; the plugin validates and owns the study workflow |
+
+Example framework experiment (`configs/toy_experiment.yaml`):
+
+```yaml
+schema_version: "1"
+workflow: experiment
+base_config: toy.yaml
+seeds: [0, 1]
+```
+
+The envelope has exactly these fields. `schema_version` defaults to `"1"`;
+`workflow`, nonempty `base_config`, and a nonempty unique list of nonnegative
+integer seeds are required. Unknown fields/workflows and duplicate YAML keys fail.
+`base_config` resolves relative to the envelope file, independent of the working
+directory. It must be a normal run config, not another study envelope. The
+[experiment schema](schemas/experiment.schema.json) describes this format.
+
+The framework reads `.env` from its working directory without interpolation or
+overriding existing environment variables, ignoring blank entries. Standard
+workflows select `data/deployment.yaml` if present, otherwise `config.yaml`.
+The installed launcher changes into its checkout; direct `uv run q` uses your
+working directory. Explicit `quorum store --storage-config` options remain
+available on the individual store subcommands. `q` itself requires only a config
+path, plus optional `--live`.
+
+Normal run/experiment workflows do not automatically replay. Use `quorum store
+replay --run UUID` when needed. A custom study may add smoke checks, budgets,
+replay/validation stages and other domain gates. E1's existing study YAML works
+unchanged through its optional `run_study` implementation. No E1 import or domain
+name dispatch exists in the framework command.
+
+Custom hook requirements: validate the entire study before creating records or
+calling providers; preserve configured storage and credentials handling; use
+framework recording/replay services; emit progress through `console_progress`
+and `stage`; honor `live` only as a display option; return an integer exit code.
+Do not silently default to another pack or a paid workflow on invalid input.
+A missing hook raises unsupported capability instead of guessing study semantics.

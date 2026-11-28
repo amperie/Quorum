@@ -15,7 +15,7 @@ def install(root: Path, home: Path) -> Path:
         raise ValueError(f"Existing {target} belongs to another command or checkout")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(f"#!/bin/sh\n{marker}\nset -eu\ncd {shlex.quote(str(root))}\n"
-                      'exec .venv/bin/python -m quorum live "$@"\n')
+                      'exec .venv/bin/python -m quorum execute "$@"\n')
     target.chmod(0o755)
     return target
 

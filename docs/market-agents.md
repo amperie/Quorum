@@ -14,7 +14,7 @@ A noise cancel/re-entry request commits its cancellation first. The new order ar
 
 Market makers have finite configured cash and inventory; no policy resets or replenishes either. Their preliminary sizing is bounded by settled resources, and the broker remains authoritative for fees, shared cash across assets, reservations and margin. Risk rejections are recorded, not converted to synthetic fills.
 
-Models use the same typed submit/cancel/replace actions. Fake is the default. Live calls require explicit live=true, provider, model, HTTPS endpoint, credential environment-variable name, and a nonzero engine model budget. Credentials are read by the adapter and never written into artifacts. Invalid output/provider failure/timeout/budget exhaustion produces no order and a recorded model outcome. Replay consumes recorded outputs and never calls the provider.
+Models use the same typed submit/cancel/replace actions. Fake is the default. Live calls require explicit live=true, provider, model and a nonzero engine model budget. HTTP/OpenRouter use HTTPS and credential environment-variable names; Bedrock uses model/profile/region settings and the AWS credential chain. Credentials are read by the adapter and never written into artifacts. Invalid output/provider failure/timeout/budget exhaustion produces no order and a recorded model outcome. Replay consumes recorded outputs and never calls the provider.
 
 ## Diagnostics
 
@@ -24,3 +24,10 @@ Every market run writes diagnostics.json and diagnostics.md. The JSON includes s
 
 
 The margin profile includes a deliberate stress: after settlement, the counterparty posts an outlying sell quote at 25,000. Conservative ask marking drives the short borrower into default; the protected buy-in cannot manufacture liquidity beyond its collar. This demonstrates accounting and failure handling, not a realistic price process or calibrated default rate.
+
+
+The market plugin declares outcome labels and price/volume chart series in its
+presentation hooks. Samples remain recorded observations, not reconstructed prices
+or calibrated effects. Diagnostics exports are downloadable technical evidence;
+they are not all automatically promoted to headline cards. See
+[scenario-presentation.md](scenario-presentation.md) to extend these declarations.

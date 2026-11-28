@@ -1,5 +1,11 @@
 # Interpretable experiment UI
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 Implementation gates: each phase receives two separate review passes and tests
 before the next phase starts. The existing mockup is illustrative only.
 

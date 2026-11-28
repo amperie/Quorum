@@ -1,6 +1,14 @@
 # Quorum implementation progress
 
-Current: M10 live-provider gate pending. F0-F8 and M0-M9 accepted. M10 offline pilot and independent M11 verification completed; final acceptance is not claimed. Nova Micro is now the primary live recipe; Haiku remains configured for comparison. Fixed the boto3 client context-manager bug (46 focused tests passed). The latest Nova smoke reached Bedrock but AWS denied inference while account verification is pending; no simulation arms ran. The prior regression run passed 411 tests; its full-window run completed but replay rejected concurrent source changes, so that integration check still needs a stable-checkout rerun. See [current validation evidence](e1-bedrock-validation.md).
+Current (2026-11-28): pack-owned UI interpretation, bounded evidence reads,
+information spaces, raw recording/ingestion and Linux deployment are implemented.
+Latest UI validation: 149 broad cases passed; two old browser selectors were
+corrected, followed by 28 clean browser cases on both backends and 13 migration
+checks. Nova/GPT-OSS access probes succeeded, and a Nova study completed one arm
+before source edits stopped it. Full live-provider acceptance remains open.
+Use [documentation index](README.md), [UI gates](ui-design-review.md), and
+[live timing](e1-live-performance.md). Entries below are chronological evidence,
+not a substitute for current source or a single combined test count.
 Order: F0–F8, then M0–M11. Market implementation cannot begin before F8.
 
 ## Source reconciliation
@@ -530,3 +538,29 @@ locators subsequently corrected; clean final browser gate 28 passed across both
 backends. All 13 migration checks passed per integration gate. Real scripted E1
 recordings, external-plugin compatibility, desktop/mobile screenshots, Ruff and
 mypy (104 files) passed. No paid provider run or actual z440 latency measurement.
+
+
+## 2026-11-28: Documentation audit and AI pack specification
+
+Audited the documentation corpus against current code. Expanded creating-a-pack.md
+and scenario-presentation.md with all required/optional interfaces, recording
+customization, exact UI payloads, unsupported capabilities and staged acceptance.
+Corrected current status/configuration guidance while retaining historical reports.
+Two review passes caught actor-order wording and integration ambiguities.
+Contract/example/schema checks passed; 75 focused tests passed in 10.48 seconds.
+See documentation-review.md for scope, inventory, review findings and validation.
+
+
+## 2026-11-28: framework-level config command and concise architecture overview
+
+Generalized `q CONFIG.yaml` to dispatch any installed scenario's normal run, a
+strict framework experiment envelope, or an optional pack-owned study workflow.
+E1 compatibility lives in its plugin; the framework dispatcher has no domain
+imports. Added the experiment schema/example and per-condition progress stages.
+Replaced the lengthy root README with an architecture diagram, pack ownership,
+information spaces, recording/replay, and links to the reviewed authoring guide.
+
+Two command reviews completed; Ruff and mypy (105 source files) pass. The final
+focused suite passed 100 tests in 44.12s, including actual toy, market, and installed
+external-pack recording/replay. No paid provider or remote-service run is claimed.
+Full scope and documentation review evidence: `documentation-review.md`.

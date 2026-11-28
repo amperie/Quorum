@@ -1,5 +1,9 @@
 # Market diagnostics
 
+> Recorded report retained as evidence, not recomputed by the documentation audit.
+> Interpret its own configuration, source attribution and limitations; current
+> interfaces and verification are indexed in [../README.md](../README.md).
+
 Synthetic mechanism run; empirical realism is not established.
 
 | Asset | Trades | Volume | Spread | Depth | No-trade fraction |

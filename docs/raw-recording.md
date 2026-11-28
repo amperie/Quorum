@@ -2,9 +2,11 @@
 
 ## Decision
 
-Keep the file backend. Switching to the current PostgreSQL adapter would not
-remove per-operation state loading: its transaction implementation also loads
-the logical tables. Separate recording from query publication first.
+The original diagnosis found whole-table work in both backends. The implemented
+repair keeps file storage, separates raw recording from query publication, and
+uses lazy row loading/delta writes in PostgreSQL. Subsequent UI work also moved
+evidence filtering and paging into SQL; see [UI performance review](ui-design-review.md).
+The measurements and gate results below describe their stated revisions.
 
 `StorageBackend.recording_session(run_id)` is the backend-neutral boundary.
 Both implementations return a single-writer recorder. Services never access

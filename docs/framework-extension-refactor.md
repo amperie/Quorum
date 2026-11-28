@@ -1,5 +1,11 @@
 # Generic framework extension refactor
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 ## Acceptance gate
 
 - Framework/CLI/runner import no pack or example implementation and make no domain-specific dispatch decisions.

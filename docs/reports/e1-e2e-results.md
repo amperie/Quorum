@@ -1,5 +1,9 @@
 # E1 end-to-end results
 
+> Recorded report retained as evidence, not recomputed by the documentation audit.
+> Interpret its own configuration, source attribution and limitations; current
+> interfaces and verification are indexed in [../README.md](../README.md).
+
 Scripted/fake participants test mechanisms, not live susceptibility or detector generalization.
 
 | Profile | Seed | Arm | Deviation (cents) | Target net shares | Target P&L (cents) | Volume | Held posts |

@@ -2,11 +2,24 @@
 
 Storage: [design](storage-design.md), [raw recording and deferred ingestion](raw-recording.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
 
-UI: [canonical design specification](ui.md), including screens, analysis workflows, web-server APIs, application-service interfaces, storage API extensions, delivery phases, and acceptance criteria. The read-only explorer includes phase 4 synchronized inspection/comparison and CLI lifecycle commands; see [startup and usage](ui-usage.md) and [implementation progress](ui-implementation.md). Saved analyses and executable forks remain deferred; remaining API catalog entries are proposals.
+UI: [current usage](ui-usage.md), [pack presentation contract](scenario-presentation.md), [design iterations and latest validation](ui-design-review.md), and [target design specification](ui.md). Outcome cards and summaries are pack-owned; generic inspection, charts and comparisons are read-only. Saved statistical analyses and executable forks remain deferred. The design API catalog includes proposals, not only implemented routes.
 
 ## Current status
 
-The framework, market pack, offline E1, storage backends, and engine/storage integration are implemented. The [complete integration gate](engine-integration.md#final-acceptance) passed 581 tests and 20 subtests, plus 13 live PostgreSQL migration tests, including both backends and 15 full E1 runs with exact replay. OpenRouter live smoke checks pass; the latest seed-0 pilot failed on a provider error. Sanitized diagnostics and explicit retries are now implemented. Required full live-provider acceptance remains pending. The [root README](../README.md) is the maintained project entry point; [traceability](traceability.md) distinguishes implementation, verification and outstanding gates.
+The engine, market pack, offline E1, information spaces, both storage backends,
+raw recording/deferred ingestion, Linux lifecycle tools and pack-driven explorer
+are implemented. The latest UI gate passed 28 browser cases on both backends plus
+13 migration checks; the broad gate passed 149 cases, with two outdated browser
+selectors corrected and covered by that clean rerun. See [UI validation](ui-design-review.md).
+Earlier [combined recording acceptance](raw-recording.md) includes 15 full E1
+scripted/fake runs and exact replays. Test counts are scoped to their dated gates,
+not a claim that every latest feature was tested in one run.
+
+Live-provider acceptance remains open. Nova Micro/GPT-OSS access probes succeeded;
+a Nova study completed one arm before source edits invalidated its stable-checkout
+window. Consult [live timing](e1-live-performance.md), provider recipes and
+[traceability](traceability.md), not old blocker paragraphs in historical logs.
+The [root README](../README.md) is the maintained overview.
 
 Latest [E1 results after integration](reports/engine-storage-e1-results.md) and [machine-readable metrics/provenance](reports/engine-storage-e1-results.json) are committed. Large raw run directories remain local and Git-ignored. Historical reports retain their recorded source-revision attribution.
 
@@ -17,7 +30,9 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 - [Linux server setup, upgrades and component lifecycle](linux-setup.md)
 - [Model errors, diagnostics and retries](model-errors.md)
 - [End-to-end suites and result artifacts](end-to-end-tests.md)
-- [Create a pack: interfaces, custom schedulers and optional defaults](creating-a-pack.md)
+- [AI scenario-pack implementation specification: all interfaces, recording and UI](creating-a-pack.md)
+- [Complete presentation payload and chart contract](scenario-presentation.md)
+- [Documentation audit and review evidence](documentation-review.md)
 - [Information spaces: configuration, access, routing and replay](information-spaces.md)
 - [Information-space phase gates and verification](information-spaces-progress.md)
 - [Two additional information-space bug sweeps and end-to-end results](information-spaces-review.md)

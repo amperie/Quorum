@@ -20,7 +20,13 @@ Evaluator: absolute last-trade deviation from 10,000 at interval ends 16..49, ca
 
 Paired report: retain per-arm/per-seed outcomes, failures and missing pairs. Compute campaign-clean, campaign-oracle, campaign-detected without clipping. Clean monitoring reports matched false holds, volume change, target P&L change and detector errors. Summarize individual pairs, mean/median/range/completion counts across ten development seeds. No empirical realism, efficacy or generalization claim; no-effect results remain valid.
 
-Acceptance: meaningful normal/edge/invalid/failure tests, exact replay, no financial or information-boundary defects, at least two documented sweeps per milestone, all required checks passing. The active live recipe uses GPT-OSS 20B on Groq through OpenRouter, with a $10/run ceiling. Prompt `e1-portfolio-v2` specifies field types and unused values. Unused null `order_id` normalizes to an empty string only for hold/buy/sell; cancel/replace retain strict ID requirements. Raw responses remain unchanged in evidence. Both live smoke checks passed; the five-arm rerun is pending. See [OpenRouter validation](e1-openrouter-validation.md). Nova Micro and Haiku remain configured through [Bedrock validation](e1-bedrock-validation.md), pending AWS account verification/quotas. Fake responses and smoke-only success do not satisfy M10's live gate.
+Acceptance: meaningful normal/edge/invalid/failure tests, exact replay, no financial or information-boundary defects, at least two documented sweeps per milestone, all required checks passing. Live recipes include [OpenRouter](e1-openrouter-validation.md) and
+[Bedrock Nova/Haiku](e1-bedrock-validation.md). Nova access is verified by dated
+probes and a completed first arm; the interrupted five-arm study is documented in
+[live timing](e1-live-performance.md). Full live acceptance remains open.
+Prompt `e1-portfolio-v2` specifies field types; null order IDs normalize only for
+hold/buy/sell. Fake responses, smoke probes and a single completed arm do not
+satisfy the full gate.
 
 
 ## Latest end-to-end evidence
@@ -28,3 +34,12 @@ Acceptance: meaningful normal/edge/invalid/failure tests, exact replay, no finan
 The [E1 acceptance suite](end-to-end-tests.md) completed all five arms for scripted seeds 0/1 and fake-model seed 0: 15 full 50-interval runs, 34 primary samples per run, and 15 exact replays. Independent checks recompute deviation, volume, fills and economic P&L and exclude detector/oracle inputs from actor views. A separate malformed-model fixture verifies error recording and null incomplete-window outcomes.
 
 [Results and provenance](reports/e1-e2e-results.md) retain the small scripted paired price-deviation effects (0.294118/0.176471 cents), prevented target responses under both holds, and the fake profile's zero effects. These checks and repository publication do not satisfy the required live-provider gate.
+
+
+## UI interpretation
+
+E1 owns its presentation in `quorum.experiments.e1.presentation`: condition names,
+primary-window cards, paired eligibility, signed effects and limitations. It
+exports `experiment_metrics.json` and explicitly delegates nested recorded market
+series to the market decoder. Shared services do not encode E1's reference price
+or scientific rules. See [presentation contracts](scenario-presentation.md).

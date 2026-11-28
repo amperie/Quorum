@@ -1,5 +1,13 @@
 # Quorum: Roadmap (Deferred Work)
 
+> Current-implementation note (2026-11-28): this document preserves the original
+> design/planning contract and its dated addenda. It is not the implemented Python
+> interface reference. Use [creating-a-pack.md](creating-a-pack.md),
+> [scenario-presentation.md](scenario-presentation.md), [information spaces](information-spaces.md),
+> and [the documentation index](README.md) for current behavior. Discrete-event
+> scheduling, Protocol-based scenarios, optional information spaces and pack-owned
+> UI presentation are implemented; broader proposed classes/features are not implied.
+
 > Source: [Google Doc](https://docs.google.com/document/d/1L2LaaRpt9OIk3HuPI_bAw7mKxfISbt9OXGFIGKhZ-Zo/edit). Exported November 25, 2026 (America/Los_Angeles). Formatting normalized; source wording retained.
 
 

@@ -1,5 +1,11 @@
 # Implementation map
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 The repository initially contained README.md and .gitignore only. No parent or repository AGENTS.md was found. User instructions require concise code, objective assessment, acceptance gates and at least two documented bug sweeps per milestone.
 
 | Milestone | Planned implementation | Acceptance evidence |

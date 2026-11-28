@@ -1,5 +1,11 @@
 # Quorum run storage design
 
+Current recording/read path (2026-11-28): [raw recording](raw-recording.md) uses
+local append-only recording followed by ingestion on both backends. PostgreSQL
+uses row-on-demand/delta writes and SQL evidence filtering/paging. The file model
+remains the schema default; Linux deployment chooses PostgreSQL/MinIO. See
+[usage](storage-usage.md) for actual configuration and remaining limits.
+
 Status: core storage backends, migrations, and application adapters implemented. Created November 26, 2026. See [implementation evidence](storage-implementation.md) and [usage and current limitations](storage-usage.md); this design also describes future extension points.
 
 ## 1. Decisions and scope

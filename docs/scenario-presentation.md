@@ -1,5 +1,12 @@
 # Scenario-owned presentation
 
+Current pack/renderer contract, reviewed 2026-11-28. Start with the
+[AI pack-authoring specification](creating-a-pack.md) for execution, registration,
+recording and acceptance. This document specifies presentation data, not an
+additional simulation API. The Python metadata models are validated; the
+`explain()` dictionary is currently a convention consumed by the frontend, not
+a fully validated Pydantic response schema. Pack tests must check its full shape.
+
 The shared explorer owns navigation, run status, simulation clocks, evidence
 boundaries, downloads, lazy loading and safe rendering. Scenario plugins own
 scientific meaning. Never add a scenario-name branch to browser code to interpret
@@ -66,3 +73,186 @@ No interpretation invents agent intent, an intermediate snapshot, a branch, or a
 successful replay. Actual parent/checkpoint relationships remain distinct from
 experimental conditions. Presentation/series hooks are optional, so existing
 third-party scenario plugins continue to execute without implementing them.
+
+## Complete metadata fields
+
+`Description`, `MetricDescription` and `ScenarioPresentation` come from
+`quorum.core.presentation`. They forbid extra fields and use frozen Pydantic
+models. Do not mutate nested containers after returning them.
+
+| Model | Required fields | Optional/default fields |
+|---|---|---|
+| `Description` | `key: str`, `label: str`, `description: str` | None |
+| `MetricDescription` | All Description fields, `units: str`, `scope: str` | `metric_version='1'`; `scope_json={}`, `parameters_json={}`, `horizon_json={}` |
+| `ScenarioPresentation` | `title: str`, `question: str` | `schema_version=1`, `scenario_versions=('1',)`, `conditions=()`, `metrics=()`, `event_labels={}`, `summary_artifact=None` |
+
+`conditions` is a tuple of `Description`; keys match stored `Run.arm`. `metrics`
+is a tuple of `MetricDescription`; keys match stored `MetricResult.metric_key`.
+The order supplied is the card order. `event_labels` maps exact recorded event
+types to text. Unknown event kinds retain their original names. Labels cannot
+change the event payload or authorize an observer. `summary_artifact` is one
+logical filename, not an absolute path, URL or storage object key.
+
+The service checks installed metadata against stored `Experiment.scenario_version`
+and the selected runs' `config_json.scenario`. Missing/incompatible metadata
+suppresses pack interpretation. It does not prove the installed pack matches the
+recording's source fingerprint; scientific comparisons must verify provenance.
+
+### Minimal scalar presentation
+
+The following method belongs in a plugin whose metrics record actually has a
+top-level numeric `completed_jobs` field:
+
+```python
+from quorum.core.presentation import Description, MetricDescription, ScenarioPresentation
+
+def presentation(self) -> ScenarioPresentation:
+    return ScenarioPresentation(
+        title="How much work was completed?",
+        question="Inspect completed work within the recorded horizon.",
+        conditions=(Description(key="default", label="Standard processing",
+                                description="The configured processing policy."),),
+        metrics=(MetricDescription(
+            key="completed_jobs", label="Completed jobs", units="jobs",
+            scope="Full recorded run", description="Jobs completed before the simulation end."
+        ),),
+        event_labels={"jobs.completed": "Job completed"},
+    )
+```
+
+This needs no `explain()` implementation. The service requires a completed,
+published run, exactly one matching metric, a finite numeric value excluding
+booleans, matching definition namespace/name/version, and exact result
+scope/parameters/horizon metadata. A zero remains zero; unavailable values retain
+their reason. The descriptor is a label contract, not a numerical transformation.
+The generic service does not compare the stored definition's units to the label;
+the pack must ensure the label and value units are actually consistent.
+
+## Explanation input and output
+
+The service calls `explain(records)` when a compatible presentation declares a
+summary artifact and the selected run list is nonempty. Each input is:
+
+```text
+{
+  run: <stored Run dictionary, plus _has_parent: bool>,
+  metrics: <parsed JSON from summary_artifact, or null if absent>,
+  artifact_id: <actual source artifact ID, or null>
+}
+```
+
+Input may contain one run, an incomplete experiment, duplicates by condition,
+failed runs or unsupported artifact schemas. The service provides a pinned view,
+not scientific eligibility. Validate types, versions, status, measurement windows,
+errors, config, pairing, source/runtime identity and branches as needed. It is
+an integrity error if JSON bytes are malformed; valid JSON with an unsupported
+scientific schema should produce an explained unavailable result. Never fabricate
+an artifact ID or use a run not supplied in `records`.
+
+An outcome card in `outcomes[run_id]` has these fields:
+
+| Field | Meaning |
+|---|---|
+| `label` | Short metric name |
+| `value` | Finite number or `None`; large exact integers may be stringified by the HTTP layer |
+| `units` | Units of the returned value, after any explicit pack calculation |
+| `scope` | Measurement population/window, understandable to a reader |
+| `description` | What the value means and how to interpret it |
+| `reason` | Optional unavailability explanation; supply when value is `None` |
+| `artifact_id` or `metric_id` | Actual source evidence identifier; the current card points readers to Technical evidence |
+
+For per-run cards without a scientific comparison, return:
+
+```python
+return {
+    "supported": False,
+    "reason": "This pack defines run outcomes but no paired comparison.",
+    "outcomes": outcomes,
+}
+```
+
+`supported` refers to the comparative experiment layout, not whether cards work.
+Returning `None` uses the generic fallback. If `presentation.metrics` is nonempty,
+the service's scalar outcomes replace `explain()` outcomes for each selected run;
+they are not merged card by card. Choose scalar declarations or artifact-driven
+cards deliberately, rather than expecting both lists to append automatically.
+
+For `supported=True`, supply the complete comparative payload below. Arrays may
+be empty where appropriate, but all named top-level fields must exist. Supply at
+least one limitation; use `delta=None` and an explanation when a pair is invalid.
+
+| Field | Shape and use |
+|---|---|
+| `outcomes` | Run ID -> list of cards above, including each selected run as appropriate |
+| `conditions` | Ordered list: `arm`, `label`, `description`, `run_id` (nullable), `status`, `available: bool`, `value` (nullable number), `reason` (nullable text), `artifact_id` (nullable), optional `measurement_note` |
+| `pairs` | Ordered list: `key`, `label`, `treatment` and `baseline` arm keys, `delta` (nullable number), `reason` (nullable text), `statement` |
+| `metric_title`, `metric`, `metric_units`, `metric_note` | Name, definition, units and interpretation of the one primary measure charted across conditions |
+| `comparison_description` | Explain delta direction and units, e.g. treatment minus baseline; renderer does not calculate deltas |
+| `completion_label` | Pack-calculated completeness description with its denominator |
+| `execution_modes` | List of recorded mode strings; E1 uses `none`, `fake`, `live`, `mixed`, `not_dispatched`, `unknown` |
+| `execution_note` | Explain mode limitations; shown if any mode differs from `live` |
+| `limitations` | Nonempty list of evidence/scientific limitations; first appears with the headline |
+| `replay` | Explicit replay-evidence statement; do not infer success from completed execution |
+
+The service supplies `presentation`, `runs`, `title` and `question`; the latter
+two come from metadata. Additional pack fields can exist but are not automatically
+rendered. No confidence interval, statistical significance or causal effect is
+computed by the browser. The headline uses the first two pair statements; the
+three leading pair deltas get cards. All conditions get rows. Negative condition
+values retain their numbers but suppress the nonnegative bar display. Tailor
+ordering and prose to this fixed layout; do not claim arbitrary chart support.
+
+## Chart data contract
+
+`series(config)` receives the stored run configuration dictionary. Use it only to
+declare `MetricDescription` objects, without artifact I/O, engine construction or
+provider calls. Every key must be unique and every unit accurate. A compatible
+`presentation()` is required for snapshot-backed series discovery. An explicit
+unique stored series binding takes precedence over a declaration of the same key.
+
+`series_points(snapshot, key)` receives parsed **codec-encoded engine snapshot
+JSON**, not a decoded state object or arbitrary export. For a normal engine,
+domain state begins at `snapshot['fields']['state']`. A record is encoded as
+`{type: '<module>.<class>', version: <integer>, fields: {...}}`; tuples use
+`{tuple: [...]}`. Wrapper scenarios must explicitly locate their nested state.
+Validate the exact codec type/version, then return:
+
+```json
+[{"time_us": 0, "value": 3}, {"time_us": 1000000, "value": 5}]
+```
+
+Each point has exactly `time_us` and `value`. Time is a nonnegative integer in
+microseconds, strictly increasing with no duplicate timestamps. Value is an int
+or finite float, not a boolean/string/null. Use `[]` for an empty known series,
+`None` for an unsupported snapshot codec, and `ValueError` for corrupt expected
+data. Define sample phase/aggregation in the pack if multiple values occur at
+one time; do not silently discard conflicting samples. The service selects the
+latest pinned engine snapshot and adds its artifact/commit provenance, filters
+the requested interval, and bounds returned points. An exact request beyond its
+point budget is rejected rather than silently sampled.
+
+Alternatively, an application recording adapter may bind a JSON artifact to
+`MetricResult.series_artifact_id`, with payload:
+
+```json
+{"codec":"quorum.metric-series.v1","points":[{"time_us":0,"value":3}]}
+```
+
+This requires an actual metric definition/result and same-run committed artifact
+through `StorageBackend`; the ordinary plugin exporter does not create that
+binding. Snapshot declarations are the existing plugin-only customization path.
+Neither path synthesizes missing intermediate samples or replays on a UI read.
+
+## Required UI validation for a new pack
+
+Run tests through the actual plugin, recording service and summary/series service,
+not only a mocked response. Check fallback for missing/unknown versions; zero,
+negative and missing values; incompatible scope/definition; artifact schema errors;
+paired eligibility; source IDs; nested snapshot decoding; absent/invalid samples;
+and existing plugin compatibility. In browser checks verify the overview loads no
+state/chart/file inventory, charts load only when selected, repeated tabs reuse
+pinned data, pages stay bounded, and stale views fail visibly. Relevant examples:
+[presentation tests](../tests/test_presentation.py),
+[summary API tests](../tests/test_story_api.py),
+[inspection tests](../tests/test_inspection.py), and
+[browser tests](../tests/test_explorer_browser.py).

@@ -1,5 +1,11 @@
 # Repository consolidation and engine/storage integration
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 ## Corrected baseline
 
 The existing engine, market pack, and E1 experiments were implemented in `C:\Users\pablo\Documents\Programming\Quorum`, committed and pushed as `1aeae59`. Their historical acceptance record reports 455 tests and 15 exact E1 replays. The storage work used `E:\Programming\agent_swarm\Quorum`, whose remote-tracking branch was stale at `a338cbc`. The resulting claim that the engine did not exist was incorrect.

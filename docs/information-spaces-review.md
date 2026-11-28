@@ -1,5 +1,11 @@
 # Two additional information-space sweeps and end-to-end verification
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 Follow-up to the [three implementation phases](information-spaces-progress.md).
 Scope: the complete new information-space layer and its contracts, configuration,
 engine, scheduler, delivery, observer, codec/replay, plugin/CLI and storage

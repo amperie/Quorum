@@ -1,5 +1,11 @@
 # Storage implementation progress
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 The storage design's four phases are implemented in order, with two bug sweeps and a commit per phase. Existing migration tooling and specifications were uncommitted at the start; the phase-one commit includes that reviewed foundation.
 
 ## Phase 1 — Common contract

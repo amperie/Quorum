@@ -46,6 +46,7 @@ def test_dashboard_stage_count_and_scrolling_tail():
     console.print(dashboard.render())
     output = stream.getvalue()
     assert "Stage 4/12" in output and "Stages after this: 8" in output
+    assert "Quorum" in output and "E1" not in output
     assert "message-19" in output and "message-0\n" not in output
 
 

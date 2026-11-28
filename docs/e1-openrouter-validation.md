@@ -1,6 +1,7 @@
 # E1 OpenRouter validation
 
-Use `configs/e1/e1_openrouter.yaml` while Bedrock access is unavailable. It selects
+Use `configs/e1/e1_openrouter.yaml` for the OpenRouter recipe. Bedrock Nova access
+was subsequently verified; see [Bedrock status](e1-bedrock-validation.md). This recipe selects
 `openai/gpt-oss-20b` hosted by Groq, with fallback disabled, low reasoning effort,
 JSON responses and 2,048 output tokens including reasoning. The adapter inherits
 the existing HTTP transport and implements the same `ModelAdapter` protocol.

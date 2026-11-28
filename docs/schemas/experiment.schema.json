@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "workflow": {
+      "const": "experiment",
+      "title": "Workflow",
+      "type": "string"
+    },
+    "base_config": {
+      "minLength": 1,
+      "title": "Base Config",
+      "type": "string"
+    },
+    "seeds": {
+      "items": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "minItems": 1,
+      "title": "Seeds",
+      "type": "array"
+    }
+  },
+  "required": [
+    "workflow",
+    "base_config",
+    "seeds"
+  ],
+  "title": "ExperimentConfig",
+  "type": "object"
+}

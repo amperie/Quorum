@@ -1,5 +1,13 @@
 # Quorum next steps
 
+> Current-implementation note (2026-11-28): this document preserves the original
+> design/planning contract and its dated addenda. It is not the implemented Python
+> interface reference. Use [creating-a-pack.md](creating-a-pack.md),
+> [scenario-presentation.md](scenario-presentation.md), [information spaces](information-spaces.md),
+> and [the documentation index](README.md) for current behavior. Discrete-event
+> scheduling, Protocol-based scenarios, optional information spaces and pack-owned
+> UI presentation are implemented; broader proposed classes/features are not implied.
+
 Planning addendum dated November 26, 2026. Mirrors section 19 of the [native implementation plan](https://docs.google.com/document/d/1wHEseL7P1F0MeWumBwOI8navCSIreMd_zh5-dSEwGww/edit). N0/N1 finish existing requirements; N2–N4 are recommended implementation; N5/N6 remain conditional. No item is newly implemented by this documentation change.
 
 ## 19. Post-build acceptance and research plan — 2026-11-26

@@ -1,5 +1,12 @@
 # Information spaces
 
+For pack authors, this is the detailed space configuration/write/read contract.
+The broader [AI pack-authoring guide](creating-a-pack.md) defines required and
+optional engine interfaces, recording and UI customization. Space membership and
+delivery enforce simulated visibility; presentation labels do not replace those
+rules. Saved space evidence remains part of recorded snapshots/events, and custom
+headline summaries still require pack presentation hooks.
+
 Information spaces make information access a declared experimental variable. A
 source item can reach one group immediately and another group later with selected
 fields removed. Membership, routes, transformations and provenance are recorded

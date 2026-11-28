@@ -1,5 +1,11 @@
 # Project-wide bug sweeps before publication
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 Date: 2026-11-27. Canonical checkout: `E:/Programming/agent_swarm/Quorum`, branch
 `main`. Includes the existing uncommitted information-space, raw-recording,
 storage-performance and model-retry changes. Related storage chat was idle;

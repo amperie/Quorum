@@ -50,8 +50,7 @@ def test_live_command_loads_env_and_runs_full_study_with_deployment(tmp_path, mo
     assert captured[0]["planned_calls"] == 254
 
 
-def test_live_command_preserves_environment_and_failure_exit(tmp_path, monkeypatch):
-    from quorum import live_cli
+def test_live_command_preserves_environment_and_failure_exit(tmp_path, monkeypatch, study_file):
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("AWS_PROFILE=file-profile\n")
     monkeypatch.setenv("AWS_PROFILE", "shell-profile")
@@ -62,7 +61,7 @@ def test_live_command_preserves_environment_and_failure_exit(tmp_path, monkeypat
         assert args == ["run", "--config", "study.yaml", "--stage", "pilot"]
         return 1
 
-    monkeypatch.setattr(live_cli, "live_main", failed)
+    monkeypatch.setattr(live, "main", failed)
     assert main(["live", "study.yaml"]) == 1
 
 
@@ -84,7 +83,7 @@ def test_user_launcher_registration_preserves_unrelated_commands(tmp_path):
     assert "unrelated" in launcher.read_text()
 
 
-def test_blank_profile_in_deployment_template_does_not_break_aws(tmp_path, monkeypatch):
+def test_blank_profile_in_deployment_template_does_not_break_aws(tmp_path, monkeypatch, study_file):
     from quorum import live_cli
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("AWS_PROFILE=\nAWS_ACCESS_KEY_ID=\n")
@@ -97,14 +96,21 @@ def test_blank_profile_in_deployment_template_does_not_break_aws(tmp_path, monke
         assert "AWS_ACCESS_KEY_ID" not in os.environ
         return 0
 
-    monkeypatch.setattr(live_cli, "live_main", check)
+    monkeypatch.setattr(live, "main", check)
     assert live_cli.main(["study.yaml"]) == 0
 
 
-def test_dashboard_flag_is_forwarded(tmp_path, monkeypatch):
+def test_dashboard_flag_is_forwarded(tmp_path, monkeypatch, study_file):
     from quorum import live_cli
     monkeypatch.chdir(tmp_path)
     calls = []
-    monkeypatch.setattr(live_cli, "live_main", lambda args: calls.append(args) or 0)
+    monkeypatch.setattr(live, "main", lambda args: calls.append(args) or 0)
     assert live_cli.main(["study.yaml", "--live"]) == 0
     assert calls == [["run", "--config", "study.yaml", "--stage", "pilot", "--live"]]
+
+
+@pytest.fixture
+def study_file(tmp_path):
+    base = Path(__file__).resolve().parents[1] / "configs/e1/e1_llm.yaml"
+    shutil.copyfile(base, tmp_path / "base.yaml")
+    (tmp_path / "study.yaml").write_text("base_config: base.yaml\n")

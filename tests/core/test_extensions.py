@@ -197,13 +197,29 @@ def test_external_cli_discovery_in_fresh_process(external, tmp_path):
 
 def test_framework_has_no_domain_imports():
     paths = list((ROOT / "src/quorum/core").glob("*.py"))
-    paths += [ROOT / "src/quorum" / f for f in ["runner.py", "cli.py", "bootstrap.py"]]
+    paths += [ROOT / "src/quorum" / f for f in ["runner.py", "cli.py", "config_cli.py", "live_cli.py", "bootstrap.py"]]
     for path in paths:
         tree = ast.parse(path.read_text())
         for node in ast.walk(tree):
             names = [node.module or ""] if isinstance(node, ast.ImportFrom) else (
                 [a.name for a in node.names] if isinstance(node, ast.Import) else [])
             assert all(not n.startswith(("quorum.packs", "quorum.experiments")) for n in names), path
+
+
+def test_framework_q_runs_installed_external_pack(external, tmp_path, monkeypatch, capsys):
+    import yaml
+
+    from quorum.cli import main
+    settings = yaml.safe_load((ROOT / "config.yaml").read_text())
+    settings["storage"]["file"]["root"] = str(tmp_path / "store")
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump(settings))
+    (tmp_path / "run.yaml").write_text(yaml.safe_dump(config(steps=3, increment=2).model_dump()))
+    monkeypatch.chdir(tmp_path)
+    assert main(["execute", "run.yaml"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "completed"
+    assert main(["store", "replay", "--run", result["run_id"]]) == 0
+    assert json.loads(capsys.readouterr().out)["replay_verified"]
 
 
 def test_resolution_persists_pack_defaults(external, tmp_path):

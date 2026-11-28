@@ -1,5 +1,9 @@
 # E1 paired development report
 
+> Recorded report retained as evidence, not recomputed by the documentation audit.
+> Interpret its own configuration, source attribution and limitations; current
+> interfaces and verification are indexed in [../README.md](../README.md).
+
 Model execution modes: fake. Fake responses test infrastructure only, not live model susceptibility.
 
 Status: completed; completed 50/50 runs.

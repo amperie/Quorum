@@ -1,7 +1,8 @@
 # Database migrations
 
 The initial migrations create the store metadata and complete run-storage tables,
-constraints and indexes. The default application backend remains files. Database
+constraints and indexes. The storage model defaults to files; Linux setup configures PostgreSQL/MinIO and
+commands prefer its `data/deployment.yaml` when present. Database
 administration uses a separate migration role and explicitly invoked CLI;
 application startup does not migrate automatically. For a native Linux server,
 [the setup script](../docs/linux-setup.md) provisions the database, runs migrations

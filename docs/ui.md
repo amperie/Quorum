@@ -1,5 +1,14 @@
 # Quorum UI design specification
 
+Implemented presentation update (2026-11-28): the current default run view is
+Overview / Timeline & decisions / Technical evidence. Pack metadata owns condition
+labels, metrics, units, scope, event labels and summaries. Raw metrics/configuration
+and downloads are technical disclosures. State, chart data and prompts load on
+request. The run table shows condition, study, seed, status and planned end time.
+Use [UI usage](ui-usage.md), [pack contracts](scenario-presentation.md), and
+[review evidence](ui-design-review.md) for delivered behavior. The broader screen
+and API designs below remain targets wherever not explicitly implemented.
+
 Status: the read-only explorer includes phase 4 synchronized recorded inspection, series and descriptive comparison, plus YAML/.env-configured CLI lifecycle commands; see [implementation evidence](ui-implementation.md) and [startup/usage](ui-usage.md). Saved statistical analyses and execution/fork capabilities remain deferred. The full API catalog below is the target contract, not a claim that every listed route exists. Updated November 27, 2026.
 
 This is the canonical UI design spec. It consolidates the run-explorer discussion and mockup, roadmap R8.3's tree/timeline/inspector/diff, and storage-design section 8's UI-facing requirements. Maintain screens, interaction behavior, and all UI API plans here. The storage design remains authoritative for persistence and lifecycle invariants; historical source exports are retained rather than deleted.
@@ -55,7 +64,7 @@ Provide a searchable, sortable run table with multi-selection for comparison.
 - Distinguish queued, running, completed, failed, cancelled, and incomplete results. Missing outcomes are not zeroes.
 - Open selected runs in the explorer and preserve filters on return.
 
-The current `RunQuery` supports exact filters for experiment/episode IDs, status, arm, config hash, scenario/version, campaign kind, split, and template. Sorting currently supports `created_at`, `name`, and `status`, with an ID tie-breaker. Full-text search and metric sorting require API extensions; do not simulate global search/sort over only the loaded page.
+The current `RunQuery` supports exact filters for experiment/episode IDs, status, arm, config hash, scenario/version, campaign kind, split, and template. Sorting currently supports `created_at`, `name`, and `status`, with an ID tie-breaker. Bounded run-name search is implemented through `DiscoveryQuery`; arbitrary full-text search and metric sorting still require extensions. Do not simulate global search/sort over only the loaded page.
 
 ### 3.2 Branch explorer
 

@@ -45,6 +45,10 @@ class E1Plugin(ScenarioPlugin):
     def validate(self, config: RunConfig) -> object:
         return validate_e1(config)
 
+    def run_study(self, path: Path, *, live: bool = False) -> int:
+        from quorum.experiments.e1.live import main
+        return main(["run", "--config", str(path), "--stage", "pilot", *(["--live"] if live else [])])
+
     def resolve(self, config: RunConfig) -> RunConfig:
         data = config.model_dump()
         data["scenario_params"] = validate_e1(config).model_dump()

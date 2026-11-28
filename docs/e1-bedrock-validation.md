@@ -1,6 +1,12 @@
 # E1 Bedrock validation v1
 
-While AWS verification/quotas are unresolved, use the [OpenRouter validation path](e1-openrouter-validation.md). Bedrock recipes remain available for comparison.
+Current evidence: November 27 access probes succeeded for Nova Micro and GPT-OSS
+20B in `us-west-2`; Haiku agreement access remained unavailable at that check.
+A later Nova run completed its first arm before a source change stopped the study;
+see [live timing](e1-live-performance.md). The required full live gate remains open.
+The dated attempts below retain their original failures, which are not current
+blanket AWS access blockers. [OpenRouter](e1-openrouter-validation.md) remains an
+alternative recipe. Recheck account/model access before a new paid run.
 
 This is the next live integration gate for the framework and synthetic market pack,
 not a new market-realism or detector-efficacy claim. Keep the accepted E1 fixture,

@@ -51,3 +51,19 @@ This is a subset of design section 6, not a claim that all communication now flo
 through spaces. Dynamic membership, hierarchy, retention, runtime edits,
 generative transforms and branching are deferred. See [the implementation
 guide](information-spaces.md) and [phase acceptance](information-spaces-progress.md).
+
+
+## Pack-owned presentation and deferred evidence reads - 2026-11-28
+
+Optional `ScenarioPlugin.presentation/explain/series/series_points` own scientific
+meaning and recorded-state decoding. Generic UI owns navigation, pinned evidence,
+rendering and access; do not add scenario-name dispatch to it. Standard scalar
+projection, richer summary artifacts and explicit series binding are distinct
+recording paths. See [authoring specification](creating-a-pack.md) and
+[complete UI payload contract](scenario-presentation.md).
+
+Default views show interpreted outcomes; raw metrics, files and configuration are
+technical disclosures. State/chart/prompt reads are explicit and paged rendering
+is bounded. PostgreSQL evidence reads filter and page in SQL. Work-volume tests
+do not establish remote production latency; exact replay still requires the
+recorded source/runtime environment. Validation: [UI review](ui-design-review.md).

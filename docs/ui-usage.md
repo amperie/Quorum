@@ -1,5 +1,13 @@
 # Running the Quorum explorer
 
+The explorer selects installed scenario presentation by the recorded experiment's
+scenario and version. Install third-party packs in the **UI server's** environment
+as well as the runner, then restart the server after package changes. Compatible
+packs supply labels, units, outcomes, summaries and chart decoders; other packs
+retain generic evidence access. See the [AI pack guide](creating-a-pack.md) and
+[presentation contract](scenario-presentation.md). Scenario YAML alone cannot
+register new visual components or turn arbitrary exported JSON into a chart.
+
 Use the canonical repository on `main`. Install the web extra (and the PostgreSQL extra when that backend is selected):
 
 ```powershell

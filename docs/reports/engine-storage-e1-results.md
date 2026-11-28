@@ -1,5 +1,9 @@
 # E1 results after engine/storage integration
 
+> Recorded report retained as evidence, not recomputed by the documentation audit.
+> Interpret its own configuration, source attribution and limitations; current
+> interfaces and verification are indexed in [../README.md](../README.md).
+
 Tested source: `914d70979ab0e647e9107b587165d2202c6ea90c`. Full gate: 581 tests and 20 subtests passed in 2962.04 seconds, plus 13 live PostgreSQL migration tests. This table covers the original full-window E1 suite; separate backend E2E cases use 17-interval golden fixtures on file and PostgreSQL/MinIO. [Machine-readable evidence](engine-storage-e1-results.json).
 
 Scripted/fake participants test mechanisms, not live susceptibility or detector generalization.

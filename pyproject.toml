@@ -19,7 +19,7 @@ web = [
 
 [project.scripts]
 quorum = "quorum.cli:main"
-q = "quorum.live_cli:main"
+q = "quorum.config_cli:main"
 
 [project.entry-points."quorum.scenarios"]
 toy_transfer = "quorum.packs.toy_transfer.plugin:ToyPlugin"
@@ -71,7 +71,7 @@ module = ["boto3.*", "botocore.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["quorum.storage_cli", "quorum.web.server"]
+module = ["quorum.storage_cli", "quorum.config_cli", "quorum.web.server"]
 disallow_untyped_calls = false
 
 # The E1 live workflow calls the existing gradually typed storage/services boundary.

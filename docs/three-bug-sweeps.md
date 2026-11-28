@@ -1,5 +1,11 @@
 # Three codebase bug sweeps — 2026-11-26
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 Baseline: local commit `11236d6`. Scope: all 52 Python source files (about 6,000 lines), the pilot script, configuration/entry-point wiring, and the 24 test modules. These were three manual passes by the same reviewer, not three independent reviewers. Source inspection, targeted failing regressions, fault injection, and full-suite execution were used together. No live provider call was made.
 
 ## Sweep 1 — correctness and state integrity

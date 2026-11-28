@@ -85,3 +85,26 @@ The production implementation remains unchanged from `a2841c9`. [Verified E1 res
 After replacing domain-specific runner wiring with installed `ScenarioPlugin` classes, the complete suite passed **455 tests in 2019.91s (33m39s)**. The 43 E2E cases remain included: all 15 full E1 runs and their fresh-process, network-blocked replays passed. Both generated E1 profiles exactly match the previously accepted metrics and paired results. The additional 34 regression cases cover external extension contracts and the corrected generic-experiment import boundary.
 
 Command: `uv run --locked pytest -q tests/core tests/toy tests/market tests/e1 tests/e2e --e2e-output runs/extensions-final-e2e`. Evidence: `runs/extensions-final-tests.log` and `runs/extensions-final-e2e`. See [refactor acceptance and bug sweeps](framework-extension-refactor.md); earlier sections retain their original source/revision attribution.
+
+
+## Current pack-presentation and UI gate
+
+Install web/PostgreSQL extras and browser test dependencies as in
+[UI usage](ui-usage.md), then run the disposable service harness:
+
+```powershell
+.venv/Scripts/python.exe -m tests.run_services --config data/services.yaml tests/test_explorer_storage.py tests/test_explorer_http.py tests/test_inspection.py tests/test_story_api.py tests/test_presentation.py tests/test_story.py tests/test_explorer_browser.py tests/core/test_extensions.py -q
+```
+
+On Linux use `.venv/bin/python`. `data/services.yaml` is a local test-harness
+configuration, not deployment credentials. The harness includes migration checks.
+The clean browser follow-up and exact counts are in [ui-design-review.md](ui-design-review.md).
+Full-window E1 summary tests are included unless explicitly excluded. Keep source
+and dependencies stable during recording/replay tests. Documentation-only edits
+need contract/example/link checks rather than another paid model experiment.
+
+
+The framework config command has focused run/replay, paired-experiment, custom
+pack dispatch, invalid input, environment and launcher checks in
+`tests/test_config_cli.py` and `tests/test_live_cli.py`. Its shared progress display
+is tested in `tests/test_progress.py`. The compatibility alias does not select E1.

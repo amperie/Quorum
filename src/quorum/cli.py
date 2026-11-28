@@ -22,9 +22,9 @@ from quorum.runner import (
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(argv) if argv is not None else sys.argv[1:]
-    if arguments and arguments[0] == "live":
-        from quorum.live_cli import main as live_main
-        return live_main(arguments[1:])
+    if arguments and arguments[0] in {"execute", "live"}:
+        from quorum.config_cli import main as config_main
+        return config_main(arguments[1:])
     if arguments and arguments[0] == "ui":
         from quorum.web.process import main as ui_main
         return ui_main(arguments[1:])
@@ -36,7 +36,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return storage_main(arguments[1:])
     parser = argparse.ArgumentParser(prog="quorum")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("live", help="Run a complete live E1 study: quorum live CONFIG")
+    sub.add_parser("execute", help="Run a scenario or study from one config: quorum execute CONFIG")
+    sub.add_parser("live", help="Compatibility alias for execute")
     sub.add_parser("store", help="Run, replay and report through the configured storage API")
     sub.add_parser("serve", help="Serve the read-only explorer (requires the web extra)")
     sub.add_parser("ui", help="Start, inspect or stop the UI server using deployment YAML and .env")

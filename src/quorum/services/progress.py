@@ -42,7 +42,7 @@ class Dashboard(logging.Handler):
             height = max(1, self.console.size.height - 7)
             lines = list(self.lines)[-height:]
         # Text treats model/run identifiers as literal text, never terminal markup.
-        return Group(Panel(header, title="Quorum · live E1", border_style="cyan"),
+        return Group(Panel(header, title="Quorum", border_style="cyan"),
                      Text("\n".join(lines), overflow="ellipsis", no_wrap=True))
 
 

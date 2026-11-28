@@ -1,5 +1,11 @@
 # Framework and scenario API
 
+For AI implementation agents, [creating-a-pack.md](creating-a-pack.md) is the
+complete required/optional interface and recording specification.
+[scenario-presentation.md](scenario-presentation.md) defines metadata, outcome
+payloads, scientific comparisons and chart decoding. Shared UI code owns no
+scenario-specific scientific interpretation.
+
 The dependency direction is CLI/runner -> core protocols, with packs and experiments importing core. Core imports no market or E1 code. E1 wraps the market; the market imports no E1 code.
 
 ScenarioProtocol defines initialize, initial_schedule, view_for, validate, transition, assert_invariants, metrics and serialize_state. initialize returns a registered immutable Record; initial_schedule returns ScheduledRequest records. transition returns TransitionResult(next_state, events, scheduled_requests). The engine owns IDs/time/actor authentication, validates consequences, journals the candidate and publishes it atomically. Domain failures can commit an explicit diagnostic and stop via failure_reason.

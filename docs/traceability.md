@@ -66,3 +66,17 @@ Separate [end-to-end suites](end-to-end-tests.md) verify the framework (21 cases
 | N6: snapshot resume/branching | Deferred conditional extension | Concrete recovery/continuation use case; complete state, exact restore, lineage and sibling isolation |
 
 These entries do not expand the original acceptance gate retroactively, claim implementations that do not exist, or initiate live spending. Additional venues, complex orders, derivatives, scenario packs and advanced monitors remain need-driven roadmap work.
+
+
+## Current extension and UI additions - 2026-11-28
+
+| Capability | Implementation | Verification/reference |
+|---|---|---|
+| Versioned pack-owned interpretation | core/presentation.py; plugin hooks; services/story.py; pack presentation modules | tests/test_presentation.py, tests/test_story_api.py; scenario-presentation.md |
+| Pack-owned snapshot series | services/inspection.py delegates to plugin decoders | tests/test_inspection.py; market and E1 nested-state coverage |
+| Interpretable default views and bounded interactions | run-detail.js, story.js, inspection.js | 28 clean browser cases on file and PostgreSQL/MinIO; ui-design-review.md |
+| SQL evidence paging and scalar boundary checks | storage/postgres_explorer.py, postgres_minio.py | tests/test_explorer_storage.py; returned row bounds and pinned cutoffs |
+| AI pack-authoring handoff | creating-a-pack.md, scenario-presentation.md | documentation-review.md; required/optional contract and recording matrix |
+
+These additions do not close M10/M11's full live-provider gate or implement
+checkpoint execution resume, arbitrary dashboard renderers or saved statistics.

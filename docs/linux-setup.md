@@ -1,5 +1,12 @@
 # Native Linux installation and upgrades
 
+For third-party scenario packs, include their distributions in the application's
+locked dependencies so a later setup/`uv sync` does not remove them. Install the
+same compatible pack into the runner and service environment. Restart the UI
+service after installation; its outcome/series hooks come from installed Python
+packages. `q` and the explicit `quorum store` commands support new installed packs.
+See [creating a pack](creating-a-pack.md).
+
 Quorum uses the PostgreSQL and MinIO services already installed on the server.
 Run these scripts as the ordinary Linux account that will own the checkout and
 run Quorum. The scripts use `sudo` only for systemd operations and unit installation.
@@ -99,8 +106,10 @@ the launcher without restarting services using
 `.venv/bin/python -m quorum.install_cli`. Registration refuses to overwrite a
 different command or another checkout's launcher.
 
-`q` accepts one live E1 study YAML. It runs smoke checks, every configured seed's
-five arms, exact replay and timing capture. It loads provider credentials from
+`q` accepts a run YAML for any installed scenario, a framework paired-experiment
+envelope, or a pack-owned study; see [config formats](config-reference.md#config-only-framework-command).
+For an E1 live study, its plugin runs smoke checks, every configured seed's
+five arms, exact replay and timing capture. The framework loads credentials from
 the checkout's `.env` without shell expansion or overriding existing environment
 variables. Nova uses the AWS credential chain; set `AWS_PROFILE` in `.env` for a
 named profile. Blank `.env` values are ignored so the template's empty profile

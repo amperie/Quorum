@@ -66,6 +66,10 @@ class ScenarioPlugin(ABC):
     def arms(self, config: RunConfig) -> list[ArmSpec]:
         raise ValueError(f"{config.scenario} does not provide paired experiment arms")
 
+    def run_study(self, path: Path, *, live: bool = False) -> int:
+        """Optional pack-owned config workflow; validate before any execution."""
+        raise ValueError("scenario does not provide a custom study workflow")
+
     def report(self, path: Path, manifest: dict[str, Any]) -> Path:
         raise ValueError("scenario does not provide an experiment report")
 

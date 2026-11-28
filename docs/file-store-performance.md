@@ -1,5 +1,11 @@
 # File-store performance repair — 2026-11-27
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 ## Diagnosis
 
 Both interrupted E1 attempts were writing to the same store. A profile of opening

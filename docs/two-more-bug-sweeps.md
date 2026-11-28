@@ -1,5 +1,11 @@
 # Two additional bug sweeps
 
+> Historical implementation/review evidence: results and limitations below belong
+> to their stated revision and phase. For current behavior and later fixes, use
+> [the documentation index](README.md), [UI review](ui-design-review.md), and
+> [raw-recording acceptance](raw-recording.md). Retained test counts are not a new
+> validation claim for the current checkout.
+
 Baseline: local commit `63c1bb8`. These are two distinct passes by the same reviewer, following the earlier three sweeps.
 
 ## Sweep 1 — timing and lifecycle interactions
