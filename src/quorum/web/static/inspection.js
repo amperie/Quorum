@@ -1,8 +1,40 @@
 "use strict";
 (() => {
   const {state, $, node, api, post, query, failure, limit} = window.quorum;
-  const pretty = value => JSON.stringify(value, null, 2);
-  function details(title, value) { const box = node("details"); box.append(node("summary", title), node("pre", pretty(value))); return box; }
+  // Never stringify a whole snapshot: render only an opened collection's current page.
+  function details(title, value, depth = 0) {
+    const box = node("details"), content = node("div", undefined, "json-tree");
+    box.append(node("summary", title), content);
+    box.addEventListener("toggle", event => {
+      if (event.target !== box) return;
+      content.replaceChildren();
+      if (!box.open) return;
+      if (value === null || typeof value !== "object") {
+        const text = typeof value === "string" ? value : String(value);
+        content.append(node("pre", text.slice(0, 1000)));
+        if (text.length > 1000) content.append(node("p", `Preview: 1,000 of ${text.length.toLocaleString()} characters. Download the recorded artifact for the full value.`, "muted"));
+        return;
+      }
+      if (depth >= 20) { content.append(node("p", "Preview depth limit reached. Download the recorded artifact to inspect deeper fields.", "muted")); return; }
+      const array = Array.isArray(value), keys = array ? null : Object.keys(value), count = array ? value.length : keys.length;
+      let offset = 0;
+      const draw = () => {
+        content.replaceChildren(node("p", `${array ? "Array" : "Object"} · ${count.toLocaleString()} entries${count ? ` · showing ${offset + 1}–${Math.min(offset + 50, count)}` : ""}`, "muted"));
+        for (let i = offset; i < Math.min(offset + 50, count); i++) {
+          const key = array ? i : keys[i], child = value[key], name = String(key).slice(0, 200);
+          const kind = child === null ? "null" : Array.isArray(child) ? `Array (${child.length.toLocaleString()})` : typeof child;
+          content.append(details(`${name} · ${kind}`, child, depth + 1));
+        }
+        if (count > 50) {
+          const previous = button("Previous 50 entries", () => {offset -= 50; draw();}); previous.disabled = offset === 0;
+          const next = button("Next 50 entries", () => {offset += 50; draw();}); next.disabled = offset + 50 >= count;
+          content.append(previous, next);
+        }
+      };
+      draw();
+    });
+    return box;
+  }
   function label(text, input) { const box = node("label", text); box.append(input); return box; }
   function input(name, value = "") { const control = node("input"); control.setAttribute("aria-label", name); control.value = value; return control; }
   function button(text, action) { const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(action).catch(failure); return b; }

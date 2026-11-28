@@ -56,6 +56,20 @@ Enter a simulation time, use the slider, click an event, or activate a chart poi
 
 Choose researcher state or a recorded agent/monitor perspective and supply its subject ID. The inspector shows the actual observation time. Existing runs contain initial/final world snapshots and decision-time agent views; unavailable intermediate snapshots or monitor views remain explicitly unavailable. Recorded model calls show status, usage and prompt/response evidence. They never call a provider.
 
+Recorded state and other structured inspection details use an on-demand tree.
+Expand a field to inspect it; arrays and objects show 50 entries per page, and
+closing a branch releases its rendered children. Strings preview at most 1,000
+characters and nesting previews stop at 20 levels. These are display limits only:
+use the artifact downloads for the complete recorded data. The viewer no longer
+pretty-prints an entire snapshot into the page. Network response and server-side
+inspection limits still apply; this change bounds browser rendering, not snapshot
+storage or response size.
+
+Large-state browser regression coverage uses 10,000 records and a 500,000-character
+field, checks bounded DOM size, paging, collapse cleanup, safe literal text,
+remaining control responsiveness and mobile layout. All 10 browser cases passed
+on file and PostgreSQL/MinIO, along with 13 migration integration checks.
+
 Charts use registered, source-backed series: bound metric-series v1 artifacts and recorded market price/volume samples. Sampling reports original/returned counts; selecting a plotted point fetches its exact original value. A chart is not automatically the primary horizon-averaged outcome. Scalars remain full-run outcomes while inspecting earlier times.
 
 Refresh after a read-view conflict; the explorer does not combine panels from different store revisions. Large comparisons reject work beyond `storage.query.max_event_range`; inspect a narrower API time range instead of interpreting a partial first-divergence result. Large downloads obey the configured byte budget. File and remote reads prioritize consistency and can take several seconds; no large-store performance claim is made.

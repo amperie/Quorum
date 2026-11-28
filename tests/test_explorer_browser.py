@@ -57,6 +57,49 @@ def login(page):
     expect(page.locator("#runs tr")).to_have_count(2)
 
 
+def test_large_recorded_state_is_lazy_and_paged(browser_app):
+    page, manifest, errors = browser_app
+
+    def large_state(route):
+        response = route.fetch()
+        body = response.json()
+        for row in body["data"]:
+            row.update(availability="available", state={
+                "history": [{"value": i, "payload": "x" * 100} for i in range(10000)],
+                "long_text": "<img src=x onerror=window.injected=true>" + "x" * 500000,
+            })
+        route.fulfill(response=response, json=body)
+
+    page.route("**/inspection", large_state)
+    login(page)
+    page.evaluate("() => window.quorum.openRun(window.quorum.state.runs.find(r => r.name === 'seed0-control').id)")
+    state = page.locator("details").filter(has=page.get_by_text("Recorded state / view", exact=True))
+    expect(state.locator(":scope > .json-tree")).to_be_empty()
+    state.locator(":scope > summary").click()
+    history = state.locator("details").filter(has=page.get_by_text("history · Array (10,000)", exact=True))
+    history.locator(":scope > summary").click()
+    expect(history).to_contain_text("showing 1–50")
+    assert history.locator("details").count() == 50
+    history.get_by_role("button", name="Next 50 entries", exact=True).click()
+    expect(history).to_contain_text("showing 51–100")
+    assert history.locator("details").count() == 50
+    history.get_by_role("button", name="Previous 50 entries", exact=True).click()
+    expect(history).to_contain_text("showing 1–50")
+    text = state.locator("details").filter(has=page.get_by_text("long_text · string", exact=True))
+    text.locator(":scope > summary").click()
+    assert len(text.locator("pre").inner_text()) == 1000
+    expect(text).to_contain_text("Download the recorded artifact")
+    assert page.evaluate("window.injected") is None
+    assert state.locator("*").count() < 250
+    # The rest of the UI stays usable after opening a large snapshot.
+    page.get_by_label("Selected simulation time in microseconds", exact=True).fill("0")
+    state.locator(":scope > summary").click()
+    expect(state.locator(":scope > .json-tree")).to_be_empty()
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert errors == []
+
+
 def test_real_engine_browser_discovery_details_and_download(browser_app, request):
     page, manifest, errors = browser_app
     login(page)
