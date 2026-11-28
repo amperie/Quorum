@@ -1,8 +1,8 @@
 from quorum.storage.models import ArtifactSpec, CommitBatch, Episode, Event, Experiment, Owner, Run
 
 
-def seed(backend, **run_options):
-    experiment = Experiment(name="test", scenario="toy")
+def seed(backend, *, experiment_scenario="toy", **run_options):
+    experiment = Experiment(name="test", scenario=experiment_scenario)
     episode = Episode(experiment_id=experiment.id, episode_key="episode", seed="1")
     run = Run(experiment_id=experiment.id, episode_id=episode.id, **run_options)
     backend.create_experiment(experiment, key="experiment")

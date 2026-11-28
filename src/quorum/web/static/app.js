@@ -2,26 +2,46 @@
 const $ = id => document.getElementById(id);
 const state = {token: "", context: null, experiment: "", cursor: null, experimentsCursor: null, runs: [], selected: new Set(), active: null, view: null, listEpoch: 0, detailEpoch: 0, pages: {}};
 const node = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = String(text); if (cls) n.className = cls; return n; };
+const timeValue = value => {const n = BigInt(value), fraction = String(n % 1000000n).padStart(6,"0").replace(/0+$/,""); return `${n / 1000000n}${fraction ? "." + fraction : ""}`;};
+const seconds = value => timeValue(value) + " s";
+const timeMicros = value => {if (!/^\d+(\.\d{1,6})?$/.test(value)) throw new Error("Enter nonnegative seconds with at most six decimal places."); const [whole, fraction=""] = value.split("."); return BigInt(whole)*1000000n + BigInt(fraction.padEnd(6,"0"));};
 function notice(message = "") { $("notice").textContent = message; $("notice").hidden = !message; }
 function failure(error) { notice(error.message); if (error.status === 409) { state.view = null; $("detail").hidden = true; $("comparison").hidden = true; $("story").hidden = true; } }
 function query(values) { const params = new URLSearchParams(); for (const [key, value] of Object.entries(values)) { if (value === null || value === undefined || value === "") continue; if (Array.isArray(value)) value.forEach(v => params.append(key, v)); else params.set(key, typeof value === "object" ? JSON.stringify(value) : String(value)); } return params.toString(); }
-async function api(path, options = {}) {
-  const response = await fetch("/api/v1" + path, {...options, headers: {Authorization: "Bearer " + state.token, ...(options.body ? {"Content-Type": "application/json"} : {}), ...options.headers}});
+const inFlight = new Map();
+function api(path, options = {}) {
+  const headers = {Authorization: "Bearer " + state.token, ...(options.body ? {"Content-Type": "application/json"} : {}), ...options.headers};
+  const shared = !options.signal && (!options.method || options.method === "GET" || ["/read-views", "/experiment-summary", "/inspection", "/comparisons/diff"].includes(path));
+  const key = JSON.stringify([path, options.method || "GET", options.body, headers, Boolean(options.binary)]);
+  if (shared && inFlight.has(key)) return inFlight.get(key);
+  const pending = request().finally(() => {if (shared) inFlight.delete(key);});
+  if (shared) inFlight.set(key, pending);
+  return pending;
+  async function request() {
+  const response = await fetch("/api/v1" + path, {...options, headers});
   if (!response.ok) { const body = await response.json().catch(() => ({})); const error = new Error(body.error?.message || `Request failed (${response.status})`); error.status = response.status; throw error; }
   return options.binary ? response.blob() : response.json();
+  }
 }
 const limit = () => Math.min(100, state.context.limits.max_page_size);
 const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(body)});
 function selection() { $("selection-count").textContent = state.selected.size; $("compare").disabled = state.selected.size !== 2 || !window.compareRuns; }
+let experimentsEpoch = 0;
 async function loadExperiments(append = false) {
+  const epoch = ++experimentsEpoch;
   const result = await api("/experiments?" + query({limit: limit(), cursor: append ? state.experimentsCursor : null, descending: true}));
+  if (epoch !== experimentsEpoch) return;
   if (!append) $("experiments").replaceChildren();
-  for (const experiment of result.data) { const button = node("button", experiment.name); button.title = experiment.id; button.dataset.id = experiment.id; button.append(node("small", experiment.scenario + " · v" + experiment.version)); button.onclick = () => {state.experiment = experiment.id; $("scope-label").textContent = experiment.name; document.querySelectorAll(".experiment-list button").forEach(b => b.classList.toggle("active", b === button)); $("all-runs").classList.remove("active"); loadRuns().catch(failure);}; $("experiments").append(button); }
+  for (const experiment of result.data) { const button = node("button", experiment.name); button.title = experiment.id; button.dataset.id = experiment.id; button.classList.toggle("active", state.experiment === experiment.id); button.append(node("small", experiment.scenario)); button.onclick = () => {state.experiment = experiment.id; $("scope-label").textContent = experiment.name; document.querySelectorAll(".experiment-list button").forEach(b => b.classList.toggle("active", b === button)); $("all-runs").classList.remove("active"); loadRuns().catch(failure);}; $("experiments").append(button); }
   state.experimentsCursor = result.page.next_cursor; $("more-experiments").hidden = !state.experimentsCursor;
 }
 async function loadRuns(append = false) {
   const epoch = ++state.listEpoch;
-  window.dispatchEvent(new Event("quorum:runs-loading"));
+  if (!append) {
+    ++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;
+    state.runs = []; state.selected.clear(); $("runs").replaceChildren(); selection();
+    window.dispatchEvent(new Event("quorum:runs-loading"));
+  }
   notice(); $("run-count").textContent = "Loading runs…";
   const filters = {}; if (state.experiment) filters.experiment_id = state.experiment; if ($("status").value) filters.status = $("status").value; if ($("scenario").value.trim()) filters.scenario = $("scenario").value.trim();
   for (const key of ["arm", "split", "campaign_kind", "template_id", "config_hash"]) {const value = $("filter-" + key)?.value.trim(); if (value) filters[key] = value;}
@@ -31,42 +51,41 @@ async function loadRuns(append = false) {
   state.runs.push(...result.data); state.cursor = result.page.next_cursor;
   for (const run of result.data) {
     const tr = node("tr"), checkCell = node("td"), check = node("input"); check.type = "checkbox"; check.setAttribute("aria-label", "Select " + run.name); check.onchange = () => {if (check.checked) state.selected.add(run.id); else state.selected.delete(run.id); selection();}; checkCell.append(check); tr.append(checkCell);
-    const title = node("td"), open = node("button", run.name || run.id.slice(0, 8)); open.onclick = () => openRun(run.id).catch(failure); title.append(open, node("small", run.id.slice(0, 8))); tr.append(title, node("td", run.scenario), node("td", run.arm));
-    const episode = node("td", run.episode_key || run.episode_id.slice(0, 8)); episode.append(node("small", "Seed " + run.continuation_seed)); tr.append(episode);
-    const status = node("td"); status.append(node("span", run.status, "badge " + run.status)); tr.append(status, node("td", run.last_commit_seq)); $("runs").append(tr);
+    const title = node("td"), open = node("button", run.condition_label || run.name || "Recorded run"); open.dataset.runName = run.name; open.title = run.condition_description || run.name; open.onclick = () => openRun(run.id).catch(failure); title.append(open); tr.append(title, node("td", run.experiment_name || "Recorded study"), node("td", run.continuation_seed));
+    const status = node("td"); status.append(node("span", run.status, "badge " + run.status)); tr.append(status, node("td", seconds(run.horizon))); $("runs").append(tr);
   }
   $("empty").hidden = state.runs.length !== 0; $("run-count").textContent = `${state.runs.length} runs loaded${state.cursor ? " · more available" : ""}`; $("more-runs").hidden = !state.cursor;
-  window.dispatchEvent(new Event("quorum:runs-loaded"));
+  state.listRevision = result.meta.revision;
+  if (!append) window.dispatchEvent(new Event("quorum:runs-loaded"));
 }
 function fact(label, value) { const n = node("div", undefined, "fact"); n.append(node("small", label), node("span", value ?? "Unavailable")); return n; }
 async function openRun(id, pinnedView = null, selectedEvent = null) {
   const epoch = ++state.detailEpoch; state.active = id; state.view = null; $("detail").hidden = true; $("comparison").hidden = true; notice("Loading recorded evidence…");
   const captured = pinnedView ? {data: pinnedView} : await post("/read-views", {run_ids: [id]}); if (epoch !== state.detailEpoch) return;
-  const view = captured.data, params = query({view});
-  const [run, metrics, artifacts, lineage] = await Promise.all([api(`/runs/${id}?${params}`), api(`/runs/${id}/metrics?${query({view, limit: limit()})}`), api(`/runs/${id}/artifacts?${query({view, limit: limit()})}`), api(`/runs/${id}/lineage?${params}`)]);
+  const view = captured.data;
+  const explanation = await post("/experiment-summary", {run_ids:[id], view});
+  const run = {data: explanation.data.runs.find(r => r.id === id)};
   if (epoch !== state.detailEpoch) return;
-  state.view = view; state.pages = {metrics: metrics.page.next_cursor, artifacts: artifacts.page.next_cursor};
+  state.view = view; state.pages = {}; state.metricDefinitions = new Map();
   $("run-title").textContent = run.data.name || "Run details"; $("run-identity").textContent = id;
-  $("run-facts").replaceChildren(fact("Status", run.data.status), fact("Arm", run.data.arm), fact("Seed", run.data.continuation_seed), fact("Committed boundary", run.data.last_commit_seq), fact("Horizon · μs", run.data.horizon));
+  $("run-facts").replaceChildren(fact("Status", run.data.status), fact("Seed", run.data.continuation_seed), fact("Planned end time", seconds(run.data.horizon)));
   $("metrics").replaceChildren(); $("artifacts").replaceChildren(); $("lineage").replaceChildren(); $("inspection-mount").replaceChildren();
-  await renderMetrics(metrics.data, epoch); if (epoch !== state.detailEpoch) return;
-  renderArtifacts(artifacts.data); renderLineage(lineage); updateMore(); $("detail").hidden = false; notice();
-  if (window.mountInspection) {
-    const jump = await window.mountInspection(run.data, view, epoch);
-    if (jump && selectedEvent && epoch === state.detailEpoch) await jump(selectedEvent.sim_time_us, selectedEvent);
-  }
+  updateMore(); $("detail").hidden = false; notice();
+  await window.mountRunDetail(run.data, view, epoch, selectedEvent, explanation);
+  if (epoch === state.detailEpoch) {$("detail").tabIndex = -1; $("detail").focus({preventScroll:true}); $("detail").scrollIntoView({block:"start"});}
 }
 async function renderMetrics(rows, epoch) {
-  const ids = [...new Set(rows.map(m => m.definition_id))];
+  const lookup = state.metricDefinitions;
+  const ids = [...new Set(rows.map(m => m.definition_id))].filter(id => !lookup.has(id));
   const definitions = ids.length ? (await api("/metric-definitions?" + query({ids}))).data : [];
   if (epoch !== state.detailEpoch) return;
-  const lookup = new Map(definitions.map(d => [d.id, d]));
+  definitions.forEach(d => lookup.set(d.id, d));
   if (!rows.length && !$("metrics").children.length) $("metrics").append(node("p", "No recorded metrics at this boundary.", "muted"));
   for (const metric of rows) {
     const row = node("div", undefined, "metric-row"), label = node("span", metric.metric_key), definition = lookup.get(metric.definition_id);
     label.append(node("small", `${definition?.units || "Units unavailable"} · ${definition?.direction || "neutral"} · commit ${metric.source_commit_seq}`)); row.append(label);
     if (metric.missing_reason) { const value = node("span", "Unavailable"); value.title = metric.missing_reason; row.append(value); }
-    else if (typeof metric.value_json === "object") { const details = node("details"); details.append(node("summary", "View result"), node("pre", JSON.stringify(metric.value_json, null, 2))); row.append(details); }
+    else if (typeof metric.value_json === "object") row.append(window.quorum.evidenceDetails("View result", metric.value_json));
     else row.append(node("strong", metric.value_json));
     $("metrics").append(row);
   }
@@ -80,17 +99,19 @@ function renderLineage(result) {
   for (const edge of result.data) { const row = node("div", undefined, "lineage-row"), parent = node("button", "Parent " + edge.parent_run_id.slice(0, 8)); parent.onclick = () => openRun(edge.parent_run_id).catch(failure); row.append(parent, node("p", "Inherited through commit " + edge.inherited_through_seq)); $("lineage").append(row); }
   if (result.page.has_more || result.meta.unexpanded_edges) $("lineage").append(node("p", "Additional ancestors are available by opening the last parent.", "muted"));
 }
-function updateMore() { for (const kind of ["metrics", "artifacts"]) $("more-" + kind).hidden = !state.pages[kind]; }
-async function moreEvidence(kind) { const epoch = state.detailEpoch, button = $("more-" + kind); button.disabled = true; try { const result = await api(`/runs/${state.active}/${kind}?${query({view: state.view, limit: limit(), cursor: state.pages[kind]})}`); if (epoch !== state.detailEpoch) return; state.pages[kind] = result.page.next_cursor; if (kind === "metrics") await renderMetrics(result.data, epoch); else renderArtifacts(result.data); updateMore(); } finally { button.disabled = false; } }
+function updateMore() { for (const kind of ["metrics", "artifacts"]) {$("more-" + kind).hidden = !state.pages[kind]; $("first-" + kind).disabled = !state.evidencePaged?.[kind];} }
+async function moreEvidence(kind, first = false) { const epoch = state.detailEpoch, button = $("more-" + kind); button.disabled = true; try { const result = await api(`/runs/${state.active}/${kind}?${query({view: state.view, limit: state.pageLimits[kind], cursor: first ? null : state.pages[kind]})}`); if (epoch !== state.detailEpoch) return; state.pages[kind] = result.page.next_cursor; state.evidencePaged[kind] = !first; $(kind).replaceChildren(); if (kind === "metrics") await renderMetrics(result.data, epoch); else renderArtifacts(result.data); updateMore(); } finally { button.disabled = false; } }
 $("login-form").onsubmit = async event => {event.preventDefault(); $("login-error").textContent = ""; state.token = $("token").value; try {state.context = (await api("/context")).data; $("token").value = ""; $("store-id").textContent = state.context.store_id; $("login").hidden = true; $("workspace").hidden = false; await Promise.all([loadExperiments(), loadRuns()]);} catch(error) {if ($("workspace").hidden) $("login-error").textContent = error.message; else failure(error);} };
 $("filters").onsubmit = event => {event.preventDefault(); loadRuns().catch(failure);};
 $("more-runs").onclick = () => loadRuns(true).catch(failure);
 $("more-experiments").onclick = () => loadExperiments(true).catch(failure);
 $("more-metrics").onclick = () => moreEvidence("metrics").catch(failure);
 $("more-artifacts").onclick = () => moreEvidence("artifacts").catch(failure);
+$("first-metrics").onclick = () => moreEvidence("metrics", true).catch(failure);
+$("first-artifacts").onclick = () => moreEvidence("artifacts", true).catch(failure);
 $("all-runs").onclick = () => {state.experiment = ""; $("scope-label").textContent = "Browse recorded runs across your experiments."; $("all-runs").classList.add("active"); document.querySelectorAll(".experiment-list button").forEach(b => b.classList.remove("active")); loadRuns().catch(failure);};
-$("refresh").onclick = async () => {++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true; await Promise.all([loadExperiments(), loadRuns()]).catch(failure);};
+$("refresh").onclick = async () => {++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true; window.dispatchEvent(new Event("quorum:refresh")); await Promise.all([loadExperiments(), loadRuns()]).catch(failure);};
 $("logout").onclick = () => {state.token = ""; location.reload();};
 $("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;};
 $("compare").onclick = () => window.compareRuns?.([...state.selected]).catch(failure);
-window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection};
+window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros};

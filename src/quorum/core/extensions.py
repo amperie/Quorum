@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from quorum.core.engine import Engine
     from quorum.core.experiments import ArmSpec
     from quorum.core.models import ModelCallRecord
+    from quorum.core.presentation import MetricDescription, ScenarioPresentation
 
 
 class RunExecutor(Protocol):
@@ -45,6 +46,22 @@ class ScenarioPlugin(ABC):
 
     def artifacts(self, engine: "Engine") -> dict[str, str]:
         return {}
+
+    def presentation(self) -> ScenarioPresentation | None:
+        """Describe recorded data; never construct an engine or call a provider."""
+        return None
+
+    def explain(self, records: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Pure optional interpretation of the presentation's recorded artifact."""
+        return None
+
+    def series(self, config: dict[str, Any]) -> list[MetricDescription]:
+        """Declare snapshot-backed series using configuration only, without I/O."""
+        return []
+
+    def series_points(self, snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
+        """Decode a declared series from recorded state; never rerun the scenario."""
+        return None
 
     def arms(self, config: RunConfig) -> list[ArmSpec]:
         raise ValueError(f"{config.scenario} does not provide paired experiment arms")

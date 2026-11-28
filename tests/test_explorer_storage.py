@@ -81,6 +81,84 @@ def test_view_and_event_commit_boundaries(explorer_store):
         store.query_evidence(query)
 
 
+def test_remote_view_and_model_checks_do_not_load_event_or_commit_payloads(remote_backend, monkeypatch):
+    from quorum.storage.models import ModelCall
+    from quorum.storage.sql_table import SQLTable
+
+    store = remote_backend
+    _, _, run = seed(store)
+    prompt = artifact(store, run, "prompt")
+    response = artifact(store, run, "response")
+    call = ModelCall(run_id=run.id, actor_id="actor", decision_index=0, purpose="decision", request_hash="hash",
+                     provider="fake", model_version="1", status="success", request_artifact_id=prompt.id,
+                     response_artifact_id=response.id)
+    store.record_model_call(call, key="model")
+    commit(store, run, model_call_ids=[call.id])
+    commit(store, run, 2)
+    read_rows, getitem = store._read_rows, SQLTable.__getitem__
+
+    def bounded_rows(state, table):
+        assert table not in {"events", "model_calls", "commit_model_calls"}
+        return read_rows(state, table)
+
+    def no_commit_payload(table, key):
+        assert table.name.as_string() != '"run_commits"'
+        return getitem(table, key)
+
+    monkeypatch.setattr(store, "_read_rows", bounded_rows)
+    monkeypatch.setattr(SQLTable, "__getitem__", no_commit_payload)
+    view = store.capture_read_view(ViewRequest(run_ids=[run.id]))
+    assert view.runs[run.id].event_seq == 2
+    assert store.get_view_runs(view)[0]["id"] == run.id
+    query = EvidenceQuery(kind="models", run_id=run.id, view=view)
+    assert store.query_evidence(query).items[0]["committed"] is True
+    assert not store.query_evidence(query.model_copy(update={"through_commit_seq": 0})).items
+    altered = deepcopy(view)
+    altered.runs[run.id].event_seq = 0
+    with pytest.raises(Conflict):
+        store.get_view_runs(altered)
+    store.config.query.max_scan_records = 1
+    with pytest.raises(InvalidQuery, match="scan budget"):
+        store.get_view_runs(view)
+
+
+def test_remote_evidence_pages_fetch_only_page_payloads(remote_backend, monkeypatch):
+    import psycopg
+    store = remote_backend
+    _, _, run = seed(store)
+    for seq in range(1, 9):
+        commit(store, run, seq, record_json={"large": "x" * 20000})
+    view = store.capture_read_view(ViewRequest(run_ids=[run.id]))
+    fetched = []
+    execute = psycopg.Connection.execute
+
+    class MeasuredCursor:
+        def __init__(self, cursor):
+            self.cursor = cursor
+
+        def fetchall(self):
+            rows = self.cursor.fetchall()
+            fetched.append(len(rows))
+            return rows
+
+    def measured(conn, statement, *args, **kwargs):
+        result = execute(conn, statement, *args, **kwargs)
+        text = statement.as_string(conn) if hasattr(statement, "as_string") else str(statement)
+        return MeasuredCursor(result) if text.startswith("SELECT t.data,") else result
+
+    monkeypatch.setattr(psycopg.Connection, "execute", measured)
+    query = EvidenceQuery(kind="commits", run_id=run.id, view=view, limit=2, descending=True, start_us=2, end_us=7)
+    values = []
+    while True:
+        page = store.query_evidence(query)
+        values.extend(row["seq"] for row in page.items)
+        if not page.next_cursor:
+            break
+        query = query.model_copy(update={"cursor": page.next_cursor})
+    assert values == [7, 6, 5, 4, 3, 2]
+    assert fetched == [3, 3, 2]  # Page plus one lookahead, never all eight large records.
+
+
 def test_artifact_scope_and_byte_budget(explorer_store):
     store = explorer_store
     experiment, episode, run = seed(store)

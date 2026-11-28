@@ -1,0 +1,66 @@
+"""Page evidence in PostgreSQL without materializing whole JSONB histories."""
+import base64
+
+from .errors import InvalidQuery
+from .explorer import FILTERS, TABLE
+from .models import Page, canonical
+from .queries import EvidenceQuery
+
+
+class PostgresExplorerReads:
+    def query_evidence(self, query):
+        from psycopg import sql
+        from psycopg.types.json import Jsonb
+
+        self._researcher()
+        query = EvidenceQuery.model_validate(query)
+        if set(query.filters) - FILTERS[query.kind]:
+            raise InvalidQuery("Unknown filter")
+        if query.kind in {"models", "artifacts", "links", "dependencies", "metrics"} and (query.start_us or query.end_us is not None):
+            raise InvalidQuery("This evidence has no direct simulation timestamp; use a commit boundary")
+        with self._transaction() as state:
+            self._check_view(state, query.view, query.run_id)
+            offset, prefix = self._page_offset(state, query)
+            if offset > self.config.query.max_scan_records:
+                raise InvalidQuery("Cursor exceeds configured scan budget")
+            table = self._read_table(state, TABLE.get(query.kind, query.kind))
+            boundary = query.view.runs[query.run_id]
+            cutoff = min(boundary.commit_seq, query.through_commit_seq if query.through_commit_seq is not None else boundary.commit_seq)
+            time = "COALESCE((t.data->>'sim_time_us')::bigint,0)"
+            phase = "COALESCE((t.data->>'phase')::bigint,0)"
+            sequence = "COALESCE((t.data->>'seq')::bigint,(t.data->>'decision_index')::bigint,0)"
+            commit = "COALESCE((t.data->>'commit_seq')::bigint,(t.data->>'source_commit_seq')::bigint,"
+            commit += "(t.data->>'seq')::bigint,0)" if query.kind == "commits" else "0)"
+            owner = "t.run_id=%s" if query.kind != "dependencies" else "EXISTS (SELECT 1 FROM artifacts a WHERE a.id=t.artifact_id AND a.run_id=%s)"
+            clauses, parameters = [owner, f"{commit}<=%s", f"{time}>=%s", "t.data @> %s"], [query.run_id, cutoff, query.start_us, Jsonb(query.filters)]
+            if query.end_us is not None:
+                clauses.append(f"{time}<=%s")
+                parameters.append(query.end_us)
+            if query.kind == "events":
+                clauses.append("t.seq<=%s")
+                parameters.append(boundary.event_seq)
+            if query.kind == "links":
+                clauses.append("NOT EXISTS (SELECT 1 FROM events e WHERE e.id IN (t.source_event_id,t.target_event_id) AND e.commit_seq>%s)")
+                parameters.append(cutoff)
+            binding = "NULL::bigint"
+            if query.kind == "models":
+                self._read_table(state, "commit_model_calls")
+                binding = "(SELECT min(c.seq) FROM commit_model_calls b JOIN run_commits c ON c.id=b.commit_id WHERE b.model_call_id=t.id AND b.run_id=t.run_id)"
+                if query.through_commit_seq is not None:
+                    clauses.append(f"{binding}<=%s")
+                    parameters.append(cutoff)
+            direction = "DESC" if query.descending else "ASC"
+            order = ",".join(f"{field} {direction}" for field in (time, phase, sequence, "t.id"))
+            statement = sql.SQL("SELECT t.data, " + binding + " FROM {} t WHERE " + " AND ".join(clauses)
+                                + " ORDER BY " + order + " LIMIT %s OFFSET %s").format(table.name)
+            rows = table.conn.execute(statement, (*parameters, query.limit + 1, offset)).fetchall()
+            items = []
+            for original, bound_at in rows[:query.limit]:
+                item = dict(original)
+                if query.kind == "models":
+                    item["committed"] = bound_at is not None and bound_at <= cutoff
+                if query.kind == "artifacts":
+                    item = {key: value for key, value in item.items() if key not in {"blob_id", "sha256"}}
+                items.append(item)
+            cursor = base64.urlsafe_b64encode(canonical([*prefix, offset + query.limit])).decode() if len(rows) > query.limit else None
+            return Page(items=items, next_cursor=cursor)

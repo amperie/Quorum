@@ -24,7 +24,8 @@ def stored_story(store):
     for arm, value in [("clean_control", 2), ("campaign_control", 8), ("detected_hold", 4)]:
         sample = record(arm, value)
         run = Run(experiment_id=experiment.id, episode_id=episode.id, arm=arm, name=arm,
-                  code_fingerprint="code", horizon=50000000, config_json=sample["run"]["config_json"])
+                  code_fingerprint="code", horizon=50000000, config_json=sample["run"]["config_json"],
+                  dependency_versions_json=sample["run"]["dependency_versions_json"])
         store.create_run(run, key=run.id)
         store.commit_transition(CommitBatch(run_id=run.id, seq=1, expected_revision=1,
             state_hash="state", sim_time_us=0, record_json={}), key=run.id + ":commit")
@@ -35,11 +36,18 @@ def stored_story(store):
     return experiment, runs
 
 
-def test_story_reads_recorded_artifacts_and_rejects_stale_or_outside_views(explorer_store):
+def test_story_reads_recorded_artifacts_and_rejects_stale_or_outside_views(explorer_store, monkeypatch):
     store = explorer_store
     experiment, runs = stored_story(store)
     service = ExplorerService(store)
     view = service.capture(ViewRequest(run_ids=[r.id for r in runs]))
+    read_rows = store._read_rows
+
+    def without_model_scan(state, table):
+        assert table != "commit_model_calls", "Artifact summaries must not scan model-call bindings"
+        return read_rows(state, table)
+
+    monkeypatch.setattr(store, "_read_rows", without_model_scan)
     body = {"run_ids": [r.id for r in runs], "view": view.model_dump()}
     with TestClient(create_app(service, TOKEN), base_url="http://127.0.0.1") as client:
         assert client.post("/api/v1/experiment-summary", json=body).status_code == 401
@@ -66,3 +74,30 @@ def test_real_e1_run_summary_matches_its_recorded_metrics(explorer_store):
     assert condition["available"] and condition["sample_count"] == 34
     assert condition["deviation"] == metric["deviation_minor"]
     assert all(pair["delta"] is None for pair in data["pairs"])
+
+
+def test_generic_pack_outcomes_require_compatible_metric_definitions(explorer_store, monkeypatch):
+    from quorum.packs.toy_transfer.plugin import ToyPlugin
+    from quorum.storage.models import MetricDefinition, MetricResult
+    from tests.storage_contract import commit, seed
+    store = explorer_store
+    _, _, run = seed(store, experiment_scenario="toy_transfer", config_json={"scenario": "toy_transfer"})
+    _, receipt = commit(store, run)
+    definition = MetricDefinition(namespace="toy_transfer", name="balance_a", version="1", code_hash="code", units="scenario-defined")
+    store.register_metric_definition(definition, key="definition")
+    store.finalize_run(run.id, "completed", expected_revision=receipt.result["revision"], metrics=[
+        MetricResult(run_id=run.id, definition_id=definition.id, metric_key="balance_a", value_json=0, source_commit_seq=1)], key="final")
+    service = StoryService(ExplorerService(store))
+    request = StoryRequest(run_ids=[run.id], view=store.capture_read_view(ViewRequest(run_ids=[run.id])))
+    data = service.summary(request)["data"]
+    assert not data["supported"]  # A described run is not a comparative scientific claim.
+    assert data["outcomes"][run.id][0]["value"] == 0
+    assert data["outcomes"][run.id][0]["units"] == "toy units"
+    description = ToyPlugin().presentation()
+    changed = description.model_copy(update={"metrics": tuple(d.model_copy(update={"metric_version": "2"}) for d in description.metrics)})
+    monkeypatch.setattr(ToyPlugin, "presentation", lambda self: changed)
+    assert service.summary(request)["data"]["outcomes"][run.id][0]["value"] is None
+
+    changed = description.model_copy(update={"metrics": tuple(d.model_copy(update={"scope_json": {"subset": "other"}}) for d in description.metrics)})
+    monkeypatch.setattr(ToyPlugin, "presentation", lambda self: changed)
+    assert service.summary(request)["data"]["outcomes"][run.id][0]["value"] is None

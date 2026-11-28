@@ -9,11 +9,12 @@ from pathlib import Path
 from .common import TABLES, TransactionalBackend, empty_state, require
 from .errors import Conflict, IntegrityError, InvalidQuery, NotFound, Unavailable
 from .models import EventQuery, Page, RunQuery, canonical, digest
+from .postgres_explorer import PostgresExplorerReads
 from .raw_store import RawRecordingStore
 from .sql_table import SQLTable
 
 
-class PostgresMinioStorageBackend(RawRecordingStore, TransactionalBackend):
+class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, TransactionalBackend):
     def open(self):
         import boto3
         from botocore.config import Config
@@ -109,6 +110,19 @@ class PostgresMinioStorageBackend(RawRecordingStore, TransactionalBackend):
 
     def _key(self, blob):
         return self.config.postgres_minio.minio.prefix + blob["object_key"]
+
+    def _read_table(self, state, name):
+        table = state[name]
+        if len(table) > self.config.query.max_scan_records:
+            raise InvalidQuery("Read exceeds configured scan budget")
+        return table
+
+    def _event_high(self, state, ids):
+        table = self._read_table(state, "events")
+        high = dict.fromkeys(ids, 0)
+        rows = table.conn.execute("SELECT run_id, max(seq) FROM events WHERE run_id=ANY(%s::uuid[]) GROUP BY run_id", (list(ids),))
+        high.update((str(run_id), seq) for run_id, seq in rows)
+        return high
 
     def _find_operation(self, state, key):
         return state["operations"].find_match({"key": key})

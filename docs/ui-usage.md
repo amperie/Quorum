@@ -50,7 +50,31 @@ research runs. Errors/timeouts are not confirmation that the server stopped.
 
 ## Inspecting results
 
-Select an experiment in the sidebar, then select a paired episode/seed. The
+Opening a run now starts with **Overview**: its condition, execution status,
+planned simulation end time in seconds, and explained outcomes declared by its
+scenario pack. Fields without a declared interpretation are not promoted to
+headline cards. A completed run and a scientifically eligible measurement are
+different: unavailable outcomes keep their reasons.
+
+**Timeline & decisions** loads recorded events. Choose an event or **Inspect time**
+to read the available state/agent view at that boundary. **Show recorded charts** loads the chart menu; selecting a series reads its source. Checkpoints
+and model prompts/responses also load on request. Merely opening a run or timeline
+does not fetch hidden snapshots, chart samples or model prompts.
+
+**Technical evidence** contains raw metrics, full configuration/provenance,
+downloadable files and parentage. File/metric/event pages replace the displayed
+page instead of accumulating an unbounded DOM. Use the first-page control to
+return. Identical concurrent requests share work, and completed run tabs reuse
+their pinned results. Refresh captures a new view; stale server reads still fail
+closed. Changing the run-list scope closes the previous run's details.
+
+Scientific labels, units, condition definitions, comparisons and snapshot-series
+decoders come from [scenario presentation hooks](scenario-presentation.md).
+The shared UI contains no E1 condition names, reference-price assumptions or
+market snapshot decoders. Packs without compatible metadata keep generic evidence
+access without guessed scientific narrative.
+
+Select an experiment in the sidebar, then select an episode/seed. The
 experiment panel has three views:
 
 - **Results explained** computes descriptive E1 comparisons from recorded
@@ -89,7 +113,7 @@ or a control for creating/resuming branches.
 
 Filter runs globally, open one run, or select the baseline first and treatment second and choose **Compare selected**. Swap the baseline explicitly if needed. Full-run metric differences are descriptive; incompatible versions, horizons or provenance suppress numeric differences.
 
-Enter a simulation time, use the slider, click an event, or activate a chart point with Enter/Space. Events pin the exact source commit as well as time/phase; shared time updates both comparison lanes. Filter and page timelines by actor/type/space. Inherited history retains source run IDs and stops at the ancestor checkpoint cutoff.
+Enter a simulation time in seconds (up to six decimal places), use the slider, click an event, or activate a chart point with Enter/Space. Events pin the exact source commit as well as time/phase; shared time updates both comparison lanes. Filter and page timelines by actor/type/space. Inherited history retains source run IDs and stops at the ancestor checkpoint cutoff.
 
 Choose researcher state or a recorded agent/monitor perspective and supply its subject ID. The inspector shows the actual observation time. Existing runs contain initial/final world snapshots and decision-time agent views; unavailable intermediate snapshots or monitor views remain explicitly unavailable. Recorded model calls show status, usage and prompt/response evidence. They never call a provider.
 
@@ -112,3 +136,9 @@ Charts use registered, source-backed series: bound metric-series v1 artifacts an
 Refresh after a read-view conflict; the explorer does not combine panels from different store revisions. Large comparisons reject work beyond `storage.query.max_event_range`; inspect a narrower API time range instead of interpreting a partial first-divergence result. Large downloads obey the configured byte budget. File and remote reads prioritize consistency and can take several seconds; no large-store performance claim is made.
 
 Checkpoint metadata and lineage can be inspected. Executable forks/resume, saved statistical analyses and data lifecycle mutations remain deferred. Missing memory, unknown cost and absent recordings are never invented.
+
+The default run list uses pack-defined condition names when available. The planned
+end time is a simulation endpoint, not necessarily elapsed duration. Exact run IDs
+and configuration remain in Technical evidence. Comparisons lead with recorded
+event/observation/action/snapshot differences; raw numeric tables are under
+Technical comparison evidence. State inspection is explicitly requested.

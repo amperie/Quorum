@@ -168,9 +168,10 @@ def test_identical_events_unmatched_suffix_and_incompatible_runs(explorer_store)
         inspector.diff(request)
 
 
-def test_registered_market_samples_are_source_backed(explorer_store):
+def test_registered_market_samples_are_source_backed(explorer_store, monkeypatch):
     store = explorer_store
-    _, _, run = seed(store)
+    _, _, run = seed(store, experiment_scenario="market", config_json={"scenario": "market",
+        "scenario_params": {"instruments": [{"symbol": "ABC", "currency": "USD"}]}})
     commit(store, run)
     sample = {"type": "quorum.packs.market.types.PriceSample", "version": 1,
               "fields": {"time_us": 1, "symbol": "ABC", "price": 105, "volume": 3}}
@@ -180,7 +181,9 @@ def test_registered_market_samples_are_source_backed(explorer_store):
     store.record_state(StateRecord(run_id=run.id, commit_seq=1, sim_time_us=1,
                                    kind="engine_snapshot", artifact_id=output.id), key="state")
     inspector, view = service(store, [run.id])
-    assert inspector.descriptors(run.id, view)["data"]["series"][0]["key"] == "market.price:ABC"
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "read_view_artifact", lambda *args: pytest.fail("Chart menu must not load snapshots"))
+        assert inspector.descriptors(run.id, view)["data"]["series"][0]["key"] == "market.price:ABC"
     result = inspector.series(run.id, view, "market.price:ABC", exact=True)["data"]
     assert result["points"] == [{"time_us": 1, "value": 105}]
     assert result["metric"]["artifact_id"] == output.id

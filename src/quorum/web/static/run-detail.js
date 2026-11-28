@@ -1,0 +1,79 @@
+"use strict";
+(() => {
+  const {state, $, node, api, post, query, failure, limit, renderMetrics, renderArtifacts, renderLineage, updateMore} = window.quorum;
+  const format = value => typeof value === "number" ? value.toLocaleString(undefined, {maximumFractionDigits: 6}) : String(value);
+  const card = (title, value, explanation) => {const box=node("section",undefined,"run-outcome");box.append(node("h3",title),node("strong",value),node("p",explanation,"muted"));return box;};
+  window.mountRunDetail = async (run, view, epoch, selectedEvent, initialExplanation = null) => {
+    const current = () => state.detailEpoch === epoch && state.view === view;
+    $("run-title").textContent = "Recorded run";
+    $("run-identity").textContent = "";
+    $("run-description").textContent = "Inspect recorded outcomes, then explore the events and evidence behind them.";
+    const panes = [$("run-overview"), $("inspection-mount"), $("run-technical")], pending = new Map();
+    let metrics = null, jump = null;
+    let explanation = null;
+    const explain = () => explanation ||= (initialExplanation ? Promise.resolve(initialExplanation) : post("/experiment-summary", {run_ids:[run.id], view})).then(response => {
+      if (current()) {
+        const description = response.data.presentation, condition = description?.conditions.find(c => c.key === run.arm);
+        $("run-title").textContent = condition?.label || run.name || "Recorded run";
+        $("run-description").textContent = condition?.description || description?.question || "Inspect recorded outcomes and evidence for this run.";
+      }
+      return response;
+    }).catch(error => {explanation = null; throw error;});
+    panes.forEach(p => p.hidden = true); $("run-tabs").replaceChildren();
+    $("run-overview").replaceChildren(); $("run-provenance").replaceChildren();
+    const readMetrics = () => {
+      if (!metrics) metrics = api(`/runs/${run.id}/metrics?${query({view, limit: Math.min(50,limit())})}`).catch(error => {metrics = null; throw error;});
+      return metrics;
+    };
+    const loaders = [async () => {
+      const root = panes[0]; root.replaceChildren(node("p", "Loading recorded outcomes…", "muted"));
+      const response = await explain(); if (!current()) return;
+      const data = response.data;
+      root.replaceChildren(node("h3", "What this run tells us"), node("p", run.status === "completed" ? "This run completed. These results describe this run. Use the experiment view for comparisons supported by the scenario." : `This run is ${run.status}. Available evidence may be partial.`));
+      if (data.execution_modes?.length) root.append(node("p", "Recorded execution: " + data.execution_modes.join(", "), "muted"));
+      if (data.execution_modes?.some(mode => mode !== "live") && data.execution_note) root.append(node("p", data.execution_note, "muted"));
+      const outcomes = node("div", undefined, "run-outcomes"); root.append(outcomes);
+      for (const outcome of data.outcomes?.[run.id] || []) {
+        const box = card(outcome.label, outcome.value === null ? "Unavailable" : format(outcome.value) + " " + outcome.units,
+          outcome.value === null ? outcome.reason || "Recorded value unavailable." : outcome.description);
+        box.append(node("p", outcome.scope, "muted"));
+        if (outcome.artifact_id || outcome.metric_id) box.append(node("small", "Source: recorded " + (outcome.artifact_id ? "metrics artifact" : "metric") + " · inspect under Technical evidence"));
+        outcomes.append(box);
+      }
+      if (!outcomes.children.length) root.append(node("p", "No interpreted outcomes are declared for this scenario/version. Recorded data remain available under Technical evidence.", "muted"));
+      root.append(node("p", "Next: open Timeline & decisions to see what happened, or Technical evidence for raw results, provenance and downloads.", "run-next"));
+    }, async () => {
+      const response = await explain(); if (!current()) return;
+      jump = await window.mountInspection(run, view, epoch, false, response.data.presentation?.event_labels || {});
+    }, async () => {
+      $("run-provenance").replaceChildren(node("p", "Loading technical evidence…", "muted"));
+      const [results, artifacts, lineage] = await Promise.all([readMetrics(), api(`/runs/${run.id}/artifacts?${query({view,limit:Math.min(20,limit())})}`), api(`/runs/${run.id}/lineage?${query({view})}`)]);
+      if (!current()) return;
+      state.pages = {metrics:results.page.next_cursor, artifacts:artifacts.page.next_cursor};
+      state.evidencePaged = {};
+      state.pageLimits = {metrics: Math.min(50,limit()), artifacts: Math.min(20,limit())};
+      $("run-provenance").replaceChildren(window.quorum.evidenceDetails("Run ID, configuration and provenance", run));
+      $("metrics").replaceChildren(); $("artifacts").replaceChildren(); $("lineage").replaceChildren();
+      await renderMetrics(results.data, epoch); if (!current()) return;
+      renderArtifacts(artifacts.data); renderLineage(lineage); updateMore();
+    }];
+    async function show(index) {
+      if (!current()) return;
+      panes.forEach((p,i) => p.hidden = i !== index);
+      [...$("run-tabs").children].forEach((b,i) => {b.classList.toggle("active", i === index); b.setAttribute("aria-pressed", String(i === index));});
+      if (!pending.has(index)) pending.set(index, loaders[index]().catch(error => {
+        pending.delete(index);
+        if (current()) {
+          const message = node("p", `Could not load this view: ${error.message}. Select its tab to retry.`, "missing");
+          panes[index].prepend(message); failure(error);
+        }
+      }));
+      await pending.get(index);
+    }
+    for (const [i,title] of ["Overview", "Timeline & decisions", "Technical evidence"].entries()) {
+      const b = node("button", title); b.type="button";b.onclick=()=>show(i);$("run-tabs").append(b);
+    }
+    await show(selectedEvent ? 1 : 0);
+    if (selectedEvent && current() && jump) await jump(selectedEvent.sim_time_us, selectedEvent);
+  };
+})();

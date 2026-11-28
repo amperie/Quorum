@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from quorum.services.presentation import presentation_for
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import Conflict, NotFound
 from quorum.storage.queries import (
@@ -28,6 +29,16 @@ class ExplorerService:
     def discover(self, query: DiscoveryQuery) -> dict[str, Any]:
         before = self.storage.get_public_context()
         page = self.storage.discover(DiscoveryQuery.model_validate(query))
+        if query.kind == "runs":
+            descriptions = {}
+            for row in page.items:
+                key = (row["scenario"], row["scenario_version"])
+                if key not in descriptions:
+                    _, descriptions[key] = presentation_for(row, [])
+                description = descriptions[key]
+                condition = next((c for c in description.conditions if c.key == row["arm"]), None) if description and row["config_json"].get("scenario") == row["scenario"] else None
+                row["condition_label"] = condition.label if condition else row["name"] or "Unnamed run"
+                row["condition_description"] = condition.description if condition else ""
         meta = self.metadata()
         if before["revision"] != meta["revision"]:
             raise Conflict("Discovery changed; refresh")

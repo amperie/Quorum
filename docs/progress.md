@@ -510,3 +510,23 @@ and reran all affected tests: 6 passed across file and PostgreSQL/MinIO. All 13
 migration checks passed. Additional mobile checks and visual review passed; Ruff
 and mypy (99 files) passed. See docs/interpretable-ui-progress.md for exact gates,
 commands and limitations, and docs/ui-usage.md for use.
+
+
+## 2026-11-28: Pack-owned interpretation and bounded explorer reads
+
+Completed four design iterations and staged UI/performance changes. Run overview
+now explains pack-defined outcomes; raw metrics/configuration/files are behind
+Technical evidence. Timelines and charts load explicitly, with exact seconds
+controls. E1 interpretation and market series decoding live in their scenario
+packs; existing plugins retain optional backwards-compatible hooks.
+
+PostgreSQL evidence reads page/filter in SQL; boundary checks avoid payload scans.
+Browser reads share concurrent work and reuse pinned tabs/metric definitions.
+Two bug sweeps per implementation stage, two performance sweeps and final semantic
+and interaction reviews are documented in docs/ui-design-review.md.
+
+Validation: Stage 3 110 passed; broad final gate 149 passed with two stale browser
+locators subsequently corrected; clean final browser gate 28 passed across both
+backends. All 13 migration checks passed per integration gate. Real scripted E1
+recordings, external-plugin compatibility, desktop/mobile screenshots, Ruff and
+mypy (104 files) passed. No paid provider run or actual z440 latency measurement.

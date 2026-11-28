@@ -220,7 +220,7 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return FileResponse(assets / "index.html", media_type="text/html")
 
     @app.get("/assets/{name}", include_in_schema=False)
-    def asset(name: Literal["app.js", "inspection.js", "story.js", "story-timeline.js", "app.css"]) -> FileResponse:
+    def asset(name: Literal["app.js", "inspection.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
         return FileResponse(assets / name, media_type="text/javascript" if name.endswith(".js") else "text/css")
 
     return app

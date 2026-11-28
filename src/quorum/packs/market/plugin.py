@@ -11,6 +11,7 @@ from quorum.core.models import (
     ModelCallRecord,
     ModelGateway,
 )
+from quorum.core.presentation import MetricDescription, ScenarioPresentation
 from quorum.core.recording import durable_json
 from quorum.packs.market import scenario as market
 from quorum.packs.market.agents import FundamentalOptions, MarketDecision, MarketPolicy, options
@@ -138,6 +139,24 @@ def sensitivity_config(config: RunConfig, output: Path, run_config: RunExecutor)
 
 
 class MarketPlugin(ScenarioPlugin):
+    def series(self, config: dict[str, Any]) -> list[MetricDescription]:
+        from quorum.packs.market.presentation import series
+        return series(config)
+
+    def series_points(self, snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
+        from quorum.packs.market.presentation import series_points
+        return series_points(snapshot, key)
+
+    def presentation(self) -> ScenarioPresentation:
+        from quorum.core.presentation import MetricDescription, ScenarioPresentation
+        return ScenarioPresentation(title="How did this market evolve?",
+            question="Inspect recorded market activity and prices; no benchmark or treatment effect is assumed.",
+            metrics=tuple(MetricDescription(key=key, label=label, units=units, scope="Full run", description=description)
+                          for key, label, units, description in [
+                ("sample_count", "Recorded market samples", "samples", "Number of recorded price/volume samples."),
+                ("traded_volume", "Traded volume", "shares", "Total quantity executed across the run."),
+                ("no_trade_samples", "Samples without trades", "samples", "Samples with zero trading volume.")]),
+            event_labels={"market.order": "Order outcome", "market.trade": "Trade", "market.sampled": "Market sample"})
     def validate(self, config: RunConfig) -> object:
         return validate_scenario(config)
 

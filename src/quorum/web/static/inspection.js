@@ -1,6 +1,7 @@
 "use strict";
 (() => {
-  const {state, $, node, api, post, query, failure, limit} = window.quorum;
+  const {state, $, node, api, post, query, failure, limit, timeValue, timeMicros} = window.quorum;
+  window.quorum.eventLabels = {"core.publish":"Information published", "core.delivered":"Information delivered", "core.delivery_skipped":"Delivery skipped", "core.decided":"Agent decision", "core.held":"Hold outcome", "core.observed":"Observer decision"};
   // Never stringify a whole snapshot: render only an opened collection's current page.
   function details(title, value, depth = 0) {
     const box = node("details"), content = node("div", undefined, "json-tree");
@@ -38,42 +39,53 @@
   function label(text, input) { const box = node("label", text); box.append(input); return box; }
   function input(name, value = "") { const control = node("input"); control.setAttribute("aria-label", name); control.value = value; return control; }
   function button(text, action) { const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(action).catch(failure); return b; }
-  const validTime = value => /^(0|[1-9][0-9]*)$/.test(value);
   function select(name, options) { const s = node("select"); s.setAttribute("aria-label", name); for (const [value, text] of options) { const o = node("option", text); o.value = value; s.append(o); } return s; }
 
-  async function mount(mount, runs, view, epoch) {
+  async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}) {
     const current = () => state.detailEpoch === epoch && state.view === view;
     let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
-    const horizon = time, clock = input("Selected simulation time in microseconds", String(time)); clock.inputMode = "numeric";
+    const horizon = time, clock = input("Selected simulation time in seconds", timeValue(time)); clock.inputMode = "decimal";
     const scrub = input("Simulation time scrubber"); scrub.type = "range"; scrub.min = "0"; scrub.max = "1000"; scrub.value = "1000";
     const perspective = select("Recorded perspective", [["researcher", "Researcher-only world state"], ["agent", "Recorded agent view"], ["monitor", "Recorded monitor view"]]);
     const subject = input("Recorded subject ID"); subject.placeholder = "Agent / monitor ID";
+    const subjects = node("datalist"); subjects.id = "recorded-subjects-" + epoch; subject.setAttribute("list", subjects.id);
+    for (const id of new Set(runs.flatMap(r => (r.config_json?.actors || []).map(a => a.actor_id)))) if (id) {const option = node("option"); option.value = id; subjects.append(option);}
     const controls = node("div", undefined, "inspection-controls"), boundary = node("p", "", "muted");
     const panels = node("div", undefined, "inspection-lanes"), chartBox = node("section", undefined, "chart-box"), chart = node("div"), chartInfo = node("p", "", "muted");
     const seriesSelect = select("Chart series", [["", "Choose a recorded series"]]);
-    chartBox.append(node("h3", "Recorded metric series"), seriesSelect, chartInfo, chart);
-    controls.append(label("Simulation time · μs", clock), label("Time scrubber", scrub), label("Perspective", perspective), label("Subject", subject), button("Inspect time", () => inspect()));
-    mount.replaceChildren(node("h3", "Synchronized evidence"), node("p", "Snapshots retain their recorded time. Missing intermediate state is not reconstructed. Final outcome cards above remain full-run results.", "muted"), details("Run configuration and provenance", runs), controls, boundary, chartBox, panels);
+    const showCharts = button("Show recorded charts", async () => {
+      showCharts.disabled = true;
+      try {await loadSeries(); if (current()) showCharts.hidden = true;}
+      finally {showCharts.disabled = false;}
+    });
+    seriesSelect.hidden = true;
+    chartBox.append(node("h3", "Recorded series"), showCharts, seriesSelect, chartInfo, chart);
+    controls.append(label("Simulation time · seconds", clock), label("Time scrubber", scrub), label("What to inspect", perspective), label("Subject", subject), subjects, button("Inspect time", () => inspect()));
+    mount.replaceChildren(node("h3", "Follow the recorded sequence"), node("p", "Choose an event below to inspect what was recorded at that moment. To see an agent’s recorded input, choose Agent view and enter its ID. This shows evidence, not inferred reasoning. Snapshots retain their actual observation time.", "muted"), controls, boundary, chartBox, panels);
     const lanes = runs.map((run, index) => {
       const lane = node("section", undefined, "inspection-lane"), status = node("p", "Loading…", "muted"), snapshot = node("div"), models = node("div"), eventDetail = node("div"), events = node("div", undefined, "event-list");
-      lane.append(node("h3", `${runs.length > 1 ? (index ? "Treatment · " : "Baseline · ") : ""}${run.name || run.id}`), status, snapshot, node("h3", "Recorded model calls"), models, node("h3", "Event timeline"));
+      if (runs.length > 1) lane.append(node("h3", `${index ? "Treatment" : "Baseline"} · ${run.name || run.id}`));
+      lane.append(node("h3", "Events and decisions"), node("p", "Events are ordered by simulation time. Select one to see its recorded fields and the available state or agent view.", "muted"));
       const actor = input("Timeline actor " + run.id), type = input("Timeline type " + run.id), space = input("Timeline space " + run.id), filters = node("div", undefined, "timeline-filters");
       actor.placeholder = "Actor"; type.placeholder = "Event type"; space.placeholder = "Space";
       let cursor = null, timelineEpoch = 0;
-      const more = button("More events", () => load(true));
+      const more = button("Next event page", () => load(true)), first = button("First event page", () => load());
+      first.disabled = true;
       const load = async (append = false) => {
         const generation = ++timelineEpoch; more.disabled = true;
         if (!append) events.replaceChildren(node("p", "Loading recorded timeline…", "muted"));
         try {
           const chosen = {}; if (actor.value) chosen.actor_id = actor.value; if (type.value) chosen.type = type.value; if (space.value) chosen.space_id = space.value;
-          const result = await api(`/runs/${run.id}/timeline?${query({view, filters: chosen, limit: limit(), cursor: append ? cursor : null})}`);
+          const result = await api(`/runs/${run.id}/timeline?${query({view, filters: chosen, limit: Math.min(50,limit()), cursor: append ? cursor : null})}`);
           if (!current() || generation !== timelineEpoch) return;
-          if (!append) events.replaceChildren();
+          events.replaceChildren();
           cursor = result.page.next_cursor;
+          first.disabled = !append;
           for (const event of result.data) {
-            const b = button(`${event.sim_time_us} μs · phase ${event.phase} · #${event.seq} · ${event.type}${event.actor_id ? " · " + event.actor_id : ""}${event.inherited ? " · inherited" : ""}`, async () => {
+            const names = {...window.quorum.eventLabels, ...eventLabels};
+            const b = button(`${window.quorum.seconds(event.sim_time_us)} · ${names[event.type] || event.type}${event.actor_id ? " · " + event.actor_id : ""}${event.inherited ? " · inherited" : ""}`, async () => {
               const chosen = ++selectionEpoch; ++inspectionEpoch;
-              clock.value = event.sim_time_us; phase = event.phase; through = {[event.source_run_id]: event.commit_seq};
+              clock.value = timeValue(event.sim_time_us); phase = event.phase; through = {[event.source_run_id]: event.commit_seq};
               const selected = await api(`/runs/${event.source_run_id}/events/${event.id}?${query({view})}`);
               if (!current() || chosen !== selectionEpoch) return;
               eventDetail.replaceChildren(details("Recorded event · " + event.id, selected.data)); eventDetail.firstChild.open = true;
@@ -86,6 +98,7 @@
         } finally { if (generation === timelineEpoch) more.disabled = false; }
       };
       filters.append(label("Actor", actor), label("Type", type), label("Space", space), button("Filter timeline", () => load()));
+      const filterBox = node("details"); filterBox.append(node("summary", "Filter events by actor, type or information space"), filters);
       const checkpoints = node("div"), checkpointMore = button("More checkpoints", () => loadCheckpoints(true));
       let checkpointCursor = null;
       async function loadCheckpoints(append = false) {
@@ -99,16 +112,20 @@
           checkpointCursor = response.page.next_cursor; checkpointMore.hidden = !checkpointCursor;
         } finally {checkpointMore.disabled = false;}
       }
-      lane.append(filters, events, more, eventDetail, node("h3", "Checkpoints"), checkpoints, checkpointMore, node("p", "Fork execution unavailable: checkpoint restoration is not implemented.", "muted")); panels.append(lane);
+      const checkpointBox = node("details"); checkpointBox.append(node("summary", "Recorded checkpoints"), checkpoints, checkpointMore, node("p", "Checkpoint restoration is not implemented.", "muted"));
+      let checkpointsLoaded = false;
+      checkpointBox.ontoggle = () => {if (checkpointBox.open && !checkpointsLoaded) {checkpointsLoaded = true; loadCheckpoints().catch(error => {checkpointsLoaded = false; failure(error);});}};
+      status.textContent = "Select an event or choose Inspect time to load recorded state and model calls.";
+      lane.append(filterBox, events, more, first, eventDetail, node("h3", "Evidence at the selected time"), status, snapshot, models, checkpointBox); panels.append(lane);
       return {run, status, snapshot, models, load, loadCheckpoints};
     });
     async function inspect(keepBoundary = false) {
       if (!current()) return;
-      if (!validTime(clock.value)) throw new Error("Enter simulation time as a nonnegative integer in microseconds.");
-      const generation = ++inspectionEpoch; time = BigInt(clock.value);
+      const selectedTime = timeMicros(clock.value);
+      const generation = ++inspectionEpoch; time = selectedTime;
       if (!keepBoundary) {++selectionEpoch; phase = null; through = {};}
       scrub.value = horizon ? String(time > horizon ? 1000n : time * 1000n / horizon) : "0";
-      boundary.textContent = `Selected ${time} μs${phase === null ? " · end of timestamp" : " · phase " + phase + " · exact source commit"}`;
+      boundary.textContent = `Selected ${window.quorum.seconds(time)} (${time} μs)${phase === null ? " · end of timestamp" : " · phase " + phase + " · exact source commit"}`;
       markChart();
       mount.querySelectorAll(".event-list button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.time === String(time) && (phase === null || b.dataset.phase === String(phase)) && (!through[b.dataset.source] || b.dataset.commit === String(through[b.dataset.source])))));
       for (const lane of lanes) lane.status.textContent = "Loading selected boundary…";
@@ -118,24 +135,27 @@
         const lane = lanes[index], observed = row.observation;
         lane.status.textContent = `${row.perspective === "researcher" ? "Researcher-only evidence" : "Recorded " + row.perspective + " input"} · ${row.boundary ? "commit " + row.boundary.seq : "no committed boundary"} · ${observed ? "observed at " + observed.sim_time_us + " μs" : "observation unavailable"}`;
         lane.snapshot.replaceChildren(row.availability === "available" ? details("Recorded state / view", row.state) : node("p", row.reason, "missing"));
-        lane.models.replaceChildren();
+        lane.models.replaceChildren(node("h3", "Model calls at this boundary"));
         if (!row.models.length) lane.models.append(node("p", "No model calls bound to this boundary and perspective.", "muted"));
         for (const call of row.models) {
           const d = details(`${call.actor_id} · ${call.purpose} · ${call.status} · attempt ${call.attempt}`, call);
           for (const [field, title] of [["request_artifact_id", "Read recorded prompt"], ["response_artifact_id", "Read recorded response"]]) {
             if (!call[field]) {d.append(node("p", title + ": unavailable", "muted")); continue;}
-            d.append(button(title, async () => {
+            const read = button(title, async () => {
+              read.disabled = true;
+              try {
               const blob = await api(`/artifacts/${call[field]}/content?${query({view})}`, {binary: true});
               const text = await blob.text();
-              if (current() && generation === inspectionEpoch) {const p = node("pre", text); d.append(p);}
-            }));
+              if (current() && generation === inspectionEpoch) {d.append(details(title, text)); read.hidden = true;}
+              } finally {read.disabled = false;}
+            }); d.append(read);
           }
           lane.models.append(d);
         }
       });
     }
     clock.onchange = () => inspect().catch(failure);
-    scrub.onchange = () => {clock.value = String(horizon * BigInt(scrub.value) / 1000n); inspect().catch(failure);};
+    scrub.onchange = () => {clock.value = timeValue(horizon * BigInt(scrub.value) / 1000n); inspect().catch(failure);};
     perspective.onchange = () => {if (perspective.value === "researcher" || subject.value) inspect().catch(failure);};
     subject.onchange = () => {if (perspective.value !== "researcher") inspect().catch(failure);};
     function markChart() {
@@ -170,29 +190,33 @@
             const exact = await api(`/runs/${runs[index].id}/metric-series?${query({view, metric_key: key, start_us: point.time_us, end_us: point.time_us, points: 2, exact: true})}`);
             if (!current() || generation !== chartEpoch) return;
             chartInfo.textContent = `${runs[index].name} · exact ${point.time_us} μs: ${exact.data.points[0]?.value ?? "unavailable"} ${result.definition.units}`;
-            clock.value = point.time_us; await inspect();
+            clock.value = timeValue(point.time_us); await inspect();
           };
           dot.onclick = () => pick().catch(failure); dot.onkeydown = event => {if (["Enter", " "].includes(event.key)) {event.preventDefault(); pick().catch(failure);}}; svg.append(dot);
         }
       });
-      chart.append(svg, node("p", `${minT}–${maxT} μs · ${minY}–${maxY} ${available[0].definition.units} · Blue: baseline; orange: treatment.`, "muted"));
+      chart.append(svg, node("p", `${minT}–${maxT} μs · ${minY}–${maxY} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."}`, "muted"));
       markChart();
       chartInfo.textContent = available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");
     }
     seriesSelect.onchange = () => draw().catch(failure);
-    const descriptors = await Promise.all(runs.map(r => api(`/runs/${r.id}/views?${query({view})}`)));
-    if (!current()) return;
-    const keys = new Map(descriptors.flatMap(d => d.data.series).map(s => [s.key, s.label]));
-    for (const [key, text] of keys) {const o = node("option", text); o.value = key; seriesSelect.append(o);}
-    if (!keys.size) chartInfo.textContent = "No recorded series for these runs. Scalar metrics remain available above.";
-    await Promise.all([inspect(), ...lanes.map(l => l.load()), ...lanes.map(l => l.loadCheckpoints())]);
+    async function loadSeries() {
+      chartInfo.textContent = "Reading recorded series…";
+      const descriptors = await Promise.all(runs.map(r => api(`/runs/${r.id}/views?${query({view})}`)));
+      if (!current()) return;
+      const keys = new Map(descriptors.flatMap(d => d.data.series).map(s => [s.key, s.label]));
+      for (const [key, text] of keys) {const o = node("option", text); o.value = key; seriesSelect.append(o);}
+      seriesSelect.hidden = false;
+      chartInfo.textContent = keys.size ? "Choose a recorded series. A chart is not the horizon-averaged primary outcome." : "No recorded series for these runs.";
+    }
+    await Promise.all([...(initialInspect ? [inspect()] : []), ...lanes.map(l => l.load())]);
     return async (value, event = null) => {
-      clock.value = String(value);
+      clock.value = timeValue(value);
       if (event) {phase = event.phase; through = {[event.source_run_id]: event.commit_seq};}
       await inspect(Boolean(event));
     };
   }
-  window.mountInspection = (run, view, epoch) => mount($("inspection-mount"), [run], view, epoch);
+  window.mountInspection = (run, view, epoch, initialInspect = true, eventLabels = {}) => mount($("inspection-mount"), [run], view, epoch, initialInspect, eventLabels);
   window.quorum.evidenceDetails = details;
   window.compareRuns = async ids => {
     const epoch = ++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;
@@ -207,12 +231,18 @@
     const header = node("tr"); for (const title of ["Full-run metric", "Baseline", "Treatment", "Treatment − baseline"]) header.append(node("th", title)); table.append(header, body);
     const value = m => !m || m.missing_reason ? "Unavailable" : typeof m.value_json === "object" ? "Structured result" : m.value_json;
     for (const m of data.metrics) {const row = node("tr"); row.append(node("td", m.metric_key), node("td", value(m.baseline)), node("td", value(m.treatment)), node("td", m.difference ?? (m.compatible ? "Unavailable" : "Incompatible / missing"))); body.append(row);}
-    const wrap = node("div", undefined, "table-wrap"); wrap.append(table); box.append(wrap, details("Configuration comparison", {equal: data.config_equal, baseline: data.baseline.config_json, treatment: data.treatment.config_json}));
-    for (const [key, title] of [["first_divergence", "First recorded event difference"], ["first_observation_difference", "First recorded observation difference"], ["first_action_difference", "First recorded proposed-action difference"], ["first_state_difference", "First differing recorded snapshot"]]) box.append(details(title, data[key] || "No difference found in available evidence"));
-    box.append(node("p", data.state_divergence, "muted"), details(`${data.differences.length} differing event groups · unmatched events retained`, data.differences), content);
+    const wrap = node("div", undefined, "table-wrap"); wrap.append(table); const audit = node("details"); audit.append(node("summary", "Technical comparison evidence"), wrap, details("Configuration comparison", {equal: data.config_equal, baseline: data.baseline.config_json, treatment: data.treatment.config_json}));
+    for (const [key, title] of [["first_divergence", "First recorded event difference"], ["first_observation_difference", "First recorded observation difference"], ["first_action_difference", "First recorded proposed-action difference"], ["first_state_difference", "First differing recorded snapshot"]]) audit.append(details(title, data[key] || "No difference found in available evidence"));
+    audit.append(node("p", data.state_divergence, "muted"), details(`${data.differences.length} differing event groups · unmatched events retained`, data.differences));
+    const overview = node("div", undefined, "run-outcomes");
+    for (const [key,title] of [["first_divergence","Events"],["first_observation_difference","Recorded observations"],["first_action_difference","Proposed actions"],["first_state_difference","Recorded snapshots"]]) {
+      const found=data[key], card=node("section",undefined,"run-outcome");
+      card.append(node("h3",title),node("strong",found ? "Difference found" : "No difference found"),node("p",found?.sim_time_us != null ? "First recorded difference at " + window.quorum.seconds(found.sim_time_us) : "Within the available recorded evidence.","muted")); overview.append(card);
+    }
+    box.append(node("p","This compares recorded evidence. A difference alone does not establish a treatment effect; use the scenario's experiment summary for supported outcome comparisons.","muted"),overview,audit,content);
     box.hidden = false;
     window.quorum.notice();
-    const jump = await mount(content, [data.baseline, data.treatment], view, epoch);
+    const jump = await mount(content, [data.baseline, data.treatment], view, epoch, false);
     if (epoch === state.detailEpoch && jump && data.first_divergence) box.insertBefore(button("Jump to first event difference", () => jump(data.first_divergence.sim_time_us)), content);
   };
   window.quorum.selection();

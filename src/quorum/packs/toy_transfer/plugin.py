@@ -16,6 +16,7 @@ from quorum.core.models import (
     ModelGateway,
 )
 from quorum.core.observers import ObserverBinding, ObserverRuntime, Projection
+from quorum.core.presentation import ScenarioPresentation
 from quorum.packs.toy_transfer import scenario as toy
 from quorum.packs.toy_transfer.agents import ModelTransfer, ScriptedTransfer
 
@@ -90,6 +91,18 @@ def report(path: Path, manifest: dict[str, Any]) -> Path:
     return target
 
 class ToyPlugin(ScenarioPlugin):
+    def presentation(self) -> ScenarioPresentation:
+        from quorum.core.presentation import Description, MetricDescription, ScenarioPresentation
+        return ScenarioPresentation(title="How did transfers change the balances?",
+            question="Inspect recorded transfers, balances and message delivery in this toy scenario.",
+            conditions=(Description(key="control", label="Messages delivered", description="Scheduled messages are delivered."),
+                        Description(key="held", label="Messages held", description="Scheduled messages are held.")),
+            metrics=tuple(MetricDescription(key=key, label=label, units=units, scope="Full run",
+                description=description) for key, label, units, description in [
+                ("balance_a", "Account A balance", "toy units", "Recorded final balance of account A."),
+                ("balance_b", "Account B balance", "toy units", "Recorded final balance of account B."),
+                ("successful_transfers", "Completed transfers", "transfers", "Accepted transfers during this run."),
+                ("rejected_transfers", "Rejected transfers", "transfers", "Transfer attempts rejected by the scenario.")]))
     def validate(self, config: RunConfig) -> object:
         return validate_scenario(config)
 

@@ -57,6 +57,10 @@ def login(page):
     expect(page.locator("#runs tr")).to_have_count(2)
 
 
+def run_tab(page, title):
+    page.evaluate("title => [...document.querySelectorAll('#run-tabs button')].find(b => b.textContent === title).onclick()", title)
+
+
 def test_experiment_explanation_uses_actual_metrics_and_handles_stale_evidence(browser_app, explorer_store):
     from quorum.storage.models import Experiment
     from tests.test_story_api import stored_story
@@ -86,11 +90,112 @@ def test_experiment_explanation_uses_actual_metrics_and_handles_stale_evidence(b
     assert errors == []
 
 
+def test_summary_failure_stays_visible_and_can_retry(browser_app):
+    page, manifest, errors = browser_app
+    login(page)
+    page.route("**/experiment-summary", lambda route: route.fulfill(
+        status=500, content_type="application/json", body='{"error":{"message":"Summary test failure"}}'))
+    page.locator("#experiments button").first.click()
+    story = page.locator("#story")
+    expect(story).to_contain_text("Experiment summary could not load")
+    expect(story).to_contain_text("Summary test failure")
+    page.evaluate("window.quorum.notice()")
+    expect(story).to_contain_text("Summary test failure")
+    page.unroute("**/experiment-summary")
+    story.get_by_role("button", name="Retry experiment summary", exact=True).click()
+    expect(story).to_contain_text("Automatic comparison unavailable")
+    assert errors == []
+
+
+def test_run_details_explain_outcomes_and_defer_expensive_evidence(browser_app, explorer_store):
+    from tests.test_story_api import stored_story
+    page, _, errors = browser_app
+    login(page)
+    _, runs = stored_story(explorer_store)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    page.evaluate("id => window.quorum.openRun(id)", runs[0].id)
+    expect(page.locator("#run-title")).to_have_text("No rumor")
+    expect(page.locator("#run-facts")).to_contain_text("50 s")
+    expect(page.locator("#run-overview")).to_contain_text("2 ¢")
+    expect(page.locator("#run-overview")).to_contain_text("34 samples")
+    assert len(requests) == 2  # Capture a view, then read its pack-defined overview.
+    assert not any(any(path in url for path in ("/inspection", "/views?", "/artifacts?", "/timeline?")) for url in requests)
+    Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
+    page.screenshot(path="data/ui-evidence/run-overview.png", full_page=True)
+    run_tab(page, "Timeline & decisions")
+    expect(page.get_by_text("Follow the recorded sequence", exact=True)).to_be_visible()
+    assert len(requests) == 3  # The timeline adds one bounded page request.
+    assert not any("/inspection" in url or "/views?" in url for url in requests)
+    expect(page.locator("#inspection-mount")).to_contain_text("Select an event")
+    run_tab(page, "Technical evidence")
+    expect(page.locator("#artifacts")).to_contain_text("experiment_metrics.json")
+    before = len(requests)
+    run_tab(page, "Overview")
+    run_tab(page, "Technical evidence")
+    assert len(requests) == before
+    run_tab(page, "Overview")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.screenshot(path="data/ui-evidence/run-overview-mobile.png", full_page=True)
+    assert errors == []
+
+
+def test_scope_navigation_closes_previous_run(browser_app):
+    page, _, errors = browser_app
+    login(page)
+    page.evaluate("() => window.quorum.openRun(window.quorum.state.runs[0].id)")
+    expect(page.locator("#detail")).to_be_visible()
+    assert page.locator("#detail").evaluate("e => e.getBoundingClientRect().top < window.innerHeight")
+    page.locator("#experiments button").first.click()
+    expect(page.locator("#detail")).to_be_hidden()
+    expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
+    assert errors == []
+
+
+def test_identical_reads_share_work_and_run_filters_keep_pinned_summary(browser_app):
+    page, _, errors = browser_app
+    login(page)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    page.evaluate("() => Promise.all([window.quorum.api('/context'), window.quorum.api('/context')])")
+    assert sum(url.endswith("/context") for url in requests) == 1
+    page.locator("#experiments button").first.click()
+    expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
+    before = sum("/experiment-summary" in url for url in requests)
+    page.evaluate("() => loadRuns()")
+    assert sum("/experiment-summary" in url for url in requests) == before
+    expect(page.locator("#story")).to_be_visible()
+    assert errors == []
+
+
+def test_file_pages_are_bounded_and_use_consistent_cursors(browser_app, explorer_store):
+    from quorum.storage.models import ArtifactSpec, Owner
+    page, manifest, errors = browser_app
+    run_id = manifest["runs"][0]["run_id"]
+    for index in range(25):
+        spec = ArtifactSpec(owner=Owner(kind="run", id=run_id), logical_name=f"extra-{index}.json")
+        explorer_store.put_artifact(spec, b"{}", key=spec.id)
+    login(page)
+    page.evaluate("id => window.quorum.openRun(id)", run_id)
+    run_tab(page, "Technical evidence")
+    first = page.locator("#artifacts").inner_text()
+    assert page.locator("#artifacts .artifact-row").count() == 20
+    page.get_by_role("button", name="Next file page", exact=True).click()
+    expect(page.get_by_role("button", name="First file page", exact=True)).to_be_enabled()
+    assert page.locator("#artifacts .artifact-row").count() <= 20
+    assert page.locator("#artifacts").inner_text() != first
+    page.get_by_role("button", name="First file page", exact=True).click()
+    expect(page.get_by_role("button", name="First file page", exact=True)).to_be_disabled()
+    assert page.locator("#artifacts").inner_text() == first
+    assert errors == []
+
+
 def test_non_e1_experiment_has_no_fabricated_summary(browser_app):
     page, manifest, errors = browser_app
     login(page)
     page.locator("#experiments button").first.click()
-    expect(page.locator("#story")).to_contain_text("Scenario-specific explanation unavailable")
+    expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     expect(page.locator("#story")).not_to_contain_text("cents higher")
     page.get_by_role("button", name="All runs", exact=False).click()
     expect(page.locator("#story")).to_be_hidden()
@@ -131,8 +236,8 @@ def test_experiment_timeline_uses_recorded_branches_and_event_boundaries(browser
     expect(panel).not_to_contain_text("2 μs")
     story.get_by_role("button", name="Inspect state / agent view at this event", exact=True).click()
     expect(page.locator("#inspection-mount")).to_contain_text("exact source commit")
-    page.get_by_label("Timeline start (μs)").fill("2")
-    page.get_by_label("Timeline end (μs)").fill("1")
+    page.get_by_label("Timeline start (seconds)").fill("2")
+    page.get_by_label("Timeline end (seconds)").fill("1")
     story.get_by_role("button", name="Apply timeline window", exact=True).click()
     expect(page.locator("#notice")).to_contain_text("start no later than end")
     assert errors == []
@@ -154,6 +259,8 @@ def test_large_recorded_state_is_lazy_and_paged(browser_app):
     page.route("**/inspection", large_state)
     login(page)
     page.evaluate("() => window.quorum.openRun(window.quorum.state.runs.find(r => r.name === 'seed0-control').id)")
+    run_tab(page, "Timeline & decisions")
+    page.get_by_role("button", name="Inspect time", exact=True).click()
     state = page.locator("details").filter(has=page.get_by_text("Recorded state / view", exact=True))
     expect(state.locator(":scope > .json-tree")).to_be_empty()
     state.locator(":scope > summary").click()
@@ -173,7 +280,7 @@ def test_large_recorded_state_is_lazy_and_paged(browser_app):
     assert page.evaluate("window.injected") is None
     assert state.locator("*").count() < 250
     # The rest of the UI stays usable after opening a large snapshot.
-    page.get_by_label("Selected simulation time in microseconds", exact=True).fill("0")
+    page.get_by_label("Selected simulation time in seconds", exact=True).fill("0")
     state.locator(":scope > summary").click()
     expect(state.locator(":scope > .json-tree")).to_be_empty()
     page.set_viewport_size({"width": 390, "height": 844})
@@ -184,8 +291,9 @@ def test_large_recorded_state_is_lazy_and_paged(browser_app):
 def test_real_engine_browser_discovery_details_and_download(browser_app, request):
     page, manifest, errors = browser_app
     login(page)
-    page.get_by_role("button", name="seed0-control", exact=True).click()
+    page.get_by_role("button", name="Messages delivered", exact=True).click()
     expect(page.locator("#detail")).to_be_visible()
+    run_tab(page, "Technical evidence")
     expect(page.locator("#metrics")).to_contain_text("balance_a")
     expect(page.locator("#lineage")).to_contain_text("Root run")
     with page.expect_download() as download:
@@ -194,16 +302,16 @@ def test_real_engine_browser_discovery_details_and_download(browser_app, request
     page.get_by_label("Run name", exact=True).fill("held")
     page.get_by_role("button", name="Apply filters").click()
     expect(page.locator("#runs tr")).to_have_count(1)
-    expect(page.locator("#runs")).to_contain_text("seed0-held")
+    expect(page.locator("#runs")).to_contain_text("Messages held")
     page.get_by_label("Run name", exact=True).fill("does-not-exist")
     page.get_by_role("button", name="Apply filters").click()
     expect(page.locator("#empty")).to_be_visible()
     page.get_by_label("Run name", exact=True).fill("")
     page.get_by_role("button", name="Apply filters").click()
     expect(page.locator("#runs tr")).to_have_count(2)
-    page.evaluate("""() => { const buttons = [...document.querySelectorAll('#runs button')]; buttons.find(b => b.textContent === 'seed0-control').click(); buttons.find(b => b.textContent === 'seed0-held').click(); }""")
-    expect(page.locator("#run-title")).to_have_text("seed0-held")
-    page.get_by_role("button", name="seed0-control", exact=True).click()
+    page.evaluate("""() => { const buttons = [...document.querySelectorAll('#runs button')]; buttons.find(b => b.dataset.runName === 'seed0-control').click(); buttons.find(b => b.dataset.runName === 'seed0-held').click(); }""")
+    expect(page.locator("#run-title")).to_have_text("Messages held")
+    page.get_by_role("button", name="Messages delivered", exact=True).click()
     expect(page.locator("#detail")).to_be_visible()
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.screenshot(path=f"data/ui-evidence/phase3-{request.node.callspec.id}.png", full_page=True)
@@ -223,6 +331,7 @@ def test_browser_authentication_and_stale_view(browser_app, explorer_store):
     # Await inspection requests too, so the mutation invalidates the download,
     # rather than racing an unfinished initial detail request.
     page.evaluate("() => window.quorum.openRun(window.quorum.state.runs.find(r => r.name === 'seed0-control').id)")
+    run_tab(page, "Technical evidence")
     expect(page.locator("#detail")).to_be_visible()
     explorer_store.create_experiment(Experiment(name="Concurrent experiment", scenario="toy"), key="concurrent")
     page.locator("#artifacts button").first.click()
@@ -246,15 +355,17 @@ def test_browser_authentication_and_stale_view(browser_app, explorer_store):
 def test_synchronized_inspection_and_comparison(browser_app, request):
     page, manifest, errors = browser_app
     login(page)
-    page.get_by_role("button", name="seed0-control", exact=True).click()
-    expect(page.get_by_text("Synchronized evidence", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Messages delivered", exact=True).click()
+    expect(page.locator("#run-tabs")).to_be_visible()
+    run_tab(page, "Timeline & decisions")
+    expect(page.get_by_text("Follow the recorded sequence", exact=True)).to_be_visible()
     expect(page.locator(".event-list button").first).to_be_visible()
     page.locator(".event-list button").first.click()
     expect(page.get_by_text("Recorded event ·", exact=False)).to_be_visible()
     expect(page.locator("#inspection-mount")).to_contain_text("exact source commit")
     page.get_by_label("Recorded subject ID", exact=True).fill("A")
     page.get_by_label("Recorded perspective", exact=True).select_option("agent")
-    page.get_by_label("Selected simulation time in microseconds", exact=True).fill("100000000")
+    page.get_by_label("Selected simulation time in seconds", exact=True).fill("100")
     page.get_by_role("button", name="Inspect time", exact=True).click()
     expect(page.locator(".inspection-lane")).to_contain_text("Recorded agent input")
     expect(page.get_by_text("Recorded state / view", exact=True)).to_be_visible()
@@ -263,12 +374,15 @@ def test_synchronized_inspection_and_comparison(browser_app, request):
     page.locator("#compare").click()
     expect(page.get_by_role("heading", name="Compare recorded runs")).to_be_visible()
     expect(page.locator("#comparison .inspection-lane")).to_have_count(2)
+    page.locator("#comparison").get_by_text("Technical comparison evidence", exact=True).click()
     expect(page.locator("#comparison")).to_contain_text("balance_a")
     expect(page.locator("#comparison")).to_contain_text("First recorded observation difference")
     expect(page.locator("#comparison .event-list button").first).to_be_visible(timeout=20000)
     page.get_by_role("button", name="Swap baseline", exact=True).click()
     expect(page.locator("#comparison > p").first).to_contain_text("Baseline: seed0-held", timeout=20000)
     expect(page.locator("#comparison .event-list button").first).to_be_visible(timeout=20000)
+    expect(page.locator("#comparison").get_by_text("Recorded state / view", exact=True)).to_have_count(0)
+    page.locator("#comparison").get_by_role("button", name="Inspect time", exact=True).click()
     expect(page.locator("#comparison").get_by_text("Recorded state / view", exact=True)).to_have_count(2, timeout=30000)
     for lane in page.locator("#comparison .inspection-lane").all():
         expect(lane.locator(".event-list button").first).to_be_visible(timeout=20000)
@@ -302,12 +416,29 @@ def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_st
                      source_commit_seq=1, series_artifact_id=output.id)], key="chart-final")
     page.get_by_role("button", name="Refresh", exact=True).click()
     page.get_by_role("button", name="Synthetic chart fixture", exact=True).click()
+    expect(page.locator("#run-tabs")).to_be_visible()
+    run_tab(page, "Timeline & decisions")
+    page.get_by_role("button", name="Show recorded charts", exact=True).click()
     page.get_by_label("Chart series", exact=True).select_option("value")
     expect(page.locator(".chart-box circle")).to_have_count(2)
     page.locator(".chart-box circle").first.focus()
     page.keyboard.press("Enter")
     expect(page.locator(".chart-box")).to_contain_text("exact 1 μs: 7 count")
-    expect(page.get_by_label("Selected simulation time in microseconds", exact=True)).to_have_value("1")
+    expect(page.get_by_label("Selected simulation time in seconds", exact=True)).to_have_value("0.000001")
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.screenshot(path=f"data/ui-evidence/phase4-chart-{request.node.callspec.id}.png", full_page=True)
+    assert errors == []
+
+
+def test_exact_seconds_and_refresh_preserve_scope(browser_app):
+    page, _, errors = browser_app
+    login(page)
+    assert page.evaluate("() => String(window.quorum.timeMicros(window.quorum.timeValue('9007199254740993')))") == "9007199254740993"
+    assert page.evaluate("() => window.quorum.timeValue(1)") == "0.000001"
+    assert page.evaluate("() => {try {window.quorum.timeMicros('0.0000001'); return false;} catch {return true;}}")
+    page.locator("#experiments button").first.click()
+    expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    expect(page.locator("#experiments button.active")).to_have_count(1)
+    expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     assert errors == []

@@ -2,13 +2,14 @@ from copy import deepcopy
 
 import pytest
 
-from quorum.services.story import CONDITIONS, summarize
+from quorum.experiments.e1.presentation import CONDITIONS, summarize
 
 
 def record(arm, value):
     return {"run": {"id": arm, "arm": arm, "status": "completed", "experiment_id": "exp",
         "episode_id": "episode", "continuation_seed": "0", "horizon": 50000000, "code_fingerprint": "code",
-        "config_json": {"scenario": "e1", "scenario_params": {"arm": arm}, "engine": {"seed": 0}}},
+        "config_json": {"scenario": "e1", "scenario_params": {"arm": arm}, "engine": {"seed": 0}},
+        "dependency_versions_json": {"python": "test", "rng": "test", "dependencies": {"test": "1"}}},
         "artifact_id": "artifact-" + arm,
         "metrics": {"arm": arm, "status": "completed", "metric_version": "e1-last-trade-cents-v1",
             "complete_primary_window": True, "sample_count": 34, "deviation_minor": value,
@@ -73,7 +74,7 @@ def test_detector_allows_negative_zero_and_no_preventable_effect():
     assert "higher" in result["pairs"][1]["statement"]
 
 
-@pytest.mark.parametrize("mutation", ["branch", "runtime", "budget", "huge", "unknown_mode"])
+@pytest.mark.parametrize("mutation", ["branch", "runtime", "missing_runtime", "budget", "huge", "unknown_mode"])
 def test_review_findings_fail_closed(mutation):
     records = pair()
     run, metric = records[1]["run"], records[1]["metrics"]
@@ -81,6 +82,9 @@ def test_review_findings_fail_closed(mutation):
         run["_has_parent"] = True
     if mutation == "runtime":
         run["dependency_versions_json"] = {"python": "changed"}
+    if mutation == "missing_runtime":
+        for item in records:
+            item["run"]["dependency_versions_json"] = {}
     if mutation == "budget":
         run["config_json"]["engine"]["model_budget"] = "invalid"
     if mutation == "huge":

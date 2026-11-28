@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from quorum.services.explorer import ExplorerService
+from quorum.services.presentation import presentation_for
 from quorum.storage.errors import IntegrityError, InvalidQuery, UnsupportedCapability
 from quorum.storage.models import Model, digest
 from quorum.storage.queries import EvidenceQuery, LineageQuery, ReadView
@@ -210,27 +211,19 @@ class InspectionService:
         except (ValueError, UnicodeError):
             raise IntegrityError("Recorded JSON artifact is malformed") from None
 
-    def market_samples(self, run_id, view):
-        states = self.rows("state", run_id, view, filters={"kind": "engine_snapshot"})
-        if not states:
-            return [], None
-        record = states[-1]
-        snapshot = self.json_artifact(record["artifact_id"], view)
-        domain = fields(snapshot).get("state", {})
-        if domain.get("type") != "quorum.packs.market.types.MarketState" or domain.get("version") != 1:
-            return [], None
-        samples = fields(domain).get("samples", {}).get("tuple", [])
-        if any(p.get("type") != "quorum.packs.market.types.PriceSample" or p.get("version") != 1 for p in samples):
-            raise IntegrityError("Malformed market sample codec")
-        return [fields(p) for p in samples], record
+    def pack_series(self, run_id, view):
+        run = self.explorer.run(run_id, view)["data"]
+        plugin, _ = presentation_for(self.store.get_experiment(run["experiment_id"]), [run])
+        return plugin, plugin.series(run["config_json"]) if plugin else []
 
     def descriptors(self, run_id: str, view: ReadView) -> dict[str, Any]:
         metrics = self.rows("metrics", run_id, view)
-        samples, _ = self.market_samples(run_id, view)
-        series = [{"key": m["metric_key"], "label": m["metric_key"]} for m in metrics if m["series_artifact_id"]]
-        series += [{"key": f"market.{field}:{symbol}", "label": f"{symbol} · {field}"}
-                   for symbol in sorted({p["symbol"] for p in samples}) for field in ("price", "volume")]
-        return self.envelope({"series": series, "state_kinds": ["engine_snapshot", "json"],
+        _, declared = self.pack_series(run_id, view)
+        series = {m["metric_key"]: {"key": m["metric_key"], "label": m["metric_key"]}
+                  for m in metrics if m["series_artifact_id"]}
+        for description in declared:
+            series.setdefault(description.key, description.model_dump())
+        return self.envelope({"series": list(series.values()), "state_kinds": ["engine_snapshot", "json"],
                               "restore": False, "restore_reason": "Checkpoint execution restore is not implemented",
                               "renderer": "recorded-json-v1", "series_codec": "quorum.metric-series.v1"}, view)
 
@@ -309,20 +302,28 @@ class InspectionService:
             raise InvalidQuery("Invalid series range or point budget")
         metrics = self.rows("metrics", run_id, view, filters={"metric_key": metric_key})
         definition = None
-        if metric_key.startswith(("market.price:", "market.volume:")):
-            field, symbol = metric_key.split(":", 1)
-            field = field.split(".")[1]
-            samples, source = self.market_samples(run_id, view)
-            if source is None:
-                return self.envelope({"availability": "unavailable", "reason": "No recorded market samples", "points": []}, view)
-            metric = {"metric_key": metric_key, "source_commit_seq": source["commit_seq"], "artifact_id": source["artifact_id"]}
-            definition = {"units": "minor currency units" if field == "price" else "shares", "direction": "neutral", "version": "1"}
-            data = {"codec": "quorum.metric-series.v1", "points": [{"time_us": p["time_us"], "value": p[field]} for p in samples if p["symbol"] == symbol]}
-        elif len(metrics) == 1 and metrics[0]["series_artifact_id"]:
+        if len(metrics) == 1 and metrics[0]["series_artifact_id"]:
             metric = metrics[0]
             data = self.json_artifact(metric["series_artifact_id"], view)
         else:
-            return self.envelope({"availability": "unavailable", "reason": "No uniquely bound recorded series", "points": []}, view)
+            plugin, declared = self.pack_series(run_id, view)
+            description = next((d for d in declared if d.key == metric_key), None)
+            if plugin is None or description is None:
+                return self.envelope({"availability": "unavailable", "reason": "No uniquely bound or pack-declared recorded series", "points": []}, view)
+            states = self.store.query_evidence(EvidenceQuery(kind="state", run_id=run_id, view=view,
+                filters={"kind": "engine_snapshot"}, descending=True, limit=1)).items
+            if not states:
+                return self.envelope({"availability": "unavailable", "reason": "No recorded snapshot for this series", "points": []}, view)
+            source = states[0]
+            try:
+                samples = plugin.series_points(self.json_artifact(source["artifact_id"], view), metric_key)
+            except (ValueError, KeyError, TypeError) as exc:
+                raise IntegrityError("Pack could not decode the recorded series") from exc
+            if samples is None:
+                return self.envelope({"availability": "unavailable", "reason": "Recorded snapshot codec is unsupported by this pack", "points": []}, view)
+            metric = {"metric_key": metric_key, "source_commit_seq": source["commit_seq"], "artifact_id": source["artifact_id"]}
+            definition = {"units": description.units, "direction": "neutral", "version": description.metric_version}
+            data = {"codec": "quorum.metric-series.v1", "points": samples}
         if not isinstance(data, dict) or data.get("codec") != "quorum.metric-series.v1":
             raise UnsupportedCapability("Unregistered metric series codec")
         rows = data.get("points")

@@ -35,7 +35,21 @@ class ExplorerReads:
             raise InvalidQuery("Read exceeds configured scan budget")
         return state[table].values()
 
-    def _read_page(self, state, query, rows):
+    def _event_high(self, state, ids):
+        high = dict.fromkeys(ids, 0)
+        for event in self._read_rows(state, "events"):
+            if event["run_id"] in high:
+                high[event["run_id"]] = max(high[event["run_id"]], event["seq"])
+        return high
+
+    def _evidence_rows(self, state, query):
+        return self._read_rows(state, TABLE.get(query.kind, query.kind))
+
+    def _bound_model_calls(self, state, run_id, cutoff):
+        return {b["model_call_id"] for b in self._read_rows(state, "commit_model_calls")
+                if b["run_id"] == run_id and state["run_commits"][b["commit_id"]]["seq"] <= cutoff}
+
+    def _page_offset(self, state, query):
         if query.limit > self.config.query.max_page_size:
             raise InvalidQuery("Page exceeds configured limit")
         fingerprint = digest(query.model_dump(exclude={"cursor"}))
@@ -51,6 +65,10 @@ class ExplorerReads:
             if token[:3] != prefix:
                 raise Conflict("Cursor changed; refresh the query")
             offset = token[3]
+        return offset, prefix
+
+    def _read_page(self, state, query, rows):
+        offset, prefix = self._page_offset(state, query)
         cursor = base64.urlsafe_b64encode(canonical([*prefix, offset + query.limit])).decode() if offset + query.limit < len(rows) else None
         return Page(items=deepcopy(rows[offset:offset + query.limit]), next_cursor=cursor)
 
@@ -78,7 +96,8 @@ class ExplorerReads:
                 if row.get("deleting") or row.get("status") == "deleting":
                     continue
                 if query.kind == "runs":
-                    row = {**state["experiments"][row["experiment_id"]], **state["episodes"][row["episode_id"]], **row}
+                    experiment = state["experiments"][row["experiment_id"]]
+                    row = {**experiment, **state["episodes"][row["episode_id"]], **row, "experiment_name": experiment["name"]}
                     row["summary_metrics"] = metrics.get(row["id"], [])
                 name = row.get("name", row.get("episode_key", ""))
                 if self._read_match(query, row) and query.search.casefold() in name.casefold():
@@ -117,10 +136,7 @@ class ExplorerReads:
                         raise InvalidQuery("Lineage exceeds selected-run budget")
             if len(ids) > self.config.query.max_selected_runs:
                 raise InvalidQuery("Too many selected runs")
-            high = dict.fromkeys(ids, 0)
-            for event in self._read_rows(state, "events"):
-                if event["run_id"] in ids:
-                    high[event["run_id"]] = max(high[event["run_id"]], event["seq"])
+            high = self._event_high(state, ids)
             runs = {}
             for id in sorted(ids):
                 row = self._run(state, id)
@@ -136,10 +152,7 @@ class ExplorerReads:
             row = self._run(state, id)
             if (row["last_commit_seq"], row["last_commit_hash"]) != (boundary.commit_seq, boundary.commit_hash):
                 raise Conflict("Invalid read boundary")
-        high = dict.fromkeys(view.runs, 0)
-        for event in self._read_rows(state, "events"):
-            if event["run_id"] in high:
-                high[event["run_id"]] = max(high[event["run_id"]], event["seq"])
+        high = self._event_high(state, view.runs)
         if any(boundary.event_seq != high[id] for id, boundary in view.runs.items()):
             raise Conflict("Invalid event boundary")
 
@@ -162,9 +175,8 @@ class ExplorerReads:
             boundary = query.view.runs[query.run_id]
             cutoff = min(boundary.commit_seq, query.through_commit_seq if query.through_commit_seq is not None else boundary.commit_seq)
             rows = []
-            bound_calls = {b["model_call_id"] for b in self._read_rows(state, "commit_model_calls")
-                           if b["run_id"] == query.run_id and state["run_commits"][b["commit_id"]]["seq"] <= cutoff}
-            for row in self._read_rows(state, TABLE.get(query.kind, query.kind)):
+            bound_calls = self._bound_model_calls(state, query.run_id, cutoff) if query.kind == "models" else set()
+            for row in self._evidence_rows(state, query):
                 owner = row.get("owner", {})
                 belongs = row.get("run_id") == query.run_id or owner == {"kind": "run", "id": query.run_id}
                 if query.kind == "dependencies":
