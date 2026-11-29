@@ -7,6 +7,31 @@ from quorum.storage.queries import EvidenceQuery
 from tests.test_timeline import recorded as recorded
 
 
+def test_activity_summary_covers_full_run_and_filters_before_binning(recorded):
+    from fastapi.testclient import TestClient
+    from quorum.web.app import create_app
+    from tests.test_explorer_http import TOKEN
+
+    timeline, run, view = recorded
+    service = OverviewService(timeline.explorer)
+    request = OverviewRequest(run_id=run, view=view, bins=11, routine=True)
+    result = service.activity(request)['data']
+    assert result['total'] > 50
+    assert sum(b['count'] for b in result['bins']) == result['total']
+    assert any(b['count'] and b['start_us'] > 0 for b in result['bins'])
+    trades = service.activity(request.model_copy(update={'event_type': 'market.trade', 'routine': False}))['data']
+    assert trades['total'] == 2
+    assert service.activity(request.model_copy(update={'start_us': 8000000, 'end_us': 9000000}))['data']['total'] == 0
+    with TestClient(create_app(timeline.explorer, TOKEN), base_url="http://127.0.0.1") as client:
+        response = client.post('/api/v1/run-activity', json=request.model_dump(mode='json'))
+        assert response.status_code == 401
+        response = client.post('/api/v1/run-activity', json=request.model_dump(mode='json'), headers={'Authorization': 'Bearer ' + TOKEN})
+        assert response.status_code == 200
+        payload = response.json()['data']
+        assert payload['total'] == result['total']
+        assert [{**b, 'start_us': int(b['start_us']), 'end_us': int(b['end_us'])} for b in payload['bins']] == result['bins']
+
+
 def test_overview_bins_cohorts_filters_and_large_history(recorded):
     timeline, run, view = recorded
     timeline.inspector.limits["max_event_range"] = 1

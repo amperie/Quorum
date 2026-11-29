@@ -12,6 +12,49 @@ from quorum.storage.models import Owner
 from tests.storage_contract import seed
 
 
+def test_remote_ui_reads_last_committed_run_during_ingestion(remote_backend, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from fastapi.testclient import TestClient
+    from quorum.services.engine_runs import EngineRuns
+    from quorum.services.explorer import ExplorerService
+    from quorum.web.app import create_app
+    from tests.test_explorer_http import TOKEN
+
+    store = remote_backend
+    _, _, existing = seed(store)
+    app = create_app(ExplorerService(store), TOKEN)
+    publishing, release = Event(), Event()
+    publish = store._publish_recording_blob
+
+    def slow_publication(*args):
+        publishing.set()
+        assert release.wait(20), 'Test did not release ingestion'
+        return publish(*args)
+
+    monkeypatch.setattr(store, '_publish_recording_blob', slow_publication)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        running = pool.submit(EngineRuns(store).execute, load_config(Path('configs/toy.yaml')))
+        try:
+            assert publishing.wait(15)
+
+            def browse():
+                with TestClient(app, base_url="http://127.0.0.1") as client:
+                    client.headers['Authorization'] = 'Bearer ' + TOKEN
+                    for path in ('/api/v1/context', '/api/v1/experiments', '/api/v1/runs'):
+                        assert client.get(path).status_code == 200
+                assert store.get_run(existing.id)['last_commit_seq'] == 0
+
+            # Must finish while the ingestion writer still holds its exclusive lock.
+            pool.submit(browse).result(timeout=5)
+            assert not running.done()
+        finally:
+            release.set()
+        result = running.result(timeout=30)
+    assert result['status'] == 'completed'
+    assert store.get_run(result['run_id'])['last_commit_seq'] > 0
+
+
 def test_remote_recording_has_no_database_or_object_calls_during_execution(remote_backend, monkeypatch):
     store = remote_backend
     _, _, run = seed(store)

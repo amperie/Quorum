@@ -153,6 +153,10 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return response
     inspector = InspectionService(service)
 
+    @api.post("/run-activity", response_model=Envelope)
+    def run_activity(request: OverviewRequest) -> Response:
+        return respond(OverviewService(service).activity(request))
+
     @api.post("/run-overview", response_model=Envelope)
     def run_overview(request: OverviewRequest) -> Response:
         return respond(OverviewService(service).run(request))

@@ -151,8 +151,8 @@ async function moreEvidence(kind, first = false) { const epoch = state.detailEpo
 async function connect(signIn=false){
   const page=savedPage();
   if(signIn){await post("/session",{});state.token="";$("token").value="";}
-  state.context=(await api("/context")).data;
-  $("store-id").textContent=state.context.store_id;$("login").hidden=true;$("workspace").hidden=false;
+  state.context=(await api("/context",{signal:AbortSignal.timeout(30000)})).data;
+  $("startup").hidden=true;$("store-id").textContent=state.context.store_id;$("login").hidden=true;$("workspace").hidden=false;
   state.experiment=typeof page.experiment==="string"?page.experiment:"";
   for(const el of $("filters").querySelectorAll("input,select"))if(typeof page.filters?.[el.id]==="string")el.value=page.filters[el.id];
   state.arm=typeof page.arm==="string"?page.arm:"";
@@ -180,7 +180,7 @@ $("logout").onclick = async () => {try{await api("/session",{method:"DELETE"});s
 $("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;savePage({run:null,event:null});window.dispatchEvent(new Event("quorum:run-closed"));};
 $("compare").onclick = () => window.compareRuns?.([...state.selected]).catch(failure);
 window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage,formatTimeNumber,timeText,loadRuns,chartTooltip,runEfficiency};
-window.addEventListener("DOMContentLoaded",()=>{$("login").hidden=true;connect().catch(error=>{if($("workspace").hidden){$("login").hidden=false;if(error.status!==401)$("login-error").textContent=error.message;}else failure(error);});});
+window.addEventListener("DOMContentLoaded",()=>{$("login").hidden=true;$("startup").hidden=false;connect().catch(error=>{if($("workspace").hidden){$("login").hidden=false;if(error.status!==401)$("login-error").textContent=error.message;}else failure(error);}).finally(()=>{$("startup").hidden=true;});});
 
 let deletion = null, deleting = false;
 $("select-all-runs").onchange = event => {

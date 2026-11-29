@@ -22,6 +22,7 @@ class OverviewRequest(Model):
     participant: str = ""
     cohort: str = ""
     symbol: str = ""
+    event_type: str = ""
     category: str = ""
     space: str = ""
     routine: bool = True
@@ -114,6 +115,27 @@ def interpreted(inspector, run_id, view):
 class OverviewService:
     def __init__(self, explorer: ExplorerService) -> None:
         self.inspector = InspectionService(explorer)
+
+    def activity(self, request: OverviewRequest):
+        """Whole-window activity, independent of the event detail page."""
+        i = self.inspector
+        run = i.explorer.run(request.run_id, request.view)["data"]
+        end = request.end_us if request.end_us is not None else run["horizon"]
+        if end < request.start_us:
+            raise InvalidQuery("Invalid activity range")
+        span = end - request.start_us + 1
+        count = min(request.bins, span)
+        bins = [{"start_us": request.start_us + span * b // count,
+                 "end_us": request.start_us + span * (b + 1) // count - 1, "count": 0}
+                for b in range(count)]
+        for row in interpreted(i, request.run_id, request.view):
+            if (not request.start_us <= row["sim_time_us"] <= end
+                    or request.event_type and row["type"] != request.event_type
+                    or not request.routine and not request.event_type and (row["presentation"] or {}).get("routine")):
+                continue
+            index = min(count - 1, ((row["sim_time_us"] - request.start_us + 1) * count - 1) // span)
+            bins[index]["count"] += 1
+        return i.envelope({"bins": bins, "total": sum(b["count"] for b in bins)}, request.view)
 
     def run(self, request: OverviewRequest):
         i = self.inspector

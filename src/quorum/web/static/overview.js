@@ -89,7 +89,7 @@
     const metric=select("Choose a metric"),body=node("div"),chart=node("div");
     for(const m of data.metrics)metric.append(new Option(`${m.label} · ${m.units} · ${m.scope}`,m.key));
     root.replaceChildren(node("h3","Across all recorded repetitions"),node("p",`${data.runs} runs · ${data.seeds} seeds · ${data.arms.length} arms`),field("Compare outcome",metric),chart,body,node("p",data.note,"muted"));
-    const fmt=v=>v==null?"Unavailable":Number(v).toLocaleString(undefined,{maximumFractionDigits:3});
+    const fmt=v=>v==null?"Unavailable":Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
     function draw(){
       const m=data.metrics.find(m=>m.key===metric.value),table=node("table"),head=node("tr");
       for(const label of ["Arm","Runs / statuses","Missing seeds","Usable / excluded","Mean","SD","Min–max","Inspect"])head.append(node("th",label));table.append(head);body.replaceChildren(table);body.className="table-wrap";chart.replaceChildren();

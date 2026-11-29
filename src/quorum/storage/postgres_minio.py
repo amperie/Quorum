@@ -81,8 +81,12 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         schema = self.config.postgres_minio.postgres.schema_name
         try:
             with self._connect() as conn, conn.transaction():
-                lock = "pg_advisory_xact_lock" if write else "pg_advisory_xact_lock_shared"
-                conn.execute(sql.SQL("SELECT {}(hashtextextended(%s, 0))").format(sql.Identifier(lock)), (f"quorum:store:{schema}",))
+                if write:
+                    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
+                else:
+                    # Read the last committed catalog while ingestion publishes a new one.
+                    # One snapshot keeps metadata and lazily fetched rows consistent.
+                    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
                 conn.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
                 row = conn.execute("SELECT store_id, schema_version, revision FROM store_metadata WHERE singleton").fetchone()
                 if row is None:

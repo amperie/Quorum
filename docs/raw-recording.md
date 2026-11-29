@@ -41,15 +41,20 @@ through the same domain validation used by the public storage API. It builds the
 existing query tables in one isolated catalog transaction, using in-memory
 operation and event-position indexes. Readers observe either the prior catalog
 or the ingested catalog, never a partial batch. Blob bytes are durably published
-before their catalog references. Ingestion can block query readers briefly; an
-entire running simulation does not hold the catalog lock.
+before their catalog references. PostgreSQL readers use the last committed catalog
+while ingestion is in progress. The file backend still serializes catalog reads
+and publication; an entire running simulation does not hold its catalog lock.
 
 The file query representation remains the compatible `snapshot.json`, table-change
 journal, and immutable artifact files. This change does not introduce a second
 database format or claim indexed SQL-like performance for all file queries.
 PostgreSQL query transactions now load rows lazily and flush only changed rows.
-Mutation-idempotency and commit-boundary lookup use existing indexed generated columns. Shared
-advisory locks allow concurrent readers; writers still serialize catalog changes.
+Mutation-idempotency and commit-boundary lookup use existing indexed generated columns.
+Read-only, repeatable-read transactions keep metadata and lazily fetched rows in
+one consistent PostgreSQL snapshot without waiting for ingestion. Writers still
+serialize catalog changes with an exclusive advisory lock. An existing pinned
+view is rejected after publication changes the store revision; refresh to see
+the new catalog.
 Operations that explicitly scan a logical table can still load that table, but
 opening a transaction no longer loads and deep-copies every table in the store.
 No database migration or new dependency is required.

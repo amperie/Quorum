@@ -1,63 +1,130 @@
 # Quorum
 
-Quorum runs reproducible experiments with interacting agents. Define an environment,
-control what each agent can observe, introduce interventions, and compare recorded
-outcomes. Agents can use scripted policies or language models.
+**Run experiments with interacting agents, control what they can know, and inspect what actually happened.**
 
-## Architecture
+Quorum is a simulation and experiment workspace for studying agent behavior. Put scripted agents, language-model agents, or a mixture of both into an environment; change their rules or information; then compare outcomes and follow the evidence back to individual decisions.
 
-![Quorum architecture: configuration and scenario packs feed the engine; recorded runs support replay and a pack-driven browser UI.](docs/images/architecture.png)
+Use it to ask questions such as: Does delayed information change decisions? Does a different agent policy improve outcomes? What happens when a message is shared with one group but withheld from another?
 
-The framework owns execution, recording, storage, replay and shared UI components.
-Packs define the domain and scientific meaning; adding a pack does not require
-scenario-specific branches in the engine, command line or browser.
+## One framework, swappable scenario packs
 
-## Main concepts
+A **scenario pack** defines the world of an experiment: its participants, available actions, rules, information, and measures of success. It also supplies the labels, metric definitions, summaries and chart choices that make its results understandable. Quorum supplies the shared machinery for running, recording, comparing and inspecting those experiments.
 
-- **Scenario pack:** an installed Python plugin defining state, legal actions,
-  transition rules, observations, policies and metrics. Optional hooks add
-  experiment conditions, custom studies, exports and UI interpretation.
-- **Run and experiment:** a run executes one configuration and seed. An experiment
-  compares conditions across seeds. Failed and incomplete results remain visible;
-  a condition is not automatically a branch of another run.
-- **Information space:** an optional named channel that controls who can publish
-  and read information, and when it becomes visible. Versioned routes can delay
-  or redact content while preserving source/projection evidence. Packs must opt
-  in; declaring a space does not replace their existing feeds automatically.
-- **Recording and replay:** committed transitions, configuration, model evidence
-  and provenance are recorded. Compatible runs replay without new provider calls.
-  Exact replay requires matching source and runtime; checkpoint resume is separate
-  and is not implemented.
-- **Pack-driven UI:** packs supply meaningful labels, units, measurement windows,
-  summaries and series. The explorer shows outcomes first, then events and technical
-  evidence. It does not invent missing data or scientific conclusions.
+Changing the pack changes the domain. You keep the same experiment workflow and explorer rather than building a separate application for every simulation.
 
-Included packs are **toy transfer**, a **synthetic stock market**, and **E1**, an
-information/intervention experiment built on the market. Custom packs use the
-same public interfaces.
+| Included pack | What you can explore |
+|---|---|
+| **Toy transfer** | A small example for learning how agents, messages and recorded outcomes fit together. |
+| **Synthetic market** | Orders, trades, agent accounts and market outcomes; private-value configurations also measure gains from trade and allocative efficiency. |
+| **E1 information/intervention experiment** | Market behavior under different information and intervention conditions, with named baselines and comparisons. |
 
-## Run it
+Packs are extensible software, not just saved settings. An existing pack can offer many scenarios through configuration; a new kind of world or new rules require pack implementation. The [standalone counter example](examples/counter-pack/) shows how a separately installed pack connects to Quorum.
 
-Follow [Linux setup](docs/linux-setup.md) or the [configuration guide](docs/config-reference.md)
-first. Once installed, the same command runs different packs and workflows:
+## Concepts that matter
+
+**Agents and policies.** An agent is a participant; its policy determines how it chooses actions. A policy can follow a script or consult a language model, where the pack supports it. Names, descriptions and metadata explain each participant's role. The explorer can show recorded agent configuration alongside activity.
+
+**Information spaces.** These define who can publish information, who can read it, and when it becomes available. Think of a public news feed, a private inbox, or a shared team channel. Routes can delay delivery or remove selected fields. One group might receive a complete update immediately while another receives a delayed, reduced version. Quorum records source and delivery history so you can distinguish what existed in the world from what an agent actually saw. Information spaces are an optional capability that a pack must integrate.
+
+**Runs, conditions and experiments.** A run is one execution with a particular configuration and random seed. A condition, also called an *arm*, represents a variation such as a different policy or information delay. An experiment organizes runs across conditions and repetitions. Simulation time is time inside the modeled world, not the time the computer takes to execute it.
+
+**Observations, decisions and outcomes.** What an agent received, what it proposed, and what the environment accepted are distinct records. In a market, submitting an order does not mean a trade occurred. Inspect those steps separately when explaining behavior.
+
+**Recording and replay.** Quorum preserves configuration, events, state and model evidence. Compatible recordings can be replayed using saved model responses, without new provider calls. Exact replay requires matching code and runtime; resuming execution from a checkpoint is a separate capability and is not implemented.
+
+## How it fits together
+
+![PNG architecture diagram showing configuration and scenario packs feeding the simulation engine, optional model providers, recording, storage, replay and the browser explorer.](docs/images/architecture.png)
+
+The pack defines the meaning of the experiment. The engine applies its rules and records the evidence. The explorer reads those records using the pack's presentation definitions. Storage can be local files or PostgreSQL with MinIO for artifacts.
+
+## Start with an example
+
+Follow the [setup guide](docs/linux-setup.md) for a Linux deployment, or the [configuration guide](docs/config-reference.md) and [storage guide](docs/storage-usage.md) for an existing installation. Start with a scripted example to learn the workflow without model-provider calls.
+
+From an installed checkout:
 
 ```bash
-q configs/toy.yaml
-q configs/toy_experiment.yaml
-q configs/market/market_cash_single.yaml --live
+# One small run
+uv run q configs/toy.yaml
+
+# Compare conditions in a small experiment
+uv run q configs/toy_experiment.yaml
+
+# Explore private values and market efficiency
+uv run q configs/market/market_allocative_efficiency.yaml
 ```
 
-`uv run q CONFIG.yaml` is equivalent. Plain progress logs are default; `--live`
-enables the terminal dashboard. Storage comes from `data/deployment.yaml` when
-present, otherwise `config.yaml`. Linux setup configures PostgreSQL/MinIO; the
-storage model also supports a local file backend. The browser uses the same store.
-Existing E1 study configs also run through `q`, using their pack-owned workflow.
+`q CONFIG.yaml` is equivalent when the command is on your path. Add `--live` for the terminal progress dashboard. Runs use `data/deployment.yaml` when present, otherwise `config.yaml`.
 
-## Documentation
+Open the explorer connected to the same store. For a local configuration, the [UI guide](docs/ui-usage.md) covers dependencies, starting it and signing in:
 
-- [Documentation index and current status](docs/README.md)
-- [AI guide: create a scenario pack](docs/creating-a-pack.md)
-- [Pack UI contracts](docs/scenario-presentation.md) and [information spaces](docs/information-spaces.md)
-- [Configuration and commands](docs/config-reference.md), [storage](docs/storage-usage.md), [UI usage](docs/ui-usage.md)
-- [Tests and acceptance](docs/end-to-end-tests.md); full live-provider acceptance remains open
-- [Repository/workspace instructions](AGENTS.md)
+```bash
+uv run python -m quorum ui init-token --config config.yaml
+uv run python -m quorum ui start --config config.yaml
+```
+
+Use your deployment configuration instead of `config.yaml` when applicable. The command prints the browser URL; the access token is stored in the configured secrets file. Browsing recorded results does not rerun simulations or call a model.
+
+## Explore a run
+
+Start with **Overview** for outcomes and participants. Use **Timeline & decisions** to follow activity, **Charts** to inspect measurements over time, and **Technical evidence** for configuration, raw records and downloadable artifacts. A pack can also name a focused outcomes tab, such as **Executed trades**.
+
+These are cropped captures of the explorer using example and test runs. Their values illustrate the interface, not a claim about agent performance.
+
+**Focus on a time window.** The selected range is explicit. Use event-count bubbles, participant and information-space filters to narrow activity; select a histogram interval to zoom in, then return to the full run or previous range.
+
+![Time controls showing a 60–70 second window within a 100-second run, participant filters and event-count bubbles.](docs/images/explorer-filters.png)
+
+**Inspect a measurement.** Charts show recorded points with the pack's units and definitions. Hover or focus a point for details; select it to inspect its time.
+
+![Cumulative allocative-efficiency chart with its definition, percentage axis and simulation timestamps.](docs/images/explorer-chart.png)
+
+**Read an outcome.** Event details translate records into domain terms while keeping the underlying technical evidence accessible.
+
+![Trade detail showing buyer, seller, asset, quantity, price, fees and total payment.](docs/images/explorer-trade.png)
+
+**Compare conditions.** Experiment summaries explain differences against named baselines and identify the scope of the comparison.
+
+![Result cards comparing a rumor condition, a clean baseline and a detector intervention for one paired seed.](docs/images/explorer-comparison.png)
+
+## How to interpret results
+
+1. **Check completion and coverage.** A completed run finished executing; that alone does not make every measurement valid. Check missing values, excluded runs and how many repetitions support a comparison. Missing is not zero.
+2. **Read the definition and scope.** Check units, measurement window and denominator. Whole-run totals, cumulative curves and interval measurements answer different questions. Final metrics can include events after the last regularly sampled chart point.
+3. **Distinguish navigation from recalculation.** Charts follow the shared time window. Event filters narrow activity but do not recompute every metric for that subset. Use a pack-provided participant series for participant-level measurements. Summary outcomes and technical files retain their recorded scope.
+4. **Trace surprising results.** Find the event, preceding decision and recorded agent observations, then consult raw evidence if needed. An agent's description explains its intended role; its trace shows what it did.
+5. **Compare like with like.** Check configurations and measurement definitions, use appropriate baselines, and repeat across seeds. A difference between two runs is descriptive evidence; it does not establish a causal effect by itself.
+
+For example, the market pack's **cumulative allocative efficiency** compares realized gains with all achievable gains. **Efficiency at executed volume** asks how well the market allocated the quantity that actually traded; it excludes the penalty for profitable volume left untraded. **Surplus per trading cycle** shows when gains were captured. These are complementary views, not interchangeable scores. See [market metric definitions](docs/market-efficiency.md).
+
+## Design your own scenario
+
+Begin with the question you want to answer. Then specify these choices; available settings depend on the pack you choose or build.
+
+| Design choice | Options to consider |
+|---|---|
+| **World and resources** | Initial conditions, resources, capacities and constraints that must always hold. |
+| **Participants** | Agent count, roles, objectives, policies or models, starting resources, descriptions and metadata. |
+| **Actions and rules** | Allowed proposals, acceptance and rejection rules, conflict resolution and consequences. |
+| **Information access** | Public, private and group access; publishing permissions; routes, delays and removed fields. |
+| **Time and external events** | Decision frequency, action delays, scheduled changes or shocks, and stopping conditions. |
+| **Conditions and interventions** | What changes between conditions, the baseline, and any supported message or environment interventions. |
+| **Observers** | What monitors may see, what they detect or record, and any explicitly permitted interventions. |
+| **Measurements** | Success and failure definitions, units, denominators, measurement windows, missingness and comparison rules. |
+| **Repetitions and budgets** | Seeds, conditions, event limits and limits on model calls, tokens and concurrency. |
+| **Presentation and evidence** | Headline outcomes, charts, event categories, agent groups, explanations and exports. |
+
+If only settings change, start from an existing configuration. If only decision behavior changes, add or adapt a policy within the pack. If the world, legal actions or transition rules change, create a new pack. An experiment can also wrap an existing pack to add conditions and analysis, as E1 does with the market.
+
+Creating a new pack requires implementation; the explorer is not a visual scenario builder. Write a short specification covering the choices above, then use the [pack-authoring guide](docs/creating-a-pack.md) and [UI presentation contract](docs/scenario-presentation.md) to implement it. Domain rules, metric meanings and visualization choices belong in the pack.
+
+## Learn more
+
+- [First market simulation](docs/first-market-simulation.md): a guided domain example.
+- [Explorer guide](docs/ui-usage.md): navigation, inspection and server setup.
+- [Information spaces](docs/information-spaces.md): visibility and delivery examples.
+- [Configuration reference](docs/config-reference.md): supported settings and commands.
+- [Documentation index](docs/README.md): implementation status and further reading.
+- [Tests and acceptance](docs/end-to-end-tests.md): verification coverage and remaining acceptance work.
+- [Workspace instructions](AGENTS.md): guidance for contributors.

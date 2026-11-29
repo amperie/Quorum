@@ -244,3 +244,22 @@ The fact-change comparison covers only pack-defined comparable facts, not every
 message. Full recorded observations remain available under technical details.
 
 Refresh restores the experiment, run, detail tab, selected interaction, or comparison from the URL, using a fresh recorded read view. The state-change table shows the last snapshot time at which each value changed; these are observation times, not inferred transaction timestamps.
+
+
+## Loading and full-run activity
+
+Startup shows an explicit connection screen while the store context loads. A
+connection that does not respond within 30 seconds returns to the sign-in screen
+with an error. PostgreSQL ingestion no longer holds up explorer reads: browsing
+uses the last committed catalog until the new recording is published atomically.
+This does not eliminate CPU/network contention or the file backend's catalog lock.
+
+Experiment evolution has one lane per recorded run, not per agent. Activity bars
+count matching events throughout the selected window, independently of the first
+50 event details. Select a bar to zoom into that interval. Dots represent loaded
+details, and **Load more event details** adds to them. Category/routine filters
+apply to the activity summary; the summary respects the configured scan budget
+and reports failures instead of presenting a truncated count as complete.
+
+Chart tooltip values and expected bounds use at most two decimal places. Stored
+measurements, timestamps, selection and exports retain their original precision.

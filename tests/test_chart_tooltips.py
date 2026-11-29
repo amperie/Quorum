@@ -11,7 +11,7 @@ def test_chart_hover_focus_missing_values_and_exact_selection(page):
     page.evaluate('''async () => {
       const q=window.quorum,view={run_ids:['test']};q.state.view=view;q.state.detailEpoch=1;
       q.state.context={limits:{max_points:500,max_page_size:100}};window.requests=[];
-      const points=[{time_us:'1000001',value:25,expected_low:0,expected_high:20,status:'outside',explanation:'Recorded outcome.'},
+      const points=[{time_us:'1000001',value:25.123456789,expected_low:0,expected_high:20.987654321,status:'outside',explanation:'Recorded outcome.'},
         {time_us:'2000000',value:null,status:'missing',missing_reason:'No observation.'},
         {time_us:'3000000',value:10}];
       window.fetch=async url=>{window.requests.push(url);return {ok:true,json:async()=>({data:
@@ -29,7 +29,7 @@ def test_chart_hover_focus_missing_values_and_exact_selection(page):
     tooltip = page.get_by_role('tooltip')
     expect(tooltip).to_be_visible()
     for text in ('Series: Test series', 'Run: Run A', 'X · Time: 1.0 seconds',
-                 'Y · Value: 25 %', 'Expected: 0 % – 20 %', 'outside', 'Recorded outcome.'):
+                 'Y · Value: 25.12 %', 'Expected: 0 % – 20.99 %', 'outside', 'Recorded outcome.'):
         expect(tooltip).to_contain_text(text)
     assert page.evaluate('window.requests.length') == before
     page.keyboard.press('Escape')

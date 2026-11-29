@@ -250,7 +250,7 @@
       results.forEach((response, index) => {
         const result = response.data, color = index ? "#b85b21" : "#254edb";
         if (result.availability !== "available") return;
-        const value=v=>v==null?"Missing measurement":`${result.definition.units==="seconds"?formatTimeNumber(v):v} ${result.definition.units}`;
+        const value=v=>v==null?"Missing measurement":`${result.definition.units==="seconds"?formatTimeNumber(v):Number(v).toLocaleString("en-US",{maximumFractionDigits:2})} ${result.definition.units}`;
         const pointInfo=p=>[
           `Series: ${seriesSelect.selectedOptions[0]?.textContent||key}`,
           `Run: ${runs[index].name}${runs.length>1?index?" (treatment)":" (baseline)":""}`,

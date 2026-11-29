@@ -30,14 +30,14 @@
     for (const [name,input,value] of [["Timeline start (seconds)",startInput,start],["Timeline end (seconds)",endInput,end]]) {input.value=timeValue(value);input.inputMode="decimal";input.setAttribute("aria-label",name);const label=node("label",name);label.append(input);controls.append(label);}
     filter.setAttribute("aria-label", "Timeline event category");
     for (const [type,label] of [["","All recorded events"],...Object.entries(kinds)]) {const option=node("option",label);option.value=type;filter.append(option);}
-    controls.append(filter, action("Apply timeline window", () => refresh()));
+    controls.append(filter, action("Apply timeline window", () => refresh()), action("Full run", () => {startInput.value="0";endInput.value=timeValue(horizon);return refresh();}));
     const routine = node("input"), routineLabel = node("label", "Show routine events");
     routine.type = "checkbox"; routine.setAttribute("aria-label", "Show routine events");
     routineLabel.append(routine); controls.append(routineLabel);
     routine.onchange = () => refresh().catch(failure);
     detail.append(node("p", "Select a marker or a listed event to inspect its recorded evidence.", "muted"));
-    const lanes = runs.map(run => ({run, events:[], cursor:null, loaded:false, panel:node("details")}));
-    root.replaceChildren(node("h3", "Experiment evolution"), node("p", "Lanes share simulation time, not wall-clock time. Separate conditions are not branches. Event markers show only the loaded pages; use category/window filters or load the next page.", "muted"), controls, chart, detail, lists);
+    const lanes = runs.map(run => ({run, events:[], bins:[], total:null, cursor:null, loaded:false, panel:node("details")}));
+    root.replaceChildren(node("h3", "Experiment evolution"), node("p", "Lanes share simulation time, not wall-clock time. Separate conditions are not branches. One lane per run. Bars summarize all matching activity in the selected window; select a bar to zoom. Dots show loaded event details.", "muted"), controls, chart, detail, lists);
     root.append(node("p", edges.length ? `${edges.length} recorded parent/child connection(s). Dashed lines mark checkpoint boundaries; they do not imply that execution can resume.` : "No recorded branches in this view. Conditions are independent paired runs.", "muted"));
     if (edges.some(edge=>!edge.checkpoint)) root.append(node("p","Some branch timestamps are unavailable; those connections are not drawn.","missing"));
     for (const lane of lanes) lists.append(lane.panel);
@@ -59,6 +59,16 @@
       const last = svgNode("text", {x:960,y:20,"text-anchor":"end"});last.textContent=formatTime(end);svg.append(last);
       lanes.forEach((lane,index) => {
         const y=55+index*65, label=svgNode("text",{x:5,y:y+4});label.textContent=(labels.get(lane.run.id)||lane.run.name||lane.run.arm).slice(0,30);svg.append(label,svgNode("line",{x1:220,x2:960,y1:y,y2:y,stroke:"#dbe4e5"}));
+        const peak=Math.max(1,...lane.bins.map(b=>b.count));
+        for(const bin of lane.bins) if(bin.count){
+          const left=x(bin.start_us),right=x(bin.end_us),height=8+24*bin.count/peak;
+          const bar=svgNode("rect",{x:left,y:y-height,width:Math.max(3,right-left),height,fill:"#087f77",opacity:.35,tabindex:0,role:"button",
+            "aria-label":`${bin.count} events from ${formatTime(bin.start_us)} to ${formatTime(bin.end_us)}; zoom into interval`});
+          const title=svgNode("title");title.textContent=`${bin.count} recorded events; ${formatTime(bin.start_us)} to ${formatTime(bin.end_us)}`;bar.append(title);
+          const zoom=()=>{startInput.value=timeValue(bin.start_us);endInput.value=timeValue(bin.end_us);return refresh();};
+          bar.onclick=()=>zoom().catch(failure);bar.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();zoom().catch(failure);}};svg.append(bar);
+        }
+        if(lane.total!==null){const total=svgNode("text",{x:220,y:y+24});total.textContent=`${lane.total} matching events across this window`;svg.append(total);}
         for (const event of lane.events) if (inWindow(event.sim_time_us)) {
           const mark=svgNode("circle",{cx:x(event.sim_time_us),cy:y,r:5,fill:color(event.type),opacity:event.inherited ? .45 : 1,tabindex:0,role:"button","aria-label":`${labels.get(lane.run.id)||lane.run.arm}: ${kinds[event.type]||event.type} at ${formatTime(event.sim_time_us)}, event ${event.seq}`});
           const title=svgNode("title");title.textContent=`${event.type} · ${formatTime(event.sim_time_us)} · phase ${event.phase} · #${event.seq}`;mark.append(title);
@@ -76,12 +86,13 @@
       const expected=generation;
       const response=await api(`/runs/${lane.run.id}/timeline?${query({view,start_us:String(start),end_us:String(end),filters:filter.value?{type:filter.value}:{},limit:Math.min(50,limit()),cursor:next?lane.cursor:null})}`);
       if (!current()||expected!==generation) return;
-      lane.events=response.data.filter(e=>routine.checked||filter.value||!e.presentation?.routine);lane.cursor=response.page.next_cursor;lane.loaded=true;
-      const hidden=response.data.length-lane.events.length;
-      const summary=node("summary",`${labels.get(lane.run.id)||lane.run.name||lane.run.arm} · ${lane.events.length} events on this page${hidden?` · ${hidden} routine events hidden`:""}${lane.cursor?" · more available":" · end of timeline"}`), body=node("div",undefined,"event-list");
+      const visible=response.data.filter(e=>routine.checked||filter.value||!e.presentation?.routine);
+      lane.events=next?[...lane.events,...visible]:visible;lane.cursor=response.page.next_cursor;lane.loaded=true;
+      const hidden=response.data.length-visible.length;
+      const summary=node("summary",`${labels.get(lane.run.id)||lane.run.name||lane.run.arm} · ${lane.events.length} event details loaded${hidden?` · ${hidden} routine events hidden`:""}${lane.cursor?" · more available":" · end of timeline"}`), body=node("div",undefined,"event-list");
       for (const event of lane.events) body.append(action(`${formatTime(event.sim_time_us)} · ${kinds[event.type]||event.type} · #${event.seq}${event.inherited?" · inherited":""}`,()=>choose(lane,event)));
       lane.panel.replaceChildren(summary,body);
-      if(lane.cursor){const more=action("Next event page",async()=>{more.disabled=true;try{await load(lane,true);}finally{more.disabled=false;}});lane.panel.append(more);}
+      if(lane.cursor){const more=action("Load more event details",async()=>{more.disabled=true;try{await load(lane,true);}finally{more.disabled=false;}});lane.panel.append(more);}
       draw();
     }
     async function refresh() {
@@ -89,9 +100,21 @@
       if(low>high) throw new Error("Enter a timeline window with start no later than end.");
       start=low;end=high;++generation;++pick;
       detail.replaceChildren(node("p","Select a recorded event.","muted"));
-      for(const lane of lanes){lane.events=[];lane.cursor=null;lane.panel.replaceChildren(node("summary","Loading events…"));}
+      for(const lane of lanes){lane.events=[];lane.bins=[];lane.total=null;lane.cursor=null;lane.panel.replaceChildren(node("summary","Loading events…"));}
       draw();
-      await Promise.all(lanes.map(lane=>load(lane)));
+      const expected=generation;
+      await Promise.all(lanes.map(async lane=>{
+        try {
+          await Promise.all([load(lane), (async()=>{
+            const response=await api("/run-activity",{method:"POST",body:JSON.stringify({run_id:lane.run.id,view,start_us:String(start),end_us:String(end),bins:60,event_type:filter.value,routine:routine.checked})});
+            if(!current()||expected!==generation)return;
+            lane.bins=response.data.bins;lane.total=response.data.total;draw();
+          })()]);
+        } catch(error) {
+          if(current()&&expected===generation){lane.panel.open=true;lane.panel.append(node("p",`Activity could not be fully loaded: ${error.message}`,"missing"));}
+          throw error;
+        }
+      }));
     }
     await refresh();
   };
