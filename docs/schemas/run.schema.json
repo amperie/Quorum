@@ -357,6 +357,16 @@
       "title": "Run Id",
       "type": "string"
     },
+    "display_name": {
+      "default": "",
+      "title": "Display Name",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
     "episode_id": {
       "default": "episode",
       "title": "Episode Id",

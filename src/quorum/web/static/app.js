@@ -1,6 +1,6 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const state = {token: "", context: null, experiment: "", cursor: null, experimentsCursor: null, runs: [], selected: new Set(), active: null, view: null, listEpoch: 0, detailEpoch: 0, pages: {}};
+const state = {token: "", context: null, experiment: "", arm: "", cursor: null, runs: [], selected: new Set(), active: null, view: null, listEpoch: 0, detailEpoch: 0, pages: {}};
 function savedPage(){try{return JSON.parse(decodeURIComponent(location.hash.slice(1))) || {};}catch{return {};}}
 function savePage(update){state.page={...state.page,...update};history.replaceState(null,"",location.pathname+location.search+"#"+encodeURIComponent(JSON.stringify(state.page)));}
 const formatTimeNumber = value => {
@@ -42,33 +42,27 @@ function api(path, options = {}) {
 const limit = () => Math.min(100, state.context.limits.max_page_size);
 const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(body)});
 function selection() { $("delete-selected").disabled = !state.selected.size; const all = $("select-all-runs"); all.checked = state.runs.length > 0 && state.selected.size === state.runs.length; all.indeterminate = state.selected.size > 0 && !all.checked; $("selection-count").textContent = state.selected.size; $("compare").disabled = state.selected.size !== 2 || !window.compareRuns; }
-let experimentsEpoch = 0;
-async function loadExperiments(append = false) {
-  const epoch = ++experimentsEpoch;
-  const result = await api("/experiments?" + query({limit: limit(), cursor: append ? state.experimentsCursor : null, descending: true}));
-  if (epoch !== experimentsEpoch) return;
-  if (!append) $("experiments").replaceChildren();
-  for (const experiment of result.data) { const button = node("button", experiment.name); button.title = experiment.id; button.dataset.id = experiment.id; button.classList.toggle("active", state.experiment === experiment.id); button.append(node("small", experiment.scenario)); button.onclick = () => {state.experiment = experiment.id; $("scope-label").textContent = experiment.name; document.querySelectorAll(".experiment-list button").forEach(b => b.classList.toggle("active", b === button)); $("all-runs").classList.remove("active"); loadRuns().catch(failure);}; $("experiments").append(button); }
-  state.experimentsCursor = result.page.next_cursor; $("more-experiments").hidden = !state.experimentsCursor;
-}
 async function loadRuns(append = false) {
   const epoch = ++state.listEpoch;
   if (!append) {
     savePage({experiment:state.experiment,run:null,tab:0,event:null,comparison:null,filters:Object.fromEntries([...$("filters").querySelectorAll("input,select")].map(el=>[el.id,el.value]))});
-    ++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;
+    ++state.detailEpoch; state.active = null; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;
     state.runs = []; state.selected.clear(); $("runs").replaceChildren(); selection();
     window.dispatchEvent(new Event("quorum:runs-loading"));
   }
   notice(); $("run-count").textContent = "Loading runs…";
-  const filters = {}; if (state.experiment) filters.experiment_id = state.experiment; if ($("status").value) filters.status = $("status").value; if ($("scenario").value.trim()) filters.scenario = $("scenario").value.trim();
+  const filters = {}; if (state.arm) filters.arm = state.arm; if (state.experiment) filters.experiment_id = state.experiment; if ($("status").value) filters.status = $("status").value; if ($("scenario").value.trim()) filters.scenario = $("scenario").value.trim();
   for (const key of ["arm", "split", "campaign_kind", "template_id", "config_hash"]) {const value = $("filter-" + key)?.value.trim(); if (value) filters[key] = value;}
-  const result = await api("/runs?" + query({filters, search: $("search").value, sort: $("sort").value, descending: $("sort").value === "created_at", limit: limit(), cursor: append ? state.cursor : null}));
+  const result = await api("/runs?" + query({filters, search: $("search").value, sort: $("sort").value, descending: $("sort").value === "created_at", limit: limit(), cursor: append ? state.cursor : null}), {cache:"no-store"});
   if (epoch !== state.listEpoch) return;
   if (!append) { state.runs = []; state.selected.clear(); $("runs").replaceChildren(); selection(); }
   state.runs.push(...result.data); state.cursor = result.page.next_cursor;
   for (const run of result.data) {
     const tr = node("tr"), checkCell = node("td"), check = node("input"); check.type = "checkbox"; check.dataset.runId = run.id; check.setAttribute("aria-label", "Select " + run.name); check.onchange = () => {if (check.checked) state.selected.add(run.id); else state.selected.delete(run.id); selection();}; checkCell.append(check); tr.append(checkCell);
-    const title = node("td"), open = node("button", run.condition_label || run.name || "Recorded run"); open.dataset.runName = run.name; open.title = run.condition_description || run.name; open.onclick = () => openRun(run.id).catch(failure); title.append(open); tr.append(title, node("td", run.experiment_name || "Recorded study"), node("td", run.continuation_seed));
+    const title = node("td"), open = node("button", run.name || "Recorded run"); open.dataset.runName = run.name; open.title = run.condition_description || run.name; open.onclick = () => openRun(run.id).catch(failure); title.append(open, node("small", run.description)); const study = node("td"), studyButton = node("button", run.experiment_name || "Recorded study");
+    studyButton.dataset.experimentId = run.experiment_id;
+    studyButton.onclick = () => window.openExperiment(run.experiment_id).catch(failure);
+    study.append(studyButton); const arm = node("td", run.arm_label || run.arm); arm.title = run.arm_description || ""; tr.append(title, arm, study, node("td", run.continuation_seed));
     const status = node("td"); status.append(node("span", run.status, "badge " + run.status)); tr.append(status, node("td", seconds(run.horizon))); const actions = node("td"), remove = node("button", "Delete"); remove.setAttribute("aria-label", "Delete " + run.name); remove.onclick = () => confirmDeletion([run.id]); actions.append(remove); tr.append(actions); $("runs").append(tr);
   }
   $("empty").hidden = state.runs.length !== 0; $("run-count").textContent = `${state.runs.length} runs loaded${state.cursor ? " · more available" : ""}`; $("more-runs").hidden = !state.cursor;
@@ -89,7 +83,7 @@ async function openRun(id, pinnedView = null, selectedEvent = null) {
   $("run-facts").replaceChildren(fact("Status", run.data.status), fact("Seed", run.data.continuation_seed), fact("Planned end time", seconds(run.data.horizon)));
   $("metrics").replaceChildren(); $("artifacts").replaceChildren(); $("lineage").replaceChildren(); $("inspection-mount").replaceChildren();
   updateMore(); $("detail").hidden = false; notice();
-  await window.mountRunDetail(run.data, view, epoch, selectedEvent, explanation);
+  await Promise.all([window.mountRunDetail(run.data, view, epoch, selectedEvent, explanation), window.mountRunNavigation?.(run.data, epoch)]);
   if (epoch === state.detailEpoch) {$("detail").tabIndex = -1; $("detail").focus({preventScroll:true}); $("detail").scrollIntoView({block:"start"});}
 }
 async function renderMetrics(rows, epoch) {
@@ -126,25 +120,31 @@ async function connect(signIn=false){
   $("store-id").textContent=state.context.store_id;$("login").hidden=true;$("workspace").hidden=false;
   state.experiment=typeof page.experiment==="string"?page.experiment:"";
   for(const el of $("filters").querySelectorAll("input,select"))if(typeof page.filters?.[el.id]==="string")el.value=page.filters[el.id];
-  await Promise.all([loadExperiments(),loadRuns()]);
+  state.arm=typeof page.arm==="string"?page.arm:"";
+  if(window.restoreNavigation) await window.restoreNavigation(page);
+  else await loadRuns();
   savePage(page);
   if(typeof page.run==="string")await openRun(page.run);
   else if(Array.isArray(page.comparison)&&page.comparison.length===2)await window.compareRuns(page.comparison);
 }
 $("login-form").onsubmit = async event => {event.preventDefault(); $("login-error").textContent = ""; state.token = $("token").value; try {await connect(true);} catch(error) {state.token="";if ($("workspace").hidden) $("login-error").textContent = error.message; else failure(error);} };
-$("filters").onsubmit = event => {event.preventDefault(); loadRuns().catch(failure);};
+$("filters").onsubmit = event => {event.preventDefault(); if (state.experiment && $("filter-arm")) state.arm = $("filter-arm").value.trim(); savePage({arm:state.arm}); loadRuns().catch(failure);};
 $("more-runs").onclick = () => loadRuns(true).catch(failure);
-$("more-experiments").onclick = () => loadExperiments(true).catch(failure);
 $("more-metrics").onclick = () => moreEvidence("metrics").catch(failure);
 $("more-artifacts").onclick = () => moreEvidence("artifacts").catch(failure);
 $("first-metrics").onclick = () => moreEvidence("metrics", true).catch(failure);
 $("first-artifacts").onclick = () => moreEvidence("artifacts", true).catch(failure);
-$("all-runs").onclick = () => {state.experiment = ""; $("scope-label").textContent = "Browse recorded runs across your experiments."; $("all-runs").classList.add("active"); document.querySelectorAll(".experiment-list button").forEach(b => b.classList.remove("active")); loadRuns().catch(failure);};
+$("all-runs").onclick = async () => {
+  state.experiment = ""; state.arm = ""; $("filters").reset(); inFlight.clear();
+  window.showRunList?.(); savePage({screen:"runs",arm:""});
+  $("scope-label").textContent = "Browse recorded runs across your experiments. Select a study to explore its results.";
+  try {await loadRuns(); $("filters").scrollIntoView({block:"start"});} catch(error) {failure(error);}
+};
 $("refresh").onclick = () => connect().catch(failure);
 $("logout").onclick = async () => {try{await api("/session",{method:"DELETE"});state.token="";location.reload();}catch(error){failure(error);}};
-$("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;savePage({run:null,event:null});};
+$("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;savePage({run:null,event:null});window.dispatchEvent(new Event("quorum:run-closed"));};
 $("compare").onclick = () => window.compareRuns?.([...state.selected]).catch(failure);
-window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage,formatTimeNumber,timeText};
+window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage,formatTimeNumber,timeText,loadRuns};
 window.addEventListener("DOMContentLoaded",()=>{$("login").hidden=true;connect().catch(error=>{if($("workspace").hidden){$("login").hidden=false;if(error.status!==401)$("login-error").textContent=error.message;}else failure(error);});});
 
 let deletion = null, deleting = false;
@@ -181,7 +181,7 @@ $("delete-confirm").onclick = async () => {
     ++state.detailEpoch; state.active = null; state.view = null;
     $("detail").hidden = true; $("comparison").hidden = true; $("story").hidden = true;
     window.dispatchEvent(new Event("quorum:refresh"));
-    await Promise.all([loadExperiments(), loadRuns()]);
+    await loadRuns();
     deletionStatus(result, submitted);
   } catch(error) {if (!deletion) failure(error); else {$("delete-summary").textContent = error.status === 409 ? "The data changed or deletion is blocked. Cancel and review a fresh preview." : error.message; $("delete-confirm").disabled = error.status === 409;}}
   finally {deleting = false; $("delete-cancel").disabled = false;}

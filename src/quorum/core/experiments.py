@@ -13,10 +13,13 @@ from quorum.core.recording import durable_json
 
 class ArmSpec(StrictConfig):
     arm_id: Identifier
+    label: str = ""
+    description: str = ""
     overrides: dict[str, Any] = Field(default_factory=dict)
 
 
 class ExperimentSpec(StrictConfig):
+    description: str = ""
     base_config: dict[str, Any]
     arms: list[ArmSpec]
     seeds: list[NonnegativeInt]

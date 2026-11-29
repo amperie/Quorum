@@ -26,6 +26,8 @@ from quorum.storage.config import default_config_path
 class ExperimentConfig(StrictConfig):
     schema_version: Literal["1"] = "1"
     workflow: Literal["experiment"]
+    name: str = ""
+    description: str = ""
     base_config: str = Field(min_length=1)
     seeds: list[NonnegativeInt] = Field(min_length=1)
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
@@ -77,7 +79,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         result = EngineRuns(storage).execute(config)
                 else:
                     result = EngineExperiments(storage).execute(config, experiment.seeds, experiment.execution,
-                                                               arms=experiment.arms)
+                                                               arms=experiment.arms, name=experiment.name,
+                                                               description=experiment.description)
         print(json.dumps(result, sort_keys=True, allow_nan=False))
         return 0 if result.get("status") == "completed" else 1
     except Exception as exc:

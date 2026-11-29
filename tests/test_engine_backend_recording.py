@@ -30,6 +30,22 @@ def test_existing_engine_records_model_calls_before_their_commits(recording):
     assert recorder.initial_hash == commits[0]["state_hash"]
 
 
+def test_progress_uses_readable_time_without_rounding_recorded_clock(recording, monkeypatch, caplog):
+    from types import SimpleNamespace
+
+    storage, _, _, recorder = recording
+    batches = []
+    def capture(batch, **kwargs):
+        batches.append(batch)
+        return SimpleNamespace(state="succeeded", result={"record_hash": "hash", "revision": 1})
+    monkeypatch.setattr(storage, "commit_transition", capture)
+    recorder.sequence = 99
+    with caplog.at_level("INFO", logger="quorum.progress"):
+        recorder._commit({}, "hash", 90000001, 0, [])
+    assert "simulated time 1.5 minutes" in caplog.text
+    assert batches[0].sim_time_us == 90000001
+
+
 def test_lost_commit_ack_does_not_execute_engine_transition_twice(recording, monkeypatch):
     storage, run, engine, _ = recording
     original = storage.commit_transition

@@ -1,4 +1,109 @@
 {
+  "$defs": {
+    "ArmSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "arm_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Arm Id",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "overrides": {
+          "additionalProperties": true,
+          "title": "Overrides",
+          "type": "object"
+        }
+      },
+      "required": [
+        "arm_id"
+      ],
+      "title": "ArmSpec",
+      "type": "object"
+    },
+    "ExecutionConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "default": "serial",
+          "enum": [
+            "serial",
+            "ray"
+          ],
+          "title": "Backend",
+          "type": "string"
+        },
+        "mode": {
+          "default": "local",
+          "enum": [
+            "local",
+            "remote"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "address": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Address"
+        },
+        "max_parallel_runs": {
+          "default": 2,
+          "maximum": 256,
+          "minimum": 1,
+          "title": "Max Parallel Runs",
+          "type": "integer"
+        },
+        "cpus_per_run": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Cpus Per Run",
+          "type": "integer"
+        },
+        "runtime_env": {
+          "additionalProperties": true,
+          "title": "Runtime Env",
+          "type": "object"
+        },
+        "namespace": {
+          "default": "quorum",
+          "title": "Namespace",
+          "type": "string"
+        },
+        "max_result_bytes": {
+          "default": 268435456,
+          "minimum": 1,
+          "title": "Max Result Bytes",
+          "type": "integer"
+        },
+        "task_timeout_seconds": {
+          "default": 3600,
+          "minimum": 1,
+          "title": "Task Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "title": "ExecutionConfig",
+      "type": "object"
+    }
+  },
   "additionalProperties": false,
   "properties": {
     "schema_version": {
@@ -10,6 +115,16 @@
     "workflow": {
       "const": "experiment",
       "title": "Workflow",
+      "type": "string"
+    },
+    "name": {
+      "default": "",
+      "title": "Name",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
       "type": "string"
     },
     "base_config": {
@@ -25,6 +140,25 @@
       "minItems": 1,
       "title": "Seeds",
       "type": "array"
+    },
+    "execution": {
+      "$ref": "#/$defs/ExecutionConfig"
+    },
+    "arms": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/ArmSpec"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Arms"
     }
   },
   "required": [

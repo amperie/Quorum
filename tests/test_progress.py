@@ -4,7 +4,19 @@ import threading
 
 import pytest
 
-from quorum.services.progress import console_progress, log
+from quorum.services.progress import console_progress, duration, log
+
+
+@pytest.mark.parametrize(("time_us", "expected"), [
+    (0, "0 seconds"), (1, "0 seconds"), (-1, "0 seconds"), (49999, "0 seconds"),
+    (50000, "0.1 seconds"), (1250000, "1.3 seconds"), (59900000, "59.9 seconds"),
+    (60000000, "1.0 minutes"), (90000000, "1.5 minutes"),
+    (3600000000, "1.0 hours"), (5400000000, "1.5 hours"),
+    (86400000000, "1.0 days"), (129600000000, "1.5 days"),
+    (86400000000 * 10**25, "10000000000000000000000000.0 days"),
+])
+def test_progress_duration_units_and_rounding(time_us, expected):
+    assert duration(time_us) == expected
 
 
 def test_heartbeat_is_flushed_and_handler_is_removed_on_error(capsys):

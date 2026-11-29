@@ -201,6 +201,11 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     def experiment(id: str) -> Response:
         return respond(service.experiment(id))
 
+    @api.get("/experiments/{id}/navigation", response_model=Envelope)
+    def navigation(id: str) -> Response:
+        from quorum.services.navigation import hierarchy
+        return respond(hierarchy(service, id))
+
     @api.get("/experiments/{id}/episodes", response_model=Envelope)
     def episodes(id: str, params: Annotated[DiscoveryParams, Query()]) -> Response:
         values = params.model_dump()
@@ -279,7 +284,7 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return FileResponse(assets / "index.html", media_type="text/html")
 
     @app.get("/assets/{name}", include_in_schema=False)
-    def asset(name: Literal["app.js", "inspection.js", "activity.js", "overview.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
+    def asset(name: Literal["app.js", "navigation.js", "inspection.js", "activity.js", "overview.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
         return FileResponse(assets / name, media_type="text/javascript" if name.endswith(".js") else "text/css")
 
     return app

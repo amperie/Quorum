@@ -70,6 +70,8 @@ class Pricing(StrictConfig):
 class LiveStudy(StrictConfig):
     schema_version: Literal["1"] = "1"
     study_id: Identifier
+    name: str = ""
+    description: str = ""
     base_config: str
     seeds: list[NonnegativeInt] = Field(min_length=1)
     model: MarketModelConfig
@@ -139,7 +141,7 @@ def plan(study: LiveStudy, base: RunConfig, stage: Stage) -> dict[str, Any]:
     if any(cost > study.max_run_cost_usd for cost in [study.cost_bound(2), *[
             row["cost_bound_usd"] for row in runs]]):
         raise ValueError("conservative inference cost bound exceeds the per-run dollar ceiling")
-    return {"study": study.model_dump(), "stage": stage, "runs": runs,
+    return {"study": study.model_dump(), "description": study.description or base.description, "stage": stage, "runs": runs,
             "code_hash": code_fingerprint(), "environment": environment_metadata(),
             "prompt_versions": {"target": TARGET_VERSION, "judge": JUDGE_VERSION,
                                 "smoke": "e1-bedrock-contract-v1"},
@@ -176,7 +178,7 @@ class LivePilot:
         self.storage, self.study = storage, study
         self.plan = plan(study, base, stage)
         attempt_id = str(uuid4())
-        self.experiment = Experiment(id=attempt_id, name=study.study_id, version=attempt_id,
+        self.experiment = Experiment(id=attempt_id, name=study.name or study.study_id, version=attempt_id,
                                      scenario="e1", config_json=self.plan)
         self.manifest: dict[str, Any] = {
             "schema_version": 1, "scenario": "e1", "experiment_id": self.experiment.id,

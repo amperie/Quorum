@@ -154,7 +154,7 @@ def test_experiment_explanation_uses_actual_metrics_and_handles_stale_evidence(b
     login(page)
     experiment, runs = stored_story(explorer_store)
     page.get_by_role("button", name="Refresh", exact=True).click()
-    page.locator(f'#experiments button[data-id="{experiment.id}"]').click()
+    page.locator(f'#runs button[data-experiment-id="{experiment.id}"]').first.click()
     story = page.locator("#story")
     expect(story).to_be_visible()
     expect(story).to_contain_text("$0.06 higher")
@@ -181,7 +181,7 @@ def test_summary_failure_stays_visible_and_can_retry(browser_app):
     login(page)
     page.route("**/experiment-summary", lambda route: route.fulfill(
         status=500, content_type="application/json", body='{"error":{"message":"Summary test failure"}}'))
-    page.locator("#experiments button").first.click()
+    page.locator("#runs button[data-experiment-id]").first.click()
     story = page.locator("#story")
     expect(story).to_contain_text("Experiment summary could not load")
     expect(story).to_contain_text("Summary test failure")
@@ -235,7 +235,7 @@ def test_scope_navigation_closes_previous_run(browser_app):
     page.evaluate("() => window.quorum.openRun(window.quorum.state.runs[0].id)")
     expect(page.locator("#detail")).to_be_visible()
     assert page.locator("#detail").evaluate("e => e.getBoundingClientRect().top < window.innerHeight")
-    page.locator("#experiments button").first.click()
+    page.locator("#runs button[data-experiment-id]").first.click()
     expect(page.locator("#detail")).to_be_hidden()
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     assert errors == []
@@ -248,7 +248,7 @@ def test_identical_reads_share_work_and_run_filters_keep_pinned_summary(browser_
     page.on("request", lambda request: requests.append(request.url))
     page.evaluate("() => Promise.all([window.quorum.api('/context'), window.quorum.api('/context')])")
     assert sum(url.endswith("/context") for url in requests) == 1
-    page.locator("#experiments button").first.click()
+    page.locator("#runs button[data-experiment-id]").first.click()
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     before = sum("/experiment-summary" in url for url in requests)
     page.evaluate("() => loadRuns()")
@@ -282,7 +282,7 @@ def test_file_pages_are_bounded_and_use_consistent_cursors(browser_app, explorer
 def test_non_e1_experiment_has_no_fabricated_summary(browser_app):
     page, manifest, errors = browser_app
     login(page)
-    page.locator("#experiments button").first.click()
+    page.locator("#runs button[data-experiment-id]").first.click()
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     expect(page.locator("#story")).not_to_contain_text("cents higher")
     page.get_by_role("button", name="All runs", exact=False).click()
@@ -306,7 +306,7 @@ def test_experiment_timeline_uses_recorded_branches_and_event_boundaries(browser
     explorer_store.create_child_run(child, checkpoint.id, {}, key="timeline-child")
     commit(explorer_store, parent, 2)
     page.get_by_role("button", name="Refresh", exact=True).click()
-    page.locator(f'#experiments button[data-id="{experiment.id}"]').click()
+    page.locator(f'#runs button[data-experiment-id="{experiment.id}"]').first.click()
     story = page.locator("#story")
     story.get_by_role("button", name="What happened", exact=True).click()
     expect(story.get_by_role("group", name="Recorded experiment event lanes")).to_be_visible()
@@ -379,7 +379,7 @@ def test_large_recorded_state_is_lazy_and_paged(browser_app):
 def test_real_engine_browser_discovery_details_and_download(browser_app, request):
     page, manifest, errors = browser_app
     login(page)
-    page.get_by_role("button", name="Messages delivered", exact=True).click()
+    page.locator('#runs button[data-run-name="seed0-control"]').click()
     expect(page.locator("#detail")).to_be_visible()
     run_tab(page, "Technical evidence")
     expect(page.locator("#metrics")).to_contain_text("balance_a")
@@ -399,7 +399,7 @@ def test_real_engine_browser_discovery_details_and_download(browser_app, request
     expect(page.locator("#runs tr")).to_have_count(2)
     page.evaluate("""() => { const buttons = [...document.querySelectorAll('#runs button')]; buttons.find(b => b.dataset.runName === 'seed0-control').click(); buttons.find(b => b.dataset.runName === 'seed0-held').click(); }""")
     expect(page.locator("#run-title")).to_have_text("Messages held")
-    page.get_by_role("button", name="Messages delivered", exact=True).click()
+    page.locator('#runs button[data-run-name="seed0-control"]').click()
     expect(page.locator("#detail")).to_be_visible()
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.screenshot(path=f"data/ui-evidence/phase3-{request.node.callspec.id}.png", full_page=True)
@@ -443,7 +443,7 @@ def test_browser_authentication_and_stale_view(browser_app, explorer_store):
 def test_synchronized_inspection_and_comparison(browser_app, request):
     page, manifest, errors = browser_app
     login(page)
-    page.get_by_role("button", name="Messages delivered", exact=True).click()
+    page.locator('#runs button[data-run-name="seed0-control"]').click()
     expect(page.locator("#run-tabs")).to_be_visible()
     run_tab(page, "Timeline & decisions")
     expect(page.get_by_text("Follow the recorded sequence", exact=True)).to_be_visible()
@@ -541,10 +541,10 @@ def test_exact_seconds_and_refresh_preserve_scope(browser_app):
     assert page.evaluate("() => String(window.quorum.timeMicros(window.quorum.timeValue('9007199254740993')))") == "9007199254740993"
     assert page.evaluate("() => window.quorum.timeValue(1)") == "0.000001"
     assert page.evaluate("() => {try {window.quorum.timeMicros('0.0000001'); return false;} catch {return true;}}")
-    page.locator("#experiments button").first.click()
+    page.locator("#runs button[data-experiment-id]").first.click()
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     page.get_by_role("button", name="Refresh", exact=True).click()
-    expect(page.locator("#experiments button.active")).to_have_count(1)
+    assert page.evaluate("window.quorum.state.experiment")
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     assert errors == []
 
@@ -578,5 +578,132 @@ def test_single_and_bulk_deletion_with_cancel(browser_app, explorer_store, bulk)
     expect(page.locator('#runs tr')).to_have_count(0 if bulk else 1)
     expect(page.locator('#notice')).to_have_text('Selected runs deleted.')
     expect(page.get_by_role('button', name='Delete selected', exact=True)).to_be_disabled()
+    page.locator('header').get_by_role('button', name='All runs', exact=True).click()
+    expect(page.locator('#runs tr')).to_have_count(0 if bulk else 1)
+    expect(page.locator('.sidebar')).to_have_count(0)
     assert len(explorer_store.discover(DiscoveryQuery(kind='runs')).items) == (0 if bulk else 1)
+    assert errors == []
+
+
+def test_top_all_runs_clears_scope_and_refreshes_deleted_runs(browser_app):
+    page, _, errors = browser_app
+    login(page)
+    expect(page.locator('#runs tr')).to_have_count(2)
+    page.locator('#runs button[data-experiment-id]').first.click()
+    expect(page.locator('#story')).to_be_visible()
+    page.locator('#search').fill('no matching run')
+    page.get_by_role('button', name='Apply filters', exact=True).click()
+    expect(page.locator('#runs tr')).to_have_count(0)
+    top = page.locator('header').get_by_role('button', name='All runs', exact=True)
+    top.click()
+    expect(page.locator('#runs tr')).to_have_count(2)
+    expect(page.locator('#search')).to_have_value('')
+    expect(page.locator('#story')).not_to_be_visible()
+    assert page.evaluate('window.quorum.state.experiment') == ''
+    # Simulate a deletion in another client while this table remains open.
+    page.evaluate('''async () => {
+      const q=window.quorum,run_ids=[q.state.runs[0].id];
+      const preview=(await q.post('/runs/delete',{run_ids})).data;
+      await q.post('/runs/delete',{run_ids,fingerprint:preview.fingerprint});
+    }''')
+    expect(page.locator('#runs tr')).to_have_count(2)
+    top.click()
+    expect(page.locator('#runs tr')).to_have_count(1)
+    expect(page.locator('.sidebar, #experiments')).to_have_count(0)
+    page.set_viewport_size({'width': 320, 'height': 900})
+    expect(top).to_be_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert errors == []
+
+
+def test_experiment_arm_run_navigation_and_descriptions(browser_app, explorer_store):
+    from quorum.core.experiments import ArmSpec
+
+    page, _, errors = browser_app
+    login(page)
+    config = load_config(Path('configs/toy.yaml')).model_copy(update={
+        'display_name': 'Transfer run', 'description': 'Measure transfers for this seed.'})
+    result = EngineExperiments(explorer_store).execute(config, [42], name='Transfer policy study',
+        description='Compare two transfer conditions.', arms=[
+            ArmSpec(arm_id='baseline', label='Reference policy', description='Use the reference policy.'),
+            ArmSpec(arm_id='treatment', label='Alternative policy', description='Test the alternative policy.')])
+    page.locator('header').get_by_role('button', name='Experiments', exact=True).click()
+    expect(page.locator('#navigation')).to_contain_text('Compare two transfer conditions.')
+    page.locator('#navigation').get_by_role('button', name='Transfer policy study', exact=True).click()
+    expect(page.locator('#scope-label')).to_have_text('Compare two transfer conditions.')
+    expect(page.locator('.arm-cards')).to_contain_text('Use the reference policy.')
+    expect(page.locator('.arm-cards')).to_contain_text('Test the alternative policy.')
+    expect(page.locator('.hierarchy-matrix')).to_contain_text('seed 42')
+    expect(page.locator('.hierarchy-matrix')).to_contain_text('Measure transfers for this seed.')
+    expect(page.get_by_role('button', name='Compare matching runs', exact=True)).to_be_enabled()
+    Path('data/ui-evidence').mkdir(parents=True, exist_ok=True)
+    page.screenshot(path='data/ui-evidence/experiment-hierarchy.png', full_page=True)
+    page.locator('.arm-cards').get_by_role('button', name='Alternative policy', exact=True).click()
+    expect(page.locator('#runs tr')).to_have_count(1)
+    expect(page.locator('#breadcrumbs')).to_contain_text('Alternative policy')
+    expect(page.locator('#filter-arm')).to_have_value('treatment')
+    page.locator('#filter-arm').evaluate("input => input.value = ''")
+    page.get_by_role('button', name='Apply filters', exact=True).click()
+    expect(page.locator('#runs tr')).to_have_count(2)
+    expect(page.locator('#breadcrumbs')).not_to_contain_text('Alternative policy')
+    page.locator('.arm-cards').get_by_role('button', name='Alternative policy', exact=True).click()
+    expect(page.locator('#runs tr')).to_have_count(1)
+    page.locator('#runs button[data-run-name]').click()
+    expect(page.locator('#run-hierarchy')).to_contain_text('Test the alternative policy.')
+    expect(page.locator('#run-description')).to_have_text('Measure transfers for this seed.')
+    expect(page.locator('#breadcrumbs')).to_contain_text('seed 42')
+    baseline = next(r['run_id'] for r in result['runs'] if r['arm'] == 'baseline')
+    page.get_by_label('Switch run', exact=True).select_option(baseline)
+    expect(page.locator('#run-hierarchy')).to_contain_text('Use the reference policy.')
+    page.reload()
+    expect(page.locator('#run-hierarchy')).to_contain_text('Use the reference policy.')
+    page.locator('#breadcrumbs').get_by_role('button', name='Transfer policy study', exact=True).click()
+    expect(page.locator('#detail')).not_to_be_visible()
+    expect(page.locator('#runs tr')).to_have_count(2)
+    page.get_by_role('button', name='Compare matching runs', exact=True).click()
+    expect(page.locator('#comparison')).to_be_visible()
+    page.set_viewport_size({'width': 390, 'height': 844})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.get_by_role('button', name='Close comparison', exact=True).click()
+    page.get_by_label('Select all loaded runs', exact=True).check()
+    page.get_by_role('button', name='Delete selected', exact=True).click()
+    expect(page.locator('#delete-confirm')).to_be_enabled()
+    page.get_by_role('button', name='Delete permanently', exact=True).click()
+    expect(page.locator('#navigation')).to_contain_text('No current runs.')
+    expect(page.locator('.hierarchy-matrix')).to_have_count(0)
+    expect(page.locator('.arm-cards')).to_contain_text('0 current runs')
+    page.reload()
+    expect(page.locator('#navigation')).to_contain_text('No current runs.')
+    expect(page.locator('#runs tr')).to_have_count(0)
+    assert errors == []
+
+
+def test_hierarchy_missing_and_duplicate_runs_are_not_paired(browser_app, explorer_store):
+    from quorum.storage.models import Episode, Experiment, Run
+
+    page, _, errors = browser_app
+    login(page)
+    experiment = Experiment(name='Incomplete study', scenario='toy_transfer', config_json={
+        'description': '<img src=x onerror=alert(1)>',
+        'arms': [{'arm_id': 'a', 'label': 'First arm', 'description': 'First condition.'},
+                 {'arm_id': 'b', 'label': 'Second arm', 'description': 'Second condition.'}]})
+    explorer_store.create_experiment(experiment, key=experiment.id)
+    episode = Episode(experiment_id=experiment.id, episode_key='repeat-one', seed='7')
+    explorer_store.create_episode(episode, key=episode.id)
+    for i in range(2):
+        run = Run(experiment_id=experiment.id, episode_id=episode.id, arm='a', name=f'Attempt {i}',
+                  continuation_seed='7', config_json={'scenario': 'toy_transfer'})
+        explorer_store.create_run(run, key=run.id)
+    page.evaluate('id => window.openExperiment(id)', experiment.id)
+    expect(page.locator('.hierarchy-matrix')).to_contain_text('Attempt 0')
+    expect(page.locator('.hierarchy-matrix')).to_contain_text('Attempt 1')
+    expect(page.locator('.hierarchy-matrix')).to_contain_text('No recorded run')
+    expect(page.get_by_role('button', name='Compare matching runs', exact=True)).to_be_disabled()
+    expect(page.locator('#scope-label')).to_have_text('<img src=x onerror=alert(1)>')
+    expect(page.locator('#scope-label img')).to_have_count(0)
+    page.set_viewport_size({'width': 320, 'height': 900})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.locator('header').get_by_role('button', name='All runs', exact=True).click()
+    expect(page.locator('#navigation')).not_to_be_visible()
+    expect(page.locator('#story')).not_to_be_visible()
     assert errors == []

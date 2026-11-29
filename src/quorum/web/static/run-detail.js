@@ -26,8 +26,8 @@
     const explain = () => explanation ||= (initialExplanation ? Promise.resolve(initialExplanation) : post("/experiment-summary", {run_ids:[run.id], view})).then(response => {
       if (current()) {
         const description = response.data.presentation, condition = description?.conditions.find(c => c.key === run.arm);
-        $("run-title").textContent = condition?.label || run.name || "Recorded run";
-        $("run-description").textContent = condition?.description || description?.question || "Inspect recorded outcomes and evidence for this run.";
+        $("run-title").textContent = run.config_json?.display_name || condition?.label || run.name || "Recorded run";
+        $("run-description").textContent = run.config_json?.description || run.metadata_json?.description || condition?.description || description?.question || "Inspect recorded outcomes and evidence for this run.";
       }
       return response;
     }).catch(error => {explanation = null; throw error;});

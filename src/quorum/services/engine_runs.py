@@ -10,7 +10,7 @@ from quorum.core.extensions import load_plugin
 from quorum.core.recording import code_fingerprint, environment_metadata
 from quorum.runner import build_engine, run_artifacts
 from quorum.services.engine_recording import BackendRecorder
-from quorum.services.progress import log
+from quorum.services.progress import duration, log
 from quorum.services.timing import TimedStorage
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import Conflict, NotFound, Unavailable
@@ -53,12 +53,14 @@ class EngineRuns:
         UUID(run_id)
         fingerprint = code_fingerprint()
         if experiment_id is None:
-            experiment = Experiment(name="run-" + run_id, scenario=config.scenario, config_json=inputs)
+            experiment = Experiment(name=config.display_name or config.run_id, version=run_id, scenario=config.scenario,
+                                    config_json=inputs)
             episode = Episode(experiment_id=experiment.id, episode_key=config.episode_id, seed=str(config.engine.seed))
             self.storage.create_experiment(experiment, key=experiment.id)
             self.storage.create_episode(episode, key=episode.id)
             experiment_id, episode_id = experiment.id, episode.id
-        run = Run(id=run_id, name=config.run_id, experiment_id=experiment_id, episode_id=episode_id,
+        run = Run(id=run_id, name=config.display_name or config.run_id,
+                  experiment_id=experiment_id, episode_id=episode_id,
                   arm=arm, config_json=inputs, code_fingerprint=fingerprint, horizon=config.engine.end_time_us,
                   continuation_seed=str(config.engine.seed), dependency_versions_json=environment_metadata())
         self.storage.create_run(run, key=run.id)
@@ -114,8 +116,9 @@ class EngineRuns:
             timing["other_seconds"] = max(0, timing["total_seconds"] - timing["storage_seconds"]
                                           - timing["model_seconds"] - timing["retry_wait_seconds"])
             recorder.artifact("timing.json", canonical(timing))
-            log.info("Execution finished in %.1fs (model %.1fs, storage %.1fs, other %.1fs)",
-                     timing["total_seconds"], timing["model_seconds"], timing["storage_seconds"], timing["other_seconds"])
+            log.info("Execution finished in %s (model %s, storage %s, other %s)",
+                     *(duration(round(timing[key] * 1000000)) for key in
+                       ("total_seconds", "model_seconds", "storage_seconds", "other_seconds")))
             return {"run_id": run.id, "status": result.status, "final_hash": result.final_hash,
                     "error": result.error, "timing": timing}
         except Exception:

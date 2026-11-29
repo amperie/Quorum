@@ -147,12 +147,63 @@ base_config: toy.yaml
 seeds: [0, 1]
 ```
 
-The envelope has exactly these fields. `schema_version` defaults to `"1"`;
+The envelope also accepts optional `name`, `description`, `arms`, and `execution`.
+`schema_version` defaults to `"1"`;
 `workflow`, nonempty `base_config`, and a nonempty unique list of nonnegative
 integer seeds are required. Unknown fields/workflows and duplicate YAML keys fail.
 `base_config` resolves relative to the envelope file, independent of the working
 directory. It must be a normal run config, not another study envelope. The
 [experiment schema](schemas/experiment.schema.json) describes this format.
+
+### Names and descriptions in the explorer
+
+The explorer shows **Experiment → Arm → Run**, with episode/seed identifying each
+repetition. An arm is a condition, not a child of a run. Choose **Experiments** for
+an overview and an episode-by-arm matrix, or **All runs** for the current searchable
+run list. Experiment and arm descriptions appear above the matrix; run descriptions
+appear in cells, the run list, and run details. Breadcrumbs and the run selector
+retain context. Matching comparisons require exactly one run for each selected arm
+in the same episode and seed. Missing and duplicate runs are shown explicitly.
+
+Run YAML accepts `display_name` and `description` alongside `run_id`:
+
+```yaml
+run_id: pricing_trial
+display_name: Pricing trial
+description: Measure executed volume and allocation under the configured pricing policy.
+```
+
+Framework experiment YAML accepts a study name and description, plus labels and
+descriptions for each arm. `overrides` still defines the actual condition:
+
+```yaml
+workflow: experiment
+name: Decision cadence comparison
+description: Compare the reference schedule with decisions every two seconds.
+base_config: market/market_cash_single.yaml
+seeds: [0, 1]
+arms:
+  - arm_id: baseline
+    label: Reference cadence
+    description: Use the base configuration's decision schedule.
+    overrides: {}
+  - arm_id: two_second
+    label: Two-second cadence
+    description: Ask agents for decisions every two seconds.
+    overrides:
+      engine:
+        decision_interval_us: 2000000
+```
+
+Give each arm a run `description` override when its individual purpose differs from
+the base run. The names/descriptions are saved in the recorded configuration; no
+storage migration or metadata-namespace configuration is required. Single-run
+experiments inherit the run's name and description. E1 live-study YAML also accepts
+`name` and `description`; its arm descriptions come from the E1 presentation.
+Existing records use available pack descriptions and explicitly indicate missing
+run descriptions. Stored experiments remain after run deletion; their overview
+states when no current runs remain. The hierarchy is bounded to 1,000 runs per
+experiment; larger studies remain accessible through the paginated All runs list.
 
 The framework reads `.env` from its working directory without interpolation or
 overriding existing environment variables, ignoring blank entries. Standard

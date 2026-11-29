@@ -20,11 +20,11 @@ class EngineExperiments:
     def __init__(self, storage: StorageBackend):
         self.storage = storage
 
-    def execute(self, config: RunConfig, seeds, execution: ExecutionConfig | None = None, *, arms=None):
+    def execute(self, config: RunConfig, seeds, execution: ExecutionConfig | None = None, *, arms=None, name="", description=""):
         execution = execution or ExecutionConfig()
         base = scientific_config(config)
         plugin = load_plugin(config.scenario)
-        spec = ExperimentSpec(base_config=base,
+        spec = ExperimentSpec(base_config=base, description=description or config.description,
             arms=plugin.arms(RunConfig.model_validate(base)) if arms is None else arms, seeds=seeds)
         configs = {}
         for arm in spec.arms:
@@ -32,7 +32,7 @@ class EngineExperiments:
                 raise ValueError("Arm overrides cannot replace the paired seed")
             configs[arm.arm_id] = merge(base, arm.overrides)
             plugin.validate(RunConfig.model_validate(configs[arm.arm_id]))
-        experiment = Experiment(name="experiment-" + config.run_id, version=uid(),
+        experiment = Experiment(name=name or config.display_name or "experiment-" + config.run_id, version=uid(),
                                 scenario=config.scenario, config_json=spec.model_dump())
         self.storage.create_experiment(experiment, key=experiment.id)
         manifest: dict[str, Any] = {"schema_version": 1, "experiment_id": experiment.id, "scenario": config.scenario,

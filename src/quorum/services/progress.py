@@ -15,6 +15,17 @@ from rich.text import Text
 log = logging.getLogger("quorum.progress")
 
 
+def duration(time_us: int) -> str:
+    """Round display time only, keeping integer precision for simulation clocks."""
+    magnitude = abs(time_us)
+    scale, unit = next((scale, unit) for scale, unit in (
+        (86400000000, "days"), (3600000000, "hours"), (60000000, "minutes"),
+        (1000000, "seconds")) if magnitude >= scale or unit == "seconds")
+    tenths = (magnitude * 10 + scale // 2) // scale
+    value = f"{'-' if time_us < 0 else ''}{tenths // 10}.{tenths % 10}" if tenths else "0"
+    return f"{value} {unit}"
+
+
 def stage(name: str, index: int, total: int) -> None:
     log.info("Stage %s/%s: %s", index, total, name, extra={"stage": (name, index, total)})
 
@@ -38,7 +49,7 @@ class Dashboard(logging.Handler):
             name, index, total = self.stage
             header = Text(f"{name}\nStage {index}/{total or '?'} | "
                           f"Stages after this: {max(0, total - index) if total else '?'} | "
-                          f"Elapsed: {monotonic() - self.started:.0f}s")
+                          f"Elapsed: {duration(round((monotonic() - self.started) * 1000000))}")
             height = max(1, self.console.size.height - 7)
             lines = list(self.lines)[-height:]
         # Text treats model/run identifiers as literal text, never terminal markup.
@@ -62,7 +73,8 @@ def console_progress(interval: float = 30, live_view: bool = False):
 
     def heartbeat():
         while not stopped.wait(interval):
-            log.info("Still running; elapsed %.0fs (waiting for the current stage)", monotonic() - started)
+            log.info("Still running; elapsed %s (waiting for the current stage)",
+                     duration(round((monotonic() - started) * 1000000)))
 
     thread = threading.Thread(target=heartbeat, daemon=True)
     try:

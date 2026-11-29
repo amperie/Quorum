@@ -65,6 +65,8 @@ class RunConfig(StrictConfig):
     scenario: Identifier
     scenario_params: dict[str, Any] = Field(default_factory=dict)
     run_id: Identifier = "run"
+    display_name: str = ""
+    description: str = ""
     episode_id: str = "episode"
     engine: EngineConfig
     actors: list[ActorConfig]

@@ -33,11 +33,22 @@ class ExplorerService:
                 "read_view": view.model_dump() if view is not None else None}
 
     def discover(self, query: DiscoveryQuery) -> dict[str, Any]:
+        from quorum.services.navigation import (
+            arm_descriptions,
+            experiment_description,
+            run_description,
+        )
         before = self.storage.get_public_context()
         page = self.storage.discover(DiscoveryQuery.model_validate(query))
         if query.kind == "runs":
             descriptions = {}
+            experiments = {}
             for row in page.items:
+                if row["experiment_id"] not in experiments:
+                    experiments[row["experiment_id"]] = self.storage.get_experiment(row["experiment_id"])
+                experiment = experiments[row["experiment_id"]]
+                arm = next(a for a in arm_descriptions(experiment, [row["arm"]]) if a["key"] == row["arm"])
+                row["arm_label"], row["arm_description"] = arm["label"], arm["description"]
                 key = (row["scenario"], row["scenario_version"])
                 if key not in descriptions:
                     _, descriptions[key] = presentation_for(row, [])
@@ -45,6 +56,10 @@ class ExplorerService:
                 condition = next((c for c in description.conditions if c.key == row["arm"]), None) if description and row["config_json"].get("scenario") == row["scenario"] else None
                 row["condition_label"] = condition.label if condition else row["name"] or "Unnamed run"
                 row["condition_description"] = condition.description if condition else ""
+                row["description"] = run_description(row)
+        elif query.kind == "experiments":
+            for row in page.items:
+                row["description"] = experiment_description(row)
         meta = self.metadata()
         if before["revision"] != meta["revision"]:
             raise Conflict("Discovery changed; refresh")

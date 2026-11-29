@@ -325,6 +325,7 @@
   const mountFeaturedChart = (root,runs,view,epoch,onTime,series) => mount(root,runs,view,epoch,false,{},onTime,series);
   window.quorum.evidenceDetails = details;
   window.compareRuns = async ids => {
+    window.dispatchEvent(new Event("quorum:comparing"));
     window.quorum.savePage({run:null,event:null,comparison:ids});
     const epoch = ++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;
     window.quorum.notice("Loading pinned comparison…");
