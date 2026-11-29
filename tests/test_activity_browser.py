@@ -22,7 +22,9 @@ def test_vertical_timeline_groups_trade_and_drills_into_model(browser_app, explo
     page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
     feed = page.locator(".activity-feed")
     expect(feed).to_be_visible()
-    page.get_by_role("button", name="Load more activity").click()
+    more = page.get_by_role("button", name="Load more activity")
+    if more.is_visible():
+        more.click()
     trade = feed.get_by_role("button", name="ai_buyer bought 1 ACME", exact=False)
     expect(trade).to_be_visible()
     expect(trade.locator("..")).to_contain_text("2 linked records")
@@ -43,6 +45,7 @@ def test_vertical_timeline_groups_trade_and_drills_into_model(browser_app, explo
     page.get_by_label("Participant activity", exact=True).select_option("ai_buyer")
     expect(feed.get_by_role("button", name="3 s buyer bought 3 ACME", exact=False)).to_have_count(0)
     page.get_by_label("Participant activity", exact=True).select_option("")
+    expect(feed.get_by_role("button", name="buyer bought 3 ACME", exact=False)).to_be_visible()
     expect(page.locator(".state-changes")).to_contain_text("$400.00 USD")
     page.get_by_label("State participant", exact=True).select_option("ai_buyer")
     expect(page.locator(".state-changes tbody")).to_contain_text("$200.00 USD")
@@ -59,6 +62,8 @@ def test_vertical_timeline_append_and_time_filter(browser_app, explorer_store):
     login(page)
     run = learning_run(explorer_store)
     page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
+    page.get_by_label("Show routine events", exact=True).check()
+    expect(page.locator(".run-activity")).to_contain_text("more matches available")
     first = page.locator(".activity-feed .activity-card").first
     initial = first.text_content()
     more = page.get_by_role("button", name="Load more activity")
@@ -78,6 +83,28 @@ def test_vertical_timeline_append_and_time_filter(browser_app, explorer_store):
     assert errors == []
 
 
+def test_delivery_explains_content_and_links_recorded_knowledge(browser_app, explorer_store):
+    page, _, errors = browser_app
+    login(page)
+    run = learning_run(explorer_store)
+    page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
+    page.get_by_label("Show routine events", exact=True).check()
+    page.locator(".activity-feed").get_by_role("button", name="Information delivered", exact=False).first.click()
+    panel = page.locator(".activity-panel")
+    expect(panel.get_by_role("heading", name="Linked publication", exact=True)).to_be_visible()
+    expect(panel.locator(".publication-context")).to_contain_text("Recipients")
+    expect(panel.locator(".publication-context")).to_contain_text("Published market snapshot")
+    expect(panel.locator(".publication-context")).to_contain_text("ACME")
+    assert panel.locator(".publication-context details[open]").count() == 0
+    panel.get_by_role("button", name="What buyer knew", exact=True).click()
+    expect(panel).to_contain_text("No recorded agent view is available at this boundary")
+    expect(panel).not_to_contain_text("No compact observation projection is available for this pack")
+    expect(panel.get_by_text("Full recorded agent observations", exact=True)).to_have_count(0)
+    Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
+    panel.screenshot(path="data/ui-evidence/delivery-context.png")
+    assert errors == []
+
+
 def test_failed_range_and_agent_reads_can_retry(browser_app, explorer_store):
     page, _, errors = browser_app
     login(page)
@@ -85,13 +112,13 @@ def test_failed_range_and_agent_reads_can_retry(browser_app, explorer_store):
     page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
     first = page.locator(".activity-feed .activity-card").first
     initial = first.text_content()
-    page.route("**/timeline?**", lambda route: route.fulfill(status=500,
+    page.route("**/activity?**", lambda route: route.fulfill(status=500,
         content_type="application/json", body='{"error":{"message":"Temporary failure"}}'))
     page.get_by_label("From · seconds", exact=True).fill("3")
     page.get_by_role("button", name="Apply time range").click()
     expect(page.locator(".run-activity")).to_contain_text("Could not load activity")
     expect(first).to_have_text(initial)
-    page.unroute("**/timeline?**")
+    page.unroute("**/activity?**")
     page.get_by_role("button", name="Apply time range").click()
     page.locator(".activity-feed").get_by_role("button", name="buyer bought 3 ACME", exact=False).click()
     panel = page.locator(".activity-panel")
@@ -140,4 +167,33 @@ def test_expanded_detail_layout_and_long_pack_text(browser_app, explorer_store):
             "nodes => nodes.every(e => e.scrollWidth <= e.clientWidth + 1)"), width
     panel.get_by_role("button", name="Close detail").click()
     expect(panel).to_be_hidden()
+    assert errors == []
+
+
+def test_filters_find_unloaded_events_and_overview_charts_navigate(browser_app, explorer_store):
+    page, _, errors = browser_app
+    login(page)
+    run = learning_run(explorer_store)
+    page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
+    expect(page.get_by_role("heading", name="Run charts", exact=True)).to_be_visible()
+    assert page.locator(".inspection-lane").count() == 0
+    page.get_by_label("Show routine events", exact=True).check()
+    expect(page.locator(".run-activity")).to_contain_text("more matches available")
+    expect(page.locator(".activity-feed").get_by_role("button", name="ai_buyer bought 1 ACME", exact=False)).to_have_count(0)
+    page.get_by_label("Participant activity", exact=True).select_option("ai_buyer")
+    page.get_by_label("Event category", exact=True).select_option("Trade")
+    expect(page.locator(".run-activity")).to_contain_text("1 matching events")
+    expect(page.locator(".activity-feed").get_by_role("button", name="ai_buyer bought 1 ACME", exact=False)).to_be_visible()
+    expect(page.get_by_role("button", name="Load more activity")).to_be_hidden()
+    page.get_by_label("Participant activity", exact=True).select_option("")
+    page.get_by_label("Event category", exact=True).select_option("")
+    page.get_by_role("button", name="Show recorded charts", exact=True).click()
+    page.get_by_label("Chart series", exact=True).select_option("market.price:ACME")
+    expect(page.locator(".run-charts circle")).to_have_count(5)
+    page.locator(".run-charts circle").first.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator(".run-charts")).to_contain_text("exact")
+    expect(page.get_by_label("From · seconds", exact=True)).not_to_have_value("0")
+    Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
+    page.locator(".run-charts").screenshot(path="data/ui-evidence/overview-charts.png")
     assert errors == []

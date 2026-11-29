@@ -18,6 +18,13 @@ def event_summary(event: dict[str, Any], config: dict[str, Any]) -> dict[str, An
         payload = encoded.get("fields", {})
         kind = event["type"]
         summary = plugin.event_summary(kind, payload, config)
+        if summary is None and kind == "core.publish" and payload.get("payload", {}).get("type") == "quorum.core.agents.CommandReceipt":
+            receipt = payload["payload"].get("fields", {})
+            accepted = receipt.get("accepted")
+            if type(accepted) is bool:
+                summary = EventSummary(title="Action accepted confirmation" if accepted else "Action rejected confirmation",
+                    category="Information", fields={"Outcome": "Accepted" if accepted else "Rejected",
+                    **({"Reason": str(receipt["reason"])} if receipt.get("reason") else {})})
         if summary is None and kind in {"core.space_write", "core.space_source", "core.space_projected"}:
             item = payload.get("item", {}).get("fields", {}) if kind == "core.space_projected" else payload
             space_id = item.get("space_id")

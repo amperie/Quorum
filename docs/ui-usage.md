@@ -77,10 +77,25 @@ Internal IDs and complete objects remain under technical evidence.
 
 Filter by participant involvement, category, information space or time range.
 Routine events are hidden by default and can be restored. **Load more activity**
-appends a bounded page; filters and the small activity overview describe loaded
-pages only. **Jump to time** starts a new range there. Participant involvement
+appends a bounded page of matches. Filters search all recorded events in the
+selected range before pagination, and the status shows total matches and total
+events. Filter choices also come from the whole selected range. The small activity
+overview remains a navigation aid for loaded cards. **Jump to time** starts a new
+range there. Participant involvement
 does not mean the participant received every event shown. Agent knowledge uses
 its own recorded observations and shows when they were captured.
+
+Delivery headlines include the recorded publication's description and recipients.
+Successful deliveries inherit the pack's routine flag; held/skipped outcomes stay
+visible. Missing publication links retain the generic event instead of guessing.
+Very large runs that exceed the configured `max_event_range` activity budget fail
+explicitly; increase that budget or use advanced event inspection. Counts are never
+silently based on a truncated scan.
+
+**Run charts** is available directly in Overview and Timeline & decisions. Select
+**Show recorded charts**, choose a series, then select a point for its exact value
+and to start the timeline at that time. Chart definitions and units come from the
+pack; chart samples are fetched only when a series is selected.
 
 The **Timeline & decisions** tab includes the same timeline plus collapsed
 **Advanced timeline inspection** for the existing boundary/perspective controls.
@@ -88,7 +103,7 @@ Opening or inspecting a run reads recorded evidence; it never reruns a simulatio
 or calls an AI provider.
 
 Within **Advanced timeline inspection**, choose an event or **Inspect time**
-to read the available state/agent view at that boundary. **Show recorded charts** loads the chart menu; selecting a series reads its source. Checkpoints
+to read the available state/agent view at that boundary. Checkpoints
 and model prompts/responses also load on request. Merely opening a run or timeline
 does not fetch chart samples or model prompts. Its compact state comparison is
 computed on the server from recorded snapshots.

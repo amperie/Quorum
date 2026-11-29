@@ -81,6 +81,18 @@ def test_framework_preserves_pack_category_and_author(monkeypatch):
     assert result["scope"] == "Private to reader"
 
 
+@pytest.mark.parametrize("accepted", [True, False])
+def test_generic_action_confirmation_is_readable(accepted, monkeypatch):
+    from quorum.services.presentation import event_summary
+    monkeypatch.setattr("quorum.services.presentation.load_plugin", lambda _: SimpleNamespace(event_summary=lambda *args: None))
+    event = {"type": "core.publish", "payload_json": {"engine_event": {"version": 1,
+        "fields": {"payload": {"version": 1, "fields": {"payload": {
+            "type": "quorum.core.agents.CommandReceipt", "fields": {"accepted": accepted, "reason": "example"}}}}}}}}
+    result = event_summary(event, {"scenario": "custom"})
+    assert result["title"] == f"Action {'accepted' if accepted else 'rejected'} confirmation"
+    assert result["fields"]["Reason"] == "example"
+
+
 def test_e1_nested_market_series_is_pack_owned():
     plugin = E1Plugin()
     config = {"scenario_params": {"market": {"instruments": [{"symbol": "ABC", "currency": "USD"}]}}}

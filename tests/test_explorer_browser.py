@@ -492,7 +492,7 @@ def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_st
     assert page.locator(".chart-box svg text").evaluate_all(
         "nodes => nodes.every(e => {const b=e.getBBox();return b.x>=0 && b.x+b.width<=800;})")
     assert page.locator(".chart-box .time-marker").get_attribute("x1") == page.locator(".chart-box circle").first.get_attribute("cx")
-    expect(page.get_by_label("Selected simulation time in seconds", exact=True)).to_have_value("0.000001")
+    expect(page.get_by_label("From · seconds", exact=True)).to_have_value("0.000001")
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.screenshot(path=f"data/ui-evidence/phase4-chart-{request.node.callspec.id}.png", full_page=True)
     page.locator(".chart-box").screenshot(path="data/ui-evidence/audit-chart.png")

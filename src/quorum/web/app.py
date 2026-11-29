@@ -200,6 +200,13 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         from quorum.services.timeline import TimelineService
         return respond(TimelineService(inspector).state_summary(run_id, ReadView.model_validate_json(params.view)))
 
+    @api.get("/runs/{run_id}/activity", response_model=Envelope)
+    def activity(run_id: str, params: Annotated[EvidenceParams, Query()]) -> Response:
+        from quorum.services.timeline import TimelineService
+        values = params.model_dump()
+        values.update(view=json.loads(values["view"]), filters=json.loads(values["filters"]))
+        return respond(TimelineService(inspector).activity(EvidenceQuery(kind="events", run_id=run_id, **values)))
+
     @api.get("/artifacts/{id}/content")
     def download(id: str, params: Annotated[ViewParams, Query()]) -> Response:
         content = service.download(id, ReadView.model_validate_json(params.view))

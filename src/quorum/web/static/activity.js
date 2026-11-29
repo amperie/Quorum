@@ -24,7 +24,7 @@
   };
   window.mountActivity = async (root, run, view, epoch) => {
     const current=()=>state.detailEpoch===epoch&&state.view===view;
-    let generation=0, picked=0, observationSelection=0, cursor=null, loaded=false, busy=false, anchor=null, savedScroll=0, appliedRange=null;
+    let generation=0, picked=0, observationSelection=0, cursor=null, loaded=false, busy=false, anchor=null, savedScroll=0, appliedRange=null, appliedFilters={}, totalMatches=0, totalEvents=0;
     const rows=new Map(), groups=new Map(), horizon=run.horizon, format=t=>seconds(t,horizon);
     const controls=node("div",undefined,"activity-controls"), actor=select("All participants"), category=select("All categories"), space=select("All spaces");
     const routine=node("input"), from=node("input"), to=node("input"), jump=node("input");
@@ -40,13 +40,12 @@
       field("From · seconds",from),field("Through · seconds",to),button("Apply time range",()=>load(false)),field("Jump to · seconds",jump),button("Jump to time",async()=>{from.value=jump.value;await load(false);}));
     root.replaceChildren(node("h3","Run timeline"),node("p","Read from top to bottom. Select an interaction to inspect its recorded actions and evidence. Participant filters show involvement, not everything that participant knew.","muted"),controls,status,overview,layout);
     function addOption(control,value){if(value&&![...control.options].some(o=>o.value===value))control.append(new Option(value,value));}
-    function visible(e){const p=e.presentation;return (routine.checked||!p?.routine)&&(!actor.value||p?.participants?.includes(actor.value)||e.actor_id===actor.value)&&(!category.value||(p?.category||"Other")===category.value)&&(!space.value||(p?.space||e.space_id)===space.value);}
     function draw(){
-      let shown=0, hidden=0;
+      let shown=0;
       overview.replaceChildren(node("small","Loaded activity · select a time band to scroll"));
       const bands=new Map();
       for(const group of groups.values()){
-        const matching=group.events.filter(visible);hidden+=group.events.length-matching.length;
+        const matching=group.events;
         group.element.hidden=!matching.length;if(!matching.length)continue;shown++;
         const primary=[...matching].sort((a,b)=>(b.presentation?.priority||0)-(a.presentation?.priority||0))[0];
         const p=primary.presentation, summary=group.summary;
@@ -61,20 +60,26 @@
         if(!bands.has(band))bands.set(band,{first:summary,time:primary.sim_time_us,count:0});bands.get(band).count++;
       }
       for(const band of bands.values())overview.append(button(`${format(band.time)} · ${band.count}`,()=>{band.first.scrollIntoView({block:"center"});band.first.focus({preventScroll:true});}));
-      status.textContent=`${appliedRange?`Range ${format(appliedRange[0])}–${format(appliedRange[1])}. `:""}${shown} interactions shown · ${rows.size} recorded events loaded${hidden?` · ${hidden} events hidden by filters`:""}${cursor?" · more available":" · end of selected range"}. Filters apply to loaded pages.`;
-      if(!shown&&loaded)status.textContent+=" No matching activity on the loaded pages; change filters or load more.";
+      status.textContent=`${appliedRange?`Range ${format(appliedRange[0])}–${format(appliedRange[1])}. `:""}${totalMatches} matching events out of ${totalEvents} · ${shown} interactions shown · ${rows.size} matches loaded${cursor?" · more matches available":" · all matches loaded"}. Filters search the entire selected range.`;
+      if(!shown&&loaded)status.textContent+=" No matching activity in this range.";
     }
     async function load(append){
       if(append&&busy)return;
       const [low,high]=append&&appliedRange?appliedRange:[timeMicros(from.value),timeMicros(to.value)];if(high<low)throw new Error("End time must follow start time.");
+      const filters=append?appliedFilters:{participant:actor.value,category:category.value,space:space.value,routine:String(routine.checked)};
       const request=++generation;busy=true;more.disabled=true;
       status.textContent=append?"Loading more recorded activity…":"Loading the selected time range…";
       if(!append)for(const group of groups.values())group.summary.disabled=true;
       try{
-        const response=await api(`/runs/${run.id}/timeline?${query({view,start_us:String(low),end_us:String(high),limit:50,cursor:append?cursor:null})}`);
+        const response=await api(`/runs/${run.id}/activity?${query({view,filters,start_us:String(low),end_us:String(high),limit:50,cursor:append?cursor:null})}`);
         if(!current()||request!==generation)return;
         if(!append){++picked;panel.hidden=true;rows.clear();groups.clear();feed.replaceChildren();cursor=null;loaded=false;}
         appliedRange=[low,high];
+        appliedFilters=filters;totalMatches=response.page.total_matches;totalEvents=response.page.total_events;
+        for(const [key,control] of [["participant",actor],["category",category],["space",space]]){
+          const chosen=control.value;while(control.options.length>1)control.remove(1);
+          for(const value of response.page.facets[key])addOption(control,value);addOption(control,chosen);control.value=chosen;
+        }
         for(const e of response.data){
           const identity=`${e.source_run_id}:${e.id}`;if(rows.has(identity))continue;rows.set(identity,e);
           addOption(category,e.presentation?.category||"Other");addOption(space,e.presentation?.space||e.space_id);
@@ -103,16 +108,21 @@
         if(!current()||selection!==picked)return;
         const data=response.data;
         panel.replaceChildren(close,window.quorum.eventSummary(data.event,horizon));
+        if(data.publication){
+          const context=node("section",undefined,"publication-context");
+          context.append(node("h4","Linked publication"),node("p","This content was published earlier. The selected event records its delivery or hold outcome.","muted"),window.quorum.eventSummary(data.publication,horizon));
+          panel.append(context);
+        }
         panel.append(node("p",data.grouping_note,"muted"));
         if(Object.keys(data.outcome||{}).length)panel.append(node("p",data.outcome.accepted?"Action accepted":"Action rejected"),node("p",data.outcome.reason_code||""));
-        const related=node("details");related.append(node("summary",`${data.events.length} records in this interaction`));
-        for(const e of data.events)if(e.id!==data.event.id)related.append(window.quorum.eventSummary(e,horizon));
-        panel.append(related);
+        const others=data.events.filter(e=>e.id!==data.event.id);
+        if(others.length){const related=node("details");related.append(node("summary",`${others.length} other record${others.length===1?"":"s"} in this transition`));
+          for(const e of others)related.append(window.quorum.eventSummary(e,horizon));panel.append(related);}
         const navigation=node("div",undefined,"activity-links");
         if(data.previous_decision)navigation.append(button("Previous recorded decision",()=>choose(data.previous_decision,anchor)));
         if(data.publication)navigation.append(button("Original publication",()=>choose(data.publication,anchor)));
         if(data.publication_note)panel.append(node("p",data.publication_note,"muted"));
-        const participants=new Set([...(data.event.presentation?.participants||[]),...(data.command.actor_id?[data.command.actor_id]:[])]);
+        const participants=new Set([...(data.event.presentation?.participants||[]),...(data.publication?.presentation?.participants||[]),...(data.command.actor_id?[data.command.actor_id]:[])]);
         const observation=node("section");
         for(const participant of participants)navigation.append(button(`What ${participant} knew`,()=>inspectAgent(event,participant,observation,selection)));
         panel.append(navigation,observation);
@@ -128,7 +138,7 @@
             }
             box.append(window.quorum.evidenceDetails("Technical model record",m.call));panel.append(box);
           }
-        }else panel.append(node("p","No model call is attached to this interaction. Use the previous decision to inspect earlier model evidence.","muted"));
+        }else panel.append(node("p","No model call is attached to this interaction."+(data.previous_decision?" Use the previous decision to inspect earlier model evidence.":""),"muted"));
         panel.append(window.quorum.evidenceDetails("Technical transition record",data.raw_commit));
         if(window.innerWidth<900)panel.scrollIntoView({block:"start"});
       }catch(error){if(current()&&selection===picked)panel.replaceChildren(close,node("p",`Could not load interaction: ${error.message}`));throw error;}
@@ -144,14 +154,14 @@
       const row=response.data[0];target.replaceChildren(node("h4",`What ${participant} knew`));
       target.append(node("p",row.observation?`Recorded at ${format(row.observation.sim_time_us)}; may precede this interaction.`:row.reason,"muted"));
       if(row.presentation)target.append(window.quorum.eventSummary({type:"Agent observations",sim_time_us:row.observation.sim_time_us,presentation:row.presentation},horizon));
-      else target.append(node("p","No compact observation projection is available for this pack."));
+      else target.append(node("p",row.state==null?"No recorded agent view is available at this boundary. A delivery record alone does not reconstruct the agent's full view.":"No compact observation projection is available for this pack."));
       if(row.changes){target.append(node("h4","Changes in this agent's recorded knowledge"),node("p",row.changes_note,"muted"));
         for(const change of row.changes)target.append(node("p",`${change.label}: ${change.before} → ${change.after}`));
         if(!row.changes.length)target.append(node("p","No changed comparable facts were recorded."));}
-      target.append(window.quorum.evidenceDetails("Full recorded agent observations",row.state));
+      if(row.state!=null)target.append(window.quorum.evidenceDetails("Full recorded agent observations",row.state));
     }
-    actor.onchange=category.onchange=space.onchange=routine.onchange=draw;
+    actor.onchange=category.onchange=space.onchange=routine.onchange=()=>load(false).catch(failure);
     await load(false);
-    return {choose,refresh:()=>load(false)};
+    return {choose,refresh:()=>load(false),jump:async time=>{from.value=jump.value=timeValue(time);await load(false);root.scrollIntoView({block:"start"});}};
   };
 })();

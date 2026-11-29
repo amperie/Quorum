@@ -67,7 +67,7 @@
   function button(text, action) { const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(action).catch(failure); return b; }
   function select(name, options) { const s = node("select"); s.setAttribute("aria-label", name); for (const [value, text] of options) { const o = node("option", text); o.value = value; s.append(o); } return s; }
 
-  async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}) {
+  async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}, onChartTime = null) {
     const current = () => state.detailEpoch === epoch && state.view === view;
     let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
     const formatTime = value => window.quorum.seconds(value, horizon);
@@ -86,10 +86,12 @@
       finally {showCharts.disabled = false;}
     });
     seriesSelect.hidden = true;
-    chartBox.append(node("h3", "Recorded series"), showCharts, seriesSelect, chartInfo, chart);
+    chartBox.append(node("h3", onChartTime?"Run charts":"Recorded series"), showCharts, seriesSelect, chartInfo, chart);
     controls.append(label("Simulation time · seconds", clock), label("Time scrubber", scrub), label("What to inspect", perspective), label("Subject", subject), subjects, button("Inspect time", () => inspect()));
     mount.replaceChildren(node("h3", "Follow the recorded sequence"), node("p", "Choose an event below to inspect what was recorded at that moment. To see an agent’s recorded input, choose Agent view and enter its ID. This shows evidence, not inferred reasoning. Snapshots retain their actual observation time.", "muted"), controls, boundary, chartBox, panels);
-    const lanes = runs.map((run, index) => {
+    if(onChartTime)mount.replaceChildren(chartBox);
+    else if(runs.length===1&&document.querySelector(".run-charts"))chartBox.remove();
+    const lanes = (onChartTime?[]:runs).map((run, index) => {
       const lane = node("section", undefined, "inspection-lane"), status = node("p", "Loading…", "muted"), snapshot = node("div"), models = node("div"), eventDetail = node("div"), events = node("div", undefined, "event-list");
       if (runs.length > 1) lane.append(node("h3", `${index ? "Treatment" : "Baseline"} · ${run.name || run.id}`));
       lane.append(node("h3", "Events and decisions"), node("p", "Events are ordered by simulation time. Select one to see its recorded fields and the available state or agent view.", "muted"));
@@ -238,7 +240,8 @@
             const exact = await api(`/runs/${runs[index].id}/metric-series?${query({view, metric_key: key, start_us: point.time_us, end_us: point.time_us, points: 2, exact: true})}`);
             if (!current() || generation !== chartEpoch) return;
             chartInfo.textContent = `${runs[index].name} · exact ${formatTime(point.time_us)}: ${(exact.data.points[0] ? Number(exact.data.points[0].value) / (exact.data.definition?.display_divisor || 1) : "unavailable")} ${result.definition.units}`;
-            clock.value = timeValue(point.time_us); await inspect();
+            clock.value = timeValue(point.time_us);
+            if(onChartTime){time=BigInt(point.time_us);markChart();await onChartTime(point.time_us);}else await inspect();
           };
           dot.onclick = () => pick().catch(failure); dot.onkeydown = event => {if (["Enter", " "].includes(event.key)) {event.preventDefault(); pick().catch(failure);}}; svg.append(dot);
         }
@@ -266,6 +269,7 @@
     };
   }
   window.mountInspection = (run, view, epoch, initialInspect = true, eventLabels = {}, target = $("inspection-mount")) => mount(target, [run], view, epoch, initialInspect, eventLabels);
+  window.mountRunCharts = (root,run,view,epoch,onTime) => mount(root,[run],view,epoch,false,{},onTime);
   window.quorum.evidenceDetails = details;
   window.compareRuns = async ids => {
     const epoch = ++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;

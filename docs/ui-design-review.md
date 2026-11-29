@@ -247,3 +247,63 @@ Validation: the complete file-backend explorer/activity browser suite passed:
 recorded in `data/ui-repeat-audit.xml`. Refreshed desktop detail, 320-pixel expanded
 content and flat-series chart screenshots were reviewed. Ruff passed and mypy
 passed across all 107 source files. No scenario semantics were added to the frontend.
+
+### Interpretability and task-based usability check
+
+Checked the tasks: identify a trade and its dollar total; inspect the recorded
+model input/output; inspect an agent's available observations; distinguish
+publication from delivery; read initial/latest changes; compare baseline and
+treatment; recover from a failed read without losing the timeline.
+
+The largest fix in this check is delivery context. Its detail panel now surfaces
+the linked publication and recipients immediately, with direct observation links.
+The market pack supplies readable published market/account snapshots; the shared
+UI only renders the supplied projection. Original event timestamps remain visible
+and publication is not described as proof of receipt. No extra lookup is added:
+this reuses the already-returned recorded publication.
+
+The initial-delivery test also exposed misleading missing-view wording. Before
+the first recorded decision view, the UI now says no agent view exists at this
+boundary instead of implying that the pack lacks presentation support. It does
+not reconstruct knowledge from a single delivery or display an expandable null
+observation. Removed empty related-record disclosures and navigation advice that
+referred to a nonexistent previous decision.
+
+Assessment: useful for evidence-backed inspection and descriptive comparison,
+but not yet friction-free for unfamiliar researchers. Remaining priorities are
+whole-run filtering (current filters explicitly cover loaded pages), a more
+discoverable chart entry point, and richer delivery headlines on the main feed.
+These are usability limits, not evidence that the recorded results are invalid.
+This was an automated task walkthrough and code review, not a user study.
+
+Validation: final targeted gate passed 27 tests, with 5 PostgreSQL/MinIO variants
+deselected, in 82.84 seconds (`data/ui-interpretability-final.xml`). The linked
+publication screenshot was visually reviewed. The broader gate passed 28 tests; its
+one new-test failure was an incorrect expectation of an initial agent view and
+led to the missing-view wording correction. Comparison and experiment-summary
+flows passed. Ruff and mypy (107 files) passed; no Z440 deployment was performed.
+
+### Remaining usability fixes
+
+- Replaced loaded-page filtering with server-side filtering before pagination.
+  Counts and participant/category/space choices cover the entire selected range,
+  including inherited history only through its checkpoint. Cursors are tied to
+  the view and filter selection. The configured activity evidence budget produces
+  an explicit error for oversized runs instead of incomplete results.
+- Added Run charts directly to Overview and Timeline & decisions. Definitions
+  and samples still load on request. Selecting a point reads the exact value and
+  navigates the timeline to that time, without entering advanced inspection.
+- Delivery cards now show the linked publication description and recipients.
+  Headline recipient lists are bounded for readability. Pack-defined routine
+  feed updates and their successful deliveries are restorable with the routine
+  toggle; held, skipped and unrecognized deliveries are preserved.
+
+Verification: 15 service tests passed, including filters finding an AI trade past
+the first raw page, complete filter choices, cursor/filter binding, and inherited
+checkpoint clipping. Nine existing browser flows passed; the added whole-run
+filter/direct-chart navigation flow also passed. Ruff and mypy (107 files) passed.
+Full integration gate: 70 passed, 42 PostgreSQL/MinIO variants deselected in
+366.97 seconds (`data/ui-usability-final.xml`). The final confirmation-headline
+and browser gate passed 18 tests, with 6 PostgreSQL variants deselected. Accepted
+and rejected framework receipts now have explicit confirmation titles rather
+than generic publication titles. Ruff, mypy and `git diff --check` passed.

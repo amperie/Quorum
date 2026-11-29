@@ -80,6 +80,53 @@ def test_framework_does_not_import_domain_presenters():
         assert not any(isinstance(n, ast.ImportFrom) and (n.module or "").startswith(("quorum.packs", "quorum.experiments")) for n in ast.walk(tree))
 
 
+def test_activity_filters_before_pagination_and_reports_all_facets(recorded):
+    service, run, view = recorded
+    query = EvidenceQuery(kind="events", run_id=run, view=view, limit=1)
+    first = service.activity(query)
+    assert "Trade" in first["page"]["facets"]["category"]
+    assert first["page"]["total_events"] > 50
+    matches = service.activity(query.model_copy(update={"filters": {"participant": "ai_buyer", "category": "Trade"}}))
+    assert matches["page"]["total_matches"] == 1
+    assert matches["data"][0]["sim_time_us"] == 4000000
+    assert matches["page"]["next_cursor"] is None
+    from quorum.storage.errors import InvalidQuery
+    with pytest.raises(InvalidQuery):
+        service.activity(query.model_copy(update={"cursor": first["page"]["next_cursor"], "filters": {"category": "Trade"}}))
+
+
+def test_activity_delivery_headlines_use_recorded_sources_and_pack_routine_flag(recorded):
+    service, run, view = recorded
+    query = EvidenceQuery(kind="events", run_id=run, view=view, limit=100)
+    full = service.activity(query.model_copy(update={"filters": {"routine": "true"}}))["data"]
+    delivery = next(e for e in full if e["type"] == "core.delivered")
+    assert "Market feed updated" in delivery["presentation"]["title"]
+    assert "buyer" in delivery["presentation"]["title"]
+    assert delivery["presentation"]["routine"]
+    default = service.activity(query)["data"]
+    assert delivery["id"] not in {e["id"] for e in default}
+
+
+def test_activity_includes_ancestor_events_only_through_checkpoint(recorded):
+    from quorum.storage.models import Checkpoint, Run
+    from tests.storage_contract import artifact, commit, seed
+    service, _, _ = recorded
+    store = service.store
+    experiment, episode, parent = seed(store, capabilities_json={"checkpoint": True})
+    batch, _ = commit(store, parent)
+    manifest = artifact(store, parent, "checkpoint", b'{"schema_version":1,"artifacts":[]}', kind="checkpoint_manifest")
+    checkpoint = Checkpoint(run_id=parent.id, commit_seq=1, sim_time_us=1, state_hash=batch.state_hash,
+        manifest_artifact_id=manifest.id, capabilities_json={"fork": True})
+    store.register_checkpoint(checkpoint, key="checkpoint")
+    child = Run(experiment_id=experiment.id, episode_id=episode.id)
+    store.create_child_run(child, checkpoint.id, {}, key="child")
+    commit(store, parent, 2)
+    view = service.explorer.capture(ViewRequest(run_ids=[child.id]))
+    result = service.activity(EvidenceQuery(kind="events", run_id=child.id, view=view))
+    assert result["page"]["total_events"] == 1
+    assert result["data"][0]["inherited"]
+
+
 def test_missing_pack_retains_raw_interaction_and_stale_views_fail(recorded, monkeypatch):
     from quorum.storage.errors import Conflict
     from quorum.storage.models import Experiment

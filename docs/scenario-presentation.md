@@ -280,6 +280,14 @@ navigation as temporal. Information publication and receipt are separate records
 Framework envelopes supply only generic engine semantics; scenario meaning,
 money conversion, domain event categories and useful field selection belong here.
 
+The activity service applies these projections before filtering and pagination.
+It returns complete range-wide filter choices and counts, using a pinned view
+and checkpoint-clipped ancestor history. Read budgets fail explicitly, never as
+partial counts. Delivery headlines reuse a publication's pack-defined title and
+recorded recipients. Successful delivery inherits its publication's `routine`
+flag; skipped/held deliveries stay visible. This does not infer message meaning
+or cause. Main run charts reuse the same generic series renderer as comparisons.
+
 `state_facts(snapshot, config) -> list[StateFact]` optionally projects a codec-encoded
 engine snapshot or agent view into comparable facts. Each fact has a stable `key`,
 human `label`, formatted string `value` and optional participant `subject`. Keys

@@ -1,7 +1,13 @@
 """Market-owned labels and decoding for recorded series."""
 from typing import Any
 
-from quorum.core.presentation import EventSummary, MetricDescription, StateFact, readable_time
+from quorum.core.presentation import (
+    EventSection,
+    EventSummary,
+    MetricDescription,
+    StateFact,
+    readable_time,
+)
 
 
 def state_facts(snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
@@ -72,10 +78,15 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
     if kind == "core.publish" and payload.get("payload", {}).get("type") in {
         "quorum.packs.market.types.PublicSnapshot", "quorum.packs.market.types.PrivateSnapshot",
     }:
+        public = payload["payload"]["type"].endswith(".PublicSnapshot")
+        published = event_summary("core.agent_view", {
+            "public_data" if public else "private_data": {"tuple": [payload["payload"]]},
+        }, config)
         return EventSummary(title="Market feed updated", routine=True, fields={
             "Channel": str(payload.get("channel", "")),
             "Recipients": ", ".join(payload.get("recipient_ids", {}).get("tuple", [])),
-        })
+        }, sections=(EventSection(title="Published market snapshot" if public else "Published account snapshot",
+                                  fields=published.fields, items=published.items),) if published else ())
     labels = {"market.trade": "Trade executed", "market.order": "Order outcome",
               "market.submit": "Submit order", "market.cancel": "Cancel order",
               "market.replace": "Replace order", "market.sampled": "Market sampled",
