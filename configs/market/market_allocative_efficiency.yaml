@@ -1,5 +1,6 @@
 # Ten scripted agents (five buyers, five sellers), 100 rounds (0..99).
 # Prices/cash are integer cents; randomized quotes are baseline +/-5 cents.
+# Private schedules receive one seeded +/-5% adjustment per agent/asset per run.
 # Twenty orders per agent; final rounds allow both efficiency charts to catch up.
 # Private valuations are routed through owner-only information spaces.
 scenario: market
@@ -566,6 +567,7 @@ actors:
     - {decision_index: 90, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
     - {decision_index: 95, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
 scenario_params:
+  private_value_randomization: {enabled: true, range_percent: 5}
   trading_cycle_us: 5000000
   data:
     history_limit: 1

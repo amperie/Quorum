@@ -62,7 +62,19 @@ class StoryService:
         indexed = {run["id"]: run for run in self.store.get_view_runs(request.view)}
         if any(id not in indexed for id in request.run_ids):
             raise NotFound("Run is outside the read view")
-        runs = [indexed[id] for id in request.run_ids]
+        runs = [dict(indexed[id]) for id in request.run_ids]
+        for run in runs:
+            run["elapsed_seconds"] = None
+            page = self.store.query_evidence(EvidenceQuery(kind="artifacts", run_id=run["id"],
+                view=request.view, filters={"logical_name": "timing.json"}, limit=1))
+            if page.items:
+                try:
+                    timing = parse_json(self.store.read_view_artifact(page.items[0]["id"], request.view).decode())
+                    elapsed = timing.get("total_seconds") if isinstance(timing, dict) else None
+                    if isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool) and math.isfinite(elapsed) and elapsed >= 0:
+                        run["elapsed_seconds"] = elapsed
+                except (ValueError, UnicodeError):
+                    pass
         if len({r["experiment_id"] for r in runs}) != 1:
             raise InvalidQuery("Select runs from one experiment")
         experiment = self.store.get_experiment(runs[0]["experiment_id"])

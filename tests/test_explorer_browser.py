@@ -62,6 +62,8 @@ def test_login_and_current_run_survive_reload_and_new_browser_context(browser_ap
     login(page)
     run = manifest["runs"][0]["run_id"]
     page.evaluate("id => window.quorum.openRun(id)", run)
+    expect(page.locator("#run-facts")).to_contain_text("Elapsed run time")
+    expect(page.locator("#run-facts")).not_to_contain_text("Not recorded")
     run_tab(page, "Technical evidence")
     page.reload()
     expect(page.locator("#workspace")).to_be_visible()

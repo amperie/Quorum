@@ -88,6 +88,19 @@ latencies, order sequencing, exchange collars, or quoted-price restrictions.
 
 Configure explicit reservation schedules independently of quotes and beliefs:
 
+The ten-agent, 100-round example enables
+`private_value_randomization: {enabled: true, range_percent: 5}` under
+`scenario_params`. This draws one uniform multiplier between 0.95 and 1.05
+per agent/asset schedule at run initialization. Values are rounded to integer
+minor units within the percentage bounds; marginal ordering is preserved.
+The run seed and episode determine the draws independently of quote randomness.
+Values stay fixed throughout the run, with no cumulative drift or round resets.
+The default range is 5%; randomization is disabled unless enabled explicitly.
+Both baseline and sampled schedules must satisfy funding and inventory checks.
+The configuration retains baseline values; recorded setup, state and private
+observations contain the realized values used by the efficiency calculations.
+Scripted quotes do not adapt to these values, so negative surplus is possible.
+
 ```yaml
 scenario_params:
   private_values:

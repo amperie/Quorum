@@ -194,6 +194,11 @@ class MarketModelConfig(StrictConfig):
         return HTTPChatAdapter(self.endpoint or "", self.api_key_env)
 
 
+class PrivateValueRandomization(StrictConfig):
+    enabled: bool = False
+    range_percent: float = Field(default=5.0, ge=0, le=100, allow_inf_nan=False)
+
+
 class PrivateValueConfig(StrictConfig):
     account_id: Identifier
     symbol: Identifier
@@ -227,10 +232,13 @@ class MarketConfig(StrictConfig):
     fundamental_shocks: list[ShockConfig] = Field(default_factory=list)
     trading_cycle_us: int | None = Field(default=None, gt=0, description="Surplus chart cycle duration; requires private values. Cycles start at simulation start.")
     private_values: list[PrivateValueConfig] = Field(default_factory=list, max_length=1000)
+    private_value_randomization: PrivateValueRandomization = Field(default_factory=PrivateValueRandomization)
     information_space_feeds: MarketSpaceFeeds | None = None
 
     @model_validator(mode="after")
     def reconcile(self) -> Self:
+        if self.private_value_randomization.enabled and not self.private_values:
+            raise ValueError("private_value_randomization requires private values")
         if self.trading_cycle_us is not None and not self.private_values:
             raise ValueError("trading_cycle_us requires private values")
         symbols = {i.symbol: i for i in self.instruments}

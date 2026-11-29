@@ -113,6 +113,9 @@ async function openRun(id, pinnedView = null, selectedEvent = null) {
   state.view = view; state.pages = {}; state.metricDefinitions = new Map();
   $("run-title").textContent = run.data.name || "Run details"; $("run-identity").textContent = id;
   $("run-facts").replaceChildren(fact("Status", run.data.status), fact("Seed", run.data.continuation_seed), fact("Planned end time", seconds(run.data.horizon)));
+  const elapsed=run.data.elapsed_seconds;
+  const duration=elapsed==null?"Not recorded":elapsed<60?`${elapsed.toFixed(2)} s`:`${Math.floor(elapsed/3600)?Math.floor(elapsed/3600)+" h ":""}${Math.floor(elapsed/60)%60} min ${(elapsed%60).toFixed(1)} s`;
+  const timingFact=fact("Elapsed run time",duration);timingFact.title="Recorded wall-clock execution time, including model calls and storage. Separate from simulated time.";$("run-facts").append(timingFact);
   $("metrics").replaceChildren(); $("artifacts").replaceChildren(); $("lineage").replaceChildren(); $("inspection-mount").replaceChildren();
   updateMore(); $("detail").hidden = false; notice();
   await Promise.all([window.mountRunDetail(run.data, view, epoch, selectedEvent, explanation), window.mountRunNavigation?.(run.data, epoch)]);

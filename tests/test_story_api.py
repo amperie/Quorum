@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from quorum.core.config import load_config
@@ -13,6 +14,22 @@ from quorum.web.app import create_app
 from tests.test_explorer_http import TOKEN
 from tests.test_explorer_storage import explorer_store as explorer_store
 from tests.test_story import record
+
+
+@pytest.mark.parametrize("raw,expected", [(None, None), (b'{"total_seconds": 3661.25}', 3661.25),
+    (b'{"total_seconds": 0}', 0), (b'{"total_seconds": -1}', None),
+    (b'{"total_seconds": true}', None), (b'{"total_seconds": NaN}', None),
+    (b'broken', None), (b'[]', None)])
+def test_run_summary_elapsed_time(explorer_store, raw, expected):
+    _, runs = stored_story(explorer_store)
+    run = runs[0]
+    if raw is not None:
+        spec = ArtifactSpec(owner=Owner(kind="run", id=run.id), logical_name="timing.json")
+        explorer_store.put_artifact(spec, raw, key=spec.id)
+    service = ExplorerService(explorer_store)
+    view = service.capture(ViewRequest(run_ids=[run.id]))
+    summary = StoryService(service).summary(StoryRequest(run_ids=[run.id], view=view))
+    assert summary["data"]["runs"][0]["elapsed_seconds"] == expected
 
 
 def stored_story(store):
@@ -72,6 +89,7 @@ def test_real_e1_run_summary_matches_its_recorded_metrics(explorer_store):
     condition = next(c for c in data["conditions"] if c["run_id"] == result["run_id"])
     metric = json.loads(explorer_store.read_view_artifact(condition["artifact_id"], view))
     assert condition["available"] and condition["sample_count"] == 34
+    assert data["runs"][0]["elapsed_seconds"] == result["timing"]["total_seconds"]
     assert condition["deviation"] == metric["deviation_minor"] / 100
     assert all(pair["delta"] is None for pair in data["pairs"])
 

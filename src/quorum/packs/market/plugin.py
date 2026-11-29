@@ -34,12 +34,13 @@ from quorum.packs.market.artifacts import artifacts as market_artifacts
 from quorum.packs.market.config import MarketConfig
 from quorum.packs.market.efficiency import interval_measure
 from quorum.packs.market.efficiency import measure as efficiency
+from quorum.packs.market.private_values import randomize
 from quorum.packs.market.spaces import validate_feeds
 from quorum.packs.market.types import (
+    CyclePrivateValueSetup,
     MarketSetup,
     MarketState,
     PrivateValueSetup,
-    CyclePrivateValueSetup,
     SignalSpec,
     SpaceMarketSetup,
 )
@@ -82,7 +83,7 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
     return params
 
 def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> Engine:
-    params = validate_scenario(config)
+    params = randomize(validate_scenario(config), config.engine.seed, config.episode_id)
     registry = core_registry()
     market.register(registry, CyclePrivateValueSetup if params.trading_cycle_us else PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
     space_ids = validate_feeds(config, params) if params.information_space_feeds else None

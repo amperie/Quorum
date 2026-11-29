@@ -476,6 +476,20 @@
           "title": "Fundamental Shocks",
           "type": "array"
         },
+        "trading_cycle_us": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Surplus chart cycle duration; requires private values. Cycles start at simulation start.",
+          "title": "Trading Cycle Us"
+        },
         "private_values": {
           "items": {
             "$ref": "#/$defs/PrivateValueConfig"
@@ -483,6 +497,9 @@
           "maxItems": 1000,
           "title": "Private Values",
           "type": "array"
+        },
+        "private_value_randomization": {
+          "$ref": "#/$defs/PrivateValueRandomization"
         },
         "information_space_feeds": {
           "anyOf": [
@@ -697,6 +714,25 @@
         "values_minor"
       ],
       "title": "PrivateValueConfig",
+      "type": "object"
+    },
+    "PrivateValueRandomization": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "range_percent": {
+          "default": 5.0,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Range Percent",
+          "type": "number"
+        }
+      },
+      "title": "PrivateValueRandomization",
       "type": "object"
     },
     "ShockConfig": {
