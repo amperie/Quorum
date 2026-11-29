@@ -53,18 +53,27 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
         def latest(items: list[dict[str, Any]], name: str) -> dict[str, Any]:
             return next((v.get("fields", {}) for v in reversed(items)
                          if v.get("type") == "quorum.packs.market.types." + name), {})
-        account = latest(private, "PrivateSnapshot").get("account", {}).get("fields", {})
+        private_snapshot = latest(private, "PrivateSnapshot")
+        account = private_snapshot.get("account", {}).get("fields", {})
         snapshot = latest(public, "PublicSnapshot")
         fields = {}
         if account:
             fields["Cash"] = price(account.get("cash", "Unavailable"))
             fields["Reserved cash"] = price(account.get("reserved_cash", "Unavailable"))
+            fields["Available cash"] = price(account.get("cash", 0) - account.get("reserved_cash", 0))
+            for key, label in (("cash_receivable", "Cash awaiting receipt"), ("cash_payable", "Cash awaiting payment"), ("margin_debt", "Margin debt")):
+                if account.get(key):
+                    fields[label] = price(account[key])
+            fields["Account observation time"] = readable_time(private_snapshot.get("time_us", 0), config.get("engine", {}).get("end_time_us", 0))
         if snapshot:
             fields["Market observation time"] = readable_time(int(snapshot.get("time_us", 0)), int(config.get("engine", {}).get("end_time_us", 0)))
         items = []
         for position in account.get("positions", {}).get("tuple", [])[:20]:
             p = position.get("fields", {})
             items.append(f"{p.get('symbol')}: {p.get('quantity')} settled shares; {p.get('reserved')} reserved")
+            for key, label in (("receivable", "shares awaiting receipt"), ("payable", "shares awaiting delivery"), ("borrowed", "shares borrowed"), ("lent", "shares lent")):
+                if p.get(key):
+                    items.append(f"{p.get('symbol')}: {p[key]} {label}")
         for asset in snapshot.get("assets", {}).get("tuple", [])[:20]:
             a = asset.get("fields", {})
             quotes = []
@@ -73,8 +82,24 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
                 first = levels[0].get("fields", {}) if levels else {}
                 quotes.append(f"best {side[:-1]} {price(first.get('price'), a.get('asset_id'))} × {first.get('quantity')} shares" if first else f"no {side}")
             items.append(f"{a.get('ticker') or a.get('asset_id')}: " + "; ".join(quotes))
+        sections = []
+        orders = private_snapshot.get("orders", {}).get("tuple", [])
+        if private_snapshot:
+            sections.append(EventSection(title="Own orders in the recorded account snapshot", items=tuple(
+                f"{o['fields']['side']} {o['fields']['asset_id']} at {price(o['fields']['price'], o['fields']['asset_id'])}: "
+                f"{o['fields']['remaining']} remaining, {o['fields']['filled_quantity']} filled · {o['fields']['status']}"
+                for o in orders[:20]) or ("No own orders in this snapshot.",)))
+        signal = latest(private, "ValueSignal")
+        if signal:
+            sections.append(EventSection(title="Private value estimates received", fields={
+                "Signal time": readable_time(signal["time_us"], config.get("engine", {}).get("end_time_us", 0))},
+                items=tuple(f"{v['fields']['symbol']}: {price(v['fields']['price'], v['fields']['symbol'])}" for v in signal.get("values", {}).get("tuple", [])[:20])))
+        announcements = snapshot.get("announcements", {}).get("tuple", [])
+        if announcements:
+            sections.append(EventSection(title="Public announcements received", items=tuple(
+                f"{a['fields']['asset_id']}: {a['fields']['text']}" for a in announcements[-20:])))
         return EventSummary(title=f"What {payload.get('actor_id', 'agent')} observed", fields=fields,
-                            items=tuple(items or ["No market/account snapshot was delivered yet."]))
+                            items=tuple(items or ["No market/account snapshot was delivered yet."]), sections=tuple(sections))
     if kind == "core.publish" and payload.get("payload", {}).get("type") in {
         "quorum.packs.market.types.PublicSnapshot", "quorum.packs.market.types.PrivateSnapshot",
     }:
@@ -86,7 +111,7 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
             "Channel": str(payload.get("channel", "")),
             "Recipients": ", ".join(payload.get("recipient_ids", {}).get("tuple", [])),
         }, sections=(EventSection(title="Published market snapshot" if public else "Published account snapshot",
-                                  fields=published.fields, items=published.items),) if published else ())
+                                  fields=published.fields, items=published.items), *published.sections) if published else ())
     labels = {"market.trade": "Trade executed", "market.order": "Order outcome",
               "market.submit": "Submit order", "market.cancel": "Cancel order",
               "market.replace": "Replace order", "market.sampled": "Market sampled",

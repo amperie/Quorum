@@ -156,7 +156,23 @@ def test_publication_and_delivery_are_distinct_and_linked(recorded):
     detail = service.interaction(run, delivered["id"], view)["data"]
     assert detail["publication"]["type"] == "core.publish"
     assert detail["publication"]["seq"] < delivered["seq"]
-    assert detail["event"]["presentation"]["title"] == "Information delivered"
+    summary = detail["event"]["presentation"]
+    assert "Market feed updated" in summary["title"]
+    assert summary["fields"]["Recipients"]
+    assert summary["sections"] == detail["publication"]["presentation"]["sections"]
+
+
+def test_receipt_delivery_explains_the_recorded_action(recorded):
+    service, run, view = recorded
+    deliveries = service.inspector.rows("events", run, view, filters={"type": "core.delivered"})
+    details = [service.interaction(run, e["id"], view)["data"] for e in deliveries if e["sim_time_us"] == 4000001]
+    receipt = next(d for d in details if "Action accepted confirmation" in d["event"]["presentation"]["title"])
+    summary = receipt["event"]["presentation"]
+    assert summary["fields"]["Recipients"] == "ai_buyer"
+    action = next(s for s in summary["sections"] if s["title"] == "Action acknowledged · Submit order")
+    assert action["fields"]["Asset"] == "ACME"
+    assert action["fields"]["Shares"] == "1"
+    assert action["fields"]["Price"] == "$100.00 USD"
 
 
 def test_nonmarket_pack_supplies_its_own_facts(recorded):
@@ -182,6 +198,24 @@ def test_information_space_projection_uses_configured_membership(installed_space
     assert private["scope"] == "Private to alice"
     assert shared["participants"] == ("bob", "reader", "rogue")
     assert shared["fields"]["Delivery"] == "Routing/publication is not proof of receipt."
+
+
+def test_space_inspection_surfaces_access_and_recorded_contents(recorded, installed_spaces):
+    from quorum.services.inspection import InspectionRequest
+    from tests.e2e.test_spaces_e2e import config
+    service, _, _ = recorded
+    run = EngineRuns(service.store).execute(RunConfig.model_validate(config()))["run_id"]
+    view = service.explorer.capture(ViewRequest(run_ids=[run]))
+    world = service.inspector.inspect(InspectionRequest(run_ids=[run], view=view, time_us=20))["data"][0]
+    assert world["observation"]["sim_time_us"] <= 20
+    assert {s["name"] for s in world["spaces"]} >= {"world", "fast", "tape", "forum"}
+    assert any(s["available"] and s["messages"] for s in world["spaces"])
+    agent = service.inspector.inspect(InspectionRequest(run_ids=[run], view=view, time_us=20,
+        perspective="agent", subject_id="alice"))["data"][0]
+    titles = [s["title"] for s in agent["presentation"]["sections"]]
+    assert "Information space · fast" in titles
+    assert "Information space · forum" in titles
+    assert "Information space · tape" not in titles
 
 
 @pytest.mark.parametrize("response,status", [('{"action":"hold"}', "success"), ("invalid JSON", "schema_error")])

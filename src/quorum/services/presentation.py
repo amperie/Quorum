@@ -5,6 +5,73 @@ from quorum.core.extensions import ScenarioPlugin, load_plugin
 from quorum.core.presentation import EventSection, EventSummary, ScenarioPresentation, readable_time
 
 
+def agent_summary(payload: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
+    """Describe access separately from the contents of the recorded agent view."""
+    plugin = load_plugin(config["scenario"])
+    summary = plugin.event_summary("core.agent_view", payload, config) or EventSummary(title="Recorded agent observations")
+    sections = list(summary.sections)
+    messages = [*payload.get("public_data", {}).get("tuple", []), *payload.get("private_data", {}).get("tuple", [])]
+    actor = payload.get("actor_id")
+    spaces = (config.get("engine", {}).get("information_spaces") or {}).get("spaces", [])
+    accessible = [s for s in spaces if actor in s.get("readers", []) or actor in s.get("writers", [])]
+    for space in accessible:
+        can_read = actor in space.get("readers", [])
+        received = [m.get("fields", {}) for m in messages if m.get("type") == "quorum.core.spaces.SpaceItem"
+                    and m.get("fields", {}).get("space_id") == space["space_id"]]
+        sections.append(EventSection(title="Information space · " + space["space_id"], fields={
+            "Visibility": space["kind"].capitalize(),
+            "Access": "Read and write" if can_read and actor in space.get("writers", []) else "Read" if can_read else "Write only",
+            "Readers": ", ".join(space.get("readers", [])) or "None",
+            "Recorded messages": str(len(received)),
+        }, items=("Configured access does not establish receipt. Only messages in this recorded view are shown.",)))
+        for item in received[:10]:
+            description = event_summary({"type": item["kind"], "payload_json": {"engine_event": {
+                "version": 1, "fields": {"payload": item.get("payload", {})}}}}, config)
+            sections.append(EventSection(title=space["space_id"] + " · " + (description["title"] if description else item["kind"]),
+                fields={"Available at": readable_time(item["visible_at"], config.get("engine", {}).get("end_time_us", 0)),
+                        **(description["fields"] if description else {})},
+                items=tuple(description["items"]) if description else ("No pack summary is available; inspect the full recorded observations.",)))
+            if description:
+                sections.extend(EventSection.model_validate(s) for s in description.get("sections", ()))
+        if len(received) > 10:
+            sections.append(EventSection(title=space["space_id"], items=(f"Showing 10 of {len(received)} messages; full contents are in recorded observations.",)))
+    if not accessible:
+        sections.append(EventSection(title="Information access", fields={
+            "Public messages in this view": str(len(payload.get("public_data", {}).get("tuple", []))),
+            "Private messages in this view": str(len(payload.get("private_data", {}).get("tuple", []))),
+        }, items=(
+            "No named information spaces are configured for this agent. Public and private messages below come from the recorded delivery channels.",)))
+    receipts = [m["fields"] for m in messages if m.get("type") == "quorum.core.agents.CommandReceipt"]
+    if receipts:
+        items = []
+        for receipt in receipts[-10:]:
+            try:
+                action = plugin.event_summary(receipt["kind"], {}, config)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                action = None
+            items.append(f"{action.title if action else receipt['kind']}: {'accepted' if receipt['accepted'] else 'rejected'}"
+                         + (f" — {receipt['reason']}" if receipt.get("reason") else ""))
+        sections.append(EventSection(title="Received action confirmations", items=tuple(items)))
+    return summary.model_copy(update={"sections": tuple(sections)}).model_dump()
+
+
+def delivery_summary(event: dict[str, Any], publication: dict[str, Any]) -> dict[str, Any] | None:
+    """Put recorded message content beside its delivery outcome, without domain knowledge."""
+    current, original = event.get("presentation"), publication.get("presentation")
+    if not current or not original:
+        return current
+    payload = publication.get("payload_json", {}).get("engine_event", {}).get("fields", {}).get("payload", {}).get("fields", {})
+    names = payload.get("recipient_ids", {}).get("tuple", original.get("participants", ()))
+    recipients = ", ".join(names[:3]) + (f" + {len(names) - 3} others" if len(names) > 3 else "")
+    return {**current,
+        "title": current["title"] + " · " + original["title"] + (" → " + recipients if recipients else ""),
+        "fields": {"Content": original["title"], **({"Recipients": ", ".join(names)} if names else {}),
+                   **original.get("fields", {}), **current["fields"]},
+        "items": original.get("items", ()), "sections": original.get("sections", ()),
+        "participants": names, "space": original.get("space"), "scope": original.get("scope", current["scope"]),
+        "routine": bool(original.get("routine")) if event["type"] == "core.delivered" else False}
+
+
 def event_summary(event: dict[str, Any], config: dict[str, Any]) -> dict[str, Any] | None:
     """Interpret framework envelopes, delegating all domain meaning to the pack."""
     try:
@@ -16,6 +83,8 @@ def event_summary(event: dict[str, Any], config: dict[str, Any]) -> dict[str, An
         if encoded.get("version") != 1:
             return None
         payload = encoded.get("fields", {})
+        if encoded.get("type") == "quorum.core.spaces.RedactedPayload":
+            payload = {f["fields"]["name"]: f["fields"]["value"] for f in payload.get("fields", {}).get("tuple", [])}
         kind = event["type"]
         summary = plugin.event_summary(kind, payload, config)
         if summary is None and kind == "core.publish" and payload.get("payload", {}).get("type") == "quorum.core.agents.CommandReceipt":
@@ -76,6 +145,11 @@ def event_summary(event: dict[str, Any], config: dict[str, Any]) -> dict[str, An
             if summary is None:
                 useful = {k.replace("_", " ").capitalize(): str(payload[k]) for k in
                           ("delivered", "applied", "reason_code", "reason", "channel", "available_at") if k in payload}
+                if kind == "core.delivered" and payload.get("delivered") is True:
+                    useful.pop("Delivered", None)
+                    if useful.get("Reason code") == "delivered":
+                        useful.pop("Reason code")
+                    useful = {"Delivery": "Delivered", **useful}
                 if "available_at" in payload:
                     useful["Available at"] = readable_time(payload["available_at"], config.get("engine", {}).get("end_time_us", 0))
                 summary = EventSummary(title=titles[kind], fields=useful)

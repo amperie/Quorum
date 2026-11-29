@@ -34,6 +34,13 @@ def test_vertical_timeline_groups_trade_and_drills_into_model(browser_app, explo
     expect(panel.get_by_text("Action accepted", exact=True)).to_be_visible()
     panel.get_by_role("button", name="What ai_buyer knew").click()
     expect(panel).to_contain_text("best ask $100.00 USD")
+    expect(panel.get_by_role("heading", name="Information access", exact=True)).to_be_visible()
+    expect(panel.get_by_role("heading", name="Own orders in the recorded account snapshot", exact=True)).to_be_visible()
+    panel.get_by_role("button", name="World at this event", exact=True).click()
+    expect(panel).to_contain_text("Researcher-only snapshot recorded at")
+    expect(panel).to_contain_text("seller · Cash")
+    panel.get_by_role("button", name="Information spaces at this event", exact=True).click()
+    expect(panel).to_contain_text("This run has no named information spaces configured")
     panel.get_by_role("button", name="Previous recorded decision").click()
     expect(panel).to_contain_text("Recorded model decisions")
     expect(panel).to_contain_text("Model returned buy")
@@ -91,10 +98,10 @@ def test_delivery_explains_content_and_links_recorded_knowledge(browser_app, exp
     page.get_by_label("Show routine events", exact=True).check()
     page.locator(".activity-feed").get_by_role("button", name="Information delivered", exact=False).first.click()
     panel = page.locator(".activity-panel")
-    expect(panel.get_by_role("heading", name="Linked publication", exact=True)).to_be_visible()
-    expect(panel.locator(".publication-context")).to_contain_text("Recipients")
-    expect(panel.locator(".publication-context")).to_contain_text("Published market snapshot")
-    expect(panel.locator(".publication-context")).to_contain_text("ACME")
+    expect(panel.get_by_text("Recipients", exact=True).first).to_be_visible()
+    expect(panel.get_by_role("heading", name="Published market snapshot", exact=True).first).to_be_visible()
+    expect(panel).to_contain_text("ACME")
+    assert panel.locator(".publication-context[open]").count() == 0
     assert panel.locator(".publication-context details[open]").count() == 0
     panel.get_by_role("button", name="What buyer knew", exact=True).click()
     expect(panel).to_contain_text("No recorded agent view is available at this boundary")
@@ -102,6 +109,21 @@ def test_delivery_explains_content_and_links_recorded_knowledge(browser_app, exp
     expect(panel.get_by_text("Full recorded agent observations", exact=True)).to_have_count(0)
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     panel.screenshot(path="data/ui-evidence/delivery-context.png")
+    assert errors == []
+
+
+def test_receipt_delivery_surfaces_action_without_opening_objects(browser_app, explorer_store):
+    page, _, errors = browser_app
+    login(page)
+    run = learning_run(explorer_store)
+    page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
+    page.get_by_label("Participant activity", exact=True).select_option("ai_buyer")
+    page.locator(".activity-feed").get_by_role("button", name="4.000001 s Information delivered · Action accepted confirmation", exact=False).click()
+    panel = page.locator(".activity-panel")
+    expect(panel.get_by_role("heading", name="Action acknowledged · Submit order", exact=True).first).to_be_visible()
+    expect(panel).to_contain_text("$100.00 USD")
+    expect(panel).to_contain_text("ACME")
+    assert panel.locator("details[open]").count() == 0
     assert errors == []
 
 

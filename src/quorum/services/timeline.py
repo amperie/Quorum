@@ -5,7 +5,7 @@ from typing import Any
 
 from quorum.core.extensions import load_plugin
 from quorum.services.inspection import InspectionService, fields
-from quorum.services.presentation import event_summary
+from quorum.services.presentation import delivery_summary, event_summary
 from quorum.storage.errors import InvalidQuery
 from quorum.storage.models import digest
 from quorum.storage.queries import EvidenceQuery, ReadView
@@ -57,21 +57,11 @@ class TimelineService:
             if event["type"] in {"core.publish", "core.space_projected"}:
                 message = payload.get("message_id", fields(payload.get("item")).get("item_id"))
                 if message:
-                    recipients = payload.get("recipient_ids", {}).get("tuple", [])
-                    if event["type"] == "core.space_projected":
-                        recipients = (row.get("presentation") or {}).get("participants", ())
-                    publications[message] = (row, recipients)
+                    publications[message] = row
             elif event["type"] in {"core.delivered", "core.delivery_skipped", "core.held"}:
                 publication = publications.get(payload.get("message_id"))
-                if publication and publication[0].get("presentation") and row.get("presentation"):
-                    original, current = publication[0]["presentation"], row["presentation"]
-                    names = publication[1]
-                    recipients = ", ".join(names[:3]) + (f" + {len(names) - 3} others" if len(names) > 3 else "")
-                    row["presentation"] = {**current,
-                        "title": current["title"] + " · " + original["title"] + (" → " + recipients if recipients else ""),
-                        "participants": original.get("participants", ()), "space": original.get("space"),
-                        "scope": original.get("scope", current["scope"]),
-                        "routine": bool(original.get("routine")) if event["type"] == "core.delivered" else False}
+                if publication:
+                    row["presentation"] = delivery_summary(row, publication)
             if event["sim_time_us"] < query.start_us or query.end_us is not None and event["sim_time_us"] > query.end_us:
                 continue
             if query.through_commit_seq is not None and event["commit_seq"] > query.through_commit_seq:
@@ -153,6 +143,23 @@ class TimelineService:
                     query.cursor = page.next_cursor
                 if publication:
                     break
+        if publication:
+            payload = fields(fields(publication.get("payload_json", {}).get("engine_event")).get("payload"))
+            message_payload = payload.get("payload", {})
+            if message_payload.get("type") == "quorum.core.agents.CommandReceipt" and publication.get("presentation"):
+                receipt = fields(message_payload)
+                source = self.store.query_evidence(EvidenceQuery(kind="commits", run_id=run_id, view=view,
+                    through_commit_seq=publication["commit_seq"], descending=True, limit=1)).items
+                action = fields(fields(source[0].get("record_json", {}).get("engine_commit")).get("command")) if source else {}
+                if action.get("command_id") == receipt.get("command_id") and action.get("command_id"):
+                    # Use the pack's existing command projection, retaining its units and labels.
+                    description = event_summary({"type": action["kind"], "payload_json": {"engine_event": {
+                        "version": 1, "fields": {"payload": action["payload"]}}}}, config)
+                    if description:
+                        publication["presentation"]["sections"] = [*publication["presentation"].get("sections", ()),
+                            {"title": "Action acknowledged · " + description["title"],
+                             "fields": description["fields"], "items": description.get("items", ())}]
+            selected = {**selected, "presentation": delivery_summary(selected, publication)}
         return self.inspector.envelope({"event": selected, "events": related,
             "command": command, "outcome": outcome, "models": models,
             "previous_decision": previous[0] if previous else None,

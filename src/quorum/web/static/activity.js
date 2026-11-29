@@ -109,8 +109,8 @@
         const data=response.data;
         panel.replaceChildren(close,window.quorum.eventSummary(data.event,horizon));
         if(data.publication){
-          const context=node("section",undefined,"publication-context");
-          context.append(node("h4","Linked publication"),node("p","This content was published earlier. The selected event records its delivery or hold outcome.","muted"),window.quorum.eventSummary(data.publication,horizon));
+          const context=node("details",undefined,"publication-context");
+          context.append(node("summary","Original publication and technical evidence"),node("p","Published earlier; the delivery outcome and message content are shown above.","muted"),window.quorum.eventSummary(data.publication,horizon));
           panel.append(context);
         }
         panel.append(node("p",data.grouping_note,"muted"));
@@ -124,6 +124,8 @@
         if(data.publication_note)panel.append(node("p",data.publication_note,"muted"));
         const participants=new Set([...(data.event.presentation?.participants||[]),...(data.publication?.presentation?.participants||[]),...(data.command.actor_id?[data.command.actor_id]:[])]);
         const observation=node("section");
+        navigation.append(button("World at this event",()=>inspectWorld(event,observation,selection)),
+          button("Information spaces at this event",()=>inspectWorld(event,observation,selection,true)));
         for(const participant of participants)navigation.append(button(`What ${participant} knew`,()=>inspectAgent(event,participant,observation,selection)));
         panel.append(navigation,observation);
         if(data.models.length){
@@ -155,10 +157,34 @@
       target.append(node("p",row.observation?`Recorded at ${format(row.observation.sim_time_us)}; may precede this interaction.`:row.reason,"muted"));
       if(row.presentation)target.append(window.quorum.eventSummary({type:"Agent observations",sim_time_us:row.observation.sim_time_us,presentation:row.presentation},horizon));
       else target.append(node("p",row.state==null?"No recorded agent view is available at this boundary. A delivery record alone does not reconstruct the agent's full view.":"No compact observation projection is available for this pack."));
-      if(row.changes){target.append(node("h4","Changes in this agent's recorded knowledge"),node("p",row.changes_note,"muted"));
+      if(row.changes){target.append(node("h4","Changes in comparable recorded facts"),node("p",row.changes_note,"muted"));
         for(const change of row.changes)target.append(node("p",`${change.label}: ${change.before} → ${change.after}`));
         if(!row.changes.length)target.append(node("p","No changed comparable facts were recorded."));}
       if(row.state!=null)target.append(window.quorum.evidenceDetails("Full recorded agent observations",row.state));
+    }
+    async function inspectWorld(event,target,selection,showSpaces=false){
+      const requested=++observationSelection, source=event.source_run_id||event.run_id;
+      target.replaceChildren(node("p","Loading recorded world evidence…"));
+      let response;
+      try{response=await post("/inspection",{run_ids:[source],view,time_us:event.sim_time_us,phase:event.phase,through_commits:{[source]:event.commit_seq},perspective:"researcher"});}
+      catch(error){if(current()&&selection===picked&&requested===observationSelection)target.replaceChildren(node("p",`Could not load world evidence: ${error.message}. Select the link to retry.`));throw error;}
+      if(!current()||selection!==picked||requested!==observationSelection)return;
+      const row=response.data[0];
+      target.replaceChildren(node("h4",showSpaces?"Information spaces at this event":"World at this event"));
+      target.append(node("p",row.observation?`Researcher-only snapshot recorded at ${format(row.observation.sim_time_us)}. Selected event: ${format(event.sim_time_us)}. This snapshot may precede the event; it is not reconstructed state.`:row.reason,"muted"));
+      if(row.state==null)return;
+      if(!showSpaces){
+        for(const fact of row.facts||[])target.append(node("p",`${fact.subject||"World"} · ${fact.label}: ${fact.value}`));
+        if(!row.facts?.length)target.append(node("p","No compact world-state projection is available for this snapshot."));
+      }
+      const links=node("div",undefined,"activity-links"), content=node("section");
+      for(const space of row.spaces||[])links.append(button(`Space: ${space.name}`,()=>{
+        content.replaceChildren(node("h4",space.name),node("p",`${space.kind} · Readers: ${space.readers.join(", ")||"none"} · Writers: ${space.writers.join(", ")||"none"}`));
+        content.append(node("p",space.available?`${space.count} recorded projections. Showing up to 20 latest. Publication or scheduled availability does not prove delivery to an agent.`:"No information-space state was recorded in this snapshot; only configured access is shown."));
+        for(const message of space.messages)content.append(window.quorum.eventSummary({type:"Projected information",sim_time_us:message.available_at,presentation:message.presentation},horizon));
+      }));
+      if(!row.spaces?.length)target.append(node("p","This run has no named information spaces configured. Agent views show the recorded public and private delivery channels."));
+      target.append(links,content,window.quorum.evidenceDetails("Full recorded world snapshot",row.state));
     }
     actor.onchange=category.onchange=space.onchange=routine.onchange=()=>load(false).catch(failure);
     await load(false);

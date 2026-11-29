@@ -9,6 +9,51 @@ from quorum.packs.toy_transfer.plugin import ToyPlugin
 from quorum.services.presentation import presentation_for
 
 
+def test_agent_access_lists_empty_and_write_only_spaces_without_hidden_content(monkeypatch):
+    from quorum.services.presentation import agent_summary
+    monkeypatch.setattr("quorum.services.presentation.load_plugin", lambda _: SimpleNamespace(event_summary=lambda *args: None))
+    config = {"scenario": "custom", "engine": {"information_spaces": {"spaces": [
+        {"space_id": "shared", "kind": "shared", "readers": ["a", "b"], "writers": []},
+        {"space_id": "inbox", "kind": "private", "readers": ["a"], "writers": []},
+        {"space_id": "outbox", "kind": "private", "readers": ["b"], "writers": ["a"]},
+        {"space_id": "secret", "kind": "private", "readers": ["c"], "writers": []},
+    ]}}}
+    summary = agent_summary({"actor_id": "a"}, config)
+    sections = summary["sections"]
+    assert len(sections) == 3
+    assert sections[0]["fields"]["Readers"] == "a, b"
+    assert sections[1]["fields"]["Recorded messages"] == "0"
+    assert sections[2]["fields"]["Access"] == "Write only"
+    assert "secret" not in str(summary)
+
+
+def test_redacted_space_content_surfaces_only_recorded_visible_fields(monkeypatch):
+    from quorum.services.presentation import event_summary
+    monkeypatch.setattr("quorum.services.presentation.load_plugin", lambda _: SimpleNamespace(event_summary=lambda *args: None))
+    encoded = {"type": "quorum.core.spaces.RedactedPayload", "version": 1, "fields": {"fields": {"tuple": [
+        {"fields": {"name": "text", "value": "Public update"}},
+    ]}}}
+    summary = event_summary({"type": "news", "payload_json": {"engine_event": {
+        "version": 1, "fields": {"payload": encoded}}}}, {"scenario": "custom"})
+    assert summary["fields"] == {"Text": "Public update"}
+
+
+def test_market_observations_surface_orders_signals_and_announcements():
+    from quorum.packs.market.presentation import event_summary
+    def record(name, **fields):
+        return {"type": "quorum.packs.market.types." + name, "fields": fields}
+    snapshot = record("PrivateSnapshot", time_us=10, account=record("Account", cash=20000, reserved_cash=10000),
+        orders={"tuple": [record("OwnOrder", side="buy", asset_id="ACME", price=10000, remaining=1, filled_quantity=0, status="open")]})
+    signal = record("ValueSignal", time_us=9, values={"tuple": [record("FundamentalValue", symbol="ACME", price=11000)]})
+    public = record("PublicSnapshot", time_us=8, announcements={"tuple": [record("PublicAnnouncement", asset_id="ACME", text="Dividend announced")]})
+    summary = event_summary("core.agent_view", {"private_data": {"tuple": [snapshot, signal]}, "public_data": {"tuple": [public]}},
+        {"scenario_params": {"instruments": [{"symbol": "ACME", "currency": "USD"}]}})
+    assert summary.fields["Available cash"] == "$100.00 USD"
+    assert "1 remaining" in str(summary.sections)
+    assert "$110.00 USD" in str(summary.sections)
+    assert "Dividend announced" in str(summary.sections)
+
+
 @pytest.mark.parametrize("time,horizon,expected", [(0, 5000000, "0 s"),
     (3000000, 5000000, "3 s"), (30000000, 120000000, "0.5 min"),
     (1800000000, 7200000000, "0.5 h")])

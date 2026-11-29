@@ -10,7 +10,7 @@ from pydantic import Field
 
 from quorum.core.extensions import load_plugin
 from quorum.services.explorer import ExplorerService
-from quorum.services.presentation import event_summary, presentation_for
+from quorum.services.presentation import agent_summary, event_summary, presentation_for
 from quorum.storage.errors import IntegrityError, InvalidQuery, UnsupportedCapability
 from quorum.storage.models import Model, digest
 from quorum.storage.queries import EvidenceQuery, LineageQuery, ReadView
@@ -192,19 +192,36 @@ class InspectionService:
                         item["observation"] = {k: event[k] for k in ("id", "run_id", "sim_time_us", "phase", "commit_seq")}
             if item["state"] is not None:
                 item.update(availability="available", reason=None)
+                if request.perspective == "researcher":
+                    config = self.store.get_run(item["observation"]["run_id"])["config_json"]
+                    try:
+                        plugin = load_plugin(config["scenario"])
+                        item["facts"] = [f.model_dump() for f in plugin.state_facts(item["state"], config)]
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        item["facts"] = []
+                    space_state = fields(fields(item["state"]).get("spaces"))
+                    item["spaces"] = []
+                    for space in (config.get("engine", {}).get("information_spaces") or {}).get("spaces", []):
+                        contents = [fields(p.get("fields", {}).get("item")) for p in space_state.get("projections", {}).get("tuple", [])]
+                        contents = [p for p in contents if p.get("space_id") == space["space_id"]]
+                        summaries = [event_summary({"type": p["kind"], "payload_json": {"engine_event": {
+                            "version": 1, "fields": {"payload": p["payload"]}}}}, config) for p in contents[-20:]]
+                        item["spaces"].append({"name": space["space_id"], "kind": space["kind"],
+                            "readers": space.get("readers", []), "writers": space.get("writers", []),
+                            "available": bool(space_state), "count": len(contents),
+                            "messages": [{"available_at": p["visible_at"], "presentation": summary} for p, summary in zip(contents[-20:], summaries, strict=True)]})
                 if request.perspective == "agent":
                     config = self.store.get_run(run_id)["config_json"]
                     try:
                         plugin = load_plugin(config["scenario"])
-                        projection = plugin.event_summary("core.agent_view", fields(item["state"]), config)
-                        item["presentation"] = projection.model_dump() if projection else None
+                        item["presentation"] = agent_summary(fields(item["state"]), config)
                         earlier = [v for _, v in candidates if v != item["state"]]
                         prior = earlier[-1] if earlier else None
                         before = {f.key: f for f in plugin.state_facts(prior, config)} if prior else {}
                         item["changes"] = [{"label": f.label, "before": before[f.key].value, "after": f.value}
                                            for f in plugin.state_facts(item["state"], config)
                                            if f.key in before and f.value != before[f.key].value]
-                        item["changes_note"] = "Compared with this agent's previous recorded decision view." if prior else "No earlier decision view available for comparison."
+                        item["changes_note"] = "Compares pack-defined facts with the previous recorded decision view; this is not a comparison of every received message." if prior else "No earlier decision view available for comparison."
                     except (ValueError, KeyError, TypeError):
                         item["presentation"] = None
             result.append(item)

@@ -212,3 +212,21 @@ selection from being partially deleted. Artifact cleanup can remain pending when
 object storage is unavailable; the UI reports the operation ID and offers **Retry
 cleanup**. Normal backend maintenance also completes pending jobs. Retrying the
 same confirmation is idempotent, including after a lost response.
+# Event context and recorded knowledge
+
+Delivery details surface message content and recipients above the technical record.
+Action confirmations also show the acknowledged command when its recorded identity
+matches the original publication's command. Acceptance does not imply execution.
+
+From any timeline interaction, use **World at this event** or **Information spaces
+at this event** to inspect the latest recorded snapshot at or before that boundary.
+The panel shows both the snapshot and event times; it never reconstructs missing
+intermediate state. Select a space to see its readers, writers, and up to 20 latest
+recorded projections. Scheduled availability is not proof of participant receipt.
+
+Agent knowledge panels list configured readable and writable spaces separately
+from messages actually present in the recorded view. Runs without named spaces
+show public/private delivery-channel counts instead. Market-owned summaries expose
+available cash, pending settlement, own orders, value signals, and announcements.
+The fact-change comparison covers only pack-defined comparable facts, not every
+message. Full recorded observations remain available under technical details.

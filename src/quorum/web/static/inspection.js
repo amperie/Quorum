@@ -53,13 +53,13 @@
       parent.append(list);
       };
       render(summary, box);
-      for (const section of (summary.sections || []).slice(0, 20)) {
+      for (const section of (summary.sections || [])) {
         const content = node("section"); content.append(node("h4", section.title));
         render(section, content); box.append(content);
       }
     } else box.append(node("p", "No compact interpretation is available for this recorded event.", "muted"));
     const {presentation, ...raw} = event;
-    box.append(details("Raw recorded event · technical details", raw));
+    if(event.type!=="Agent observations")box.append(details("Raw recorded event · technical details", raw));
     return box;
   }
   window.quorum.eventSummary = eventSummary;
