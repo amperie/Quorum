@@ -190,6 +190,16 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     def model(run_id: str, id: str, params: Annotated[ViewParams, Query()]) -> Response:
         return respond(service.exact("models", run_id, id, ReadView.model_validate_json(params.view)))
 
+    @api.get("/runs/{run_id}/interactions/{id}", response_model=Envelope)
+    def interaction(run_id: str, id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        from quorum.services.timeline import TimelineService
+        return respond(TimelineService(inspector).interaction(run_id, id, ReadView.model_validate_json(params.view)))
+
+    @api.get("/runs/{run_id}/state-summary", response_model=Envelope)
+    def state_summary(run_id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        from quorum.services.timeline import TimelineService
+        return respond(TimelineService(inspector).state_summary(run_id, ReadView.model_validate_json(params.view)))
+
     @api.get("/artifacts/{id}/content")
     def download(id: str, params: Annotated[ViewParams, Query()]) -> Response:
         content = service.download(id, ReadView.model_validate_json(params.view))
@@ -225,7 +235,7 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return FileResponse(assets / "index.html", media_type="text/html")
 
     @app.get("/assets/{name}", include_in_schema=False)
-    def asset(name: Literal["app.js", "inspection.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
+    def asset(name: Literal["app.js", "inspection.js", "activity.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
         return FileResponse(assets / name, media_type="text/javascript" if name.endswith(".js") else "text/css")
 
     return app

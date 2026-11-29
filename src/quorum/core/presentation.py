@@ -29,6 +29,21 @@ class EventSection(BaseModel):
 class EventSummary(EventSection):
     routine: bool = False
     sections: tuple[EventSection, ...] = ()
+    category: str = "Other"
+    participants: tuple[str, ...] = ()
+    scope: str = "Researcher evidence"
+    space: str | None = None
+    # Only recorded events in the same commit may be grouped. Pack hints never imply causation.
+    group: str | None = None
+    priority: int = 0
+
+
+class StateFact(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    key: str
+    label: str
+    value: str
+    subject: str | None = None
 
 
 class MetricDescription(Description):

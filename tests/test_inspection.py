@@ -87,6 +87,29 @@ def test_real_engine_agent_views_and_descriptive_comparison(explorer_store):
         inspector.diff(DiffRequest(baseline_id=ids[0], treatment_id=ids[0], view=view))
 
 
+def test_agent_view_prefers_later_commit_at_same_time(explorer_store):
+    from quorum.storage.models import CommitBatch, Event
+    store = explorer_store
+    _, _, run = seed(store)
+    old = {"fields": {"actor_id": "A", "value": "old"}}
+    new = {"fields": {"actor_id": "A", "value": "new"}}
+    for seq in (1, 2):
+        current = store.get_run(run.id)
+        store.commit_transition(CommitBatch(run_id=run.id, seq=seq,
+            previous_hash=current["last_commit_hash"], expected_revision=current["revision"],
+            sim_time_us=1, state_hash=f"state-{seq}", events=[Event(sim_time_us=1,
+                type="core.decided", payload_json={"engine_event": {"fields": {"payload": {
+                    "fields": {"views": {"tuple": [old]}}}}}})] if seq == 1 else []), key=f"same-time-{seq}")
+    output = artifact(store, run, "view.json", json.dumps(new).encode())
+    store.record_state(StateRecord(run_id=run.id, commit_seq=2, sim_time_us=1,
+        kind="agent_view", subject_id="A", artifact_id=output.id), key="new-view")
+    inspector, view = service(store, [run.id])
+    row = inspector.inspect(InspectionRequest(run_ids=[run.id], view=view,
+        time_us=1, perspective="agent", subject_id="A"))["data"][0]
+    assert row["state"] == new
+    assert row["observation"]["commit_seq"] == 2
+
+
 def test_bound_series_exact_values_and_sampling(explorer_store):
     store = explorer_store
     _, _, run = seed(store)

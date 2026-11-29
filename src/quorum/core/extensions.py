@@ -15,7 +15,12 @@ if TYPE_CHECKING:
     from quorum.core.engine import Engine
     from quorum.core.experiments import ArmSpec
     from quorum.core.models import ModelCallRecord
-    from quorum.core.presentation import EventSummary, MetricDescription, ScenarioPresentation
+    from quorum.core.presentation import (
+        EventSummary,
+        MetricDescription,
+        ScenarioPresentation,
+        StateFact,
+    )
 
 
 class RunExecutor(Protocol):
@@ -54,6 +59,10 @@ class ScenarioPlugin(ABC):
     def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
         """Pure optional projection of a recorded event or proposed action; return EventSummary or None."""
         return None
+
+    def state_facts(self, snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
+        """Pure, optional named facts from a recorded snapshot; no reconstruction or execution."""
+        return []
 
     def explain(self, records: list[dict[str, Any]]) -> dict[str, Any] | None:
         """Pure optional interpretation of the presentation's recorded artifact."""

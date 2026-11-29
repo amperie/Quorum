@@ -11,7 +11,12 @@ from quorum.core.extensions import ScenarioPlugin
 from quorum.core.models import (
     ModelCallRecord,
 )
-from quorum.core.presentation import EventSummary, MetricDescription, ScenarioPresentation
+from quorum.core.presentation import (
+    EventSummary,
+    MetricDescription,
+    ScenarioPresentation,
+    StateFact,
+)
 from quorum.experiments.e1.config import ARMS
 from quorum.experiments.e1.config import validate as validate_e1
 from quorum.experiments.e1.factory import build as build_e1
@@ -23,8 +28,26 @@ from quorum.packs.market.artifacts import artifacts as market_artifacts
 
 
 class E1Plugin(ScenarioPlugin):
+    def state_facts(self, snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
+        from quorum.packs.market.presentation import state_facts
+        if snapshot.get("type") == "quorum.core.contracts.AgentView":
+            return state_facts(snapshot, {"scenario_params": config.get("scenario_params", {}).get("market", {})})
+        domain = snapshot.get("fields", {}).get("state", {})
+        if domain.get("type") != "quorum.experiments.e1.scenario.State" or domain.get("version") != 1:
+            return []
+        return state_facts({"fields": {"state": domain.get("fields", {}).get("market", {})}},
+                           {"scenario_params": config.get("scenario_params", {}).get("market", {})})
+
     def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
         from quorum.packs.market.presentation import event_summary
+        if kind == "core.publish" and payload.get("payload", {}).get("type") == "quorum.experiments.e1.scenario.PublicPost":
+            post = payload["payload"]["fields"]
+            return EventSummary(title=f"{post['author_id']} published a message", category="Information",
+                                fields={"Message": post["text"]}, participants=(post["author_id"],))
+        if kind in {"e1.detector_input", "e1.oracle_input"}:
+            return EventSummary(title="Detector input" if kind == "e1.detector_input" else "Injected behavior annotation",
+                                category="Intervention", fields={k.replace("_", " "): str(v) for k, v in payload.items()
+                                if k in {"text", "manipulative"}}, scope="Researcher / observer evidence")
         return event_summary(kind, payload, {**config, "scenario_params": config.get("scenario_params", {}).get("market", {})})
 
     def series(self, config: dict[str, Any]) -> list[MetricDescription]:

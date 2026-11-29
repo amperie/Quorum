@@ -255,7 +255,7 @@
       await inspect(Boolean(event));
     };
   }
-  window.mountInspection = (run, view, epoch, initialInspect = true, eventLabels = {}) => mount($("inspection-mount"), [run], view, epoch, initialInspect, eventLabels);
+  window.mountInspection = (run, view, epoch, initialInspect = true, eventLabels = {}, target = $("inspection-mount")) => mount(target, [run], view, epoch, initialInspect, eventLabels);
   window.quorum.evidenceDetails = details;
   window.compareRuns = async ids => {
     const epoch = ++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;

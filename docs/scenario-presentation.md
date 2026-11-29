@@ -249,10 +249,46 @@ Run tests through the actual plugin, recording service and summary/series servic
 not only a mocked response. Check fallback for missing/unknown versions; zero,
 negative and missing values; incompatible scope/definition; artifact schema errors;
 paired eligibility; source IDs; nested snapshot decoding; absent/invalid samples;
-and existing plugin compatibility. In browser checks verify the overview loads no
-state/chart/file inventory, charts load only when selected, repeated tabs reuse
+and existing plugin compatibility. In browser checks verify the overview loads only
+its summary, compact state comparison and one bounded timeline page; charts and
+file inventories load only when selected, repeated tabs reuse
 pinned data, pages stay bounded, and stale views fail visibly. Relevant examples:
 [presentation tests](../tests/test_presentation.py),
 [summary API tests](../tests/test_story_api.py),
 [inspection tests](../tests/test_inspection.py), and
 [browser tests](../tests/test_explorer_browser.py).
+
+## Vertical timeline and state comparisons
+
+`event_summary(kind, payload, config)` returns an optional `EventSummary`. The pack
+owns the human title, formatted fields, items and observation sections. Optional
+metadata controls the generic timeline:
+
+| Field | Meaning |
+| --- | --- |
+| `category` | Pack-defined activity filter, default `Other` |
+| `participants` | Involved participant names; not a statement of knowledge |
+| `scope`, `space` | Visibility description and information-space filter |
+| `routine` | Hide repetitive, non-analytical records by default; users can restore them |
+| `group` | Recorded relationship key, used only within the same source run and commit |
+| `priority` | Choose the headline within a group; higher values win |
+
+Keep internal linking identifiers in `group` or raw evidence, not visible fields.
+Unknown events remain accessible. A group does not establish causality: the detail
+panel identifies the exact committed transition and labels previous-decision
+navigation as temporal. Information publication and receipt are separate records.
+Framework envelopes supply only generic engine semantics; scenario meaning,
+money conversion, domain event categories and useful field selection belong here.
+
+`state_facts(snapshot, config) -> list[StateFact]` optionally projects a codec-encoded
+engine snapshot or agent view into comparable facts. Each fact has a stable `key`,
+human `label`, formatted string `value` and optional participant `subject`. Keys
+must be unique within the projection and stable across observations; they are not
+shown in the UI. Return `[]` for unsupported versions. Wrapper packs must unwrap
+their own snapshots. All hooks must be pure: no simulation replay or model calls.
+
+The overview compares initial and latest recorded snapshots. Agent inspection
+compares recorded agent views, never substitutes world state for agent knowledge,
+and reports observation time. Missing facts remain unavailable, not zero. The
+market and toy-transfer packs demonstrate separate domain projections using the
+same renderer. See `tests/test_timeline.py` and `tests/test_activity_browser.py`.

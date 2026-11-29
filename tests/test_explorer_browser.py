@@ -98,7 +98,7 @@ def test_market_routine_events_can_be_restored(browser_app, explorer_store):
     mount = page.locator("#inspection-mount")
     expect(mount).to_contain_text("routine events hidden")
     expect(mount.locator(".event-list").get_by_role("button", name="Market feed updated", exact=False)).to_have_count(0)
-    mount.get_by_label("Show routine events", exact=True).check()
+    mount.locator(".inspection-lane").get_by_label("Show routine events", exact=True).check()
     expect(mount.locator(".event-list").get_by_role("button", name="Market feed updated", exact=False).first).to_be_visible()
     mount.locator(".event-list").get_by_role("button", name="Agent decision", exact=False).first.click()
     expect(mount.locator(".event-summary")).to_contain_text("No actions proposed")
@@ -107,6 +107,11 @@ def test_market_routine_events_can_be_restored(browser_app, explorer_store):
 
 def run_tab(page, title):
     page.evaluate("title => [...document.querySelectorAll('#run-tabs button')].find(b => b.textContent === title).onclick()", title)
+    if title == "Timeline & decisions":
+        summary = page.get_by_text("Advanced timeline inspection", exact=True)
+        expect(summary).to_be_visible()
+        if not summary.evaluate("e => e.parentElement.open"):
+            summary.click()
 
 
 def test_experiment_explanation_uses_actual_metrics_and_handles_stale_evidence(browser_app, explorer_store):
@@ -167,13 +172,15 @@ def test_run_details_explain_outcomes_and_defer_expensive_evidence(browser_app, 
     expect(page.locator("#run-facts")).to_contain_text("50 s")
     expect(page.locator("#run-overview")).to_contain_text("0.02 USD")
     expect(page.locator("#run-overview")).to_contain_text("34 samples")
-    assert len(requests) == 2  # Capture a view, then read its pack-defined overview.
-    assert not any(any(path in url for path in ("/inspection", "/views?", "/artifacts?", "/timeline?")) for url in requests)
+    expect(page.get_by_role("heading", name="Run timeline", exact=True)).to_be_visible()
+    expect(page.locator(".state-changes")).to_contain_text("What changed during this run")
+    assert len(requests) == 4  # Pinned overview, state projection and one bounded activity page.
+    assert not any(any(path in url for path in ("/inspection", "/views?", "/artifacts?")) for url in requests)
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.screenshot(path="data/ui-evidence/run-overview.png", full_page=True)
     run_tab(page, "Timeline & decisions")
     expect(page.get_by_text("Follow the recorded sequence", exact=True)).to_be_visible()
-    assert len(requests) == 3  # The timeline adds one bounded page request.
+    assert len(requests) == 5  # Opening advanced inspection adds one bounded page.
     assert not any("/inspection" in url or "/views?" in url for url in requests)
     expect(page.locator("#inspection-mount")).to_contain_text("Select an event")
     run_tab(page, "Technical evidence")
@@ -283,7 +290,7 @@ def test_experiment_timeline_uses_recorded_branches_and_event_boundaries(browser
     expect(story).to_contain_text("inherited from parent")
     expect(panel).not_to_contain_text("0.000002 s")
     story.get_by_role("button", name="Inspect state / agent view at this event", exact=True).click()
-    expect(page.locator("#inspection-mount")).to_contain_text("exact source commit")
+    expect(page.locator(".activity-panel")).to_contain_text("Technical transition record")
     page.get_by_label("Timeline start (seconds)").fill("2")
     page.get_by_label("Timeline end (seconds)").fill("1")
     story.get_by_role("button", name="Apply timeline window", exact=True).click()
@@ -309,7 +316,7 @@ def test_large_recorded_state_is_lazy_and_paged(browser_app):
     page.evaluate("() => window.quorum.openRun(window.quorum.state.runs.find(r => r.name === 'seed0-control').id)")
     run_tab(page, "Timeline & decisions")
     page.get_by_role("button", name="Inspect time", exact=True).click()
-    state = page.locator("details").filter(has=page.get_by_text("Recorded state / view", exact=True))
+    state = page.get_by_text("Recorded state / view", exact=True).locator("..")
     expect(state.locator(":scope > .json-tree")).to_be_empty()
     state.locator(":scope > summary").click()
     history = state.locator("details").filter(has=page.get_by_text("history · Array (10,000)", exact=True))

@@ -64,14 +64,39 @@ scenario pack. Fields without a declared interpretation are not promoted to
 headline cards. A completed run and a scientifically eligible measurement are
 different: unavailable outcomes keep their reasons.
 
-**Timeline & decisions** loads recorded events. Choose an event or **Inspect time**
+Below the outcomes, **What changed during this run** compares pack-defined facts
+from initial and latest recorded snapshots. Select a participant or include
+unchanged facts. This comparison does not reconstruct intermediate world state.
+
+The **Run timeline** reads vertically in simulation order. Cards show readable
+actions and important values; related records in the same committed transition
+can share a card. Select one to open its detail panel, then inspect agent knowledge,
+the previous recorded decision, model instructions/responses, or the original
+publication behind a delivery. Closing detail restores your position and focus.
+Internal IDs and complete objects remain under technical evidence.
+
+Filter by participant involvement, category, information space or time range.
+Routine events are hidden by default and can be restored. **Load more activity**
+appends a bounded page; filters and the small activity overview describe loaded
+pages only. **Jump to time** starts a new range there. Participant involvement
+does not mean the participant received every event shown. Agent knowledge uses
+its own recorded observations and shows when they were captured.
+
+The **Timeline & decisions** tab includes the same timeline plus collapsed
+**Advanced timeline inspection** for the existing boundary/perspective controls.
+Opening or inspecting a run reads recorded evidence; it never reruns a simulation
+or calls an AI provider.
+
+Within **Advanced timeline inspection**, choose an event or **Inspect time**
 to read the available state/agent view at that boundary. **Show recorded charts** loads the chart menu; selecting a series reads its source. Checkpoints
 and model prompts/responses also load on request. Merely opening a run or timeline
-does not fetch hidden snapshots, chart samples or model prompts.
+does not fetch chart samples or model prompts. Its compact state comparison is
+computed on the server from recorded snapshots.
 
 **Technical evidence** contains raw metrics, full configuration/provenance,
-downloadable files and parentage. File/metric/event pages replace the displayed
-page instead of accumulating an unbounded DOM. Use the first-page control to
+downloadable files and parentage. Technical file/metric pages and advanced event
+pages replace the displayed page. The main activity timeline appends only when
+you request another page. Use the technical first-page control to
 return. Identical concurrent requests share work, and completed run tabs reuse
 their pinned results. Refresh captures a new view; stale server reads still fail
 closed. Changing the run-list scope closes the previous run's details.

@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from quorum.core.extensions import load_plugin
 from quorum.services.explorer import ExplorerService
 from quorum.services.presentation import event_summary, presentation_for
 from quorum.storage.errors import IntegrityError, InvalidQuery, UnsupportedCapability
@@ -184,11 +185,28 @@ class InspectionService:
                                     candidates.append((event, view))
                         if owner == source:
                             break
-                    if candidates and (not recorded or candidates[-1][0]["sim_time_us"] >= recorded[-1]["sim_time_us"]):
+                    if candidates and (not recorded or candidates[-1][0]["run_id"] == source and
+                            (candidates[-1][0]["sim_time_us"], candidates[-1][0]["commit_seq"], candidates[-1][0]["phase"]) >=
+                            (recorded[-1]["sim_time_us"], recorded[-1]["commit_seq"], recorded[-1]["phase"])):
                         event, item["state"] = candidates[-1]
                         item["observation"] = {k: event[k] for k in ("id", "run_id", "sim_time_us", "phase", "commit_seq")}
             if item["state"] is not None:
                 item.update(availability="available", reason=None)
+                if request.perspective == "agent":
+                    config = self.store.get_run(run_id)["config_json"]
+                    try:
+                        plugin = load_plugin(config["scenario"])
+                        projection = plugin.event_summary("core.agent_view", fields(item["state"]), config)
+                        item["presentation"] = projection.model_dump() if projection else None
+                        earlier = [v for _, v in candidates if v != item["state"]]
+                        prior = earlier[-1] if earlier else None
+                        before = {f.key: f for f in plugin.state_facts(prior, config)} if prior else {}
+                        item["changes"] = [{"label": f.label, "before": before[f.key].value, "after": f.value}
+                                           for f in plugin.state_facts(item["state"], config)
+                                           if f.key in before and f.value != before[f.key].value]
+                        item["changes_note"] = "Compared with this agent's previous recorded decision view." if prior else "No earlier decision view available for comparison."
+                    except (ValueError, KeyError, TypeError):
+                        item["presentation"] = None
             result.append(item)
         return self.envelope(result, request.view)
 

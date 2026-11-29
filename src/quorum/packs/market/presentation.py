@@ -1,7 +1,33 @@
 """Market-owned labels and decoding for recorded series."""
 from typing import Any
 
-from quorum.core.presentation import EventSummary, MetricDescription, readable_time
+from quorum.core.presentation import EventSummary, MetricDescription, StateFact, readable_time
+
+
+def state_facts(snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
+    domain = snapshot.get("fields", {}).get("state", {})
+    if snapshot.get("type") == "quorum.core.contracts.AgentView" and snapshot.get("version") == 1:
+        observations = snapshot.get("fields", {}).get("private_data", {}).get("tuple", [])
+        latest: dict[str, Any] = next((v["fields"] for v in reversed(observations) if v.get("type") == "quorum.packs.market.types.PrivateSnapshot"), {})
+        accounts = [latest["account"]] if latest.get("account") else []
+    elif domain.get("type") == "quorum.packs.market.types.MarketState" and domain.get("version") == 1:
+        accounts = domain.get("fields", {}).get("accounts", {}).get("tuple", [])
+    else:
+        return []
+    result = []
+    for encoded in accounts:
+        account = encoded["fields"]
+        actor = account["account_id"]
+        currency = {i.get("currency", "USD") for i in config.get("scenario_params", {}).get("instruments", [])}
+        for key, label in (("cash", "Cash"), ("reserved_cash", "Reserved cash")):
+            value = account[key]
+            amount = f"{'-' if value < 0 else ''}${abs(value) // 100:,}.{abs(value) % 100:02d} USD" if currency == {"USD"} else f"{value} currency minor units"
+            result.append(StateFact(key=f"{actor}:{key}", label=label, subject=actor, value=amount))
+        for encoded_position in account.get("positions", {}).get("tuple", []):
+            position = encoded_position["fields"]
+            for key, label in (("quantity", "Settled shares"), ("reserved", "Reserved shares"), ("receivable", "Shares receivable"), ("payable", "Shares payable")):
+                result.append(StateFact(key=f"{actor}:{position['symbol']}:{key}", label=f"{position['symbol']} · {label}", subject=actor, value=str(position.get(key, 0))))
+    return result
 
 
 def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
@@ -52,24 +78,39 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
         })
     labels = {"market.trade": "Trade executed", "market.order": "Order outcome",
               "market.submit": "Submit order", "market.cancel": "Cancel order",
-              "market.replace": "Replace order", "market.sampled": "Market sampled"}
+              "market.replace": "Replace order", "market.sampled": "Market sampled",
+              "market.cleared": "Trade cleared", "market.settled": "Trade settled"}
+    if kind == "core.model_output":
+        return EventSummary(title="Model returned " + str(payload.get("action", "an unspecified action")),
+                            category="Decision", fields={k.capitalize(): price(v, payload.get("symbol")) if k == "price" else str(v)
+                            for k, v in payload.items() if k in {"action", "symbol", "quantity", "price"}})
     if kind not in labels:
         return None
     data = payload.get("order", {}).get("fields", {}) if kind == "market.order" else payload
     selected = {"buyer": "Buyer", "seller": "Seller", "account_id": "Account", "symbol": "Asset",
                 "side": "Side", "quantity": "Shares", "price": "Price", "original_quantity": "Ordered shares",
                 "filled_quantity": "Filled shares", "remaining": "Remaining shares", "status": "Status",
-                "time_in_force": "Time in force", "reason": "Reason"}
+                "time_in_force": "Time in force", "reason": "Reason",
+                "buyer_fee": "Buyer fee", "seller_fee": "Seller fee"}
     fields = {}
     for key, label in selected.items():
         value = data.get(key)
         if value is not None:
-            fields[label] = price(value, data.get("symbol")) if key == "price" else str(value)
+            fields[label] = price(value, data.get("symbol")) if key in {"price", "buyer_fee", "seller_fee"} else str(value)
     if kind == "market.order" and payload.get("reason"):
         fields["Reason"] = str(payload["reason"])
-    if kind in {"market.cancel", "market.replace"} and data.get("order_id"):
-        fields["Order"] = str(data["order_id"])
-    return EventSummary(title=labels[kind], fields=fields, routine=kind == "market.sampled")
+    title = labels[kind]
+    if kind == "market.trade":
+        title = f"{data['buyer']} bought {data['quantity']} {data['symbol']} shares from {data['seller']} at {price(data['price'], data['symbol'])} each"
+        fields["Total"] = price(int(data["price"]) * int(data["quantity"]), data["symbol"])
+        fields["Settlement"] = "Trade execution; consult account evidence for settlement and fees."
+    elif kind == "market.order":
+        title = f"{data['account_id']} · {data['side']} {data['original_quantity']} {data['symbol']} · {data['status']}"
+    participants = tuple(str(data[k]) for k in ("account_id", "buyer", "seller") if data.get(k))
+    group = data.get("taker_order_id") if kind == "market.trade" else data.get("order_id") if kind == "market.order" else None
+    return EventSummary(title=title, fields=fields, routine=kind == "market.sampled",
+                        category="Trade" if kind == "market.trade" else "Order" if kind != "market.sampled" else "Sample",
+                        participants=participants, group=group, priority=10 if kind == "market.trade" else 0)
 
 
 def series(config: dict[str, Any]) -> list[MetricDescription]:

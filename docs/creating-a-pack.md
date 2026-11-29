@@ -485,6 +485,12 @@ Return `routine=True` only for events appropriate to hide in the default timelin
 the user can show them and sees the number hidden on each page. Unknown events
 remain visible, and explicit event-type filters show routine events too.
 
+For the vertical timeline, also supply categories, participant involvement,
+visibility and recorded grouping hints through `EventSummary`. Implement optional
+`state_facts` for initial/latest and agent-view comparisons. The complete fields,
+grouping limits and snapshot rules are documented in
+[the timeline contract](scenario-presentation.md#vertical-timeline-and-state-comparisons).
+
 For `core.decided`, the framework summarizes participants, proposal counts and
 policy-issue counts. It invokes the same hook for each proposed action's kind and
 for `core.agent_view` with each recorded agent view. Use the latter to surface the

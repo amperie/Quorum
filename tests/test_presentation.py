@@ -66,6 +66,21 @@ def test_pack_presentation_is_versioned_and_optional(monkeypatch):
     assert presentation_for(experiment, [{"config_json": {"scenario": "other"}}]) == (None, None)
 
 
+def test_framework_preserves_pack_category_and_author(monkeypatch):
+    from quorum.core.presentation import EventSummary
+    from quorum.services.presentation import event_summary
+    plugin = SimpleNamespace(event_summary=lambda *args: EventSummary(
+        title="Injected signal", category="Custom intervention", participants=("author",)))
+    monkeypatch.setattr("quorum.services.presentation.load_plugin", lambda _: plugin)
+    event = {"type": "core.publish", "payload_json": {"engine_event": {
+        "version": 1, "fields": {"payload": {"version": 1, "fields": {
+            "recipient_ids": {"tuple": ["reader"]}, "channel": "private"}}}}}}
+    result = event_summary(event, {"scenario": "custom"})
+    assert result["category"] == "Custom intervention"
+    assert result["participants"] == ("author", "reader")
+    assert result["scope"] == "Private to reader"
+
+
 def test_e1_nested_market_series_is_pack_owned():
     plugin = E1Plugin()
     config = {"scenario_params": {"market": {"instruments": [{"symbol": "ABC", "currency": "USD"}]}}}

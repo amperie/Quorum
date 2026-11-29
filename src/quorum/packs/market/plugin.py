@@ -11,7 +11,12 @@ from quorum.core.models import (
     ModelCallRecord,
     ModelGateway,
 )
-from quorum.core.presentation import EventSummary, MetricDescription, ScenarioPresentation
+from quorum.core.presentation import (
+    EventSummary,
+    MetricDescription,
+    ScenarioPresentation,
+    StateFact,
+)
 from quorum.core.recording import durable_json
 from quorum.packs.market import scenario as market
 from quorum.packs.market.agents import FundamentalOptions, MarketDecision, MarketPolicy, options
@@ -139,6 +144,10 @@ def sensitivity_config(config: RunConfig, output: Path, run_config: RunExecutor)
 
 
 class MarketPlugin(ScenarioPlugin):
+    def state_facts(self, snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
+        from quorum.packs.market.presentation import state_facts
+        return state_facts(snapshot, config)
+
     def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
         from quorum.packs.market.presentation import event_summary
         return event_summary(kind, payload, config)

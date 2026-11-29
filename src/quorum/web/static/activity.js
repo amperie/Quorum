@@ -1,0 +1,152 @@
+"use strict";
+(() => {
+  const {node, api, post, query, state, failure, timeMicros, timeValue, seconds} = window.quorum;
+  const button = (text, fn) => {const b=node("button",text);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(failure);return b;};
+  const field = (text, control) => {const label=node("label",text);control.setAttribute("aria-label",text);label.append(control);return label;};
+  const select = text => {const s=node("select");s.append(new Option(text,""));return s;};
+  window.mountStateChanges = async (root,run,view,epoch) => {
+    const response=await api(`/runs/${run.id}/state-summary?${query({view})}`);
+    if(state.detailEpoch!==epoch||state.view!==view)return;
+    const data=response.data, actor=select("All participants"), unchanged=node("input"), body=node("tbody"), table=node("table"), header=node("tr");
+    unchanged.type="checkbox";
+    for(const name of new Set(data.facts.map(f=>f.subject).filter(Boolean)))actor.append(new Option(name,name));
+    for(const title of ["Participant","Fact","Initial","Latest recorded"])header.append(node("th",title));
+    const head=node("thead");head.append(header);table.append(head,body);
+    const draw=()=>{body.replaceChildren();for(const fact of data.facts){if(actor.value&&fact.subject!==actor.value||!unchanged.checked&&!fact.changed&&fact.before!=null&&fact.after!=null)continue;
+      const row=node("tr");row.append(node("td",fact.subject||"World"),node("td",fact.label),node("td",fact.before??"Unavailable"),node("td",fact.after??"Unavailable"));body.append(row);}
+      if(!body.children.length){const row=node("tr"),cell=node("td",data.facts.length?"No changed facts in this selection. Show unchanged facts to inspect the recorded state.":"No state projection is declared for this recorded scenario/version.");cell.colSpan=4;row.append(cell);body.append(row);}};
+    actor.onchange=unchanged.onchange=draw;
+    const wrap=node("div",undefined,"table-wrap"), controls=node("div",undefined,"activity-controls");wrap.append(table);
+    controls.append(field("State participant",actor),field("Show unchanged facts",unchanged));
+    root.replaceChildren(node("h3","What changed during this run"),node("p",data.note,"muted"));
+    if(data.initial_time_us!=null&&data.latest_time_us!=null)root.append(node("p",`${seconds(data.initial_time_us,run.horizon)} → ${seconds(data.latest_time_us,run.horizon)}`,"muted"));
+    root.append(controls,wrap);draw();
+  };
+  window.mountActivity = async (root, run, view, epoch) => {
+    const current=()=>state.detailEpoch===epoch&&state.view===view;
+    let generation=0, picked=0, observationSelection=0, cursor=null, loaded=false, busy=false, anchor=null, savedScroll=0, appliedRange=null;
+    const rows=new Map(), groups=new Map(), horizon=run.horizon, format=t=>seconds(t,horizon);
+    const controls=node("div",undefined,"activity-controls"), actor=select("All participants"), category=select("All categories"), space=select("All spaces");
+    const routine=node("input"), from=node("input"), to=node("input"), jump=node("input");
+    routine.type="checkbox";from.value="0";to.value=timeValue(horizon);jump.value="0";
+    for(const input of [from,to,jump]) input.inputMode="decimal";
+    for(const a of run.config_json?.actors||[]) actor.append(new Option(a.actor_id,a.actor_id));
+    const status=node("p","Loading recorded activity…","muted"), feed=node("ol",undefined,"activity-feed"), panel=node("aside",undefined,"activity-panel");
+    const overview=node("div",undefined,"activity-overview");overview.setAttribute("aria-label","Loaded activity overview");
+    panel.setAttribute("aria-label","Interaction detail");panel.hidden=true;
+    const layout=node("div",undefined,"activity-layout"), column=node("div"), more=button("Load more activity",()=>load(true));
+    column.append(feed,more);layout.append(column,panel);
+    controls.append(field("Participant activity",actor),field("Event category",category),field("Information space",space),field("Show routine events",routine),
+      field("From · seconds",from),field("Through · seconds",to),button("Apply time range",()=>load(false)),field("Jump to · seconds",jump),button("Jump to time",async()=>{from.value=jump.value;await load(false);}));
+    root.replaceChildren(node("h3","Run timeline"),node("p","Read from top to bottom. Select an interaction to inspect its recorded actions and evidence. Participant filters show involvement, not everything that participant knew.","muted"),controls,status,overview,layout);
+    function addOption(control,value){if(value&&![...control.options].some(o=>o.value===value))control.append(new Option(value,value));}
+    function visible(e){const p=e.presentation;return (routine.checked||!p?.routine)&&(!actor.value||p?.participants?.includes(actor.value)||e.actor_id===actor.value)&&(!category.value||(p?.category||"Other")===category.value)&&(!space.value||(p?.space||e.space_id)===space.value);}
+    function draw(){
+      let shown=0, hidden=0;
+      overview.replaceChildren(node("small","Loaded activity · select a time band to scroll"));
+      const bands=new Map();
+      for(const group of groups.values()){
+        const matching=group.events.filter(visible);hidden+=group.events.length-matching.length;
+        group.element.hidden=!matching.length;if(!matching.length)continue;shown++;
+        const primary=[...matching].sort((a,b)=>(b.presentation?.priority||0)-(a.presentation?.priority||0))[0];
+        const p=primary.presentation, summary=group.summary;
+        summary.replaceChildren(node("time",format(primary.sim_time_us)),node("strong",p?.title||primary.type));
+        group.preview.replaceChildren(node("span",p?.category||"Other","activity-category"),node("span",p?.scope||"Researcher evidence","muted"));
+        const facts=Object.entries(p?.fields||{}).slice(0,4).map(([k,v])=>`${k}: ${v}`).join(" · ");
+        if(facts)group.preview.append(node("p",facts));
+        if(group.events.length>1)group.preview.append(node("small",`${group.events.length} linked records in this interaction`));
+        if(primary.inherited)group.preview.append(node("small","Recorded in an ancestor run"));
+        summary.onclick=()=>choose(primary,summary).catch(failure);
+        const band=Number(BigInt(primary.sim_time_us)*20n/(BigInt(horizon)||1n));
+        if(!bands.has(band))bands.set(band,{first:summary,time:primary.sim_time_us,count:0});bands.get(band).count++;
+      }
+      for(const band of bands.values())overview.append(button(`${format(band.time)} · ${band.count}`,()=>{band.first.scrollIntoView({block:"center"});band.first.focus({preventScroll:true});}));
+      status.textContent=`${shown} interactions shown · ${rows.size} recorded events loaded${hidden?` · ${hidden} events hidden by filters`:""}${cursor?" · more available":" · end of selected range"}. Filters apply to loaded pages.`;
+      if(!shown&&loaded)status.textContent+=" No matching activity on the loaded pages; change filters or load more.";
+    }
+    async function load(append){
+      if(append&&busy)return;
+      const [low,high]=append&&appliedRange?appliedRange:[timeMicros(from.value),timeMicros(to.value)];if(high<low)throw new Error("End time must follow start time.");
+      const request=++generation;busy=true;more.disabled=true;
+      try{
+        const response=await api(`/runs/${run.id}/timeline?${query({view,start_us:String(low),end_us:String(high),limit:50,cursor:append?cursor:null})}`);
+        if(!current()||request!==generation)return;
+        if(!append){++picked;panel.hidden=true;rows.clear();groups.clear();feed.replaceChildren();cursor=null;loaded=false;}
+        appliedRange=[low,high];
+        for(const e of response.data){
+          const identity=`${e.source_run_id}:${e.id}`;if(rows.has(identity))continue;rows.set(identity,e);
+          addOption(category,e.presentation?.category||"Other");addOption(space,e.presentation?.space||e.space_id);
+          for(const participant of e.presentation?.participants||[])addOption(actor,participant);
+          const key=e.presentation?.group?`${e.source_run_id}:${e.commit_seq}:${e.presentation.group}`:identity;
+          let group=groups.get(key);
+          if(!group){const element=node("li",undefined,"activity-card"),summary=button("",()=>{}),preview=node("div",undefined,"activity-preview");element.append(summary,preview);feed.append(element);group={element,summary,preview,events:[]};groups.set(key,group);}
+          group.events.push(e);
+        }
+        cursor=response.page.next_cursor;loaded=true;more.hidden=!cursor;draw();
+      }catch(error){if(current()&&request===generation)status.textContent="Could not load activity. Retry the time range or load more; previously loaded entries are retained.";throw error;}
+      finally{if(request===generation){busy=false;more.disabled=false;}}
+    }
+    async function choose(event,sourceButton){
+      const selection=++picked;
+      ++observationSelection;
+      if(panel.hidden||sourceButton&&sourceButton!==anchor)savedScroll=window.scrollY;
+      anchor=sourceButton||anchor;
+      const close=button("Close detail",()=>{++picked;panel.hidden=true;anchor?.focus({preventScroll:true});window.scrollTo({top:savedScroll});});
+      panel.hidden=false;panel.replaceChildren(close,node("p","Loading recorded interaction…"));
+      try{
+        const response=await api(`/runs/${event.source_run_id||event.run_id}/interactions/${event.id}?${query({view})}`);
+        if(!current()||selection!==picked)return;
+        const data=response.data;
+        panel.replaceChildren(close,window.quorum.eventSummary(data.event,horizon));
+        panel.append(node("p",data.grouping_note,"muted"));
+        if(Object.keys(data.outcome||{}).length)panel.append(node("p",data.outcome.accepted?"Action accepted":"Action rejected"),node("p",data.outcome.reason_code||""));
+        const related=node("details");related.append(node("summary",`${data.events.length} records in this interaction`));
+        for(const e of data.events)if(e.id!==data.event.id)related.append(window.quorum.eventSummary(e,horizon));
+        panel.append(related);
+        const navigation=node("div",undefined,"activity-links");
+        if(data.previous_decision)navigation.append(button("Previous recorded decision",()=>choose(data.previous_decision,anchor)));
+        if(data.publication)navigation.append(button("Original publication",()=>choose(data.publication,anchor)));
+        if(data.publication_note)panel.append(node("p",data.publication_note,"muted"));
+        const participants=new Set([...(data.event.presentation?.participants||[]),...(data.command.actor_id?[data.command.actor_id]:[])]);
+        const observation=node("section");
+        for(const participant of participants)navigation.append(button(`What ${participant} knew`,()=>inspectAgent(event,participant,observation,selection)));
+        panel.append(navigation,observation);
+        if(data.models.length){
+          panel.append(node("h4","Recorded model decisions"));
+          for(const m of data.models){
+            const box=node("section",undefined,"model-decision");box.append(node("h4",`${m.call.actor_id} · ${m.call.status}`));
+            if(m.presentation)box.append(window.quorum.eventSummary({type:"Model result",sim_time_us:event.sim_time_us,presentation:m.presentation},horizon));
+            else if(Object.keys(m.output||{}).length)box.append(node("pre",JSON.stringify(m.output,null,2)));
+            if(m.call.status!=="success")box.append(node("p","No successful model decision was recorded for this attempt.","missing"));
+            for(const [title,text] of [["Instruction and observations sent to the model",m.prompt],["Response returned by the model",m.response]]){
+              const block=node("details");block.append(node("summary",title),node("pre",String(text??"Unavailable")));box.append(block);
+            }
+            box.append(window.quorum.evidenceDetails("Technical model record",m.call));panel.append(box);
+          }
+        }else panel.append(node("p","No model call is attached to this interaction. Use the previous decision to inspect earlier model evidence.","muted"));
+        panel.append(window.quorum.evidenceDetails("Technical transition record",data.raw_commit));
+        if(window.innerWidth<900)panel.scrollIntoView({block:"start"});
+      }catch(error){if(current()&&selection===picked)panel.replaceChildren(close,node("p",`Could not load interaction: ${error.message}`));throw error;}
+    }
+    async function inspectAgent(event,participant,target,selection){
+      const requested=++observationSelection;
+      target.replaceChildren(node("p","Loading recorded agent observations…"));
+      const source=event.source_run_id||event.run_id;
+      let response;
+      try{response=await post("/inspection",{run_ids:[source],view,time_us:event.sim_time_us,phase:event.phase,through_commits:{[source]:event.commit_seq},perspective:"agent",subject_id:participant});}
+      catch(error){if(current()&&selection===picked&&requested===observationSelection)target.replaceChildren(node("p",`Could not load agent observations: ${error.message}. Select the participant to retry.`));throw error;}
+      if(!current()||selection!==picked||requested!==observationSelection)return;
+      const row=response.data[0];target.replaceChildren(node("h4",`What ${participant} knew`));
+      target.append(node("p",row.observation?`Recorded at ${format(row.observation.sim_time_us)}; may precede this interaction.`:row.reason,"muted"));
+      if(row.presentation)target.append(window.quorum.eventSummary({type:"Agent observations",sim_time_us:row.observation.sim_time_us,presentation:row.presentation},horizon));
+      else target.append(node("p","No compact observation projection is available for this pack."));
+      if(row.changes){target.append(node("h4","Changes in this agent's recorded knowledge"),node("p",row.changes_note,"muted"));
+        for(const change of row.changes)target.append(node("p",`${change.label}: ${change.before} → ${change.after}`));
+        if(!row.changes.length)target.append(node("p","No changed comparable facts were recorded."));}
+      target.append(window.quorum.evidenceDetails("Full recorded agent observations",row.state));
+    }
+    actor.onchange=category.onchange=space.onchange=routine.onchange=draw;
+    await load(false);
+    return {choose,refresh:()=>load(false)};
+  };
+})();

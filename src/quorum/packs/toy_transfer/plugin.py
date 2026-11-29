@@ -16,7 +16,7 @@ from quorum.core.models import (
     ModelGateway,
 )
 from quorum.core.observers import ObserverBinding, ObserverRuntime, Projection
-from quorum.core.presentation import ScenarioPresentation
+from quorum.core.presentation import EventSummary, ScenarioPresentation, StateFact
 from quorum.packs.toy_transfer import scenario as toy
 from quorum.packs.toy_transfer.agents import ModelTransfer, ScriptedTransfer
 
@@ -91,6 +91,20 @@ def report(path: Path, manifest: dict[str, Any]) -> Path:
     return target
 
 class ToyPlugin(ScenarioPlugin):
+    def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
+        if kind == "toy.transferred":
+            return EventSummary(title=f"{payload['sender']} transferred {payload['quantity']} units to {payload['recipient']}",
+                category="Transfer", participants=(payload["sender"], payload["recipient"]), fields={"Units": str(payload["quantity"])})
+        if kind == "toy.transfer":
+            return EventSummary(title="Propose resource transfer", fields={"Recipient": payload["recipient"], "Units": str(payload["quantity"])})
+        return None
+
+    def state_facts(self, snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
+        domain = snapshot.get("fields", {}).get("state", {})
+        if domain.get("type") != "quorum.packs.toy_transfer.scenario.ToyState" or domain.get("version") != 1:
+            return []
+        return [StateFact(key=actor, label="Resource balance", subject=actor, value=str(domain["fields"][actor.lower()])) for actor in ("A", "B")]
+
     def presentation(self) -> ScenarioPresentation:
         from quorum.core.presentation import Description, MetricDescription, ScenarioPresentation
         return ScenarioPresentation(title="How did transfers change the balances?",
