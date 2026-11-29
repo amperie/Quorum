@@ -54,8 +54,8 @@ def test_market_observations_surface_orders_signals_and_announcements():
     assert "Dividend announced" in str(summary.sections)
 
 
-@pytest.mark.parametrize("time,horizon,expected", [(0, 5000000, "0 s"),
-    (3000000, 5000000, "3 s"), (30000000, 120000000, "0.5 min"),
+@pytest.mark.parametrize("time,horizon,expected", [(0, 5000000, "0.0 seconds"),
+    (3000000, 5000000, "3.0 seconds"), (5250000, 6000000, "5.3 seconds"), (30000000, 120000000, "0.5 min"),
     (1800000000, 7200000000, "0.5 h")])
 def test_readable_time_uses_run_scale(time, horizon, expected):
     from quorum.core.presentation import readable_time

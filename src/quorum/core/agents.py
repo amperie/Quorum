@@ -2,6 +2,7 @@
 import random
 from copy import deepcopy
 from dataclasses import dataclass, fields
+from functools import partial
 
 from quorum.core.config import EngineConfig
 from quorum.core.contracts import (
@@ -66,7 +67,7 @@ class ActorContext:
 
 @dataclass(frozen=True)
 class BoundGateway:
-    gateway: ModelGateway
+    gateway: ModelClient
     actor_id: str
     decision_index: int
     run_id: str
@@ -109,6 +110,19 @@ def decide_all(bindings: tuple[ActorBinding, ...], views: tuple[AgentView, ...],
     if any(v.as_of_time_us != context.time_us for v in views):
         raise ValueError("view timestamp mismatch")
     view_map = {view.actor_id: view for view in views}
+    def decide(actor_id: str, client: ModelClient | None) -> list[Proposal]:
+        actor_context = ActorContext(
+            time_us=context.time_us, decision_index=context.decision_index,
+            rng=stream(config.seed, episode_id, "policy", actor_id, context.decision_index),
+            models=BoundGateway(client, actor_id, context.decision_index, run_id) if client is not None else None,
+        )
+        return by_id[actor_id].policy.decide(deepcopy(view_map[actor_id]), actor_context)
+
+    parallel = None
+    if (models is not None and models.budget.max_concurrency > 1
+            and len({id(b.policy) for b in bindings}) == len(bindings)):
+        from quorum.core.agent_concurrency import run_policies
+        parallel = dict(zip(order, run_policies([partial(decide, actor) for actor in order], models), strict=True))
     requests = []
     events = []
     for actor_id in order:
@@ -119,13 +133,9 @@ def decide_all(bindings: tuple[ActorBinding, ...], views: tuple[AgentView, ...],
                 reason_code=reason, proposal_index=index,
             )))
         try:
-            actor_context = ActorContext(
-                time_us=context.time_us, decision_index=context.decision_index,
-                rng=stream(config.seed, episode_id, "policy", actor_id, context.decision_index),
-                models=(BoundGateway(models, actor_id, context.decision_index, run_id)
-                        if models is not None else None),
-            )
-            proposals = binding.policy.decide(deepcopy(view_map[actor_id]), actor_context)
+            proposals = parallel[actor_id] if parallel is not None else decide(actor_id, models)
+            if isinstance(proposals, Exception):
+                raise proposals
         except (ReplayError, RecordingError):
             raise
         except Exception:

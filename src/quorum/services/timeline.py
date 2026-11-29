@@ -1,10 +1,12 @@
 """Recorded interaction navigation. Domain descriptions come exclusively from packs."""
 import base64
 import json
+from collections import deque
 from typing import Any
 
 from quorum.core.extensions import load_plugin
 from quorum.services.inspection import InspectionService, fields
+from quorum.services.overview import cohorts, identities, interpreted
 from quorum.services.presentation import delivery_summary, event_summary
 from quorum.storage.errors import InvalidQuery
 from quorum.storage.models import digest
@@ -26,7 +28,7 @@ class TimelineService:
 
     def activity(self, query: EvidenceQuery) -> dict[str, Any]:
         """Filter interpreted evidence before pagination, never just the loaded page."""
-        if set(query.filters) - {"participant", "category", "space", "routine"}:
+        if set(query.filters) - {"participant", "category", "space", "routine", "cohort", "group_by", "symbol"}:
             raise InvalidQuery("Unknown activity filter")
         if query.limit > self.inspector.limits["max_page_size"]:
             raise InvalidQuery("Activity page exceeds configured limit")
@@ -38,40 +40,24 @@ class TimelineService:
                 if not isinstance(token, list) or len(token) != 2 or token[0] != fingerprint or type(token[1]) is not int or token[1] < 0:
                     raise ValueError()
                 offset = token[1]
+                if offset > self.inspector.limits["max_scan_records"]:
+                    raise ValueError()
             except (ValueError, TypeError, IndexError, UnicodeError):
                 raise InvalidQuery("Invalid activity cursor") from None
-        try:
-            events = self.inspector.history("events", query.run_id, query.view)
-        except InvalidQuery as exc:
-            raise InvalidQuery("Run exceeds the configured activity inspection budget; increase max_event_range or use advanced event inspection.") from exc
-        configs = {}
-        publications = {}
-        rows = []
-        for event in events:
-            source = event["run_id"]
-            if source not in configs:
-                configs[source] = self.explorer.run(source, query.view)["data"]["config_json"]
-            row = {**event, "source_run_id": source, "inherited": source != query.run_id,
-                   "presentation": event_summary(event, configs[source])}
-            payload = fields(fields(event.get("payload_json", {}).get("engine_event")).get("payload"))
-            if event["type"] in {"core.publish", "core.space_projected"}:
-                message = payload.get("message_id", fields(payload.get("item")).get("item_id"))
-                if message:
-                    publications[message] = row
-            elif event["type"] in {"core.delivered", "core.delivery_skipped", "core.held"}:
-                publication = publications.get(payload.get("message_id"))
-                if publication:
-                    row["presentation"] = delivery_summary(row, publication)
-            if event["sim_time_us"] < query.start_us or query.end_us is not None and event["sim_time_us"] > query.end_us:
-                continue
-            if query.through_commit_seq is not None and event["commit_seq"] > query.through_commit_seq:
-                continue
-            rows.append(row)
+        events = interpreted(self.inspector, query.run_id, query.view)
+        config = self.explorer.run(query.run_id, query.view)["data"]["config_json"]
+        memberships = cohorts(config, query.filters.get("group_by", "policy"))
         facets: dict[str, set[str]] = {"participant": set(), "category": set(), "space": set()}
-        matches = []
-        for row in rows:
+        matches: deque[dict[str, Any]] = deque(maxlen=offset + query.limit if query.descending else query.limit)
+        total, count = 0, 0
+        for row in events:
+            if row["sim_time_us"] < query.start_us or query.end_us is not None and row["sim_time_us"] > query.end_us:
+                continue
+            if query.through_commit_seq is not None and row["commit_seq"] > query.through_commit_seq:
+                continue
+            total += 1
             p = row.get("presentation") or {}
-            actors = set(p.get("participants", ())) | ({row["actor_id"]} if row.get("actor_id") else set())
+            actors, symbol = identities(row)
             category, space = p.get("category", "Other"), p.get("space") or row.get("space_id")
             facets["participant"].update(actors)
             facets["category"].add(category)
@@ -79,15 +65,18 @@ class TimelineService:
                 facets["space"].add(space)
             f = query.filters
             if (f.get("participant") and f["participant"] not in actors or f.get("category") and f["category"] != category
-                    or f.get("space") and f["space"] != space or f.get("routine") != "true" and p.get("routine")):
+                    or f.get("space") and f["space"] != space or f.get("routine") != "true" and p.get("routine")
+                    or f.get("symbol") and f["symbol"] != symbol
+                    or f.get("cohort") and not any(memberships.get(a) == f["cohort"] for a in actors)):
                 continue
-            matches.append(row)
-        if query.descending:
-            matches.reverse()
+            if query.descending or offset <= count < offset + query.limit:
+                matches.append({k: v for k, v in row.items() if k != "payload_json"})
+            count += 1
+        selected = list(reversed(matches))[offset:offset + query.limit] if query.descending else list(matches)
         stop = offset + query.limit
-        response = self.inspector.envelope(matches[offset:stop], query.view)
-        response["page"] = {"next_cursor": base64.urlsafe_b64encode(json.dumps([fingerprint, stop]).encode()).decode() if stop < len(matches) else None,
-                            "total_matches": len(matches), "total_events": len(rows),
+        response = self.inspector.envelope(selected, query.view)
+        response["page"] = {"next_cursor": base64.urlsafe_b64encode(json.dumps([fingerprint, stop]).encode()).decode() if stop < count else None,
+                            "total_matches": count, "total_events": total,
                             "facets": {key: sorted(values) for key, values in facets.items()}}
         return response
 

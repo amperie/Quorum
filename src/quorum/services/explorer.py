@@ -1,5 +1,7 @@
 """Read-only application composition over the public storage boundary."""
 
+from collections import OrderedDict
+from threading import RLock
 from typing import Any
 
 from quorum.services.presentation import presentation_for
@@ -17,6 +19,8 @@ from quorum.storage.queries import (
 class ExplorerService:
     def __init__(self, storage: StorageBackend, expected_store_id: str | None = None) -> None:
         self.storage = storage
+        self.event_cache: OrderedDict[str, tuple[dict[str, Any], ...]] = OrderedDict()
+        self.event_cache_lock = RLock()
         self.context = storage.get_public_context()
         if expected_store_id and self.context["store_id"] != expected_store_id:
             raise Conflict("Explorer is connected to a different store")

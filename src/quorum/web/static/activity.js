@@ -22,9 +22,9 @@
     if(data.initial_time_us!=null&&data.latest_time_us!=null)root.append(node("p",`${seconds(data.initial_time_us,run.horizon)} → ${seconds(data.latest_time_us,run.horizon)}`,"muted"));
     root.append(controls,wrap);draw();
   };
-  window.mountActivity = async (root, run, view, epoch) => {
+  window.mountActivity = async (root, run, view, epoch, initialSelection = null) => {
     const current=()=>state.detailEpoch===epoch&&state.view===view;
-    let generation=0, picked=0, observationSelection=0, cursor=null, loaded=false, busy=false, anchor=null, savedScroll=0, appliedRange=null, appliedFilters={}, totalMatches=0, totalEvents=0;
+    let generation=0, picked=0, observationSelection=0, cursor=null, loaded=false, busy=false, anchor=null, savedScroll=0, appliedRange=null, appliedFilters={}, totalMatches=0, totalEvents=0, linked={};
     const rows=new Map(), groups=new Map(), horizon=run.horizon, format=t=>seconds(t,horizon);
     const controls=node("div",undefined,"activity-controls"), actor=select("All participants"), category=select("All categories"), space=select("All spaces");
     const routine=node("input"), from=node("input"), to=node("input"), jump=node("input");
@@ -33,9 +33,10 @@
     for(const a of run.config_json?.actors||[]) actor.append(new Option(a.actor_id,a.actor_id));
     const status=node("p","Loading recorded activity…","muted"), feed=node("ol",undefined,"activity-feed"), panel=node("aside",undefined,"activity-panel");
     const overview=node("div",undefined,"activity-overview");overview.setAttribute("aria-label","Loaded activity overview");
+    overview.hidden=true;
     panel.setAttribute("aria-label","Interaction detail");panel.hidden=true;
-    const layout=node("div",undefined,"activity-layout"), column=node("div"), more=button("Load more activity",()=>load(true));
-    column.append(feed,more);layout.append(column,panel);
+    const layout=node("div",undefined,"activity-layout"), column=node("div"), more=button("Next activity page",()=>load(true));
+    column.append(feed,more,button("First activity page",()=>load(false)));layout.append(column,panel);
     controls.append(field("Participant activity",actor),field("Event category",category),field("Information space",space),field("Show routine events",routine),
       field("From · seconds",from),field("Through · seconds",to),button("Apply time range",()=>load(false)),field("Jump to · seconds",jump),button("Jump to time",async()=>{from.value=jump.value;await load(false);}));
     root.replaceChildren(node("h3","Run timeline"),node("p","Read from top to bottom. Select an interaction to inspect its recorded actions and evidence. Participant filters show involvement, not everything that participant knew.","muted"),controls,status,overview,layout);
@@ -66,14 +67,15 @@
     async function load(append){
       if(append&&busy)return;
       const [low,high]=append&&appliedRange?appliedRange:[timeMicros(from.value),timeMicros(to.value)];if(high<low)throw new Error("End time must follow start time.");
-      const filters=append?appliedFilters:{participant:actor.value,category:category.value,space:space.value,routine:String(routine.checked)};
+      const filters=append?appliedFilters:{...linked,participant:actor.value,category:category.value,space:space.value,routine:String(routine.checked)};
       const request=++generation;busy=true;more.disabled=true;
       status.textContent=append?"Loading more recorded activity…":"Loading the selected time range…";
       if(!append)for(const group of groups.values())group.summary.disabled=true;
       try{
         const response=await api(`/runs/${run.id}/activity?${query({view,filters,start_us:String(low),end_us:String(high),limit:50,cursor:append?cursor:null})}`);
         if(!current()||request!==generation)return;
-        if(!append){++picked;panel.hidden=true;window.quorum.savePage({event:null});rows.clear();groups.clear();feed.replaceChildren();cursor=null;loaded=false;}
+        rows.clear();groups.clear();feed.replaceChildren();
+        if(!append){++picked;panel.hidden=true;window.quorum.savePage({event:null});cursor=null;loaded=false;}
         appliedRange=[low,high];
         appliedFilters=filters;totalMatches=response.page.total_matches;totalEvents=response.page.total_events;
         for(const [key,control] of [["participant",actor],["category",category],["space",space]]){
@@ -188,7 +190,15 @@
       target.append(links,content,window.quorum.evidenceDetails("Full recorded world snapshot",row.state));
     }
     actor.onchange=category.onchange=space.onchange=routine.onchange=()=>load(false).catch(failure);
+    if(initialSelection){from.value=timeValue(initialSelection.start_us);to.value=timeValue(initialSelection.end_us);addOption(actor,initialSelection.participant);actor.value=initialSelection.participant;linked={cohort:initialSelection.cohort,group_by:initialSelection.group_by,symbol:initialSelection.symbol};}
     await load(false);
-    return {choose,refresh:()=>load(false),jump:async time=>{from.value=jump.value=timeValue(time);await load(false);root.scrollIntoView({block:"start"});}};
+    async function filter(selection){
+      from.value=timeValue(selection.start_us);to.value=timeValue(selection.end_us);addOption(actor,selection.participant);actor.value=selection.participant;
+      linked={cohort:selection.cohort,group_by:selection.group_by,symbol:selection.symbol};
+      const desired={...linked,participant:actor.value,category:category.value,space:space.value,routine:String(routine.checked)};
+      if(loaded&&!busy&&appliedRange?.map(String).join(":")===[selection.start_us,selection.end_us].join(":")&&JSON.stringify(desired)===JSON.stringify(appliedFilters))return;
+      await load(false);
+    }
+    return {choose,refresh:()=>load(false),filter,jump:async time=>{from.value=jump.value=timeValue(time);await load(false);root.scrollIntoView({block:"start"});}};
   };
 })();

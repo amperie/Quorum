@@ -1,0 +1,312 @@
+# 10 agents, 100 decision rounds (0..99), three symbols, no model calls.
+# Two makers provide liquidity; eight scripted traders trade every five rounds.
+# Paired sellers post at round 1+5k; buyers cross at round 2+5k.
+# All prices/cash are cents; time is microseconds.
+scenario: market
+run_id: market-scale-10x100
+episode_id: scale-learning
+engine:
+  seed: 42
+  start_time_us: 0
+  end_time_us: 100000000
+  decision_interval_us: 1000000
+  max_events: 1000000
+  max_proposals_per_decision: 6
+  recording_path: runs/market-scale-10x100
+  model_budget:
+    max_concurrency: 4
+    max_calls: 0
+    max_tokens: 0
+actors:
+- actor_id: market_maker_1
+  policy: market_maker
+  params:
+    symbols: &id001
+    - ACME
+    - BETA
+    - GAMMA
+    quantity: 10
+    spread_ticks: 5
+    skew_ticks: 0
+- actor_id: market_maker_2
+  policy: market_maker
+  params:
+    symbols: *id001
+    quantity: 10
+    spread_ticks: 5
+    skew_ticks: 0
+- actor_id: trader_1
+  policy: scripted
+  params:
+    orders:
+    - {decision_index: 1, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 6, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 11, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 16, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 21, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 26, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 31, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 36, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 41, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 46, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 51, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 56, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 61, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 66, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 71, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 76, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 81, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 86, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 91, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 96, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+- actor_id: trader_2
+  policy: scripted
+  params:
+    orders:
+    - {decision_index: 2, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 7, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 12, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 17, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 22, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 27, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 32, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 37, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 42, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 47, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 52, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 57, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 62, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 67, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 72, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 77, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 82, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 87, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 92, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 97, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+- actor_id: trader_3
+  policy: scripted
+  params:
+    orders:
+    - {decision_index: 1, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 6, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 11, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 16, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 21, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 26, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 31, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 36, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 41, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 46, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 51, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 56, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 61, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 66, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 71, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 76, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 81, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 86, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 91, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 96, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+- actor_id: trader_4
+  policy: scripted
+  params:
+    orders:
+    - {decision_index: 2, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 7, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 12, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 17, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 22, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 27, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 32, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 37, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 42, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 47, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 52, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 57, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 62, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 67, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 72, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 77, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 82, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 87, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 92, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 97, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+- actor_id: trader_5
+  policy: scripted
+  params:
+    orders:
+    - {decision_index: 1, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 6, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 11, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 16, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 21, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 26, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 31, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 36, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 41, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 46, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 51, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 56, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 61, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 66, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 71, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 76, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 81, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 86, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 91, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 96, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+- actor_id: trader_6
+  policy: scripted
+  params:
+    orders:
+    - {decision_index: 2, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 7, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 12, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 17, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 22, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 27, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 32, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 37, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 42, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 47, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 52, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 57, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 62, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 67, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 72, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 77, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 82, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 87, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 92, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 97, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+- actor_id: trader_7
+  policy: scripted
+  params:
+    orders:
+    - {decision_index: 1, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 6, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 11, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 16, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 21, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 26, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 31, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 36, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 41, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 46, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 51, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 56, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 61, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 66, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 71, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 76, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 81, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+    - {decision_index: 86, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
+    - {decision_index: 91, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
+    - {decision_index: 96, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
+- actor_id: trader_8
+  policy: scripted
+  params:
+    orders:
+    - {decision_index: 2, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 7, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 12, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 17, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 22, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 27, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 32, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 37, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 42, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 47, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 52, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 57, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 62, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 67, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 72, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 77, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 82, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+    - {decision_index: 87, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
+    - {decision_index: 92, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
+    - {decision_index: 97, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
+scenario_params:
+  instruments:
+  - symbol: ACME
+    reference_price_minor: 10000
+    issued_shares: 5000
+  - symbol: BETA
+    reference_price_minor: 5000
+    issued_shares: 5000
+  - symbol: GAMMA
+    reference_price_minor: 20000
+    issued_shares: 5000
+  accounts:
+  - account_id: market_maker_1
+    settled_cash: 10000000
+    positions:
+      ACME: 500
+      BETA: 500
+      GAMMA: 500
+  - account_id: market_maker_2
+    settled_cash: 10000000
+    positions:
+      ACME: 500
+      BETA: 500
+      GAMMA: 500
+  - account_id: trader_1
+    settled_cash: 10000000
+    positions:
+      ACME: 500
+      BETA: 500
+      GAMMA: 500
+  - account_id: trader_2
+    settled_cash: 10000000
+    positions:
+      ACME: 500
+      BETA: 500
+      GAMMA: 500
+  - account_id: trader_3
+    settled_cash: 10000000
+    positions:
+      ACME: 500
+      BETA: 500
+      GAMMA: 500
+  - account_id: trader_4
+    settled_cash: 10000000
+    positions:
+      ACME: 500
+      BETA: 500
+      GAMMA: 500
+  - account_id: trader_5
+    settled_cash: 10000000
+    positions:
+      ACME: 500
+      BETA: 500
+      GAMMA: 500
+  - account_id: trader_6
+    settled_cash: 10000000
+    positions:
+      ACME: 500
+      BETA: 500
+      GAMMA: 500
+  - account_id: trader_7
+    settled_cash: 10000000
+    positions:
+      ACME: 500
+      BETA: 500
+      GAMMA: 500
+  - account_id: trader_8
+    settled_cash: 10000000
+    positions:
+      ACME: 500
+      BETA: 500
+      GAMMA: 500
+  calendar:
+    mode: continuous
+  broker:
+    margin_enabled: false
+    short_selling: false
+  clearing:
+    settlement_lag_sessions: 0
+    maker_fee_bps: 0
+    taker_fee_bps: 0
+  data:
+    history_limit: 10

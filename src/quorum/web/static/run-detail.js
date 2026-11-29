@@ -11,10 +11,12 @@
     const panes = [$("run-overview"), $("inspection-mount"), $("run-technical")], pending = new Map();
     let metrics = null;
     let tabSelection=0;
-    const activityRoot=node("section",undefined,"run-activity"), chartRoot=node("section",undefined,"run-charts"), advancedRoot=node("div");
+    const activityRoot=node("section",undefined,"run-activity"), chartRoot=node("section",undefined,"run-charts"), overviewRoot=node("section",undefined,"scale-overview"), advancedRoot=node("div");
+    let overview=null,overviewLoading=null;
+    const loadOverview=()=>overviewLoading ||= window.mountOverview(overviewRoot,run,view,epoch,async selection=>{await loadActivity(selection);if(!current())return;await activity.filter(selection);chartRoot.dispatchEvent(new CustomEvent("quorum:range",{detail:selection}));},async event=>{await loadActivity();if(current())await activity.choose(event);}).then(result=>overview=result).catch(error=>{overviewLoading=null;throw error;});
     let chartsLoading=null;
     let activity=null, activityLoading=null;
-    const loadActivity=()=>activityLoading ||= window.mountActivity(activityRoot,run,view,epoch).then(result=>activity=result).catch(error=>{activityLoading=null;throw error;});
+    const loadActivity=(selection=null)=>activityLoading ||= window.mountActivity(activityRoot,run,view,epoch,selection).then(result=>activity=result).catch(error=>{activityLoading=null;throw error;});
     let explanation = null;
     const explain = () => explanation ||= (initialExplanation ? Promise.resolve(initialExplanation) : post("/experiment-summary", {run_ids:[run.id], view})).then(response => {
       if (current()) {
@@ -46,15 +48,17 @@
         outcomes.append(box);
       }
       if (!outcomes.children.length) root.append(node("p", "No interpreted outcomes are declared for this scenario/version. Recorded data remain available under Technical evidence.", "muted"));
-      const stateChanges=node("section",undefined,"state-changes");root.append(stateChanges,chartRoot,activityRoot);
-      await Promise.all([loadActivity(),window.mountStateChanges(stateChanges,run,view,epoch),loadCharts()]);
+      const stateChanges=node("details",undefined,"state-changes"),stateBody=node("div");stateChanges.append(node("summary","Account and world-state changes"),stateBody);let stateLoading=null;
+      stateChanges.ontoggle=()=>{if(stateChanges.open&&!stateLoading)stateLoading=window.mountStateChanges(stateBody,run,view,epoch).catch(error=>{stateLoading=null;failure(error);});};
+      root.append(overviewRoot,stateChanges,chartRoot,activityRoot);
+      await loadCharts();await loadOverview();
     }, async () => {
       const response = await explain(); if (!current()) return;
       const advanced=node("details");advanced.append(node("summary","Advanced timeline inspection"),advancedRoot);
-      panes[1].replaceChildren(chartRoot,activityRoot,advanced);
+      panes[1].replaceChildren(overviewRoot,chartRoot,activityRoot,advanced);
       let loading=null;
       advanced.ontoggle=()=>{if(advanced.open&&!loading)loading=window.mountInspection(run,view,epoch,false,response.data.presentation?.event_labels||{},advancedRoot).catch(error=>{loading=null;failure(error);});};
-      await Promise.all([loadActivity(),loadCharts()]);
+      await loadCharts();await loadOverview();
     }, async () => {
       $("run-provenance").replaceChildren(node("p", "Loading technical evidence…", "muted"));
       const [results, artifacts, lineage] = await Promise.all([readMetrics(), api(`/runs/${run.id}/artifacts?${query({view,limit:Math.min(20,limit())})}`), api(`/runs/${run.id}/lineage?${query({view})}`)]);
@@ -67,7 +71,7 @@
       await renderMetrics(results.data, epoch); if (!current()) return;
       renderArtifacts(artifacts.data); renderLineage(lineage); updateMore();
     }];
-    function loadCharts(){return chartsLoading ||= window.mountRunCharts(chartRoot,run,view,epoch,async time=>{await loadActivity();await activity.jump(time);}).catch(error=>{chartsLoading=null;throw error;});}
+    function loadCharts(){return chartsLoading ||= window.mountRunCharts(chartRoot,run,view,epoch,async time=>{if(overview)await overview.jump(time);else {await loadActivity();await activity.jump(time);}}).catch(error=>{chartsLoading=null;throw error;});}
     async function show(index) {
       if (!current()) return;
       window.quorum.savePage({tab:index});
@@ -82,8 +86,8 @@
         }
       }));
       await pending.get(index);
-      if(current()&&selection===tabSelection&&index===0)panes[0].append(chartRoot,activityRoot);
-      if(current()&&selection===tabSelection&&index===1)panes[1].prepend(chartRoot,activityRoot);
+      if(current()&&selection===tabSelection&&index===0)panes[0].append(overviewRoot,chartRoot,activityRoot);
+      if(current()&&selection===tabSelection&&index===1)panes[1].prepend(overviewRoot,chartRoot,activityRoot);
     }
     for (const [i,title] of ["Overview", "Timeline & decisions", "Technical evidence"].entries()) {
       const b = node("button", title); b.type="button";b.onclick=()=>show(i);$("run-tabs").append(b);

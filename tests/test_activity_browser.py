@@ -30,6 +30,9 @@ def test_round_metric_chart_shows_bands_and_opens_recorded_explanation(browser_a
     expect(charts).to_contain_text("Measurement explanation")
     expect(charts).to_contain_text("Expected range:")
     expect(charts).to_contain_text("freshness benchmark, not a policy violation")
+    expect(charts.get_by_label("Chart from · seconds", exact=True)).to_have_value("4")
+    expect(charts.locator("svg circle[role=button]")).to_have_count(1)
+    expect(charts).to_contain_text("Measurement explanation")
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
@@ -69,9 +72,7 @@ def test_vertical_timeline_groups_trade_and_drills_into_model(browser_app, explo
     page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
     feed = page.locator(".activity-feed")
     expect(feed).to_be_visible()
-    more = page.get_by_role("button", name="Load more activity")
-    if more.is_visible():
-        more.click()
+    page.get_by_label("Event category", exact=True).select_option("Trade")
     trade = feed.get_by_role("button", name="ai_buyer bought 1 ACME", exact=False)
     expect(trade).to_be_visible()
     expect(trade.locator("..")).to_contain_text("2 linked records")
@@ -97,9 +98,10 @@ def test_vertical_timeline_groups_trade_and_drills_into_model(browser_app, explo
     expect(panel).to_be_hidden()
     expect(trade).to_be_focused()
     page.get_by_label("Participant activity", exact=True).select_option("ai_buyer")
-    expect(feed.get_by_role("button", name="3 s buyer bought 3 ACME", exact=False)).to_have_count(0)
+    expect(feed.get_by_role("button", name="3.0 seconds buyer bought 3 ACME", exact=False)).to_have_count(0)
     page.get_by_label("Participant activity", exact=True).select_option("")
     expect(feed.get_by_role("button", name="buyer bought 3 ACME", exact=False)).to_be_visible()
+    page.locator(".state-changes > summary").click()
     expect(page.locator(".state-changes")).to_contain_text("$400.00 USD")
     page.get_by_label("State participant", exact=True).select_option("ai_buyer")
     expect(page.locator(".state-changes tbody")).to_contain_text("$200.00 USD")
@@ -111,7 +113,7 @@ def test_vertical_timeline_groups_trade_and_drills_into_model(browser_app, explo
     assert errors == []
 
 
-def test_vertical_timeline_append_and_time_filter(browser_app, explorer_store):
+def test_vertical_timeline_paging_and_time_filter(browser_app, explorer_store):
     page, _, errors = browser_app
     login(page)
     run = learning_run(explorer_store)
@@ -120,16 +122,15 @@ def test_vertical_timeline_append_and_time_filter(browser_app, explorer_store):
     expect(page.locator(".run-activity")).to_contain_text("more matches available")
     first = page.locator(".activity-feed .activity-card").first
     initial = first.text_content()
-    more = page.get_by_role("button", name="Load more activity")
-    if more.is_visible():
-        # Unapplied edits must not invalidate the cursor for the displayed range.
-        page.get_by_label("From · seconds", exact=True).fill("99")
-        more.click()
-        expect(first).to_have_text(initial)
-        expect(page.locator(".activity-feed")).to_contain_text("ai_buyer bought 1 ACME")
+    more = page.get_by_role("button", name="Next activity page")
+    # Unapplied edits must not invalidate the cursor for the displayed range.
+    page.get_by_label("From · seconds", exact=True).fill("99")
+    more.click()
+    expect(first).not_to_have_text(initial)
+    assert page.locator(".activity-card").count() <= 50
     page.get_by_label("Jump to · seconds", exact=True).fill("3")
     page.get_by_role("button", name="Jump to time", exact=True).click()
-    expect(page.locator(".activity-feed time").first).to_have_text("3 s")
+    expect(page.locator(".activity-feed time").first).to_have_text("3.0 seconds")
     page.get_by_label("From · seconds", exact=True).fill("5")
     page.get_by_label("Through · seconds", exact=True).fill("1")
     page.get_by_role("button", name="Apply time range").click()
@@ -165,7 +166,7 @@ def test_receipt_delivery_surfaces_action_without_opening_objects(browser_app, e
     run = learning_run(explorer_store)
     page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
     page.get_by_label("Participant activity", exact=True).select_option("ai_buyer")
-    page.locator(".activity-feed").get_by_role("button", name="4.000001 s Information delivered · Action accepted confirmation", exact=False).click()
+    page.locator(".activity-feed").get_by_role("button", name="4.0 seconds Information delivered · Action accepted confirmation", exact=False).click()
     panel = page.locator(".activity-panel")
     expect(panel.get_by_role("heading", name="Action acknowledged · Submit order", exact=True).first).to_be_visible()
     expect(panel).to_contain_text("$100.00 USD")
@@ -174,6 +175,7 @@ def test_receipt_delivery_surfaces_action_without_opening_objects(browser_app, e
     page.reload()
     expect(panel.get_by_role("heading", name="Action acknowledged · Submit order", exact=True).first).to_be_visible()
     expect(page.locator("#run-overview")).to_be_visible()
+    page.locator(".state-changes > summary").click()
     expect(page.locator(".state-changes th").last).to_have_text("Last recorded change")
     assert errors == []
 
@@ -212,7 +214,7 @@ def test_expanded_detail_layout_and_long_pack_text(browser_app, explorer_store):
     page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
     page.get_by_label("Jump to · seconds", exact=True).fill("3")
     page.get_by_role("button", name="Jump to time").click()
-    expect(page.locator(".activity-feed time").first).to_have_text("3 s")
+    expect(page.locator(".activity-feed time").first).to_have_text("3.0 seconds")
     page.locator(".activity-feed").get_by_role("button", name="buyer bought 3 ACME", exact=False).click()
     panel = page.locator(".activity-panel")
     expect(panel).to_contain_text("Action accepted")
@@ -257,7 +259,7 @@ def test_filters_find_unloaded_events_and_overview_charts_navigate(browser_app, 
     page.get_by_label("Event category", exact=True).select_option("Trade")
     expect(page.locator(".run-activity")).to_contain_text("1 matching events")
     expect(page.locator(".activity-feed").get_by_role("button", name="ai_buyer bought 1 ACME", exact=False)).to_be_visible()
-    expect(page.get_by_role("button", name="Load more activity")).to_be_hidden()
+    expect(page.get_by_role("button", name="Next activity page")).to_be_hidden()
     page.get_by_label("Participant activity", exact=True).select_option("")
     page.get_by_label("Event category", exact=True).select_option("")
     page.get_by_role("button", name="Show recorded charts", exact=True).click()

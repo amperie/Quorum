@@ -45,7 +45,8 @@
       const render = (summary, parent) => {
       const facts = node("dl", undefined, "event-facts");
       for (const [key, value] of Object.entries(summary.fields || {}).slice(0, 20)) {
-        facts.append(node("dt", key), node("dd", String(value).slice(0, 2000)));
+        const text=String(value),time=text.match(/^(-?\d+(?:\.\d+)?)(?:–(-?\d+(?:\.\d+)?))? (seconds|s)$/);
+        facts.append(node("dt", key), node("dd", (time?`${Number(time[1]).toFixed(1)}${time[2]?"–"+Number(time[2]).toFixed(1):""} seconds`:text).slice(0, 2000)));
       }
       parent.append(facts);
       const list = node("ul");
@@ -69,7 +70,7 @@
 
   async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}, onChartTime = null) {
     const current = () => state.detailEpoch === epoch && state.view === view;
-    let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
+    let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, chartNavigation = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
     const formatTime = value => window.quorum.seconds(value, horizon);
     const horizon = time, clock = input("Selected simulation time in seconds", timeValue(time)); clock.inputMode = "decimal";
     const scrub = input("Simulation time scrubber"); scrub.type = "range"; scrub.min = "0"; scrub.max = "1000"; scrub.value = "1000";
@@ -206,8 +207,8 @@
       const x = 90 + Number((time - low) * 680000n / (high - low || 1n)) / 1000;
       const marker = document.createElementNS(svg.namespaceURI, "line"); marker.setAttribute("class", "time-marker"); marker.setAttribute("x1", x); marker.setAttribute("x2", x); marker.setAttribute("y1", "20"); marker.setAttribute("y2", "220"); marker.setAttribute("stroke", "#111"); marker.setAttribute("stroke-dasharray", "4"); marker.setAttribute("pointer-events", "none"); svg.append(marker);
     }
-    async function draw() {
-      const generation = ++chartEpoch; chart.replaceChildren(); chartInfo.textContent = "";
+    async function draw(keepExplanation = false) {
+      const generation = ++chartEpoch; chart.replaceChildren(); if(!keepExplanation)chartInfo.textContent = "";
       if (!seriesSelect.value) return;
       const start=timeMicros(chartFrom.value),end=timeMicros(chartThrough.value);
       if(end<start)throw new Error("Chart end time must follow start time.");
@@ -233,7 +234,7 @@
       for(const value of new Set([minY,minY+(maxY-minY)/2,maxY])){
         const height=y({value}),grid=document.createElementNS(svg.namespaceURI,"line");
         for(const [key,value] of Object.entries({x1:90,x2:770,y1:height,y2:height,stroke:"#dce3ec"}))grid.setAttribute(key,value);
-        const label=value!==0&&(Math.abs(value)>=1e6||Math.abs(value)<1e-3)?value.toExponential(2):Number(value.toPrecision(5)).toString();
+        const label=available[0].definition.units==="seconds"?value.toFixed(1):value!==0&&(Math.abs(value)>=1e6||Math.abs(value)<1e-3)?value.toExponential(2):Number(value.toPrecision(5)).toString();
         svg.append(grid);axisText(label,80,height+4,"end");
       }
       axisText(available[0].definition.units,90,16);
@@ -259,7 +260,7 @@
             const exact = await api(`/runs/${runs[index].id}/metric-series?${query({view, metric_key: key, start_us: point.time_us, end_us: point.time_us, points: 2, exact: true})}`);
             if (!current() || generation !== chartEpoch) return;
             const measured=exact.data.points[0], divisor=exact.data.definition?.display_divisor||1;
-            const display=value=>divisor===1?String(value):String(Number(value)/divisor);
+            const display=value=>result.definition.units==="seconds"?(Number(value)/divisor).toFixed(1):divisor===1?String(value):String(Number(value)/divisor);
             chartInfo.replaceChildren(node("span",`${runs[index].name} · exact ${formatTime(point.time_us)}: ${measured?.value==null?"Unavailable":display(measured.value)+" "+result.definition.units}`));
             if(measured?.explanation){
               chartInfo.append(node("strong","Measurement explanation"),node("span",result.definition.description),node("span",measured.explanation));
@@ -267,21 +268,23 @@
               if(measured.missing_reason)chartInfo.append(node("span",measured.missing_reason));
               if(measured.event_id)chartInfo.append(button("Open recorded round",async()=>{
                 const evidence=await api(`/runs/${measured.source_run_id}/events/${measured.event_id}?${query({view})}`);
-                if(current()&&generation===chartEpoch)await window.quorum.openRun(runs[index].id,view,{...evidence.data,source_run_id:measured.source_run_id});
+                if(current())await window.quorum.openRun(runs[index].id,view,{...evidence.data,source_run_id:measured.source_run_id});
               }));
             }
             clock.value = timeValue(point.time_us);
-            if(onChartTime){time=BigInt(point.time_us);markChart();await onChartTime(point.time_us);}else await inspect();
+            if(onChartTime){time=BigInt(point.time_us);markChart();chartNavigation++;try{await onChartTime(point.time_us);}finally{chartNavigation--;}}else await inspect();
           };
           dot.onclick = () => pick().catch(failure); dot.onkeydown = event => {if (["Enter", " "].includes(event.key)) {event.preventDefault(); pick().catch(failure);}}; svg.append(dot);
         }
       });
       const plot=node("div",undefined,"chart-plot");plot.tabIndex=0;plot.setAttribute("aria-label","Recorded chart; scroll horizontally on narrow screens");plot.append(svg);
-      chart.append(plot, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${minY}–${maxY} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."} Select a point for its exact value and explanation. Shading: pack-defined expected range. Red: outside range. Gray markers below the plot: missing measurements, not zero.`, "muted"));
+      const rangeValue=value=>available[0].definition.units==="seconds"?Number(value).toFixed(1):String(value);
+      chart.append(plot, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${rangeValue(minY)}–${rangeValue(maxY)} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."} Select a point for its recorded value and explanation. Displayed times are rounded; stored timestamps retain full precision. Shading: pack-defined expected range. Red: outside range. Gray markers below the plot: missing measurements, not zero.`, "muted"));
       markChart();
-      chartInfo.textContent = available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");
+      if(!keepExplanation)chartInfo.textContent = available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");
     }
     seriesSelect.onchange = () => draw().catch(failure);
+    if(onChartTime)mount.addEventListener("quorum:range",event=>{if(!current())return;chartFrom.value=timeValue(event.detail.start_us);chartThrough.value=timeValue(event.detail.end_us);draw(chartNavigation>0&&BigInt(event.detail.start_us)===time).catch(failure);});
     async function loadSeries() {
       chartInfo.textContent = "Reading recorded series…";
       const descriptors = await Promise.all(runs.map(r => api(`/runs/${r.id}/views?${query({view})}`)));

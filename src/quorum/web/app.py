@@ -19,6 +19,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from quorum.services.deletion import RunDeletion, delete_runs
 from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import DiffRequest, InspectionRequest, InspectionService
+from quorum.services.overview import OverviewRequest, OverviewService
 from quorum.services.story import StoryRequest, StoryService
 from quorum.storage.errors import (
     AccessDenied,
@@ -152,6 +153,15 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return response
     inspector = InspectionService(service)
 
+    @api.post("/run-overview", response_model=Envelope)
+    def run_overview(request: OverviewRequest) -> Response:
+        return respond(OverviewService(service).run(request))
+
+    @api.get("/experiments/{experiment_id}/overview", response_model=Envelope)
+    def experiment_overview(experiment_id: str) -> Response:
+        from quorum.services.experiment_overview import ExperimentOverview
+        return respond(ExperimentOverview(service).summary(experiment_id))
+
     @api.post("/runs/delete", response_model=Envelope)
     def remove_runs(request: RunDeletion) -> Response:
         return respond(delete_runs(service, request))
@@ -269,7 +279,7 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return FileResponse(assets / "index.html", media_type="text/html")
 
     @app.get("/assets/{name}", include_in_schema=False)
-    def asset(name: Literal["app.js", "inspection.js", "activity.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
+    def asset(name: Literal["app.js", "inspection.js", "activity.js", "overview.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
         return FileResponse(assets / name, media_type="text/javascript" if name.endswith(".js") else "text/css")
 
     return app

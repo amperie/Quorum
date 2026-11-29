@@ -72,10 +72,10 @@ def delivery_summary(event: dict[str, Any], publication: dict[str, Any]) -> dict
         "routine": bool(original.get("routine")) if event["type"] == "core.delivered" else False}
 
 
-def event_summary(event: dict[str, Any], config: dict[str, Any]) -> dict[str, Any] | None:
+def event_summary(event: dict[str, Any], config: dict[str, Any], plugin=None) -> dict[str, Any] | None:
     """Interpret framework envelopes, delegating all domain meaning to the pack."""
     try:
-        plugin = load_plugin(config["scenario"])
+        plugin = plugin or load_plugin(config["scenario"])
         envelope = event.get("payload_json", {}).get("engine_event", {})
         if envelope.get("version") != 1:
             return None

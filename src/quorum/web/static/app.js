@@ -7,8 +7,8 @@ const node = (tag, text, cls) => { const n = document.createElement(tag); if (te
 const timeValue = value => {const n = BigInt(value), fraction = String(n % 1000000n).padStart(6,"0").replace(/0+$/,""); return `${n / 1000000n}${fraction ? "." + fraction : ""}`;};
 const seconds = (value, horizon = value) => {
   const span = BigInt(horizon), scale = span >= 3600000000n ? 3600000000n : span >= 60000000n ? 60000000n : 1000000n;
-  const n = BigInt(value), fraction = String(n % scale * 1000000n / scale).padStart(6, "0").replace(/0+$/, "");
-  return `${n / scale}${fraction ? "." + fraction : ""} ${scale === 3600000000n ? "h" : scale === 60000000n ? "min" : "s"}`;
+  const tenths = (BigInt(value)*10n + scale/2n)/scale;
+  return `${tenths/10n}.${tenths%10n} ${scale === 3600000000n ? "h" : scale === 60000000n ? "min" : "seconds"}`;
 };
 const timeMicros = value => {if (!/^\d+(\.\d{1,6})?$/.test(value)) throw new Error("Enter nonnegative seconds with at most six decimal places."); const [whole, fraction=""] = value.split("."); return BigInt(whole)*1000000n + BigInt(fraction.padEnd(6,"0"));};
 function notice(message = "") { $("notice").textContent = message; $("notice").hidden = !message; }

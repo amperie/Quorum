@@ -266,7 +266,14 @@ class ModelGateway:
             request = replace(request, key=replace(request.key, attempt=request.key.attempt + 1))
         raise AssertionError("unreachable retry state")
 
-    def _complete_attempt(self, request: ModelRequest) -> ModelResult:
+    def complete_batch(self, requests: tuple[ModelRequest, ...]) -> tuple[ModelResult, ...]:
+        """Coordinator-only entry point; reserve and record in supplied deterministic order."""
+        if self.budget.max_concurrency == 1:
+            return tuple(self.complete(request) for request in requests)
+        from quorum.core.model_concurrency import complete_batch
+        return complete_batch(self, requests)
+
+    def _validate_request(self, request: ModelRequest) -> str:
         if self._failed:
             raise RecordingError("gateway stopped after recording failure")
         if request.key in self._seen:
@@ -279,7 +286,10 @@ class ModelGateway:
             raise ValueError("invalid model request")
         if request.output_type not in self.output_types:
             raise ValueError("unregistered model output schema")
-        request_hash = self.codec.digest(request)
+        return self.codec.digest(request)
+
+    def _complete_attempt(self, request: ModelRequest) -> ModelResult:
+        request_hash = self._validate_request(request)
         if self.recorded is not None:
             index = len(self.records)
             if index >= len(self.recorded):

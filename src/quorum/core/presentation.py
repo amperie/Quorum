@@ -1,5 +1,5 @@
 """Optional pack-owned, data-only descriptions for the recorded-results UI."""
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -7,8 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 def readable_time(value: int, horizon: int) -> str:
     scale, unit = (3_600_000_000, "h") if horizon >= 3_600_000_000 else (60_000_000, "min") if horizon >= 60_000_000 else (1_000_000, "s")
-    number = format(Decimal(value) / Decimal(scale), ".6f").rstrip("0").rstrip(".")
-    return f"{number or '0'} {unit}"
+    number = (Decimal(value) / Decimal(scale)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    return f"{number} {'seconds' if unit == 's' else unit}"
 
 
 class Description(BaseModel):

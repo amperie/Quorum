@@ -9,6 +9,7 @@ engine:
   decision_interval_us: 1000000
   recording_path: runs/market-first-trade-ai
   model_budget:
+    max_concurrency: 4
     max_calls: 1
     max_tokens: 10240
     timeout_seconds: 60

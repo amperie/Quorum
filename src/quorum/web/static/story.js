@@ -17,8 +17,10 @@
     let cursor = null, selection = 0;
     const more = action("More episodes", () => episodes(true));
     heading.append(node("div", "RECORDED EXPERIMENT · " + experiment.name, "eyebrow"), node("h2", "Understand this experiment"));
-    const label = node("label", "Choose an episode / seed"); label.append(selector);
-    root.replaceChildren(heading, label, more, content);
+    const label = node("label", "Choose repetition (seed)"); label.append(selector);
+    const overview=node("section");
+    root.replaceChildren(heading,overview,label,more,content);
+    window.mountExperimentOverview(overview,experimentId,current).catch(error=>{if(current()){overview.replaceChildren(node("p",`Could not summarize this experiment: ${error.message}`));failure(error);}});
     async function episodes(append = false) {
       more.disabled = true;
       try {
@@ -27,6 +29,7 @@
       if (!append) selector.replaceChildren();
       for (const ep of result.data) {const option = node("option", `${ep.episode_key} · seed ${ep.seed}`); option.value = ep.id; selector.append(option);}
       cursor = result.page.next_cursor; more.hidden = !cursor;
+      label.hidden=selector.options.length<=1&&!cursor;
       if (!append && selector.value) await explain();
       else if (!selector.value) content.replaceChildren(node("p", "No recorded episodes yet. Live runs publish their evidence after ingestion.", "muted"));
       } finally {more.disabled = false;}

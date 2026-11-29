@@ -18,6 +18,7 @@ class StrictConfig(BaseModel):
 
 
 class ModelBudget(StrictConfig):
+    max_concurrency: int = Field(default=1, strict=True, ge=1, le=32)
     max_calls: NonnegativeInt = 0
     max_tokens: NonnegativeInt = 0
     timeout_seconds: PositiveInt = 30
