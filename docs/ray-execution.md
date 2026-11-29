@@ -162,3 +162,24 @@ skip. Bundle regressions completed with 12 passed and one remote-backend skip.
 Type checks passed across 30 files; changed-file lint and whitespace checks passed.
 PostgreSQL/MinIO and a third-party managed provider were not provisioned for this
 validation; their deployment-specific behavior is not claimed as tested.
+
+### Pre-merge bug sweep 1: failure handling
+
+Reviewed bounded submission, timeouts, failed cancellation, and shutdown.
+Fixed timeout cancellation errors interrupting the remaining per-job outcomes.
+Regression coverage now disconnects cancellation while checking that every
+pending and undispatched job still receives an incomplete outcome.
+
+### Pre-merge bug sweep 2: lifecycle and optional imports
+
+Reviewed serial dispatch, direct adapter calls, and experiment consumer errors.
+Ray is imported only after explicit Ray selection. Both direct execution adapters
+reject serial settings, and the single-run adapter does so before storage writes.
+Fresh-process tests block every Ray import while executing serial runs and
+experiments. Experiment orchestration now explicitly closes its execution iterator
+on consumer errors, ensuring outstanding tasks are cancelled promptly.
+
+Pre-merge validation: 56 passed, one PostgreSQL/MinIO integration skipped (no
+remote test configuration); changed-file lint, type checks, and whitespace checks
+passed. This includes real Ray runs, external-cluster detachment, recorded replay,
+serial import isolation, and both failure-handling regressions.

@@ -50,6 +50,8 @@ def ingest_result(storage, job, result, content, limit):
 
 def execute_jobs(storage, jobs, execution):
     """Yield (input index, result, error); completion order never assigns identities."""
+    if execution.backend != "ray":
+        raise ValueError("Ray execution must be explicitly selected")
     ray = import_module("ray")  # Optional dependency; serial execution never imports Ray.
     if ray.is_initialized():
         raise ValueError("Ray is already initialized; use a dedicated coordinator process")
@@ -91,7 +93,8 @@ def execute_jobs(storage, jobs, execution):
             if expired:
                 # Stop the batch rather than replace calls that may still be running remotely.
                 for ref, (index, _) in pending.items():
-                    ray.cancel(ref, force=True)
+                    with suppress(Exception):
+                        ray.cancel(ref, force=True)
                     yield index, None, "RayTaskTimeout"
                 pending.clear()
                 for index in range(next_index, len(jobs)):

@@ -41,6 +41,16 @@ def test_remote_execution():
     assert ExecutionConfig().backend == "serial"
 
 
+def test_serial_settings_rejected_before_ray_import(monkeypatch):
+    from quorum.services import ray_execution
+    monkeypatch.setattr(ray_execution, "import_module", lambda _: pytest.fail("Ray imported"))
+    with pytest.raises(ValueError, match="explicitly selected"):
+        list(ray_execution.execute_jobs(None, [], ExecutionConfig()))
+    from quorum.services.ray_runs import execute_run
+    with pytest.raises(ValueError, match="explicitly selected"):
+        execute_run(None, None, ExecutionConfig())
+
+
 @pytest.mark.parametrize("arms", [[], [{"arm_id": "a"}, {"arm_id": "a"}]])
 def test_invalid_explicit_arms(arms):
     from quorum.config_cli import ExperimentConfig
@@ -203,9 +213,15 @@ def test_bounded_out_of_order_and_remote_configuration(monkeypatch):
     assert ray.task_options == dict(num_cpus=1, max_retries=0)
 
 
-def test_timeout_stops_dispatch_and_cancels(monkeypatch):
+@pytest.mark.parametrize("cancel_fails", [False, True])
+def test_timeout_stops_dispatch_and_cancels(monkeypatch, cancel_fails):
     from quorum.services import ray_execution as module
     ray = FakeRay(never_ready=True)
+    if cancel_fails:
+        def cancel(ref, **kwargs):
+            ray.cancelled.append(ref)
+            raise ConnectionError("cluster disconnected")
+        monkeypatch.setattr(ray, "cancel", cancel)
     monkeypatch.setattr(module, "import_module", lambda _: ray)
     clock = iter([0, 0, 5, 5])
     monkeypatch.setattr(module, "monotonic", lambda: next(clock))
@@ -213,6 +229,30 @@ def test_timeout_stops_dispatch_and_cancels(monkeypatch):
         ExecutionConfig(backend="ray", task_timeout_seconds=1)))
     assert [row[2] for row in outcomes] == ["RayTaskTimeout"] * 2 + ["RayBatchStopped"] * 2
     assert ray.cancelled == [0, 1] and ray.next == 2 and ray.stopped
+
+
+def test_experiment_consumer_error_closes_executor(tmp_path, monkeypatch):
+    from quorum.services import engine_experiments, ray_execution
+
+    closed = []
+    def outcomes(*args):
+        try:
+            yield 0, None, "worker error"
+        finally:
+            closed.append(True)
+
+    def stage(*args):
+        if not closed:
+            raise RuntimeError("progress consumer failed")
+
+    monkeypatch.setattr(ray_execution, "execute_jobs", outcomes)
+    monkeypatch.setattr(engine_experiments, "stage", stage)
+    with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as storage:
+        result = engine_experiments.EngineExperiments(storage).execute(
+            load_config(Path("configs/toy.yaml")), [1], ExecutionConfig(backend="ray"))
+    assert closed == [True]
+    assert result["status"] == "failed"
+    assert all(row["status"] == "incomplete" for row in result["runs"])
 
 
 def test_generator_close_cancels_outstanding_work(monkeypatch):

@@ -1,5 +1,7 @@
 import ast
 import json
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -44,6 +46,33 @@ def test_q_framework_experiment_uses_relative_base_and_reports(configured, capsy
     assert len(result["runs"]) == 4
     with create_backend(load_config(configured / "config.yaml")) as store:
         assert all(store.get_run(row["run_id"])["status"] == "completed" for row in result["runs"])
+
+
+@pytest.mark.parametrize("experiment", [False, True])
+def test_serial_workflows_never_import_ray(configured, experiment):
+    path = configured / "profiles/toy.yaml"
+    if experiment:
+        path = configured / "profiles/experiment.yaml"
+        path.write_text("workflow: experiment\nbase_config: toy.yaml\nseeds: [1]\n")
+    script = """
+import sys
+from importlib.abc import MetaPathFinder
+
+class NoRay(MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == 'ray' or fullname.startswith('ray.'):
+            raise AssertionError('Serial execution attempted to import Ray')
+
+sys.meta_path.insert(0, NoRay())
+from quorum.config_cli import main
+from quorum.services import ray_execution, ray_runs, run_worker
+assert main([sys.argv[1]]) == 0
+assert not any(name == 'ray' or name.startswith('ray.') for name in sys.modules)
+"""
+    completed = subprocess.run([sys.executable, "-c", script, str(path)],
+                               capture_output=True, text=True, timeout=60)
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert json.loads(completed.stdout)["status"] == "completed"
 
 
 def test_q_custom_workflow_dispatch_is_not_pack_specific(configured, monkeypatch):

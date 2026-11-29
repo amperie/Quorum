@@ -7,6 +7,8 @@ from quorum.storage.models import Episode, Experiment, uid
 
 
 def execute_run(storage, config, execution):
+    if execution.backend != "ray":
+        raise ValueError("Ray execution must be explicitly selected")
     inputs = scientific_config(config)
     experiment = Experiment(name="run-" + config.run_id, scenario=config.scenario, config_json=inputs)
     episode = Episode(experiment_id=experiment.id, episode_key=config.episode_id, seed=str(config.engine.seed))

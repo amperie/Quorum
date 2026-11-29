@@ -73,6 +73,8 @@ class EngineExperiments:
             for entry in manifest["runs"]:
                 if entry["status"] == "pending":
                     entry.update(status="incomplete", error=type(exc).__name__)
+        finally:
+            outcomes.close()
         manifest["status"] = "completed" if all(e["status"] == "completed" for e in manifest["runs"]) else "failed"
         self._artifact(experiment, "experiment.final.json", canonical(manifest))
         stage("Publishing experiment reports", total_stages, total_stages)
