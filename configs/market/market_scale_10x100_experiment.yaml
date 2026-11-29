@@ -1,0 +1,9 @@
+schema_version: "1"
+workflow: experiment
+name: Ten-agent market — ten runs
+description: Ten seeded runs of the ten-agent, 100-round scripted market configuration.
+base_config: market_scale_10x100.yaml
+seeds: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51]
+arms:
+  - arm_id: baseline
+    overrides: {}
