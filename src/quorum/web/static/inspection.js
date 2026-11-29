@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const {state, $, node, api, post, query, failure, limit, timeValue, timeMicros} = window.quorum;
+  const {state, $, node, api, post, query, failure, limit, timeValue, timeMicros, formatTimeNumber, timeText} = window.quorum;
   window.quorum.eventLabels = {"core.publish":"Information published", "core.delivered":"Information delivered", "core.delivery_skipped":"Delivery skipped", "core.decided":"Agent decision", "core.held":"Hold outcome", "core.observed":"Observer decision"};
   // Never stringify a whole snapshot: render only an opened collection's current page.
   function details(title, value, depth = 0) {
@@ -45,8 +45,7 @@
       const render = (summary, parent) => {
       const facts = node("dl", undefined, "event-facts");
       for (const [key, value] of Object.entries(summary.fields || {}).slice(0, 20)) {
-        const text=String(value),time=text.match(/^(-?\d+(?:\.\d+)?)(?:–(-?\d+(?:\.\d+)?))? (seconds|s)$/);
-        facts.append(node("dt", key), node("dd", (time?`${Number(time[1]).toFixed(1)}${time[2]?"–"+Number(time[2]).toFixed(1):""} seconds`:text).slice(0, 2000)));
+        facts.append(node("dt", key), node("dd", timeText(value).slice(0, 2000)));
       }
       parent.append(facts);
       const list = node("ul");
@@ -68,7 +67,7 @@
   function button(text, action) { const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(action).catch(failure); return b; }
   function select(name, options) { const s = node("select"); s.setAttribute("aria-label", name); for (const [value, text] of options) { const o = node("option", text); o.value = value; s.append(o); } return s; }
 
-  async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}, onChartTime = null) {
+  async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}, onChartTime = null, fixedSeries = null) {
     const current = () => state.detailEpoch === epoch && state.view === view;
     let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, chartNavigation = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
     const formatTime = value => window.quorum.seconds(value, horizon);
@@ -91,11 +90,19 @@
     seriesSelect.hidden = true;
     const chartRange=node("div",undefined,"activity-controls");
     chartRange.append(label("Chart from · seconds",chartFrom),label("Chart through · seconds",chartThrough),button("Apply chart range",()=>draw()));
+    chartRange.hidden=Boolean(onChartTime);
     chartBox.append(node("h3", onChartTime?"Run charts":"Recorded series"), showCharts, seriesSelect, chartRange, chartInfo, chart);
+    if(fixedSeries){
+      chartBox.querySelector("h3").textContent=fixedSeries[1];
+      const option=node("option",fixedSeries[1]);option.value=fixedSeries[0];seriesSelect.append(option);seriesSelect.value=fixedSeries[0];
+      showCharts.hidden=true;
+      chartBox.dataset.metric=fixedSeries[0];
+      chartBox.append(node("p","Recorded measurements at their stored timestamps. Final summary metrics may cover later events.","muted"));
+    }
     controls.append(label("Simulation time · seconds", clock), label("Time scrubber", scrub), label("What to inspect", perspective), label("Subject", subject), subjects, button("Inspect time", () => inspect()));
     mount.replaceChildren(node("h3", "Follow the recorded sequence"), node("p", "Choose an event below to inspect what was recorded at that moment. To see an agent’s recorded input, choose Agent view and enter its ID. This shows evidence, not inferred reasoning. Snapshots retain their actual observation time.", "muted"), controls, boundary, chartBox, panels);
     if(onChartTime)mount.replaceChildren(chartBox);
-    else if(runs.length===1&&document.querySelector(".run-charts"))chartBox.remove();
+    else if(runs.length===1)chartBox.remove();
     const lanes = (onChartTime?[]:runs).map((run, index) => {
       const lane = node("section", undefined, "inspection-lane"), status = node("p", "Loading…", "muted"), snapshot = node("div"), models = node("div"), eventDetail = node("div"), events = node("div", undefined, "event-list");
       if (runs.length > 1) lane.append(node("h3", `${index ? "Treatment" : "Baseline"} · ${run.name || run.id}`));
@@ -221,7 +228,7 @@
           expected_low:p.expected_low==null?null:Number(p.expected_low)/divisor,expected_high:p.expected_high==null?null:Number(p.expected_high)/divisor}));
       }
       const available = results.map(r => r.data).filter(r => r.availability === "available" && r.points.length);
-      if (!available.length) {chartInfo.textContent = "Recorded series unavailable."; return;}
+      if (!available.length) {chartInfo.textContent = results.some(r => r.data.availability === "available") ? "No recorded points in this time range. Expand the chart range to see other activity." : "Recorded series unavailable."; return;}
       if (available.some(r => r.definition.units !== available[0].definition.units || r.definition.version !== available[0].definition.version || r.definition.description !== available[0].definition.description || r.definition.code_hash !== available[0].definition.code_hash)) {chartInfo.textContent = "Series definitions are incompatible; overlay unavailable."; return;}
       const all = available.flatMap(r => r.points), minT = all.reduce((n, p) => BigInt(p.time_us) < n ? BigInt(p.time_us) : n, BigInt(all[0].time_us)), maxT = all.reduce((n, p) => BigInt(p.time_us) > n ? BigInt(p.time_us) : n, minT);
       const ys = all.flatMap(p => [p.value,p.expected_low,p.expected_high].filter(v=>v!=null).map(Number));
@@ -234,7 +241,7 @@
       for(const value of new Set([minY,minY+(maxY-minY)/2,maxY])){
         const height=y({value}),grid=document.createElementNS(svg.namespaceURI,"line");
         for(const [key,value] of Object.entries({x1:90,x2:770,y1:height,y2:height,stroke:"#dce3ec"}))grid.setAttribute(key,value);
-        const label=available[0].definition.units==="seconds"?value.toFixed(1):value!==0&&(Math.abs(value)>=1e6||Math.abs(value)<1e-3)?value.toExponential(2):Number(value.toPrecision(5)).toString();
+        const label=available[0].definition.units==="seconds"?formatTimeNumber(value):value!==0&&(Math.abs(value)>=1e6||Math.abs(value)<1e-3)?value.toExponential(2):Number(value.toPrecision(5)).toString();
         svg.append(grid);axisText(label,80,height+4,"end");
       }
       axisText(available[0].definition.units,90,16);
@@ -255,12 +262,12 @@
         }
         segment(continuous);
         for (const point of result.points) {
-          const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", point.value==null?228:y(point)); dot.setAttribute("r", point.status==="outside"?"6":"4"); dot.setAttribute("fill", point.value==null?"#777":point.status==="outside"?"#ad3544":color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", `${runs[index].name} · ${formatTime(point.time_us)} · ${point.value==null?"Missing measurement":point.value+" "+result.definition.units}${point.status==="outside"?" · Outside expected range":""}`);
+          const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", point.value==null?228:y(point)); dot.setAttribute("r", point.status==="outside"?"6":"4"); dot.setAttribute("fill", point.value==null?"#777":point.status==="outside"?"#ad3544":color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", timeText(`${runs[index].name} · ${formatTime(point.time_us)} · ${point.value==null?"Missing measurement":point.value+" "+result.definition.units}${point.status==="outside"?" · Outside expected range":""}`));
           const pick = async () => {
             const exact = await api(`/runs/${runs[index].id}/metric-series?${query({view, metric_key: key, start_us: point.time_us, end_us: point.time_us, points: 2, exact: true})}`);
             if (!current() || generation !== chartEpoch) return;
             const measured=exact.data.points[0], divisor=exact.data.definition?.display_divisor||1;
-            const display=value=>result.definition.units==="seconds"?(Number(value)/divisor).toFixed(1):divisor===1?String(value):String(Number(value)/divisor);
+            const display=value=>result.definition.units==="seconds"?formatTimeNumber(Number(value)/divisor):divisor===1?String(value):String(Number(value)/divisor);
             chartInfo.replaceChildren(node("span",`${runs[index].name} · exact ${formatTime(point.time_us)}: ${measured?.value==null?"Unavailable":display(measured.value)+" "+result.definition.units}`));
             if(measured?.explanation){
               chartInfo.append(node("strong","Measurement explanation"),node("span",result.definition.description),node("span",measured.explanation));
@@ -278,23 +285,35 @@
         }
       });
       const plot=node("div",undefined,"chart-plot");plot.tabIndex=0;plot.setAttribute("aria-label","Recorded chart; scroll horizontally on narrow screens");plot.append(svg);
-      const rangeValue=value=>available[0].definition.units==="seconds"?Number(value).toFixed(1):String(value);
+      const rangeValue=value=>available[0].definition.units==="seconds"?formatTimeNumber(value):String(value);
       chart.append(plot, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${rangeValue(minY)}–${rangeValue(maxY)} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."} Select a point for its recorded value and explanation. Displayed times are rounded; stored timestamps retain full precision. Shading: pack-defined expected range. Red: outside range. Gray markers below the plot: missing measurements, not zero.`, "muted"));
       markChart();
-      if(!keepExplanation)chartInfo.textContent = available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");
+      if(!keepExplanation)chartInfo.textContent = (fixedSeries ? available[0].definition.description + " " : "") + available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");
     }
     seriesSelect.onchange = () => draw().catch(failure);
-    if(onChartTime)mount.addEventListener("quorum:range",event=>{if(!current())return;chartFrom.value=timeValue(event.detail.start_us);chartThrough.value=timeValue(event.detail.end_us);draw(chartNavigation>0&&BigInt(event.detail.start_us)===time).catch(failure);});
+    if(onChartTime)mount.addEventListener("quorum:range",event=>{if(!current())return;chartFrom.value=timeValue(event.detail.start_us);chartThrough.value=timeValue(event.detail.end_us);draw(chartNavigation>0&&BigInt(event.detail.start_us)===time).catch(failure);
+      for(const child of mount.querySelectorAll(".featured-chart"))child.dispatchEvent(new CustomEvent("quorum:range",{detail:event.detail}));});
     async function loadSeries() {
       chartInfo.textContent = "Reading recorded series…";
       const descriptors = await Promise.all(runs.map(r => api(`/runs/${r.id}/views?${query({view})}`)));
       if (!current()) return;
       const keys = new Map(descriptors.flatMap(d => d.data.series).map(s => [s.key, s.label]));
+      while(seriesSelect.options.length>1)seriesSelect.remove(1);
       for (const [key, text] of keys) {const o = node("option", text); o.value = key; seriesSelect.append(o);}
       seriesSelect.hidden = false;
       chartInfo.textContent = keys.size ? "Choose a recorded series. A chart is not the horizon-averaged primary outcome." : "No recorded series for these runs.";
+      if(onChartTime&&!fixedSeries){
+        mount.querySelectorAll(".featured-chart").forEach(child=>child.remove());
+        for(const key of descriptors[0].data.featured_series||[]){
+          const entry=[key,keys.get(key)];
+          if(!keys.has(entry[0]))continue;
+          const child=node("div",undefined,"featured-chart");mount.append(child);
+          await mountFeaturedChart(child,runs,view,epoch,onChartTime,entry);
+          child.dispatchEvent(new CustomEvent("quorum:range",{detail:{start_us:String(timeMicros(chartFrom.value)),end_us:String(timeMicros(chartThrough.value))}}));
+        }
+      }
     }
-    await Promise.all([...(initialInspect ? [inspect()] : []), ...lanes.map(l => l.load())]);
+    await Promise.all([...(fixedSeries?[draw()]:[]), ...(initialInspect ? [inspect()] : []), ...lanes.map(l => l.load())]);
     return async (value, event = null) => {
       clock.value = timeValue(value);
       if (event) {phase = event.phase; through = {[event.source_run_id]: event.commit_seq};}
@@ -303,6 +322,7 @@
   }
   window.mountInspection = (run, view, epoch, initialInspect = true, eventLabels = {}, target = $("inspection-mount")) => mount(target, [run], view, epoch, initialInspect, eventLabels);
   window.mountRunCharts = (root,run,view,epoch,onTime) => mount(root,[run],view,epoch,false,{},onTime);
+  const mountFeaturedChart = (root,runs,view,epoch,onTime,series) => mount(root,runs,view,epoch,false,{},onTime,series);
   window.quorum.evidenceDetails = details;
   window.compareRuns = async ids => {
     window.quorum.savePage({run:null,event:null,comparison:ids});

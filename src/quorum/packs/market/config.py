@@ -194,6 +194,24 @@ class MarketModelConfig(StrictConfig):
         return HTTPChatAdapter(self.endpoint or "", self.api_key_env)
 
 
+class PrivateValueConfig(StrictConfig):
+    account_id: Identifier
+    symbol: Identifier
+    side: Literal["buy", "sell"]
+    values_minor: list[NonnegativeInt] = Field(min_length=1, max_length=10000)
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        if self.values_minor != sorted(self.values_minor, reverse=self.side == "buy"):
+            raise ValueError("buyer values must decrease; seller costs must increase")
+        return self
+
+
+class MarketSpaceFeeds(StrictConfig):
+    public_source: str = Field(min_length=1)
+    private_sources: dict[str, str]
+
+
 class MarketConfig(StrictConfig):
     schema_version: Literal["1"] = "1"
     pack_version: Literal["0.1"] = "0.1"
@@ -207,6 +225,8 @@ class MarketConfig(StrictConfig):
     data: DataConfig = Field(default_factory=DataConfig)
     models: MarketModelConfig = Field(default_factory=MarketModelConfig)
     fundamental_shocks: list[ShockConfig] = Field(default_factory=list)
+    private_values: list[PrivateValueConfig] = Field(default_factory=list, max_length=1000)
+    information_space_feeds: MarketSpaceFeeds | None = None
 
     @model_validator(mode="after")
     def reconcile(self) -> Self:
@@ -246,5 +266,28 @@ class MarketConfig(StrictConfig):
                 raise ValueError("corporate action references unknown asset")
             if isinstance(action, (DividendConfig, DelistConfig)) and action.issuer_id not in ids:
                 raise ValueError("unknown corporate funding account")
+        if self.private_values:
+            if self.information_space_feeds is None:
+                raise ValueError("private values require information_space_feeds")
+            if (self.corporate_actions or self.fundamental_shocks or self.broker.margin_enabled
+                    or any(a.lending_enabled for a in self.accounts)
+                    or any((self.clearing.maker_fee_bps, self.clearing.taker_fee_bps,
+                            self.clearing.auction_fee_bps, self.clearing.settlement_lag_sessions))):
+                raise ValueError("private-value efficiency requires fixed assets/values, cash trading, immediate settlement and zero fees")
+            keys = [(v.account_id, v.symbol) for v in self.private_values]
+            if len(keys) != len(set(keys)):
+                raise ValueError("one private-value side per account and asset is required")
+            funding = dict.fromkeys(ids, 0)
+            for value in self.private_values:
+                if value.account_id not in ids or value.symbol not in symbols:
+                    raise ValueError("private value references unknown account or asset")
+                account = next(a for a in self.accounts if a.account_id == value.account_id)
+                lot = symbols[value.symbol].lot_size
+                if value.side == "sell" and len(value.values_minor) * lot > account.positions.get(value.symbol, 0):
+                    raise ValueError("seller private-value capacity exceeds initial inventory")
+                if value.side == "buy":
+                    funding[value.account_id] += sum(value.values_minor) * lot
+            if any(funding[a.account_id] > a.settled_cash for a in self.accounts):
+                raise ValueError("buyers must be funded for their full private-value schedules")
         return self
 

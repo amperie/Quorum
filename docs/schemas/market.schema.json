@@ -492,6 +492,29 @@
       "title": "MarketModelConfig",
       "type": "object"
     },
+    "MarketSpaceFeeds": {
+      "additionalProperties": false,
+      "properties": {
+        "public_source": {
+          "minLength": 1,
+          "title": "Public Source",
+          "type": "string"
+        },
+        "private_sources": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Private Sources",
+          "type": "object"
+        }
+      },
+      "required": [
+        "public_source",
+        "private_sources"
+      ],
+      "title": "MarketSpaceFeeds",
+      "type": "object"
+    },
     "OpenRouterRouting": {
       "additionalProperties": false,
       "properties": {
@@ -527,6 +550,49 @@
         "output_usd_per_million"
       ],
       "title": "OpenRouterRouting",
+      "type": "object"
+    },
+    "PrivateValueConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Account Id",
+          "type": "string"
+        },
+        "symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "buy",
+            "sell"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "values_minor": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 10000,
+          "minItems": 1,
+          "title": "Values Minor",
+          "type": "array"
+        }
+      },
+      "required": [
+        "account_id",
+        "symbol",
+        "side",
+        "values_minor"
+      ],
+      "title": "PrivateValueConfig",
       "type": "object"
     },
     "ShockConfig": {
@@ -765,6 +831,25 @@
       },
       "title": "Fundamental Shocks",
       "type": "array"
+    },
+    "private_values": {
+      "items": {
+        "$ref": "#/$defs/PrivateValueConfig"
+      },
+      "maxItems": 1000,
+      "title": "Private Values",
+      "type": "array"
+    },
+    "information_space_feeds": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MarketSpaceFeeds"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

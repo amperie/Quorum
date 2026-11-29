@@ -1,5 +1,5 @@
 """Market pack adapter; execution remains owned by the generic engine."""
-from dataclasses import replace
+from dataclasses import fields, replace
 from typing import cast
 
 from quorum.core.contracts import (
@@ -52,7 +52,7 @@ def setup(config: MarketConfig, interval_us: int, actor_ids: tuple[str, ...] = (
         payload = corporate_types[action.kind](**action.model_dump(exclude=excluded))
         corporate_actions.append(types.CorporateSchedule(time_us=action.time_us,
             kind="market." + action.kind, payload=payload))
-    return MarketSetup(
+    base = MarketSetup(
         instruments=tuple(Instrument(symbol=i.symbol, currency=i.currency, tick_size=i.tick_size_minor,
             lot_size=i.lot_size, reference_price=i.reference_price_minor, issued_shares=i.issued_shares, ticker=i.symbol)
             for i in config.instruments),
@@ -82,6 +82,15 @@ def setup(config: MarketConfig, interval_us: int, actor_ids: tuple[str, ...] = (
             cash_lender_id=config.broker.cash_lender_id, interest_annual_bps=config.broker.interest_annual_bps,
             borrow_fee_annual_bps=config.broker.borrow_fee_annual_bps, recall_grace_us=config.broker.recall_grace_us),
     )
+    if config.information_space_feeds:
+        base = types.SpaceMarketSetup(**{f.name: getattr(base, f.name) for f in fields(base)},
+            public_source=config.information_space_feeds.public_source,
+            private_sources=tuple(sorted(config.information_space_feeds.private_sources.items())))
+    if config.private_values:
+        return types.PrivateValueSetup(**{f.name: getattr(base, f.name) for f in fields(base)},
+            private_values=tuple(types.PrivateValueSchedule(account_id=v.account_id, symbol=v.symbol,
+                side=v.side, values_minor=tuple(v.values_minor)) for v in config.private_values))
+    return base
 
 
 class MarketScenario:
@@ -338,21 +347,28 @@ class MarketScenario:
         broker.assert_reservations(current)
 
     def metrics(self, state: Record, events: tuple[EventEnvelope, ...]) -> Record:
+        from quorum.packs.market.efficiency import measure
         current = cast(MarketState, state)
-        return MarketMetrics(sample_count=len(current.samples), traded_volume=sum(t.quantity for t in current.trades),
+        base = MarketMetrics(sample_count=len(current.samples), traded_volume=sum(t.quantity for t in current.trades),
                              no_trade_samples=sum(s.volume == 0 for s in current.samples),
                              total_cash=sum(a.cash for a in current.accounts))
+        result = measure(current)
+        if result is None:
+            return base
+        return types.AllocativeMetrics(**{f.name: getattr(base, f.name) for f in fields(base)},
+            **{key: result[key] for key in ("buyer_surplus_minor", "seller_surplus_minor", "realized_surplus_minor",
+                "maximum_surplus_minor", "allocative_efficiency_percent", "efficiency_missing_reason")})
 
     def serialize_state(self, state: Record) -> Record:
         return state
 
 
-def register(registry: Registry) -> None:
+def register(registry: Registry, setup_type: type[MarketSetup] = MarketSetup) -> None:
     from quorum.packs.market.plugin import MarketPlugin
     for cls in vars(types).values():
         if isinstance(cls, type) and issubclass(cls, Record) and cls.__module__ == types.__name__:
             registry.codec.register(cls)
-    registry.scenario("market", MarketSetup, MarketScenario, artifacts=MarketPlugin())
+    registry.scenario("market", setup_type, MarketScenario, artifacts=MarketPlugin())
     registry.action("market.sample", Sample)
     registry.event("market.sampled", PriceSample)
     registry.action("market.submit", types.Submit)

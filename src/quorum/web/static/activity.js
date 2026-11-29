@@ -22,24 +22,25 @@
     if(data.initial_time_us!=null&&data.latest_time_us!=null)root.append(node("p",`${seconds(data.initial_time_us,run.horizon)} → ${seconds(data.latest_time_us,run.horizon)}`,"muted"));
     root.append(controls,wrap);draw();
   };
-  window.mountActivity = async (root, run, view, epoch, initialSelection = null) => {
+  window.mountActivity = async (root, run, view, epoch, initialSelection = null, analysisOnly = false) => {
     const current=()=>state.detailEpoch===epoch&&state.view===view;
-    let generation=0, picked=0, observationSelection=0, cursor=null, loaded=false, busy=false, anchor=null, savedScroll=0, appliedRange=null, appliedFilters={}, totalMatches=0, totalEvents=0, linked={};
+    let generation=0, picked=0, observationSelection=0, cursor=null, loaded=false, busy=false, anchor=null, savedScroll=0, appliedRange=null, appliedFilters={}, totalMatches=0, totalEvents=0, linked=analysisOnly?{analysis:"true"}:{};
     const rows=new Map(), groups=new Map(), horizon=run.horizon, format=t=>seconds(t,horizon);
     const controls=node("div",undefined,"activity-controls"), actor=select("All participants"), category=select("All categories"), space=select("All spaces");
     const routine=node("input"), from=node("input"), to=node("input"), jump=node("input");
     routine.type="checkbox";from.value="0";to.value=timeValue(horizon);jump.value="0";
     for(const input of [from,to,jump]) input.inputMode="decimal";
     for(const a of run.config_json?.actors||[]) actor.append(new Option(a.actor_id,a.actor_id));
-    const status=node("p","Loading recorded activity…","muted"), feed=node("ol",undefined,"activity-feed"), panel=node("aside",undefined,"activity-panel");
+    const status=node("p","Loading recorded activity…","muted"), feed=node(analysisOnly?"div":"ol",undefined,"activity-feed"), panel=node("aside",undefined,"activity-panel");
     const overview=node("div",undefined,"activity-overview");overview.setAttribute("aria-label","Loaded activity overview");
     overview.hidden=true;
     panel.setAttribute("aria-label","Interaction detail");panel.hidden=true;
     const layout=node("div",undefined,"activity-layout"), column=node("div"), more=button("Next activity page",()=>load(true));
     column.append(feed,more,button("First activity page",()=>load(false)));layout.append(column,panel);
-    controls.append(field("Participant activity",actor),field("Event category",category),field("Information space",space),field("Show routine events",routine),
+    controls.append(field("Participant activity",actor),field("Event category",category),field("Timeline information space",space),field("Timeline routine events",routine),
       field("From · seconds",from),field("Through · seconds",to),button("Apply time range",()=>load(false)),field("Jump to · seconds",jump),button("Jump to time",async()=>{from.value=jump.value;await load(false);}));
-    root.replaceChildren(node("h3","Run timeline"),node("p","Read from top to bottom. Select an interaction to inspect its recorded actions and evidence. Participant filters show involvement, not everything that participant knew.","muted"),controls,status,overview,layout);
+    root.replaceChildren(node("h3",analysisOnly?"Recorded outcomes over time":"Run timeline"),node("p","Read from top to bottom. Select an interaction to inspect its recorded actions and evidence. Participant filters show involvement, not everything that participant knew.","muted"),controls,status,overview,layout);
+    if(initialSelection)controls.hidden=true;
     function addOption(control,value){if(value&&![...control.options].some(o=>o.value===value))control.append(new Option(value,value));}
     function draw(){
       let shown=0;
@@ -59,6 +60,12 @@
         summary.onclick=()=>choose(primary,summary).catch(failure);
         const band=Number(BigInt(primary.sim_time_us)*20n/(BigInt(horizon)||1n));
         if(!bands.has(band))bands.set(band,{first:summary,time:primary.sim_time_us,count:0});bands.get(band).count++;
+      }
+      if(analysisOnly){
+        const table=node("table"),head=node("tr"),fields=[...new Set([...rows.values()].flatMap(e=>Object.keys(e.presentation?.fields||{})))];
+        for(const title of ["Time","Recorded outcome",...fields])head.append(node("th",title));table.append(head);
+        for(const e of rows.values()){const row=node("tr"),cell=node("td");cell.append(button(e.presentation?.title||e.type,()=>choose(e)));row.append(node("td",format(e.sim_time_us)),cell,...fields.map(k=>node("td",e.presentation?.fields?.[k]??"—")));table.append(row);}
+        feed.replaceChildren(table);feed.classList.add("table-wrap");
       }
       for(const band of bands.values())overview.append(button(`${format(band.time)} · ${band.count}`,()=>{band.first.scrollIntoView({block:"center"});band.first.focus({preventScroll:true});}));
       status.textContent=`${appliedRange?`Range ${format(appliedRange[0])}–${format(appliedRange[1])}. `:""}${totalMatches} matching events out of ${totalEvents} · ${shown} interactions shown · ${rows.size} matches loaded${cursor?" · more matches available":" · all matches loaded"}. Filters search the entire selected range.`;
@@ -190,11 +197,12 @@
       target.append(links,content,window.quorum.evidenceDetails("Full recorded world snapshot",row.state));
     }
     actor.onchange=category.onchange=space.onchange=routine.onchange=()=>load(false).catch(failure);
-    if(initialSelection){from.value=timeValue(initialSelection.start_us);to.value=timeValue(initialSelection.end_us);addOption(actor,initialSelection.participant);actor.value=initialSelection.participant;linked={cohort:initialSelection.cohort,group_by:initialSelection.group_by,symbol:initialSelection.symbol};}
+    if(initialSelection){category.value="";addOption(category,initialSelection.category);category.value=initialSelection.category||"";addOption(space,initialSelection.space);space.value=initialSelection.space||"";routine.checked=initialSelection.routine!==false;from.value=timeValue(initialSelection.start_us);to.value=timeValue(initialSelection.end_us);addOption(actor,initialSelection.participant);actor.value=initialSelection.participant;linked={analysis:analysisOnly?"true":undefined,cohort:initialSelection.cohort,group_by:initialSelection.group_by,symbol:initialSelection.symbol};}
     await load(false);
     async function filter(selection){
+      addOption(category,selection.category);category.value=selection.category||"";addOption(space,selection.space);space.value=selection.space||"";routine.checked=selection.routine!==false;
       from.value=timeValue(selection.start_us);to.value=timeValue(selection.end_us);addOption(actor,selection.participant);actor.value=selection.participant;
-      linked={cohort:selection.cohort,group_by:selection.group_by,symbol:selection.symbol};
+      linked={analysis:analysisOnly?"true":undefined,cohort:selection.cohort,group_by:selection.group_by,symbol:selection.symbol};
       const desired={...linked,participant:actor.value,category:category.value,space:space.value,routine:String(routine.checked)};
       if(loaded&&!busy&&appliedRange?.map(String).join(":")===[selection.start_us,selection.end_us].join(":")&&JSON.stringify(desired)===JSON.stringify(appliedFilters))return;
       await load(false);

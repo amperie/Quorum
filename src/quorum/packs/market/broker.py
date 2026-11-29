@@ -11,6 +11,7 @@ from quorum.packs.market.types import (
     MarketState,
     Order,
     OrderOutcome,
+    PrivateValueSetup,
     Replace,
     Submit,
 )
@@ -49,6 +50,18 @@ def check_order(state: MarketState, order: Order) -> None:
         raise ValueError("invalid_price")
     if order.side not in {"buy", "sell"}:
         raise ValueError("invalid_side")
+    if isinstance(state.setup, PrivateValueSetup):
+        schedule = next((v for v in state.setup.private_values if
+            (v.account_id, v.symbol, v.side) == (order.account_id, order.symbol, order.side)), None)
+        if schedule is None:
+            raise ValueError("no_private_value_schedule_for_side")
+        filled = sum(t.quantity for t in state.trades if t.symbol == order.symbol and
+                     (t.buyer if order.side == "buy" else t.seller) == order.account_id)
+        reserved = sum(o.remaining for o in state.orders if o.order_id != order.order_id and
+                       (o.account_id, o.symbol, o.side) == (order.account_id, order.symbol, order.side)
+                       and o.status in {"open", "dormant", "pending"})
+        if filled + reserved + order.remaining > len(schedule.values_minor) * instrument.lot_size:
+            raise ValueError("private_value_capacity_exceeded")
     if (order.order_type not in {"limit", "market", "stop_limit", "stop_market"} or order.time_in_force not in {"GTC", "DAY", "IOC", "FOK"}
             or order.order_type == "market" and order.time_in_force != "IOC"):
         raise ValueError("unsupported_order_type")

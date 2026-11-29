@@ -15,6 +15,23 @@
           "title": "Policy",
           "type": "string"
         },
+        "display_name": {
+          "default": "",
+          "title": "Display Name",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "metadata": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Metadata",
+          "type": "object"
+        },
         "latency_us": {
           "anyOf": [
             {
@@ -142,6 +159,13 @@
     "ModelBudget": {
       "additionalProperties": false,
       "properties": {
+        "max_concurrency": {
+          "default": 1,
+          "maximum": 32,
+          "minimum": 1,
+          "title": "Max Concurrency",
+          "type": "integer"
+        },
         "max_calls": {
           "default": 0,
           "minimum": 0,

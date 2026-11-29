@@ -4,34 +4,67 @@
   const button=(text,fn)=>{const b=node("button",text);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(failure);return b;};
   const field=(text,input)=>{const label=node("label",text);input.setAttribute("aria-label",text);label.append(input);return label;};
   const select=(label)=>{const s=node("select");s.append(new Option(label,""));return s;};
-  window.mountOverview = async (root,run,view,epoch,onSelection,onEvent) => {
+  window.mountOverview = async (root,run,view,epoch,onSelection,onEvent,filterRoot=root) => {
     const current=()=>state.detailEpoch===epoch&&state.view===view;
-    let generation=0,data=null,page=0;
+    let generation=0,data=null,page=0,applied=null,sortKey="id",sortDirection=1;
+    const history=[];
+    let category="";
     const saved=state.page?.overview?.run===run.id?state.page.overview:{};
-    const from=node("input"),to=node("input"),group=select("Group by policy"),cohort=select("All cohorts"),agent=select("All agents"),symbol=select("All symbols"),search=node("input");
+    const from=node("input"),to=node("input"),group=select("Group by policy"),cohort=select("All cohorts"),agent=select("All agents"),symbol=select("All subjects"),space=select("All spaces"),routine=node("input"),search=node("input");
     group.append(new Option("Group by information access","information"));group.value=saved.group_by||"";
-    from.value=timeValue(saved.start_us||0);to.value=timeValue(saved.end_us||run.horizon);search.type="search";search.placeholder="Search agent IDs";
-    const controls=node("div",undefined,"activity-controls"),status=node("p","Loading overview…","muted"),histogram=node("div",undefined,"overview-bins"),groups=node("div",undefined,"run-outcomes"),agents=node("div"),signals=node("details"),note=node("p",undefined,"muted");
+    category=saved.category||"";routine.type="checkbox";routine.checked=saved.routine!==false;
+    from.value=timeValue(saved.start_us||0);to.value=timeValue(saved.end_us||run.horizon);search.type="search";search.placeholder="Search names, IDs, descriptions or metadata";
+    const bubbles=node("div",undefined,"category-bubbles");
+    const scope=node("strong", "Full run", "range-scope"), controls=node("div",undefined,"activity-controls"),status=node("p","Loading overview…","muted"),histogram=node("div",undefined,"overview-bins"),groups=node("div",undefined,"run-outcomes"),agents=node("div"),signals=node("details"),note=node("p",undefined,"muted");
     histogram.setAttribute("aria-label","Aggregated event timeline");
-    controls.append(field("Overview from · seconds",from),field("Overview through · seconds",to),field("Group agents",group),field("Agent cohort",cohort),field("Selected agent",agent),field("Trading symbol",symbol),button("Apply overview range",()=>load()),button("Full run",()=>{from.value="0";to.value=timeValue(run.horizon);return load();}));
-    root.replaceChildren(node("h3","Explore this run"),controls,status,histogram,groups,field("Search agents",search),agents,signals,note);
+    controls.append(field("Overview from · seconds",from),field("Overview through · seconds",to),button("Apply overview range",()=>load()),button("Full run",()=>{from.value="0";to.value=timeValue(run.horizon);return load();}));
+    const filters=node("div",undefined,"activity-controls");filters.append(field("Group agents",group),field("Agent cohort",cohort),field("Selected agent",agent),field("Subject",symbol),field("Information space",space),field("Show routine events",routine));
+    root.replaceChildren(field("Search agents",search),agents,signals,note);
+    filterRoot.replaceChildren(node("h3","Explore this run"),scope,controls,filters,status,bubbles,histogram);
+    root.prepend(groups);
+    if(filterRoot===root)root.append(field("Search agents",search),agents,signals,note);
+    controls.append(button("Zoom out",()=>{if(!applied)return;const low=BigInt(applied.start_us),high=BigInt(applied.end_us),width=high-low+2n,horizon=BigInt(run.horizon);from.value=timeValue(low>horizon?0n:low>width/2n?low-width/2n:0n);to.value=timeValue(high+width/2n<horizon?high+width/2n:horizon);return load();}),button("Previous range",()=>{const previous=history.pop();if(!previous)return;from.value=timeValue(previous.start_us);to.value=timeValue(previous.end_us);return load(false);}));
     function populate(control,values,chosen){while(control.options.length>1)control.remove(1);for(const value of new Set([...values,...(chosen?[chosen]:[])]))control.append(new Option(value,value));control.value=chosen;}
+    function inspectAgent(a){
+      const dialog=node("dialog",undefined,"agent-profile"),title=node("h2",a.display_name||a.id),facts=node("dl",undefined,"event-facts");
+      title.id="agent-profile-title";dialog.setAttribute("aria-labelledby",title.id);
+      for(const [key,value] of [["Agent ID",a.id],["Policy",a.policy||"Not recorded"],...Object.entries(a.metadata||{})])facts.append(node("dt",key),node("dd",value));
+      dialog.append(button("Close agent details",()=>dialog.close()),title,node("p",a.description||"No description recorded for this agent."),facts,
+        node("p","Author-supplied context from this recorded run. Descriptions do not establish what an agent actually observed or did.","muted"));
+      const config=(run.config_json?.actors||[]).find(config=>config.actor_id===a.id);
+      if(config)dialog.append(window.quorum.evidenceDetails("Recorded agent configuration",config));
+      else dialog.append(node("p","No agent configuration was recorded for this participant."));
+      dialog.append(button("Filter activity to this agent",()=>{dialog.close();agent.value=a.id;return load();}));
+      dialog.onclose=()=>dialog.remove();root.append(dialog);dialog.showModal();
+    }
     function drawAgents(){
-      const filtered=data.agents.filter(a=>(!cohort.value||a.cohort===cohort.value)&&a.id.toLowerCase().includes(search.value.toLowerCase()));
+      const filtered=data.agents.filter(a=>(!agent.value||a.id===agent.value)&&(!cohort.value||a.cohort===cohort.value)&&[a.id,a.display_name,a.description,a.policy,...Object.entries(a.metadata||{}).flat()].join(" ").toLowerCase().includes(search.value.toLowerCase()));
+      const value=a=>sortKey.startsWith("category:")?a.categories[sortKey.slice(9)]||0:a[sortKey]??0;
+      filtered.sort((a,b)=>sortDirection*(["id","cohort","description"].includes(sortKey)?String(value(a)).localeCompare(String(value(b))):Number(value(a))-Number(value(b))));
       page=Math.min(page,Math.max(0,Math.ceil(filtered.length/20)-1));
-      const table=node("table"),head=node("tr");for(const title of ["Agent","Cohort","Event involvements","Trades","Decisions"])head.append(node("th",title));const header=node("thead");header.append(head);table.append(header);
-      for(const a of filtered.slice(page*20,page*20+20)){const row=node("tr"),cell=node("td");cell.append(button(a.id,()=>{agent.value=a.id;return load();}));row.append(cell,node("td",a.cohort),node("td",a.events),node("td",a.categories.Trade||0),node("td",a.categories.Decision||0));table.append(row);}
+      const table=node("table"),head=node("tr"),categories=Object.keys(data.categories).sort();
+      for(const [key,title] of [["id","Agent"],["description","Description"],["cohort","Cohort"],["events","Event involvements"],["first_event_us","First activity"],["last_event_us","Last activity"],...categories.map(c=>["category:"+c,c])]){
+        const th=node("th");th.setAttribute("aria-sort",sortKey===key?(sortDirection===1?"ascending":"descending"):"none");th.append(button(title,()=>{sortDirection=sortKey===key?-sortDirection:1;sortKey=key;drawAgents();}));head.append(th);
+      }const header=node("thead");header.append(head);table.append(header);
+      for(const a of filtered.slice(page*20,page*20+20)){const row=node("tr"),cell=node("td");cell.append(node("strong",a.display_name||a.id),button(a.id,()=>{agent.value=a.id;return load();}),button("Details",()=>inspectAgent(a)));cell.lastChild.setAttribute("aria-label",`Details for ${a.id}`);row.append(cell,node("td",a.description||"No description recorded","agent-description"),node("td",a.cohort),node("td",a.events),node("td",a.first_event_us==null?"None":seconds(a.first_event_us,run.horizon)),node("td",a.last_event_us==null?"None":seconds(a.last_event_us,run.horizon)),...categories.map(c=>node("td",a.categories[c]||0)));table.append(row);}
       agents.replaceChildren(node("p",`${filtered.length} agents · page ${page+1} · up to 20 shown`),table,button("Previous agents",()=>{page=Math.max(0,page-1);drawAgents();}),button("Next agents",()=>{page++;drawAgents();}));
       agents.className="table-wrap";
     }
-    async function load(){
-      const request=++generation,start=timeMicros(from.value),end=timeMicros(to.value);if(end<start)throw new Error("Overview end must follow start.");
-      const chosen={participant:agent.value||(!data?saved.participant:"")||"",cohort:cohort.value||(!data?saved.cohort:"")||"",symbol:symbol.value||(!data?saved.symbol:"")||""};
+    async function load(remember=true){
+      const start=timeMicros(from.value),end=timeMicros(to.value);if(end<start)throw new Error("Overview end must follow start.");
+      const request=++generation;
+      const chosen={participant:agent.value||(!data?saved.participant:"")||"",cohort:cohort.value||(!data?saved.cohort:"")||"",symbol:symbol.value||(!data?saved.symbol:"")||"",category,space:space.value||(!data?saved.space:"")||"",routine:routine.checked};
+      filterRoot.dispatchEvent(new CustomEvent("quorum:filtering",{detail:true}));
+      try{
       status.textContent="Summarizing recorded evidence…";
       const response=await post("/run-overview",{run_id:run.id,view,start_us:String(start),end_us:String(end),bins:40,group_by:group.value||"policy",...chosen});
-      if(!current()||request!==generation)return;data=response.data;
-      populate(agent,data.agents.map(a=>a.id),chosen.participant);populate(cohort,data.cohorts.map(c=>c.name),chosen.cohort);populate(symbol,data.symbols,chosen.symbol);
-      status.textContent=`${data.total} events · ${seconds(start,run.horizon)}–${seconds(end,run.horizon)} · ${data.attention_count} attention records. Select a band to zoom; charts and activity follow the range.`;
+      if(!current()||request!==generation)return;data=response.data;root.dataset.analysisLabel=data.presentation?.analysis_label||"Outcomes";
+      populate(agent,data.agents.map(a=>a.id),chosen.participant);populate(cohort,data.cohorts.map(c=>c.name),chosen.cohort);populate(symbol,data.symbols,chosen.symbol);populate(space,data.spaces,chosen.space);
+      bubbles.replaceChildren();for(const [name,count] of [["",Object.values(data.category_counts).reduce((a,b)=>a+b,0)],...Object.entries(data.category_counts)]){const b=button(`${name||"All events"} · ${count}`,()=>{category=name;return load();});b.setAttribute("aria-pressed",String(category===name));bubbles.append(b);}
+      scope.textContent=start===0n&&end===BigInt(run.horizon)?`Full run · 0–${timeValue(run.horizon)} seconds`:`Selected window · ${timeValue(start)}–${timeValue(end)} seconds · full run ends at ${timeValue(run.horizon)} seconds`;
+      symbol.parentElement.firstChild.textContent=data.presentation?.dimension_label||"Subject";
+      symbol.setAttribute("aria-label",data.presentation?.dimension_label||"Subject");
+      status.textContent=`${data.total} events · ${seconds(start,run.horizon)}–${seconds(end,run.horizon)} · ${data.attention_count} attention records. Select a band to zoom; charts and activity follow the range. Event filters apply to overview, timeline and outcomes; summary outcomes and technical files retain their recorded scope.`;
       histogram.replaceChildren();const max=Math.max(1,...data.bins.map(b=>b.count));
       for(const band of data.bins){const title=`${seconds(band.start_us,run.horizon)} to ${seconds(band.end_us,run.horizon)}: ${band.count} events, ${band.attention} attention records`,b=button("",()=>{from.value=timeValue(band.start_us);to.value=timeValue(band.end_us);return load();}),bar=node("progress");bar.max=max;bar.value=band.count;b.setAttribute("aria-label",title);b.title=title;b.append(bar,node("small",band.count),node("span",band.attention?"!":""));histogram.append(b);}
       groups.replaceChildren();for(const c of data.cohorts)groups.append(button(`${c.name} · ${c.agents} agents · ${c.events} involvements · range ${c.min_events}–${c.max_events}`,()=>{cohort.value=c.name;agent.value="";return load();}));
@@ -39,13 +72,16 @@
       for(const signal of data.signals)signals.append(button(`${seconds(signal.sim_time_us,run.horizon)} · ${signal.label}`,async()=>{if(signal.id){const e=(await api(`/runs/${signal.source_run_id}/events/${signal.id}?${query({view})}`)).data;if(current())await onEvent(e);}else{from.value=timeValue(signal.sim_time_us);await load();}}));
       if(!data.signals.length)signals.append(node("p","No records match the declared attention rules in this selection."));note.textContent=data.note;
       const selection={start_us:String(start),end_us:String(end),group_by:group.value||"policy",...chosen};
+      if(remember&&applied&&(applied.start_us!==selection.start_us||applied.end_us!==selection.end_us))history.push(applied);
+      applied=selection;
       window.quorum.savePage({overview:{run:run.id,...selection}});
       await onSelection(selection);
+      }finally{if(current()&&request===generation)filterRoot.dispatchEvent(new CustomEvent("quorum:filtering",{detail:false}));}
     }
     search.oninput=()=>{page=0;if(data)drawAgents();};
-    group.onchange=()=>{cohort.value="";load().catch(failure);};cohort.onchange=()=>{agent.value="";load().catch(failure);};agent.onchange=symbol.onchange=()=>load().catch(failure);
+    group.onchange=()=>{cohort.value="";load().catch(failure);};cohort.onchange=()=>{agent.value="";load().catch(failure);};agent.onchange=symbol.onchange=space.onchange=routine.onchange=()=>load().catch(failure);
     await load();
-    return {jump:async time=>{const start=BigInt(time),interval=BigInt(run.config_json?.engine?.decision_interval_us||1000000);from.value=timeValue(start);to.value=timeValue(start+interval-1n);await load();}};
+    return {jump:async time=>{const start=BigInt(time),interval=BigInt(run.config_json?.engine?.decision_interval_us||1000000),end=start+interval-1n,horizon=BigInt(run.horizon);from.value=timeValue(start);to.value=timeValue(end<horizon?end:horizon);await load();}};
   };
   window.mountExperimentOverview = async (root,id,current) => {
     root.replaceChildren(node("p","Summarizing arms across recorded seeds…","muted"));

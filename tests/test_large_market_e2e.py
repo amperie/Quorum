@@ -33,6 +33,7 @@ def test_large_market_q_browser_and_replay(tmp_path, monkeypatch, capsys):
         overview = OverviewService(explorer)
         summary = overview.run(OverviewRequest(run_id=result["run_id"], view=view))["data"]
         assert len(summary["agents"]) == 10
+        assert all(a["display_name"] and a["description"] and a["metadata"].get("purpose") for a in summary["agents"])
         assert summary["symbols"] == ["ACME", "BETA", "GAMMA"]
         assert sum(b["count"] for b in summary["bins"]) == summary["total"]
         decisions = list(records(overview.inspector, "events", result["run_id"], view, filters={"type": "core.decided"}))
@@ -77,6 +78,12 @@ def check_browser(explorer, run_id):
             page.get_by_role("button", name="market-scale-10x100", exact=True).click()
             expect(page.get_by_role("heading", name="Explore this run")).to_be_visible(timeout=60000)
             expect(page.locator(".overview-bins button")).to_have_count(40, timeout=60000)
+            page.get_by_role("button", name="Details for trader_1", exact=True).click()
+            profile = page.get_by_role("dialog")
+            expect(profile).to_contain_text("scheduled_partner")
+            expect(profile).to_contain_text("trader_2")
+            profile.get_by_role("button", name="Close agent details").click()
+            page.get_by_role("button", name="Timeline & decisions", exact=True).click()
             page.get_by_label("Trading symbol", exact=True).select_option("BETA")
             page.get_by_label("Selected agent", exact=True).select_option("trader_1")
             expect(page.get_by_label("Participant activity", exact=True)).to_have_value("trader_1", timeout=60000)
@@ -94,10 +101,11 @@ def check_browser(explorer, run_id):
             assert payload["data"]
             for event in payload["data"]:
                 assert 60_000_000 <= int(event["sim_time_us"]) <= 70_000_000
-                assert event["symbol"] == "BETA"
+                assert event["presentation"]["dimension"] == "BETA"
                 assert "trader_1" in set(event["presentation"]["participants"]) | {event.get("actor_id")}
             expect(page.locator(".run-activity > p.muted").last).to_contain_text(f"{payload['page']['total_matches']} matching events")
             expect(page.get_by_label("From · seconds", exact=True)).to_have_value("60", timeout=60000)
+            page.get_by_role("button", name="Charts", exact=True).click()
             expect(page.get_by_label("Chart from · seconds", exact=True)).to_have_value("60")
             assert page.locator(".activity-card").count() <= 50
             Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)

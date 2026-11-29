@@ -7,7 +7,7 @@ from pydantic import Field
 from quorum.core.extensions import load_plugin
 from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import InspectionService, fields
-from quorum.services.presentation import delivery_summary, event_summary
+from quorum.services.presentation import delivery_summary, event_summary, presentation_for
 from quorum.storage.errors import InvalidQuery
 from quorum.storage.models import Model, digest
 from quorum.storage.queries import EvidenceQuery, ReadView
@@ -22,6 +22,9 @@ class OverviewRequest(Model):
     participant: str = ""
     cohort: str = ""
     symbol: str = ""
+    category: str = ""
+    space: str = ""
+    routine: bool = True
     group_by: Literal["policy", "information"] = "policy"
 
 
@@ -55,8 +58,7 @@ def identities(row):
     actors = set(p.get("participants", ()))
     if row.get("actor_id"):
         actors.add(row["actor_id"])
-    payload = fields(fields(row.get("payload_json", {}).get("engine_event")).get("payload"))
-    symbol = row.get("symbol", payload.get("symbol", payload.get("asset_id", "")))
+    symbol = p.get("dimension", "")
     return actors, symbol
 
 
@@ -94,8 +96,6 @@ def interpreted(inspector, run_id, view):
                 if publication:
                     row["presentation"] = delivery_summary(row, publication)
             compact = {k: v for k, v in row.items() if k != "payload_json"}
-            compact["symbol"] = payload.get("symbol", payload.get("asset_id", ""))
-            compact["price"] = payload.get("price")
             if compact["presentation"]:
                 compact["presentation"] = {k: v for k, v in compact["presentation"].items() if k not in {"items", "sections"}}
             if cacheable:
@@ -122,6 +122,7 @@ class OverviewService:
         if end < request.start_us:
             raise InvalidQuery("Invalid overview range")
         config = run["config_json"]
+        _, presentation = presentation_for(i.store.get_experiment(run["experiment_id"]), [run])
         memberships = cohorts(config, request.group_by)
         bins: list[dict[str, Any]] = [{"start_us": request.start_us + (end-request.start_us+1)*b//request.bins,
                  "end_us": request.start_us + (end-request.start_us+1)*(b+1)//request.bins-1,
@@ -129,9 +130,11 @@ class OverviewService:
         counts: Counter[str] = Counter()
         actors: dict[str, Any] = {}
         symbols = set()
+        spaces = set()
+        facets: Counter[str] = Counter()
         signals: list[dict[str, Any]] = []
         total = 0
-        last_prices: dict[str, int] = {}
+        last_values: dict[str, int] = {}
         decision_events = {}
         for row in interpreted(i, request.run_id, request.view):
             source = row["source_run_id"]
@@ -142,37 +145,49 @@ class OverviewService:
                 decision_events[(source, row["sim_time_us"])] = row["id"]
             if symbol:
                 symbols.add(symbol)
+            p = row["presentation"] or {}
+            space = p.get("space") or row.get("space_id") or ""
+            if space:
+                spaces.add(space)
             if (request.participant and request.participant not in participants
                     or request.cohort and not any(memberships.get(a) == request.cohort for a in participants)
-                    or request.symbol and symbol != request.symbol):
+                    or request.symbol and symbol != request.symbol
+                    or request.space and space != request.space
+                    or not request.routine and p.get("routine")):
+                continue
+            category = (row["presentation"] or {}).get("category", "Other")
+            facets[category] += 1
+            if request.category and request.category != category:
                 continue
             total += 1
-            category = (row["presentation"] or {}).get("category", "Other")
             counts[category] += 1
             for actor in participants:
                 entry = actors.setdefault(actor, {"id": actor, "cohort": memberships.get(actor, "Other"), "events": 0, "categories": Counter()})
                 entry["events"] += 1
                 entry["categories"][category] += 1
+                entry["first_event_us"] = min(entry.get("first_event_us", row["sim_time_us"]), row["sim_time_us"])
+                entry["last_event_us"] = max(entry.get("last_event_us", row["sim_time_us"]), row["sim_time_us"])
             band = bins[min(request.bins-1, (row["sim_time_us"]-request.start_us)*request.bins//(end-request.start_us+1))]
             band["count"] += 1
             band["categories"][category] = band["categories"].get(category, 0) + 1
             jump = False
-            if row["type"] == "market.trade" and type(row.get("price")) is int:
-                previous = last_prices.get(symbol)
-                jump = bool(previous and abs(row["price"]-previous)*100 >= previous)
-                last_prices[symbol] = row["price"]
+            value = (row["presentation"] or {}).get("attention_value")
+            if presentation and presentation.attention_change_percent and type(value) is int:
+                previous = last_values.get(symbol)
+                jump = bool(previous and abs(value-previous)*100 >= abs(previous)*presentation.attention_change_percent)
+                last_values[symbol] = value
             if jump or row["type"] in {"rejected", "core.agent_issue", "core.held"}:
                 band["attention"] += 1
                 if len(signals) < 30:
                     signals.append({"id": row["id"], "source_run_id": source, "sim_time_us": row["sim_time_us"],
-                                    "type": row["type"], "label": "Trade price moved at least 1%" if jump else (row["presentation"] or {}).get("title", row["type"])})
+                                    "type": row["type"], "label": presentation.attention_label if jump and presentation else (row["presentation"] or {}).get("title", row["type"])})
         model_failures = 0
         for call in records(i, "models", request.run_id, request.view):
             time = config.get("engine", {}).get("start_time_us", 0) + call["decision_index"] * config.get("engine", {}).get("decision_interval_us", 1)
             if (call["status"] == "success" or not request.start_us <= time <= end
                     or request.participant and call["actor_id"] != request.participant
                     or request.cohort and memberships.get(call["actor_id"]) != request.cohort
-                    or request.symbol):
+                    or request.symbol or request.category or request.space):
                 continue
             model_failures += 1
             if len(signals) < 30:
@@ -180,6 +195,12 @@ class OverviewService:
                                 "sim_time_us": time, "type": "model_failure", "label": f"Model attempt: {call['status']}"})
         for actor, cohort in memberships.items():
             actors.setdefault(actor, {"id": actor, "cohort": cohort, "events": 0, "categories": {}})
+        configured = {a["actor_id"]: a for a in config.get("actors", [])}
+        for actor in actors.values():
+            definition = configured.get(actor["id"], {})
+            actor.update(display_name=definition.get("display_name") or actor["id"],
+                         description=definition.get("description", ""),
+                         metadata=definition.get("metadata", {}), policy=definition.get("policy", ""))
         groups: dict[str, Any] = {}
         for actor in actors.values():
             group = groups.setdefault(actor["cohort"], {"name": actor["cohort"], "agents": 0, "events": 0, "min_events": None, "max_events": 0})
@@ -188,7 +209,9 @@ class OverviewService:
             group["min_events"] = min(group["min_events"] if group["min_events"] is not None else actor["events"], actor["events"])
             group["max_events"] = max(group["max_events"], actor["events"])
         return i.envelope({"bins": [b for b in bins if b["end_us"] >= b["start_us"]], "total": total,
-            "categories": dict(counts), "agents": sorted(actors.values(), key=lambda a: a["id"]),
+            "presentation": presentation.model_dump() if presentation else {},
+            "categories": dict(counts), "category_counts": dict(facets), "spaces": sorted(spaces),
+            "agents": sorted(actors.values(), key=lambda a: a["id"]),
             "cohorts": list(groups.values()), "symbols": sorted(symbols), "signals": signals,
             "attention_count": sum(b["attention"] for b in bins) + model_failures, "model_failures": model_failures,
-            "note": "Counts describe recorded events, not profit or causality. Cohort counts sum agent involvements. Attention: rejections, policy issues, holds, successive selected trade-price moves >=1%, and model failures (all-symbol view only); first 30 shown. Price moves use only the selected window."}, request.view)
+            "note": "Counts describe recorded events, not profit or causality. Cohort counts sum agent involvements. Attention: rejections, policy issues, holds, pack-declared value changes, and model failures (without subject, category or space filters); first 30 shown. Value changes use only the selected window."}, request.view)

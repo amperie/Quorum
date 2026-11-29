@@ -256,14 +256,15 @@ class InspectionService:
 
     def descriptors(self, run_id: str, view: ReadView) -> dict[str, Any]:
         metrics = self.rows("metrics", run_id, view)
-        _, declared = self.pack_series(run_id, view)
+        plugin, declared = self.pack_series(run_id, view)
         series = {m["metric_key"]: {"key": m["metric_key"], "label": m["metric_key"]}
                   for m in metrics if m["series_artifact_id"]}
         for description in declared:
             series.setdefault(description.key, description.model_dump())
         for key, data in self.round_series(run_id, view).items():
             series[key] = {"key": key, **data["definition"]}
-        return self.envelope({"series": list(series.values()), "state_kinds": ["engine_snapshot", "json"],
+        return self.envelope({"featured_series": plugin.presentation().featured_series if plugin and plugin.presentation() else (),
+                              "series": list(series.values()), "state_kinds": ["engine_snapshot", "json"],
                               "restore": False, "restore_reason": "Checkpoint execution restore is not implemented",
                               "renderer": "recorded-json-v1", "series_codec": "quorum.metric-series.v1",
                               "series_codecs": ["quorum.metric-series.v1", "quorum.metric-series.v2"]}, view)

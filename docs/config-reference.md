@@ -25,6 +25,34 @@ profiles and are enabled in the [staged Bedrock validation](e1-bedrock-validatio
 
 Actors have actor_id, required explicit policy, optional latency_us and policy-specific params. Market policies and data timing are documented in market-agents.md. Resolved recordings expand engine, scenario, policy and effective latency defaults and save the actual chosen output path.
 
+Agents also accept optional `display_name`, `description` (strings, default empty),
+and `metadata` (a string-to-string dictionary, default empty). Scenario authors
+can use metadata for role, purpose, team, scheduled partners, or other descriptive
+context. The framework does not interpret these keys or add them to model prompts.
+
+```yaml
+- actor_id: seller_1
+  display_name: Background seller
+  description: Supplies resting orders for the scheduled trading cycles.
+  metadata:
+    role: Liquidity supplier
+    purpose: Exercise repeated matching against the scheduled buyer.
+  policy: scripted
+  params: {}
+```
+
+Metadata is stored inside each run's immutable `config_json.actors` (PostgreSQL
+JSONB or file backend) and both recording manifests, covered by the configuration
+hash. No separate mutable agent catalog or database migration is needed. The
+overview API exposes compact identity metadata; the pinned run API retains the
+complete resolved agent configuration. The UI searches names, IDs, descriptions,
+policies and metadata, and offers a Details dialog with expandable configuration.
+Older runs show their IDs and “No description recorded”; changing a YAML file
+does not rewrite historical evidence. Record a new run to use new descriptions.
+
+The ten-agent, hundred-round `configs/market/market_scale_10x100.yaml` profile
+includes descriptions and purpose/schedule metadata for every participant.
+
 Generated field/type/default references: [run schema](schemas/run.schema.json), [market schema](schemas/market.schema.json), [E1 schema](schemas/e1.schema.json). Apply the selected scenario schema to scenario_params. Cross-field financial/timing invariants are also enforced by Python validators; JSON Schema alone does not replace CLI validation.
 
 OpenRouter uses `provider: openrouter`, `live: true`, `api_key_env: OPENROUTER_API_KEY`
@@ -32,7 +60,7 @@ and explicit `openrouter` hosting/price settings. See [OpenRouter validation](e1
 
 ## Market
 
-MarketConfig (packs/market/config.py) defines schema_version/pack_version, instruments, accounts, calendar, broker, exchange, clearing, data, models, corporate_actions and fundamental_shocks.
+MarketConfig (packs/market/config.py) defines schema_version/pack_version, instruments, accounts, calendar, broker, exchange, clearing, data, models, corporate_actions, fundamental_shocks, optional private_values and information_space_feeds.
 
 - Instruments: stable symbol/asset ID, currency, tick/lot, reference price, optional hidden initial fundamental, issued shares.
 - Accounts: settled cash, per-asset settled quantities, margin/lending opt-in. Initial positions must reconcile issued shares.
@@ -146,3 +174,5 @@ framework recording/replay services; emit progress through `console_progress`
 and `stage`; honor `live` only as a display option; return an integer exit code.
 Do not silently default to another pack or a paid workflow on invalid input.
 A missing hook raises unsupported capability instead of guessing study semantics.
+
+Market scripted orders support `price_randomization: {enabled: true, range_minor: 5}`. The range is absolute minor units, not percent. See [private values, information-space feed bindings and allocative efficiency](market-allocative-efficiency.md) for the complete benchmark contract and example.

@@ -5,6 +5,7 @@ from typing import Literal
 from quorum.core.contracts import CommandEnvelope, DomainEvent, Phase, Record
 from quorum.core.delivery import DeliveryEnvelope
 from quorum.core.randomness import stream
+from quorum.core.spaces import SpaceWrite
 from quorum.packs.market.controls import status
 from quorum.packs.market.types import (
     DepthLevel,
@@ -13,10 +14,13 @@ from quorum.packs.market.types import (
     OwnVolume,
     PrivateRevision,
     PrivateSnapshot,
+    PrivateValues,
+    PrivateValueSetup,
     PublicAsset,
     PublicSnapshot,
     PublicTrade,
     Sample,
+    SpaceMarketSetup,
     ValueSignal,
 )
 
@@ -65,12 +69,23 @@ def publish(previous: MarketState, state: MarketState, command: CommandEnvelope,
         return state, ()
     events = []
     def emit(payload: Record, recipients: tuple[str, ...], channel: Literal["public", "private"], latency: int, key: str) -> None:
+        if isinstance(state.setup, SpaceMarketSetup):
+            source = state.setup.public_source if channel == "public" else dict(state.setup.private_sources)[recipients[0]]
+            events.append(DomainEvent(kind="core.space_write", payload=SpaceWrite(
+                space_id=source, kind="market." + key, payload=payload)))
+            return
         available = max(command.due_time_us + latency, command.due_time_us + (1 if command.phase > Phase.DELIVERY else 0))
         events.append(DomainEvent(kind="core.publish", payload=DeliveryEnvelope(
             message_id=command.command_id + ":feed:" + key + ":" + (recipients[0] if channel == "private" else "all"),
             sender_id="exchange", recipient_ids=recipients, channel=channel, available_at=available,
             payload=payload, stream_key=key)))
     force = command.kind == "market.feed"
+    if force and isinstance(state.setup, PrivateValueSetup):
+        for actor in state.setup.actor_ids:
+            schedules = tuple(v for v in state.setup.private_values if v.account_id == actor)
+            if schedules:
+                emit(PrivateValues(schedules=schedules), (actor,), "private",
+                     state.setup.data.private_latency_us, "private_values")
     public = public_snapshot(state, 0)
     if force or public != public_snapshot(previous, 0):
         emit(replace(public, time_us=command.due_time_us), state.setup.actor_ids, "public",

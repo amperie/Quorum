@@ -75,3 +75,31 @@ def test_overview_scan_budget_and_http_auth(recorded):
     overview.inspector.limits["max_scan_records"] = 1
     with pytest.raises(InvalidQuery, match="scan budget"):
         overview.run(OverviewRequest(run_id=run, view=view))
+
+
+def test_shared_categories_and_pack_selected_outcomes(recorded):
+    timeline, run, view = recorded
+    summary = OverviewService(timeline.explorer).run(OverviewRequest(run_id=run, view=view, category="Trade"))["data"]
+    assert summary["categories"] == {"Trade": 2}
+    assert sum(summary["category_counts"].values()) > summary["total"]
+    assert summary["presentation"]["analysis_label"] == "Executed trades"
+    events = timeline.activity(EvidenceQuery(kind="events", run_id=run, view=view, filters={"analysis": "true"}))["data"]
+    assert len(events) == 2
+    assert all(e["presentation"]["analysis"] for e in events)
+    assert all(a["first_event_us"] <= a["last_event_us"] for a in summary["agents"] if a["events"])
+
+
+def test_outcome_selection_uses_pack_metadata_not_event_names(recorded, monkeypatch):
+    from quorum.core.presentation import EventSummary
+    from quorum.packs.market.plugin import MarketPlugin
+
+    timeline, run, view = recorded
+    monkeypatch.setattr(MarketPlugin, "event_summary", lambda self, kind, payload, config:
+                        EventSummary(title="Custom observation", category="Reading", dimension="Sensor", analysis=True))
+    result = OverviewService(timeline.explorer).run(OverviewRequest(run_id=run, view=view, symbol="Sensor"))["data"]
+    assert result["total"] > 0
+    assert result["symbols"] == ["Sensor"]
+    events = timeline.activity(EvidenceQuery(kind="events", run_id=run, view=view,
+                                           filters={"analysis": "true", "category": "Reading", "routine": "true"}))["data"]
+    assert events
+    assert any(e["type"] != "market.trade" for e in events)

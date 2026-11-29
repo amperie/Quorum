@@ -28,7 +28,7 @@ class TimelineService:
 
     def activity(self, query: EvidenceQuery) -> dict[str, Any]:
         """Filter interpreted evidence before pagination, never just the loaded page."""
-        if set(query.filters) - {"participant", "category", "space", "routine", "cohort", "group_by", "symbol"}:
+        if set(query.filters) - {"participant", "category", "space", "routine", "cohort", "group_by", "symbol", "analysis"}:
             raise InvalidQuery("Unknown activity filter")
         if query.limit > self.inspector.limits["max_page_size"]:
             raise InvalidQuery("Activity page exceeds configured limit")
@@ -65,6 +65,7 @@ class TimelineService:
                 facets["space"].add(space)
             f = query.filters
             if (f.get("participant") and f["participant"] not in actors or f.get("category") and f["category"] != category
+                    or f.get("analysis") == "true" and not p.get("analysis")
                     or f.get("space") and f["space"] != space or f.get("routine") != "true" and p.get("routine")
                     or f.get("symbol") and f["symbol"] != symbol
                     or f.get("cohort") and not any(memberships.get(a) == f["cohort"] for a in actors)):

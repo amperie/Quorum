@@ -9,11 +9,16 @@
     $("run-identity").textContent = "";
     $("run-description").textContent = "Inspect recorded outcomes, then explore the events and evidence behind them.";
     const panes = [$("run-overview"), $("inspection-mount"), $("run-technical")], pending = new Map();
+    document.querySelectorAll(".shared-filters,.extra-run-pane").forEach(el=>el.remove());
+    const chartPane=node("section"),decisionPane=node("section"),filterRoot=node("section",undefined,"shared-filters");
+    chartPane.className=decisionPane.className="extra-run-pane";panes.push(chartPane,decisionPane);panes[0].parentElement.append(chartPane,decisionPane);
+    $("run-tabs").before(filterRoot);
+    let selection=null,decisions=null;
     let metrics = null;
-    let tabSelection=0;
     const activityRoot=node("section",undefined,"run-activity"), chartRoot=node("section",undefined,"run-charts"), overviewRoot=node("section",undefined,"scale-overview"), advancedRoot=node("div");
+    filterRoot.addEventListener("quorum:filtering",event=>{for(const root of [activityRoot,decisionPane,chartRoot,overviewRoot]){root.inert=event.detail;root.setAttribute("aria-busy",String(event.detail));}});
     let overview=null,overviewLoading=null;
-    const loadOverview=()=>overviewLoading ||= window.mountOverview(overviewRoot,run,view,epoch,async selection=>{await loadActivity(selection);if(!current())return;await activity.filter(selection);chartRoot.dispatchEvent(new CustomEvent("quorum:range",{detail:selection}));},async event=>{await loadActivity();if(current())await activity.choose(event);}).then(result=>overview=result).catch(error=>{overviewLoading=null;throw error;});
+    const loadOverview=()=>overviewLoading ||= window.mountOverview(overviewRoot,run,view,epoch,async chosen=>{selection=chosen;const outcomeTab=$("run-tabs").children[4];if(outcomeTab)outcomeTab.textContent=overviewRoot.dataset.analysisLabel||"Outcomes";await loadActivity(chosen);if(!current()||selection!==chosen)return;await activity.filter(chosen);if(!current()||selection!==chosen)return;if(decisions)await decisions.filter(chosen);if(!current()||selection!==chosen)return;chartRoot.dispatchEvent(new CustomEvent("quorum:range",{detail:chosen}));},async event=>{await show(1);if(current())await activity.choose(event);},filterRoot).then(result=>overview=result).catch(error=>{overviewLoading=null;throw error;});
     let chartsLoading=null;
     let activity=null, activityLoading=null;
     const loadActivity=(selection=null)=>activityLoading ||= window.mountActivity(activityRoot,run,view,epoch,selection).then(result=>activity=result).catch(error=>{activityLoading=null;throw error;});
@@ -50,15 +55,15 @@
       if (!outcomes.children.length) root.append(node("p", "No interpreted outcomes are declared for this scenario/version. Recorded data remain available under Technical evidence.", "muted"));
       const stateChanges=node("details",undefined,"state-changes"),stateBody=node("div");stateChanges.append(node("summary","Account and world-state changes"),stateBody);let stateLoading=null;
       stateChanges.ontoggle=()=>{if(stateChanges.open&&!stateLoading)stateLoading=window.mountStateChanges(stateBody,run,view,epoch).catch(error=>{stateLoading=null;failure(error);});};
-      root.append(overviewRoot,stateChanges,chartRoot,activityRoot);
-      await loadCharts();await loadOverview();
+      root.append(overviewRoot,stateChanges);
+      await loadOverview();
     }, async () => {
       const response = await explain(); if (!current()) return;
       const advanced=node("details");advanced.append(node("summary","Advanced timeline inspection"),advancedRoot);
-      panes[1].replaceChildren(overviewRoot,chartRoot,activityRoot,advanced);
+      panes[1].replaceChildren(activityRoot,advanced);
       let loading=null;
       advanced.ontoggle=()=>{if(advanced.open&&!loading)loading=window.mountInspection(run,view,epoch,false,response.data.presentation?.event_labels||{},advancedRoot).catch(error=>{loading=null;failure(error);});};
-      await loadCharts();await loadOverview();
+      await loadOverview();
     }, async () => {
       $("run-provenance").replaceChildren(node("p", "Loading technical evidence…", "muted"));
       const [results, artifacts, lineage] = await Promise.all([readMetrics(), api(`/runs/${run.id}/artifacts?${query({view,limit:Math.min(20,limit())})}`), api(`/runs/${run.id}/lineage?${query({view})}`)]);
@@ -70,12 +75,11 @@
       $("metrics").replaceChildren(); $("artifacts").replaceChildren(); $("lineage").replaceChildren();
       await renderMetrics(results.data, epoch); if (!current()) return;
       renderArtifacts(artifacts.data); renderLineage(lineage); updateMore();
-    }];
+    }, async()=>{chartPane.replaceChildren(node("p","Charts follow the shared time window and each series retains its declared scope. Event filters do not recompute these measurements; choose a pack-provided participant series for participant-level analysis.","muted"),chartRoot);await loadCharts();if(selection)chartRoot.dispatchEvent(new CustomEvent("quorum:range",{detail:selection}));}, async()=>{await loadOverview();decisions=await window.mountActivity(decisionPane,run,view,epoch,selection,true);if(current())await decisions.filter(selection);}];
     function loadCharts(){return chartsLoading ||= window.mountRunCharts(chartRoot,run,view,epoch,async time=>{if(overview)await overview.jump(time);else {await loadActivity();await activity.jump(time);}}).catch(error=>{chartsLoading=null;throw error;});}
     async function show(index) {
       if (!current()) return;
       window.quorum.savePage({tab:index});
-      const selection=++tabSelection;
       panes.forEach((p,i) => p.hidden = i !== index);
       [...$("run-tabs").children].forEach((b,i) => {b.classList.toggle("active", i === index); b.setAttribute("aria-pressed", String(i === index));});
       if (!pending.has(index)) pending.set(index, loaders[index]().catch(error => {
@@ -86,19 +90,20 @@
         }
       }));
       await pending.get(index);
-      if(current()&&selection===tabSelection&&index===0)panes[0].append(overviewRoot,chartRoot,activityRoot);
-      if(current()&&selection===tabSelection&&index===1)panes[1].prepend(overviewRoot,chartRoot,activityRoot);
+
     }
-    for (const [i,title] of ["Overview", "Timeline & decisions", "Technical evidence"].entries()) {
+    for (const [i,title] of ["Overview", "Timeline & decisions", "Technical evidence", "Charts", "Outcomes"].entries()) {
       const b = node("button", title); b.type="button";b.onclick=()=>show(i);$("run-tabs").append(b);
     }
-    const initialTab=selectedEvent?1:[0,1,2].includes(state.page?.tab)?state.page.tab:0;
+    const initialTab=selectedEvent?1:[0,1,2,3,4].includes(state.page?.tab)?state.page.tab:0;
     if(!selectedEvent&&state.page?.event&&initialTab!==2){
       const saved=state.page.event;
       try{selectedEvent=(await api(`/runs/${encodeURIComponent(saved.run)}/events/${encodeURIComponent(saved.id)}?${query({view})}`)).data;}
       catch(error){window.quorum.savePage({event:null});failure(error);}
     }
-    await show(initialTab);
-    if (selectedEvent && current() && activity) await activity.choose(selectedEvent);
+    const initial=show(initialTab);
+    await loadOverview();
+    await initial;
+    if (selectedEvent && current() && activity) await (initialTab===4&&decisions?decisions:activity).choose(selectedEvent);
   };
 })();

@@ -349,7 +349,7 @@ User requested removal of scenario/example logic from the framework, an audit of
 Implementation moves domain construction, configuration resolution, artifacts, experiments/reports and analyses into `ScenarioPlugin` subclasses discovered through installed entry points. Added explicit scheduler/artifact/execution interfaces, custom-scheduler transaction/snapshot support, external-pack replay provenance and portable artifact validation. Removed the generic config's toy-specific policy/path defaults. Added a separate installable counter pack and [complete authoring guide](creating-a-pack.md). Accepted: the full regression/E2E suite passed all 455 cases in 2019.91s (33m39s), including 15 full E1 runs and 15 exact replays. Both E1 profiles exactly match the previous accepted per-run metrics and paired results. Twelve installed-wheel CLI operations, external typing, Ruff, strict production mypy (56 files), links/schema and whitespace checks passed. Two distinct sweeps and a follow-up packaging review are documented, with findings fixed and verified. No unresolved refactor defect remains. No live-provider acceptance is claimed.
 
 
-## Consolidated live-model checkpoint — 2026-11-27
+## Consolidated live-model checkpoint â€” 2026-11-27
 
 Bedrock and OpenRouter work is consolidated on canonical `main`, together with
 SDK client cleanup/login dependencies, fail-closed usage budgets, staged E1
@@ -376,7 +376,7 @@ patch whitespace and secret-pattern checks passed. Credentials and raw runs stay
 Git-ignored. No fresh full regression or completed live pilot is claimed.
 
 
-## File-store performance repair — 2026-11-27
+## File-store performance repair â€” 2026-11-27
 
 Profiled repeated whole-store loading/copying and concurrent-writer lock waits.
 Added byte-validated snapshot reuse, row copy-on-write and bounded journal
@@ -389,7 +389,7 @@ on the repaired source with the same inexpensive model and budget. Full live
 acceptance remains pending until all arms and replays pass.
 
 
-## Sanitized model diagnostics and bounded retries — 2026-11-27
+## Sanitized model diagnostics and bounded retries â€” 2026-11-27
 
 The post-performance live attempt finished with failed validation: clean-control
 exact replay passed, but a provider error after 41 successes blocked remaining
@@ -564,3 +564,22 @@ Two command reviews completed; Ruff and mypy (105 source files) pass. The final
 focused suite passed 100 tests in 44.12s, including actual toy, market, and installed
 external-pack recording/replay. No paid provider or remote-service run is claimed.
 Full scope and documentation review evidence: `documentation-review.md`.
+
+## 2026-11-29: Randomized scripts, private-value efficiency and market space feeds
+
+Added opt-in absolute scripted quote variation (`range_minor`, default 5), seeded
+and tick-aligned. Added fixed marginal private values/costs, finite-capacity broker
+checks, cumulative buyer/seller surplus and the standard realized/potential-gains
+allocative-efficiency ratio. Public/account/value/signal feeds route through
+validated information spaces; true private values are never inferred from quotes
+or noisy fundamental beliefs. Separate record types preserve legacy layouts.
+
+New example: `configs/market/market_allocative_efficiency.yaml`. Full formula,
+assumptions, configuration, per-phase two-sweep record and acceptance evidence:
+[market allocative efficiency](market-allocative-efficiency.md).
+
+Validation: 571 broad regression tests passed, with the one service-dependent
+skip covered in the final service scope. The end-to-end scope completed 39 distinct
+cases after correcting two browser test interactions; the final four-case market
+rerun passed on both backends, plus 13 migration checks. Ruff and mypy (118 source
+files) passed. No paid model calls or existing-run mutations were performed.

@@ -6,6 +6,7 @@ from dataclasses import asdict, fields
 from quorum.core.codec import Codec, canonical_json
 from quorum.core.contracts import EventEnvelope
 from quorum.packs.market.diagnostics import artifacts as diagnostic_artifacts
+from quorum.packs.market.efficiency import measure as efficiency
 from quorum.packs.market.types import MarketState, Order, Trade
 
 
@@ -26,4 +27,17 @@ def artifacts(state: MarketState, events: tuple[EventEnvelope, ...], codec: Code
         "market_metrics.json": result["diagnostics.json"],
         "experiment_metrics.json": canonical_json({"experiment": None, "status": "not_applicable"})+"\n",
     })
+    welfare = efficiency(state)
+    if welfare is not None:
+        result["allocative_efficiency.json"] = canonical_json(welfare) + "\n"
+        output = io.StringIO(newline="")
+        columns = ["trade_id", "time_us", "symbol", "buyer", "seller", "quantity", "price_minor",
+                   "buyer_value_minor", "seller_cost_minor", "buyer_surplus_minor", "seller_surplus_minor",
+                   "realized_surplus_minor", "cumulative_surplus_minor", "allocative_efficiency_percent"]
+        writer = csv.DictWriter(output, fieldnames=columns, lineterminator="\n")
+        writer.writeheader()
+        for trade, point in zip(welfare["trades"], welfare["series"][1:]):
+            writer.writerow({**trade, "cumulative_surplus_minor": point["realized_surplus_minor"],
+                             "allocative_efficiency_percent": point["allocative_efficiency_percent"]})
+        result["allocative_efficiency.csv"] = output.getvalue()
     return result

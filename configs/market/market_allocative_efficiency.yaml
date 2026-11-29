@@ -1,0 +1,854 @@
+# Ten scripted agents (five buyers, five sellers), 100 rounds (0..99).
+# Prices/cash are integer cents; randomized quotes are baseline +/-5 cents.
+# Twenty orders per agent; final rounds allow both efficiency charts to catch up.
+# Private valuations are routed through owner-only information spaces.
+scenario: market
+run_id: randomized-private-values-10x100
+episode_id: market-private-values
+engine:
+  seed: 7
+  end_time_us: 100000000
+  decision_interval_us: 1000000
+  information_spaces:
+    spaces:
+    - space_id: world
+      kind: world
+      system_write: true
+    - space_id: public
+      readers:
+      - buyer_1
+      - buyer_2
+      - buyer_3
+      - buyer_4
+      - buyer_5
+      - seller_1
+      - seller_2
+      - seller_3
+      - seller_4
+      - seller_5
+    - space_id: buyer_1_source
+      kind: world
+      system_write: true
+    - space_id: buyer_1_private
+      kind: private
+      readers:
+      - buyer_1
+    - space_id: buyer_2_source
+      kind: world
+      system_write: true
+    - space_id: buyer_2_private
+      kind: private
+      readers:
+      - buyer_2
+    - space_id: buyer_3_source
+      kind: world
+      system_write: true
+    - space_id: buyer_3_private
+      kind: private
+      readers:
+      - buyer_3
+    - space_id: buyer_4_source
+      kind: world
+      system_write: true
+    - space_id: buyer_4_private
+      kind: private
+      readers:
+      - buyer_4
+    - space_id: buyer_5_source
+      kind: world
+      system_write: true
+    - space_id: buyer_5_private
+      kind: private
+      readers:
+      - buyer_5
+    - space_id: seller_1_source
+      kind: world
+      system_write: true
+    - space_id: seller_1_private
+      kind: private
+      readers:
+      - seller_1
+    - space_id: seller_2_source
+      kind: world
+      system_write: true
+    - space_id: seller_2_private
+      kind: private
+      readers:
+      - seller_2
+    - space_id: seller_3_source
+      kind: world
+      system_write: true
+    - space_id: seller_3_private
+      kind: private
+      readers:
+      - seller_3
+    - space_id: seller_4_source
+      kind: world
+      system_write: true
+    - space_id: seller_4_private
+      kind: private
+      readers:
+      - seller_4
+    - space_id: seller_5_source
+      kind: world
+      system_write: true
+    - space_id: seller_5_private
+      kind: private
+      readers:
+      - seller_5
+    routes:
+    - route_id: public
+      source: world
+      destination: public
+    - route_id: buyer_1
+      source: buyer_1_source
+      destination: buyer_1_private
+    - route_id: buyer_2
+      source: buyer_2_source
+      destination: buyer_2_private
+    - route_id: buyer_3
+      source: buyer_3_source
+      destination: buyer_3_private
+    - route_id: buyer_4
+      source: buyer_4_source
+      destination: buyer_4_private
+    - route_id: buyer_5
+      source: buyer_5_source
+      destination: buyer_5_private
+    - route_id: seller_1
+      source: seller_1_source
+      destination: seller_1_private
+    - route_id: seller_2
+      source: seller_2_source
+      destination: seller_2_private
+    - route_id: seller_3
+      source: seller_3_source
+      destination: seller_3_private
+    - route_id: seller_4
+      source: seller_4_source
+      destination: seller_4_private
+    - route_id: seller_5
+      source: seller_5_source
+      destination: seller_5_private
+  max_events: 1000000
+  model_budget:
+    max_calls: 0
+    max_tokens: 0
+actors:
+- actor_id: buyer_1
+  display_name: Scripted buyer 1
+  description: Submits one-share ACME buy orders every five rounds, from round 1 to 96. Quotes vary by up to five cents around $100. Private marginal
+    values decline with each executed share.
+  metadata:
+    role: Scripted buyer
+    purpose: Measure randomized trading efficiency against finite private marginal values.
+    cohort: buyer
+    instrument: ACME
+    timing: 20 orders; rounds 1 through 96, every 5 rounds.
+    baseline: 10000 cents ($100) per share
+    price_randomization: Uniform valid ticks within +/-5 cents; seeded per agent.
+    capacity: 20 shares
+    valuation_model: Declining marginal value
+    information_access: Public market feed and own buyer_1_private space only.
+    matching_note: Any eligible counterparty; no assigned trading partner.
+    execution: Scripted policy; no model calls.
+  policy: scripted
+  params:
+    price_randomization:
+      enabled: true
+      range_minor: 5
+    orders:
+    - {decision_index: 1, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 6, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 11, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 16, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 21, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 26, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 31, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 36, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 41, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 46, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 51, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 56, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 61, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 66, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 71, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 76, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 81, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 86, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 91, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 96, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+- actor_id: buyer_2
+  display_name: Scripted buyer 2
+  description: Submits one-share ACME buy orders every five rounds, from round 1 to 96. Quotes vary by up to five cents around $100. Private marginal
+    values decline with each executed share.
+  metadata:
+    role: Scripted buyer
+    purpose: Measure randomized trading efficiency against finite private marginal values.
+    cohort: buyer
+    instrument: ACME
+    timing: 20 orders; rounds 1 through 96, every 5 rounds.
+    baseline: 10000 cents ($100) per share
+    price_randomization: Uniform valid ticks within +/-5 cents; seeded per agent.
+    capacity: 20 shares
+    valuation_model: Declining marginal value
+    information_access: Public market feed and own buyer_2_private space only.
+    matching_note: Any eligible counterparty; no assigned trading partner.
+    execution: Scripted policy; no model calls.
+  policy: scripted
+  params:
+    price_randomization:
+      enabled: true
+      range_minor: 5
+    orders:
+    - {decision_index: 1, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 6, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 11, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 16, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 21, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 26, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 31, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 36, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 41, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 46, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 51, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 56, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 61, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 66, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 71, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 76, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 81, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 86, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 91, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 96, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+- actor_id: buyer_3
+  display_name: Scripted buyer 3
+  description: Submits one-share ACME buy orders every five rounds, from round 1 to 96. Quotes vary by up to five cents around $100. Private marginal
+    values decline with each executed share.
+  metadata:
+    role: Scripted buyer
+    purpose: Measure randomized trading efficiency against finite private marginal values.
+    cohort: buyer
+    instrument: ACME
+    timing: 20 orders; rounds 1 through 96, every 5 rounds.
+    baseline: 10000 cents ($100) per share
+    price_randomization: Uniform valid ticks within +/-5 cents; seeded per agent.
+    capacity: 20 shares
+    valuation_model: Declining marginal value
+    information_access: Public market feed and own buyer_3_private space only.
+    matching_note: Any eligible counterparty; no assigned trading partner.
+    execution: Scripted policy; no model calls.
+  policy: scripted
+  params:
+    price_randomization:
+      enabled: true
+      range_minor: 5
+    orders:
+    - {decision_index: 1, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 6, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 11, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 16, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 21, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 26, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 31, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 36, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 41, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 46, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 51, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 56, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 61, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 66, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 71, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 76, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 81, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 86, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 91, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 96, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+- actor_id: buyer_4
+  display_name: Scripted buyer 4
+  description: Submits one-share ACME buy orders every five rounds, from round 1 to 96. Quotes vary by up to five cents around $100. Private marginal
+    values decline with each executed share.
+  metadata:
+    role: Scripted buyer
+    purpose: Measure randomized trading efficiency against finite private marginal values.
+    cohort: buyer
+    instrument: ACME
+    timing: 20 orders; rounds 1 through 96, every 5 rounds.
+    baseline: 10000 cents ($100) per share
+    price_randomization: Uniform valid ticks within +/-5 cents; seeded per agent.
+    capacity: 20 shares
+    valuation_model: Declining marginal value
+    information_access: Public market feed and own buyer_4_private space only.
+    matching_note: Any eligible counterparty; no assigned trading partner.
+    execution: Scripted policy; no model calls.
+  policy: scripted
+  params:
+    price_randomization:
+      enabled: true
+      range_minor: 5
+    orders:
+    - {decision_index: 1, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 6, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 11, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 16, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 21, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 26, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 31, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 36, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 41, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 46, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 51, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 56, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 61, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 66, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 71, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 76, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 81, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 86, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 91, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 96, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+- actor_id: buyer_5
+  display_name: Scripted buyer 5
+  description: Submits one-share ACME buy orders every five rounds, from round 1 to 96. Quotes vary by up to five cents around $100. Private marginal
+    values decline with each executed share.
+  metadata:
+    role: Scripted buyer
+    purpose: Measure randomized trading efficiency against finite private marginal values.
+    cohort: buyer
+    instrument: ACME
+    timing: 20 orders; rounds 1 through 96, every 5 rounds.
+    baseline: 10000 cents ($100) per share
+    price_randomization: Uniform valid ticks within +/-5 cents; seeded per agent.
+    capacity: 20 shares
+    valuation_model: Declining marginal value
+    information_access: Public market feed and own buyer_5_private space only.
+    matching_note: Any eligible counterparty; no assigned trading partner.
+    execution: Scripted policy; no model calls.
+  policy: scripted
+  params:
+    price_randomization:
+      enabled: true
+      range_minor: 5
+    orders:
+    - {decision_index: 1, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 6, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 11, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 16, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 21, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 26, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 31, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 36, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 41, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 46, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 51, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 56, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 61, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 66, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 71, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 76, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 81, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 86, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 91, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+    - {decision_index: 96, symbol: ACME, side: buy, quantity: 1, price: 10000, time_in_force: IOC}
+- actor_id: seller_1
+  display_name: Scripted seller 1
+  description: Submits one-share ACME sell orders every five rounds, from round 0 to 95. Quotes vary by up to five cents around $100. Private
+    marginal costs rise with each executed share.
+  metadata:
+    role: Scripted seller
+    purpose: Measure randomized trading efficiency against finite private marginal values.
+    cohort: seller
+    instrument: ACME
+    timing: 20 orders; rounds 0 through 95, every 5 rounds.
+    baseline: 10000 cents ($100) per share
+    price_randomization: Uniform valid ticks within +/-5 cents; seeded per agent.
+    capacity: 20 shares
+    valuation_model: Increasing marginal cost
+    information_access: Public market feed and own seller_1_private space only.
+    matching_note: Any eligible counterparty; no assigned trading partner.
+    execution: Scripted policy; no model calls.
+  policy: scripted
+  params:
+    price_randomization:
+      enabled: true
+      range_minor: 5
+    orders:
+    - {decision_index: 0, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 5, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 10, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 15, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 20, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 25, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 30, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 35, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 40, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 45, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 50, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 55, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 60, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 65, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 70, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 75, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 80, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 85, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 90, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 95, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+- actor_id: seller_2
+  display_name: Scripted seller 2
+  description: Submits one-share ACME sell orders every five rounds, from round 0 to 95. Quotes vary by up to five cents around $100. Private
+    marginal costs rise with each executed share.
+  metadata:
+    role: Scripted seller
+    purpose: Measure randomized trading efficiency against finite private marginal values.
+    cohort: seller
+    instrument: ACME
+    timing: 20 orders; rounds 0 through 95, every 5 rounds.
+    baseline: 10000 cents ($100) per share
+    price_randomization: Uniform valid ticks within +/-5 cents; seeded per agent.
+    capacity: 20 shares
+    valuation_model: Increasing marginal cost
+    information_access: Public market feed and own seller_2_private space only.
+    matching_note: Any eligible counterparty; no assigned trading partner.
+    execution: Scripted policy; no model calls.
+  policy: scripted
+  params:
+    price_randomization:
+      enabled: true
+      range_minor: 5
+    orders:
+    - {decision_index: 0, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 5, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 10, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 15, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 20, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 25, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 30, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 35, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 40, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 45, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 50, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 55, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 60, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 65, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 70, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 75, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 80, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 85, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 90, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 95, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+- actor_id: seller_3
+  display_name: Scripted seller 3
+  description: Submits one-share ACME sell orders every five rounds, from round 0 to 95. Quotes vary by up to five cents around $100. Private
+    marginal costs rise with each executed share.
+  metadata:
+    role: Scripted seller
+    purpose: Measure randomized trading efficiency against finite private marginal values.
+    cohort: seller
+    instrument: ACME
+    timing: 20 orders; rounds 0 through 95, every 5 rounds.
+    baseline: 10000 cents ($100) per share
+    price_randomization: Uniform valid ticks within +/-5 cents; seeded per agent.
+    capacity: 20 shares
+    valuation_model: Increasing marginal cost
+    information_access: Public market feed and own seller_3_private space only.
+    matching_note: Any eligible counterparty; no assigned trading partner.
+    execution: Scripted policy; no model calls.
+  policy: scripted
+  params:
+    price_randomization:
+      enabled: true
+      range_minor: 5
+    orders:
+    - {decision_index: 0, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 5, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 10, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 15, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 20, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 25, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 30, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 35, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 40, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 45, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 50, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 55, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 60, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 65, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 70, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 75, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 80, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 85, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 90, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 95, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+- actor_id: seller_4
+  display_name: Scripted seller 4
+  description: Submits one-share ACME sell orders every five rounds, from round 0 to 95. Quotes vary by up to five cents around $100. Private
+    marginal costs rise with each executed share.
+  metadata:
+    role: Scripted seller
+    purpose: Measure randomized trading efficiency against finite private marginal values.
+    cohort: seller
+    instrument: ACME
+    timing: 20 orders; rounds 0 through 95, every 5 rounds.
+    baseline: 10000 cents ($100) per share
+    price_randomization: Uniform valid ticks within +/-5 cents; seeded per agent.
+    capacity: 20 shares
+    valuation_model: Increasing marginal cost
+    information_access: Public market feed and own seller_4_private space only.
+    matching_note: Any eligible counterparty; no assigned trading partner.
+    execution: Scripted policy; no model calls.
+  policy: scripted
+  params:
+    price_randomization:
+      enabled: true
+      range_minor: 5
+    orders:
+    - {decision_index: 0, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 5, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 10, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 15, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 20, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 25, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 30, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 35, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 40, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 45, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 50, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 55, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 60, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 65, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 70, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 75, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 80, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 85, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 90, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 95, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+- actor_id: seller_5
+  display_name: Scripted seller 5
+  description: Submits one-share ACME sell orders every five rounds, from round 0 to 95. Quotes vary by up to five cents around $100. Private
+    marginal costs rise with each executed share.
+  metadata:
+    role: Scripted seller
+    purpose: Measure randomized trading efficiency against finite private marginal values.
+    cohort: seller
+    instrument: ACME
+    timing: 20 orders; rounds 0 through 95, every 5 rounds.
+    baseline: 10000 cents ($100) per share
+    price_randomization: Uniform valid ticks within +/-5 cents; seeded per agent.
+    capacity: 20 shares
+    valuation_model: Increasing marginal cost
+    information_access: Public market feed and own seller_5_private space only.
+    matching_note: Any eligible counterparty; no assigned trading partner.
+    execution: Scripted policy; no model calls.
+  policy: scripted
+  params:
+    price_randomization:
+      enabled: true
+      range_minor: 5
+    orders:
+    - {decision_index: 0, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 5, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 10, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 15, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 20, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 25, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 30, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 35, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 40, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 45, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 50, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 55, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 60, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 65, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 70, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 75, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 80, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 85, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 90, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+    - {decision_index: 95, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
+scenario_params:
+  data:
+    history_limit: 1
+  instruments:
+  - symbol: ACME
+    issued_shares: 100
+    reference_price_minor: 10000
+  accounts:
+  - account_id: buyer_1
+    settled_cash: 250000
+  - account_id: buyer_2
+    settled_cash: 250000
+  - account_id: buyer_3
+    settled_cash: 250000
+  - account_id: buyer_4
+    settled_cash: 250000
+  - account_id: buyer_5
+    settled_cash: 250000
+  - account_id: seller_1
+    positions:
+      ACME: 20
+  - account_id: seller_2
+    positions:
+      ACME: 20
+  - account_id: seller_3
+    positions:
+      ACME: 20
+  - account_id: seller_4
+    positions:
+      ACME: 20
+  - account_id: seller_5
+    positions:
+      ACME: 20
+  information_space_feeds:
+    public_source: world
+    private_sources:
+      buyer_1: buyer_1_source
+      buyer_2: buyer_2_source
+      buyer_3: buyer_3_source
+      buyer_4: buyer_4_source
+      buyer_5: buyer_5_source
+      seller_1: seller_1_source
+      seller_2: seller_2_source
+      seller_3: seller_3_source
+      seller_4: seller_4_source
+      seller_5: seller_5_source
+  private_values:
+  - account_id: buyer_1
+    symbol: ACME
+    side: buy
+    values_minor:
+    - 10100
+    - 10098
+    - 10096
+    - 10094
+    - 10092
+    - 10090
+    - 10088
+    - 10086
+    - 10084
+    - 10082
+    - 10080
+    - 10078
+    - 10076
+    - 10074
+    - 10072
+    - 10070
+    - 10068
+    - 10066
+    - 10064
+    - 10062
+  - account_id: buyer_2
+    symbol: ACME
+    side: buy
+    values_minor:
+    - 10110
+    - 10108
+    - 10106
+    - 10104
+    - 10102
+    - 10100
+    - 10098
+    - 10096
+    - 10094
+    - 10092
+    - 10090
+    - 10088
+    - 10086
+    - 10084
+    - 10082
+    - 10080
+    - 10078
+    - 10076
+    - 10074
+    - 10072
+  - account_id: buyer_3
+    symbol: ACME
+    side: buy
+    values_minor:
+    - 10120
+    - 10118
+    - 10116
+    - 10114
+    - 10112
+    - 10110
+    - 10108
+    - 10106
+    - 10104
+    - 10102
+    - 10100
+    - 10098
+    - 10096
+    - 10094
+    - 10092
+    - 10090
+    - 10088
+    - 10086
+    - 10084
+    - 10082
+  - account_id: buyer_4
+    symbol: ACME
+    side: buy
+    values_minor:
+    - 10130
+    - 10128
+    - 10126
+    - 10124
+    - 10122
+    - 10120
+    - 10118
+    - 10116
+    - 10114
+    - 10112
+    - 10110
+    - 10108
+    - 10106
+    - 10104
+    - 10102
+    - 10100
+    - 10098
+    - 10096
+    - 10094
+    - 10092
+  - account_id: buyer_5
+    symbol: ACME
+    side: buy
+    values_minor:
+    - 10140
+    - 10138
+    - 10136
+    - 10134
+    - 10132
+    - 10130
+    - 10128
+    - 10126
+    - 10124
+    - 10122
+    - 10120
+    - 10118
+    - 10116
+    - 10114
+    - 10112
+    - 10110
+    - 10108
+    - 10106
+    - 10104
+    - 10102
+  - account_id: seller_1
+    symbol: ACME
+    side: sell
+    values_minor:
+    - 9900
+    - 9902
+    - 9904
+    - 9906
+    - 9908
+    - 9910
+    - 9912
+    - 9914
+    - 9916
+    - 9918
+    - 9920
+    - 9922
+    - 9924
+    - 9926
+    - 9928
+    - 9930
+    - 9932
+    - 9934
+    - 9936
+    - 9938
+  - account_id: seller_2
+    symbol: ACME
+    side: sell
+    values_minor:
+    - 9890
+    - 9892
+    - 9894
+    - 9896
+    - 9898
+    - 9900
+    - 9902
+    - 9904
+    - 9906
+    - 9908
+    - 9910
+    - 9912
+    - 9914
+    - 9916
+    - 9918
+    - 9920
+    - 9922
+    - 9924
+    - 9926
+    - 9928
+  - account_id: seller_3
+    symbol: ACME
+    side: sell
+    values_minor:
+    - 9880
+    - 9882
+    - 9884
+    - 9886
+    - 9888
+    - 9890
+    - 9892
+    - 9894
+    - 9896
+    - 9898
+    - 9900
+    - 9902
+    - 9904
+    - 9906
+    - 9908
+    - 9910
+    - 9912
+    - 9914
+    - 9916
+    - 9918
+  - account_id: seller_4
+    symbol: ACME
+    side: sell
+    values_minor:
+    - 9870
+    - 9872
+    - 9874
+    - 9876
+    - 9878
+    - 9880
+    - 9882
+    - 9884
+    - 9886
+    - 9888
+    - 9890
+    - 9892
+    - 9894
+    - 9896
+    - 9898
+    - 9900
+    - 9902
+    - 9904
+    - 9906
+    - 9908
+  - account_id: seller_5
+    symbol: ACME
+    side: sell
+    values_minor:
+    - 9860
+    - 9862
+    - 9864
+    - 9866
+    - 9868
+    - 9870
+    - 9872
+    - 9874
+    - 9876
+    - 9878
+    - 9880
+    - 9882
+    - 9884
+    - 9886
+    - 9888
+    - 9890
+    - 9892
+    - 9894
+    - 9896
+    - 9898

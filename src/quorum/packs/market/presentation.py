@@ -10,11 +10,17 @@ from quorum.core.presentation import (
 )
 
 
+def latest_observation(items: list[dict[str, Any]], name: str) -> dict[str, Any]:
+    records = [v.get("fields", {}).get("payload", {}) if v.get("type") == "quorum.core.spaces.SpaceItem" else v for v in items]
+    return max((v.get("fields", {}) for v in reversed(records) if v.get("type") == "quorum.packs.market.types." + name),
+               key=lambda v: (v.get("time_us", 0), v.get("revision", 0)), default={})
+
+
 def state_facts(snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
     domain = snapshot.get("fields", {}).get("state", {})
     if snapshot.get("type") == "quorum.core.contracts.AgentView" and snapshot.get("version") == 1:
         observations = snapshot.get("fields", {}).get("private_data", {}).get("tuple", [])
-        latest: dict[str, Any] = next((v["fields"] for v in reversed(observations) if v.get("type") == "quorum.packs.market.types.PrivateSnapshot"), {})
+        latest = latest_observation(observations, "PrivateSnapshot")
         accounts = [latest["account"]] if latest.get("account") else []
     elif domain.get("type") == "quorum.packs.market.types.MarketState" and domain.get("version") == 1:
         accounts = domain.get("fields", {}).get("accounts", {}).get("tuple", [])
@@ -50,12 +56,9 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
     if kind == "core.agent_view":
         public = payload.get("public_data", {}).get("tuple", [])
         private = payload.get("private_data", {}).get("tuple", [])
-        def latest(items: list[dict[str, Any]], name: str) -> dict[str, Any]:
-            return next((v.get("fields", {}) for v in reversed(items)
-                         if v.get("type") == "quorum.packs.market.types." + name), {})
-        private_snapshot = latest(private, "PrivateSnapshot")
+        private_snapshot = latest_observation(private, "PrivateSnapshot")
         account = private_snapshot.get("account", {}).get("fields", {})
-        snapshot = latest(public, "PublicSnapshot")
+        snapshot = latest_observation(public, "PublicSnapshot")
         fields = {}
         if account:
             fields["Cash"] = price(account.get("cash", "Unavailable"))
@@ -89,7 +92,7 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
                 f"{o['fields']['side']} {o['fields']['asset_id']} at {price(o['fields']['price'], o['fields']['asset_id'])}: "
                 f"{o['fields']['remaining']} remaining, {o['fields']['filled_quantity']} filled · {o['fields']['status']}"
                 for o in orders[:20]) or ("No own orders in this snapshot.",)))
-        signal = latest(private, "ValueSignal")
+        signal = latest_observation(private, "ValueSignal")
         if signal:
             sections.append(EventSection(title="Private value estimates received", fields={
                 "Signal time": readable_time(signal["time_us"], config.get("engine", {}).get("end_time_us", 0))},
@@ -146,16 +149,21 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
     group = data.get("taker_order_id") if kind == "market.trade" else data.get("order_id") if kind == "market.order" else None
     return EventSummary(title=title, fields=fields, routine=kind == "market.sampled",
                         category="Trade" if kind == "market.trade" else "Order" if kind != "market.sampled" else "Sample",
-                        participants=participants, group=group, priority=10 if kind == "market.trade" else 0)
+                        participants=participants, group=group, priority=10 if kind == "market.trade" else 0,
+                        dimension=str(data.get("symbol", "")), analysis=kind == "market.trade",
+                        attention_value=data.get("price") if kind == "market.trade" else None)
 
 
 def series(config: dict[str, Any]) -> list[MetricDescription]:
     instruments = config.get("scenario_params", {}).get("instruments", [])
     return [MetricDescription(key=f"market.{field}:{instrument['symbol']}",
-        label=f"{instrument['symbol']} · {field}", units=units, scope="Recorded sample times",
+        label=f"{instrument['symbol']} · {field}", units=units,
+        scope="Executed trades at each timestamp" if field == "volume" else "Recorded sample times",
+        metric_version="2" if field == "volume" else "1",
         display_divisor=100 if field == "price" and instrument["currency"] == "USD" else 1,
         display_units="USD" if field == "price" and instrument["currency"] == "USD" else units,
-        description="Recorded market samples; not an aggregate treatment effect.")
+        description="Executed shares summed at each trade timestamp; not cumulative or a periodically sampled rate."
+                    if field == "volume" else "Recorded market samples; not an aggregate treatment effect.")
         for instrument in instruments for field, units in
         (("price", f"{instrument['currency']} minor units"), ("volume", "shares"))]
 
@@ -164,12 +172,27 @@ def series_points(snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | 
     domain = snapshot.get("fields", {}).get("state", {})
     if domain.get("type") != "quorum.packs.market.types.MarketState" or domain.get("version") != 1:
         return None
+    kind, symbol = key.split(":", 1)
+    field = kind.removeprefix("market.")
+    if field == "volume":
+        trades = domain.get("fields", {}).get("trades", {}).get("tuple")
+        if trades is None:
+            return None
+        volumes: dict[int, int] = {}
+        for trade in trades:
+            if trade.get("type") != "quorum.packs.market.types.Trade" or trade.get("version") != 1:
+                raise ValueError("Malformed market trade codec")
+            values = trade["fields"]
+            time, quantity = values["time_us"], values["quantity"]
+            if type(time) is not int or time < 0 or type(quantity) is not int or quantity <= 0:
+                raise ValueError("Invalid recorded trade time or quantity")
+            if values["symbol"] == symbol:
+                volumes[time] = volumes.get(time, 0) + quantity
+        return [{"time_us": time, "value": value} for time, value in sorted(volumes.items())]
     samples = domain.get("fields", {}).get("samples", {}).get("tuple", [])
     if any(p.get("type") != "quorum.packs.market.types.PriceSample" or p.get("version") != 1 for p in samples):
         raise ValueError("Malformed market sample codec")
-    kind, symbol = key.split(":", 1)
-    field = kind.removeprefix("market.")
-    if field not in {"price", "volume"}:
+    if field != "price":
         return None
     return [{"time_us": p["fields"]["time_us"], "value": p["fields"][field]}
             for p in samples if p["fields"]["symbol"] == symbol]

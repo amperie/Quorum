@@ -31,6 +31,32 @@ pack declares traded quantity in **shares**. The explorer does not guess units o
 scientific importance from `balance_a`, `total_cash`, or another raw field name.
 Undeclared metrics remain inspectable in Technical evidence.
 
+The run workspace keeps shared time and event filters above stable Overview,
+Timeline & decisions, Charts, Outcomes, and Technical evidence views. The time
+window applies to charts and event summaries. Participant/cohort/category/space
+filters apply to event summaries, agent counts and outcome rows, not to aggregate
+recorded series or full-run metrics/files. These scopes are stated in the UI.
+
+Additional optional pack metadata (all defaults retain generic behavior):
+
+- `ScenarioPresentation.featured_series`: recorded series keys to show as
+  separate charts when charts are opened. Only available keys are rendered.
+- `analysis_label` and `dimension_label`: outcome-tab and subject-filter labels.
+- `EventSummary.analysis`: include this recorded event in the outcome table.
+  Table columns come from the pack's plain-text `fields`; no event-name inference.
+- `EventSummary.dimension`: subject-filter value, e.g. an instrument or sensor.
+  The HTTP `symbol` parameter is retained for compatibility but matches this
+  generic projection; shared services no longer decode domain payload fields.
+- `EventSummary.attention_value` with the presentation's optional
+  `attention_change_percent` and `attention_label`: compare successive declared
+  integer values per dimension within the selected window. The pack owns the
+  threshold and meaning; absent metadata produces no domain alert.
+
+The market pack selects trade executions for its Executed trades tab. A proposed
+order is not a fill, and execution does not establish settlement. The agent table
+adds sortable category counts and first/last recorded activity in the selected
+window; it does not infer profit, holdings, or agent knowledge from event counts.
+
 `ScenarioPlugin.explain(records)` optionally interprets the named summary
 artifact. Each input contains the pinned run, parsed recorded metrics, source
 artifact ID and known parentage. This must be a pure read-only transformation:

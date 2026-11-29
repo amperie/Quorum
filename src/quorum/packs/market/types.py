@@ -1,5 +1,6 @@
 """Immutable market state and domain records."""
 from dataclasses import dataclass
+from typing import Literal
 
 from quorum.core.contracts import Record
 
@@ -331,6 +332,30 @@ class MarketSetup(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class PrivateValueSchedule(Record):
+    account_id: str
+    symbol: str
+    side: Literal["buy", "sell"]
+    values_minor: tuple[int, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class SpaceMarketSetup(MarketSetup):
+    public_source: str
+    private_sources: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PrivateValueSetup(SpaceMarketSetup):
+    private_values: tuple[PrivateValueSchedule, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PrivateValues(Record):
+    schedules: tuple[PrivateValueSchedule, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
 class Sample(Record):
     index: int
 
@@ -462,6 +487,16 @@ class MarketMetrics(Record):
     traded_volume: int
     no_trade_samples: int
     total_cash: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class AllocativeMetrics(MarketMetrics):
+    buyer_surplus_minor: int
+    seller_surplus_minor: int
+    realized_surplus_minor: int
+    maximum_surplus_minor: int
+    allocative_efficiency_percent: float | None
+    efficiency_missing_reason: str | None
 
 
 @dataclass(frozen=True, kw_only=True)

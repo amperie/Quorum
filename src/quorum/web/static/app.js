@@ -3,12 +3,20 @@ const $ = id => document.getElementById(id);
 const state = {token: "", context: null, experiment: "", cursor: null, experimentsCursor: null, runs: [], selected: new Set(), active: null, view: null, listEpoch: 0, detailEpoch: 0, pages: {}};
 function savedPage(){try{return JSON.parse(decodeURIComponent(location.hash.slice(1))) || {};}catch{return {};}}
 function savePage(update){state.page={...state.page,...update};history.replaceState(null,"",location.pathname+location.search+"#"+encodeURIComponent(JSON.stringify(state.page)));}
-const node = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = String(text); if (cls) n.className = cls; return n; };
+const formatTimeNumber = value => {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return String(value);
+  if (Math.abs(number) < 0.05) return "0";
+  return number.toLocaleString("en-US", {useGrouping:false, minimumFractionDigits:1, maximumFractionDigits:1});
+};
+const timeText = value => String(value).replace(/(?<![\w.])(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?:–(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?))? (seconds?|s|min|h)\b/gi,
+  (_, first, last, unit) => `${formatTimeNumber(first)}${last === undefined ? "" : "–" + formatTimeNumber(last)} ${unit}`);
+const node = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = ["pre", "code"].includes(tag) ? String(text) : timeText(text); if (cls) n.className = cls; return n; };
 const timeValue = value => {const n = BigInt(value), fraction = String(n % 1000000n).padStart(6,"0").replace(/0+$/,""); return `${n / 1000000n}${fraction ? "." + fraction : ""}`;};
 const seconds = (value, horizon = value) => {
   const span = BigInt(horizon), scale = span >= 3600000000n ? 3600000000n : span >= 60000000n ? 60000000n : 1000000n;
   const tenths = (BigInt(value)*10n + scale/2n)/scale;
-  return `${tenths/10n}.${tenths%10n} ${scale === 3600000000n ? "h" : scale === 60000000n ? "min" : "seconds"}`;
+  return `${tenths === 0n ? "0" : `${tenths/10n}.${tenths%10n}`} ${scale === 3600000000n ? "h" : scale === 60000000n ? "min" : "seconds"}`;
 };
 const timeMicros = value => {if (!/^\d+(\.\d{1,6})?$/.test(value)) throw new Error("Enter nonnegative seconds with at most six decimal places."); const [whole, fraction=""] = value.split("."); return BigInt(whole)*1000000n + BigInt(fraction.padEnd(6,"0"));};
 function notice(message = "") { $("notice").textContent = message; $("notice").hidden = !message; }
@@ -96,7 +104,7 @@ async function renderMetrics(rows, epoch) {
     label.append(node("small", `${definition?.units || "Units unavailable"} · ${definition?.direction || "neutral"} · commit ${metric.source_commit_seq}`)); row.append(label);
     if (metric.missing_reason) { const value = node("span", "Unavailable"); value.title = metric.missing_reason; row.append(value); }
     else if (typeof metric.value_json === "object") row.append(window.quorum.evidenceDetails("View result", metric.value_json));
-    else row.append(node("strong", metric.value_json));
+    else row.append(node("strong", definition?.units === "seconds" ? formatTimeNumber(metric.value_json) : metric.value_json));
     $("metrics").append(row);
   }
 }
@@ -136,7 +144,7 @@ $("refresh").onclick = () => connect().catch(failure);
 $("logout").onclick = async () => {try{await api("/session",{method:"DELETE"});state.token="";location.reload();}catch(error){failure(error);}};
 $("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;savePage({run:null,event:null});};
 $("compare").onclick = () => window.compareRuns?.([...state.selected]).catch(failure);
-window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage};
+window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage,formatTimeNumber,timeText};
 window.addEventListener("DOMContentLoaded",()=>{$("login").hidden=true;connect().catch(error=>{if($("workspace").hidden){$("login").hidden=false;if(error.status!==401)$("login-error").textContent=error.message;}else failure(error);});});
 
 let deletion = null, deleting = false;

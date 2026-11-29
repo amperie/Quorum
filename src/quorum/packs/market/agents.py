@@ -8,6 +8,7 @@ from quorum.core.config import ActorConfig, NonnegativeInt, PositiveInt, StrictC
 from quorum.core.contracts import AgentView, DecisionContext, Proposal, Record
 from quorum.core.models import ModelRequest, RequestKey
 from quorum.packs.market.config import MarketModelConfig
+from quorum.packs.market.spaces import payloads
 from quorum.packs.market.types import (
     Cancel,
     PrivateSnapshot,
@@ -75,8 +76,19 @@ class RecallOptions(StrictConfig):
     decision_index: NonnegativeInt = 5
 
 
+class PriceRandomization(StrictConfig):
+    enabled: bool = False
+    range_minor: NonnegativeInt = 5
+
+
 class ScriptOptions(StrictConfig):
     orders: list[ScriptOrder] = Field(default_factory=list)
+    price_randomization: PriceRandomization = Field(default_factory=PriceRandomization)
+
+
+def price_bounds(baseline: int, tick: int, radius: int) -> tuple[int, int]:
+    """Inclusive tick indices entirely within the requested absolute baseline price band."""
+    return (max(1, (baseline - radius + tick - 1) // tick), (baseline + radius) // tick)
 
 
 OPTIONS: dict[str, type[StrictConfig]] = {
@@ -108,9 +120,11 @@ class MarketDecision(Record):
     order_id: str = ""
 
 
-def observations(view: AgentView) -> tuple[PublicSnapshot | None, PrivateSnapshot | None]:
-    public = next((v for v in reversed(view.public_data) if isinstance(v, PublicSnapshot)), None)
-    private = next((v for v in reversed(view.private_data) if isinstance(v, PrivateSnapshot)), None)
+def observations(view: AgentView, trusted: frozenset[str] | None = None) -> tuple[PublicSnapshot | None, PrivateSnapshot | None]:
+    records = payloads(view, trusted)
+    public = max((v for v in reversed(records) if isinstance(v, PublicSnapshot)), key=lambda v: v.time_us, default=None)
+    private = max((v for v in reversed(records) if isinstance(v, PrivateSnapshot) and v.account.account_id == view.actor_id),
+                  key=lambda v: (v.time_us, v.revision), default=None)
     return public, private
 
 
@@ -120,11 +134,13 @@ def proposal(payload: Submit | Cancel | Replace | Reenter | Recall, key: str) ->
 
 
 class MarketPolicy:
-    def __init__(self, policy: str, params: StrictConfig, run_id: str, models: MarketModelConfig) -> None:
+    def __init__(self, policy: str, params: StrictConfig, run_id: str, models: MarketModelConfig,
+                 space_ids: frozenset[str] | None = None) -> None:
         self.policy, self.params, self.run_id, self.models = policy, params, run_id, models
+        self.space_ids = space_ids
 
     def decide(self, view: AgentView, context: DecisionContext) -> list[Proposal]:
-        public, private = observations(view)
+        public, private = observations(view, self.space_ids)
         if public is None or private is None or private.account.account_status != "active":
             return []
         p = self.params
@@ -143,7 +159,13 @@ class MarketPolicy:
                 if order.decision_index != context.decision_index:
                     continue
                 asset = next(a for a in public.assets if a.asset_id == order.symbol)
-                result.append(proposal(Submit(symbol=asset.ticker, side=order.side, price=order.price,
+                price = order.price
+                if p.price_randomization.enabled:
+                    low, high = price_bounds(price, asset.tick_size, p.price_randomization.range_minor)
+                    if low > high:
+                        continue
+                    price = context.rng.randint(low, high) * asset.tick_size
+                result.append(proposal(Submit(symbol=asset.ticker, side=order.side, price=price,
                     quantity=order.quantity, time_in_force=order.time_in_force), f"script:{index}"))
             return result
         assert isinstance(p, TradingOptions)
@@ -184,7 +206,8 @@ class MarketPolicy:
                 price = max(tick, asset.last_price+context.rng.randint(-p.range_ticks, p.range_ticks)*tick)
                 tif = "GTC"
             elif isinstance(p, FundamentalOptions):
-                signal = next((v for v in reversed(view.private_data) if isinstance(v, ValueSignal)), None)
+                signal = max((v for v in reversed(payloads(view, self.space_ids)) if isinstance(v, ValueSignal)),
+                             key=lambda v: v.time_us, default=None)
                 value = next((v.price for v in signal.values if v.symbol == asset.asset_id), None) if signal else None
                 if value is None or value == asset.last_price or abs(value-asset.last_price) < p.threshold_ticks*tick:
                     continue

@@ -19,6 +19,14 @@ engine:
     max_tokens: 0
 actors:
 - actor_id: market_maker_1
+  display_name: Liquidity maker 1
+  description: Quotes both sides of ACME, BETA and GAMMA each round, targeting up to 10 shares five ticks on either side of the last recorded price (ten ticks total). Provides background liquidity for the scripted trading pairs.
+  metadata:
+    role: Liquidity provider
+    purpose: Maintain two-sided background liquidity across all three instruments.
+    quote_size: 10 shares
+    spread: 5 ticks per side; 10 ticks total
+    execution: Deterministic market-maker policy; no model calls.
   policy: market_maker
   params:
     symbols: &id001
@@ -29,6 +37,14 @@ actors:
     spread_ticks: 5
     skew_ticks: 0
 - actor_id: market_maker_2
+  display_name: Liquidity maker 2
+  description: Quotes both sides of ACME, BETA and GAMMA each round, targeting up to 10 shares five ticks on either side of the last recorded price (ten ticks total). Provides background liquidity for the scripted trading pairs.
+  metadata:
+    role: Liquidity provider
+    purpose: Maintain two-sided background liquidity across all three instruments.
+    quote_size: 10 shares
+    spread: 5 ticks per side; 10 ticks total
+    execution: Deterministic market-maker policy; no model calls.
   policy: market_maker
   params:
     symbols: *id001
@@ -36,6 +52,17 @@ actors:
     spread_ticks: 5
     skew_ticks: 0
 - actor_id: trader_1
+  display_name: Pair 1 - scripted seller
+  description: Posts two-share sell orders at rounds 1+5k, rotating through ACME, BETA, GAMMA. Uses GTC orders to supply resting liquidity in scheduled trading cycles.
+  metadata:
+    role: Scripted sell trader
+    purpose: Create repeated, inspectable trading cycles across the three instruments.
+    scheduled_partner: trader_2
+    pair: '1'
+    instrument_cycle: ACME, BETA, GAMMA
+    timing: 20 orders; rounds 1 through 96, every 5 rounds.
+    matching_note: Paired schedules express intended timing; actual counterparties depend on price-time matching.
+    execution: Scripted policy; no model calls.
   policy: scripted
   params:
     orders:
@@ -60,6 +87,17 @@ actors:
     - {decision_index: 91, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
     - {decision_index: 96, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
 - actor_id: trader_2
+  display_name: Pair 1 - scripted buyer
+  description: Crosses two-share buy orders at rounds 2+5k, rotating through ACME, BETA, GAMMA. Uses IOC orders to consume available liquidity in scheduled trading cycles.
+  metadata:
+    role: Scripted buy trader
+    purpose: Create repeated, inspectable trading cycles across the three instruments.
+    scheduled_partner: trader_1
+    pair: '1'
+    instrument_cycle: ACME, BETA, GAMMA
+    timing: 20 orders; rounds 2 through 97, every 5 rounds.
+    matching_note: Paired schedules express intended timing; actual counterparties depend on price-time matching.
+    execution: Scripted policy; no model calls.
   policy: scripted
   params:
     orders:
@@ -84,6 +122,17 @@ actors:
     - {decision_index: 92, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
     - {decision_index: 97, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
 - actor_id: trader_3
+  display_name: Pair 2 - scripted seller
+  description: Posts two-share sell orders at rounds 1+5k, rotating through BETA, GAMMA, ACME. Uses GTC orders to supply resting liquidity in scheduled trading cycles.
+  metadata:
+    role: Scripted sell trader
+    purpose: Create repeated, inspectable trading cycles across the three instruments.
+    scheduled_partner: trader_4
+    pair: '2'
+    instrument_cycle: BETA, GAMMA, ACME
+    timing: 20 orders; rounds 1 through 96, every 5 rounds.
+    matching_note: Paired schedules express intended timing; actual counterparties depend on price-time matching.
+    execution: Scripted policy; no model calls.
   policy: scripted
   params:
     orders:
@@ -108,6 +157,17 @@ actors:
     - {decision_index: 91, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
     - {decision_index: 96, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
 - actor_id: trader_4
+  display_name: Pair 2 - scripted buyer
+  description: Crosses two-share buy orders at rounds 2+5k, rotating through BETA, GAMMA, ACME. Uses IOC orders to consume available liquidity in scheduled trading cycles.
+  metadata:
+    role: Scripted buy trader
+    purpose: Create repeated, inspectable trading cycles across the three instruments.
+    scheduled_partner: trader_3
+    pair: '2'
+    instrument_cycle: BETA, GAMMA, ACME
+    timing: 20 orders; rounds 2 through 97, every 5 rounds.
+    matching_note: Paired schedules express intended timing; actual counterparties depend on price-time matching.
+    execution: Scripted policy; no model calls.
   policy: scripted
   params:
     orders:
@@ -132,6 +192,17 @@ actors:
     - {decision_index: 92, symbol: BETA, side: buy, quantity: 2, price: 5000, time_in_force: IOC}
     - {decision_index: 97, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
 - actor_id: trader_5
+  display_name: Pair 3 - scripted seller
+  description: Posts two-share sell orders at rounds 1+5k, rotating through GAMMA, ACME, BETA. Uses GTC orders to supply resting liquidity in scheduled trading cycles.
+  metadata:
+    role: Scripted sell trader
+    purpose: Create repeated, inspectable trading cycles across the three instruments.
+    scheduled_partner: trader_6
+    pair: '3'
+    instrument_cycle: GAMMA, ACME, BETA
+    timing: 20 orders; rounds 1 through 96, every 5 rounds.
+    matching_note: Paired schedules express intended timing; actual counterparties depend on price-time matching.
+    execution: Scripted policy; no model calls.
   policy: scripted
   params:
     orders:
@@ -156,6 +227,17 @@ actors:
     - {decision_index: 91, symbol: GAMMA, side: sell, quantity: 2, price: 20000, time_in_force: GTC}
     - {decision_index: 96, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
 - actor_id: trader_6
+  display_name: Pair 3 - scripted buyer
+  description: Crosses two-share buy orders at rounds 2+5k, rotating through GAMMA, ACME, BETA. Uses IOC orders to consume available liquidity in scheduled trading cycles.
+  metadata:
+    role: Scripted buy trader
+    purpose: Create repeated, inspectable trading cycles across the three instruments.
+    scheduled_partner: trader_5
+    pair: '3'
+    instrument_cycle: GAMMA, ACME, BETA
+    timing: 20 orders; rounds 2 through 97, every 5 rounds.
+    matching_note: Paired schedules express intended timing; actual counterparties depend on price-time matching.
+    execution: Scripted policy; no model calls.
   policy: scripted
   params:
     orders:
@@ -180,6 +262,17 @@ actors:
     - {decision_index: 92, symbol: GAMMA, side: buy, quantity: 2, price: 20000, time_in_force: IOC}
     - {decision_index: 97, symbol: ACME, side: buy, quantity: 2, price: 10000, time_in_force: IOC}
 - actor_id: trader_7
+  display_name: Pair 4 - scripted seller
+  description: Posts two-share sell orders at rounds 1+5k, rotating through ACME, BETA, GAMMA. Uses GTC orders to supply resting liquidity in scheduled trading cycles.
+  metadata:
+    role: Scripted sell trader
+    purpose: Create repeated, inspectable trading cycles across the three instruments.
+    scheduled_partner: trader_8
+    pair: '4'
+    instrument_cycle: ACME, BETA, GAMMA
+    timing: 20 orders; rounds 1 through 96, every 5 rounds.
+    matching_note: Paired schedules express intended timing; actual counterparties depend on price-time matching.
+    execution: Scripted policy; no model calls.
   policy: scripted
   params:
     orders:
@@ -204,6 +297,17 @@ actors:
     - {decision_index: 91, symbol: ACME, side: sell, quantity: 2, price: 10000, time_in_force: GTC}
     - {decision_index: 96, symbol: BETA, side: sell, quantity: 2, price: 5000, time_in_force: GTC}
 - actor_id: trader_8
+  display_name: Pair 4 - scripted buyer
+  description: Crosses two-share buy orders at rounds 2+5k, rotating through ACME, BETA, GAMMA. Uses IOC orders to consume available liquidity in scheduled trading cycles.
+  metadata:
+    role: Scripted buy trader
+    purpose: Create repeated, inspectable trading cycles across the three instruments.
+    scheduled_partner: trader_7
+    pair: '4'
+    instrument_cycle: ACME, BETA, GAMMA
+    timing: 20 orders; rounds 2 through 97, every 5 rounds.
+    matching_note: Paired schedules express intended timing; actual counterparties depend on price-time matching.
+    execution: Scripted policy; no model calls.
   policy: scripted
   params:
     orders:

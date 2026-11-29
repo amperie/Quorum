@@ -31,3 +31,7 @@ presentation hooks. Samples remain recorded observations, not reconstructed pric
 or calibrated effects. Diagnostics exports are downloadable technical evidence;
 they are not all automatically promoted to headline cards. See
 [scenario-presentation.md](scenario-presentation.md) to extend these declarations.
+
+## Space-routed feeds and private-value efficiency
+
+The optional `information_space_feeds` binding replaces legacy market feeds with explicit world-source and recipient-space routes. This is required for the new `private_values` efficiency mode. Scripted quotes can independently enable `price_randomization` with an absolute `range_minor` (default 5). See [configuration, formulas, privacy and supported assumptions](market-allocative-efficiency.md).

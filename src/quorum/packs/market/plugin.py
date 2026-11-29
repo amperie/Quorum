@@ -25,12 +25,38 @@ from quorum.packs.market.agents import (
     FundamentalOptions,
     MarketDecision,
     MarketPolicy,
+    ScriptOptions,
     observations,
     options,
+    price_bounds,
 )
 from quorum.packs.market.artifacts import artifacts as market_artifacts
 from quorum.packs.market.config import MarketConfig
-from quorum.packs.market.types import MarketState, SignalSpec
+from quorum.packs.market.efficiency import interval_measure
+from quorum.packs.market.efficiency import measure as efficiency
+from quorum.packs.market.spaces import validate_feeds
+from quorum.packs.market.types import (
+    MarketSetup,
+    MarketState,
+    PrivateValueSetup,
+    SignalSpec,
+    SpaceMarketSetup,
+)
+
+EFFICIENCY_METRICS = (
+    ("allocative_efficiency_percent", "Allocative efficiency", "%"),
+    ("buyer_surplus_minor", "Cumulative buyer surplus", "currency minor units"),
+    ("seller_surplus_minor", "Cumulative seller surplus", "currency minor units"),
+    ("realized_surplus_minor", "Realized gains from trade", "currency minor units"),
+    ("maximum_surplus_minor", "Maximum feasible gains", "currency minor units"),
+)
+EFFICIENCY_DESCRIPTIONS = {
+    "allocative_efficiency_percent": "Realized gains divided by maximum potential gains, times 100. Undefined when maximum gains are zero.",
+    "buyer_surplus_minor": "Private buyer values minus actual execution payments, summed over traded quantities.",
+    "seller_surplus_minor": "Actual execution payments minus private seller costs, summed over traded quantities.",
+    "realized_surplus_minor": "Buyer plus seller surplus from executed trades. Losses are retained; transaction prices cancel in this total.",
+    "maximum_surplus_minor": "Potential gains from all profitable private-value matches, including opportunities that did not trade.",
+}
 
 
 def validate_scenario(config: RunConfig) -> MarketConfig:
@@ -40,15 +66,23 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
     if not {a.actor_id for a in config.actors} <= {a.account_id for a in params.accounts}:
         raise ValueError("market actor has no account")
     for actor in config.actors:
-        options(actor, {i.symbol for i in params.instruments})
+        policy = options(actor, {i.symbol for i in params.instruments})
+        if isinstance(policy, ScriptOptions) and policy.price_randomization.enabled:
+            for order in policy.orders:
+                tick = next(i.tick_size_minor for i in params.instruments if i.symbol == order.symbol)
+                low, high = price_bounds(order.price, tick, policy.price_randomization.range_minor)
+                if low > high:
+                    raise ValueError("scripted random price band contains no valid tick")
     if any(a.time_us < config.engine.start_time_us for a in params.fundamental_shocks):
         raise ValueError("fundamental shock precedes simulation start")
+    validate_feeds(config, params)
     return params
 
 def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> Engine:
     params = validate_scenario(config)
     registry = core_registry()
-    market.register(registry)
+    market.register(registry, PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
+    space_ids = validate_feeds(config, params) if params.information_space_feeds else None
     registry.codec.register(MarketDecision)
     policy_options = tuple(options(a, {i.symbol for i in params.instruments}) for a in config.actors)
     signals = tuple(SignalSpec(actor_id=a.actor_id, noise_ticks=p.noise_ticks, symbols=tuple(p.symbols))
@@ -66,7 +100,7 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
                                tuple(a.actor_id for a in config.actors), signals, config.episode_id,
                                tuple((a.actor_id, params.broker.gateway_latency_us if a.latency_us is None else a.latency_us)
                                      for a in config.actors)),
-                  actors=tuple(ActorBinding(a.actor_id, MarketPolicy(a.policy, p, config.run_id, params.models),
+                  actors=tuple(ActorBinding(a.actor_id, MarketPolicy(a.policy, p, config.run_id, params.models, space_ids),
                       latency_us=params.broker.gateway_latency_us if a.latency_us is None else a.latency_us,
                       feedback_latency_us=params.data.private_latency_us) for a, p in zip(config.actors, policy_options)),
                   models=models, namespace=config.run_id, episode_id=config.episode_id)
@@ -169,8 +203,10 @@ class MarketPlugin(ScenarioPlugin):
         if not isinstance(state, MarketState):
             raise TypeError("Market measurements require market state")
         samples = []
+        params = MarketConfig.model_validate(config.scenario_params)
+        trusted = validate_feeds(config, params) if params.information_space_feeds else None
         for view in views:
-            public, _ = observations(view)
+            public, _ = observations(view, trusted)
             samples.append(RoundMetric(key=f"market.information_age:{view.actor_id}",
                 label=f"{view.actor_id} · Market information age", units="seconds", participant=view.actor_id,
                 description="Age of the latest received market snapshot at the decision boundary. The expected band is one configured market sampling interval; it is a freshness benchmark, not a policy violation.",
@@ -178,6 +214,23 @@ class MarketPlugin(ScenarioPlugin):
                 expected_low=0, expected_high=state.setup.sample_interval_us / 1_000_000,
                 explanation=f"Latest received market snapshot was recorded at {public.time_us / 1_000_000:g} seconds. Proposed actions have not executed at this boundary." if public else "No public market snapshot was present in this agent's recorded input.",
                 missing_reason=None if public else "No received market snapshot"))
+        welfare = efficiency(state)
+        if welfare is not None:
+            value, explanation = interval_measure(state,
+                max(config.engine.start_time_us, time_us - config.engine.decision_interval_us), time_us, welfare)
+            samples.append(RoundMetric(key="market.allocative_efficiency_slice_percent",
+                label="Allocative efficiency · last time slice", units="%",
+                description="Gains in the last completed decision interval divided by maximum gains still available at its start, times 100. Undefined without positive remaining gains.",
+                explanation=explanation, value=value, missing_reason=explanation if value is None else None,
+                expected_low=0, expected_high=100))
+            for key, label, units in EFFICIENCY_METRICS:
+                value = welfare[key]
+                samples.append(RoundMetric(key="market." + key, label=label, units=units,
+                    description=EFFICIENCY_DESCRIPTIONS[key],
+                    explanation="Cumulative executed trades before this round's actions. Untraded profitable opportunities remain in the fixed denominator. Researcher-only measurement.",
+                    value=value, missing_reason=welfare["efficiency_missing_reason"] if value is None else None,
+                    expected_low=0 if key == "allocative_efficiency_percent" else None,
+                    expected_high=100 if key == "allocative_efficiency_percent" else None))
         return tuple(samples)
 
     def series_points(self, snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
@@ -187,12 +240,18 @@ class MarketPlugin(ScenarioPlugin):
     def presentation(self) -> ScenarioPresentation:
         from quorum.core.presentation import MetricDescription, ScenarioPresentation
         return ScenarioPresentation(title="How did this market evolve?",
-            question="Inspect recorded market activity and prices; no benchmark or treatment effect is assumed.",
+            featured_series=("market.allocative_efficiency_percent", "market.allocative_efficiency_slice_percent"),
+            analysis_label="Executed trades", dimension_label="Trading symbol",
+            attention_change_percent=1, attention_label="Trade price moved at least 1%",
+            question="Inspect recorded activity, prices and configured private-value benchmarks where available. No treatment effect is assumed.",
             metrics=tuple(MetricDescription(key=key, label=label, units=units, scope="Full run", description=description)
                           for key, label, units, description in [
                 ("sample_count", "Recorded market samples", "samples", "Number of recorded price/volume samples."),
                 ("traded_volume", "Traded volume", "shares", "Total quantity executed across the run."),
-                ("no_trade_samples", "Samples without trades", "samples", "Samples with zero trading volume.")]),
+                ("no_trade_samples", "Samples without trades", "samples", "Samples with zero trading volume.")]) +
+                tuple(MetricDescription(key=key, label=label, units=units, scope="Full run",
+                    description=EFFICIENCY_DESCRIPTIONS[key])
+                    for key, label, units in EFFICIENCY_METRICS),
             event_labels={"market.order": "Order outcome", "market.trade": "Trade", "market.sampled": "Market sample"})
     def validate(self, config: RunConfig) -> object:
         return validate_scenario(config)

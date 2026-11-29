@@ -163,3 +163,10 @@ market_maker, noise, fundamental, momentum, parent, recall, and idle. Inventing 
 new policy name or a new field will fail validation. New deterministic behavior
 that cannot be expressed by these policies requires a policy implementation;
 an AI instruction can describe a new objective but cannot add new market mechanics.
+
+## Randomized quotes and allocative efficiency
+
+For seeded scripted quotes within an absolute default ±5 price-minor-unit range,
+private reservation values, information-space feeds, and auditable gains-from-trade
+metrics, see [the staged implementation and formula](market-allocative-efficiency.md)
+and [the ten-agent, 100-round configuration](../configs/market/market_allocative_efficiency.yaml).

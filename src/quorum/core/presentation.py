@@ -36,6 +36,9 @@ class EventSummary(EventSection):
     # Only recorded events in the same commit may be grouped. Pack hints never imply causation.
     group: str | None = None
     priority: int = 0
+    dimension: str = ""
+    analysis: bool = False
+    attention_value: int | None = None
 
 
 class StateFact(BaseModel):
@@ -67,6 +70,11 @@ class ScenarioPresentation(BaseModel):
     metrics: tuple[MetricDescription, ...] = ()
     event_labels: dict[str, str] = Field(default_factory=dict)
     summary_artifact: str | None = None
+    featured_series: tuple[str, ...] = ()
+    analysis_label: str = "Outcomes"
+    dimension_label: str = "Subject"
+    attention_change_percent: float | None = Field(default=None, gt=0)
+    attention_label: str = "Recorded value changed"
 
     @model_validator(mode="after")
     def unique_keys(self) -> "ScenarioPresentation":

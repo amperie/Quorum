@@ -8,6 +8,8 @@ from quorum.core.presentation import Description, ScenarioPresentation
 
 def presentation() -> ScenarioPresentation:
     return ScenarioPresentation(title="Does a rumor change trading?",
+        analysis_label="Executed trades", dimension_label="Trading symbol",
+        attention_change_percent=1, attention_label="Trade price moved at least 1%",
         question="Compare the same market with and without a rumor campaign, then test the effect of holding the message.",
         summary_artifact="experiment_metrics.json",
         conditions=tuple(Description(key=key, label=label, description=description)
