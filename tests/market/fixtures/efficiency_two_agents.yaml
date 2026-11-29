@@ -153,6 +153,7 @@ actors:
       price: 10000
       time_in_force: GTC
 scenario_params:
+  trading_cycle_us: 1000000
   instruments:
   - symbol: ACME
     issued_shares: 8

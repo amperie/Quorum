@@ -246,10 +246,22 @@
       }
       axisText(available[0].definition.units,90,16);
       axisText(formatTime(minT),90,244);axisText(formatTime(maxT),770,244,"end");
+      const tooltip=window.quorum.chartTooltip(chart);
       results.forEach((response, index) => {
         const result = response.data, color = index ? "#b85b21" : "#254edb";
         if (result.availability !== "available") return;
-        const segment=points=>{if(!points.length)return;const line=document.createElementNS(svg.namespaceURI,"polyline");line.setAttribute("points",points.map(p=>`${x(p)},${y(p)}`).join(" "));line.setAttribute("fill","none");line.setAttribute("stroke",color);line.setAttribute("stroke-width","2");svg.append(line);};
+        const value=v=>v==null?"Missing measurement":`${result.definition.units==="seconds"?formatTimeNumber(v):v} ${result.definition.units}`;
+        const pointInfo=p=>[
+          `Series: ${seriesSelect.selectedOptions[0]?.textContent||key}`,
+          `Run: ${runs[index].name}${runs.length>1?index?" (treatment)":" (baseline)":""}`,
+          `X · Time: ${formatTime(p.time_us)}`,`Y · Value: ${value(p.value)}`,
+          p.expected_low!=null?`Expected: ${value(p.expected_low)} – ${value(p.expected_high)}`:"",
+          p.status?`Status: ${p.status}`:"",p.missing_reason,p.explanation,
+          `${result.returned_count}/${result.original_count} recorded points · ${result.method}`];
+        const segment=points=>{if(!points.length)return;const line=document.createElementNS(svg.namespaceURI,"polyline");line.setAttribute("points",points.map(p=>`${x(p)},${y(p)}`).join(" "));line.setAttribute("fill","none");line.setAttribute("stroke",color);line.setAttribute("stroke-width","2");svg.append(line);
+          tooltip(line,event=>{const cursor=new DOMPoint(event.clientX||0,event.clientY||0).matrixTransform(svg.getScreenCTM().inverse());
+            const distance=p=>(x(p)-cursor.x)**2+(y(p)-cursor.y)**2;
+            return ["Nearest recorded point",...pointInfo(points.reduce((a,b)=>distance(a)<=distance(b)?a:b))];});};
         let continuous=[];
         for(let i=0;i<result.points.length;i++){
           const p=result.points[i],previous=result.points[i-1];
@@ -263,6 +275,8 @@
         segment(continuous);
         for (const point of result.points) {
           const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", point.value==null?228:y(point)); dot.setAttribute("r", point.status==="outside"?"6":"4"); dot.setAttribute("fill", point.value==null?"#777":point.status==="outside"?"#ad3544":color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", timeText(`${runs[index].name} · ${formatTime(point.time_us)} · ${point.value==null?"Missing measurement":point.value+" "+result.definition.units}${point.status==="outside"?" · Outside expected range":""}`));
+          dot.setAttribute("stroke","transparent");dot.setAttribute("stroke-width","10");
+          tooltip(dot,pointInfo(point));
           const pick = async () => {
             const exact = await api(`/runs/${runs[index].id}/metric-series?${query({view, metric_key: key, start_us: point.time_us, end_us: point.time_us, points: 2, exact: true})}`);
             if (!current() || generation !== chartEpoch) return;

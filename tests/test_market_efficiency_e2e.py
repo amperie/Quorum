@@ -34,6 +34,17 @@ def test_market_efficiency_storage_http_and_replay(explorer_store):
         metrics = client.get(f'/api/v1/runs/{run_id}/metrics', params=params).json()['data']
         ratio = next(m for m in metrics if m['metric_key'] == 'allocative_efficiency_percent')
         assert ratio['value_json'] == welfare['allocative_efficiency_percent']
+        volume = next(m for m in metrics if m['metric_key'] == 'executed_volume_efficiency_percent')
+        assert volume['value_json'] == welfare['executed_volume_efficiency_percent']
+        cycles = client.get(f'/api/v1/runs/{run_id}/metric-series', params={
+            **params, 'metric_key': 'market.surplus_per_cycle_minor'}).json()['data']
+        assert cycles['availability'] == 'available'
+        assert sum(p['value'] for p in cycles['points']) == welfare['realized_surplus_minor']
+        listed = client.get('/api/v1/runs', params={'metric_keys': 'allocative_efficiency_percent'}).json()['data']
+        listed_run = next(r for r in listed if r['id'] == run_id)
+        assert listed_run['summary_metrics'][0]['value_json'] == ratio['value_json']
+        hierarchy = client.get(f"/api/v1/experiments/{listed_run['experiment_id']}/navigation").json()['data']
+        assert hierarchy['runs'][0]['summary_metrics'][0]['value_json'] == ratio['value_json']
         series = client.get(f'/api/v1/runs/{run_id}/metric-series', params={
             **params, 'metric_key': 'market.allocative_efficiency_percent'}).json()['data']
         assert series['availability'] == 'available'
@@ -63,22 +74,38 @@ def test_market_efficiency_visible_in_browser(browser_app, explorer_store):
     page.get_by_label('Explorer access token').fill(TOKEN)
     page.get_by_role('button', name='Connect to workspace').click()
     expect(page.locator('#runs tr')).to_have_count(3)
+    metric = next(m for m in explorer_store.read_metrics(result['run_id'])
+                  if m['metric_key'] == 'allocative_efficiency_percent')
+    expected = page.evaluate("value => value.toLocaleString('en-US',{maximumFractionDigits:2})", metric['value_json'])
+    expect(page.locator('#runs .run-efficiency')).to_have_count(1)
+    expect(page.locator('#runs .run-efficiency')).to_have_text(f'Allocative efficiency: {expected}%')
     page.evaluate('id => window.quorum.openRun(id)', result['run_id'])
     expect(page.locator('#detail')).to_contain_text('Allocative efficiency')
     expect(page.locator('#detail')).to_contain_text('Maximum feasible gains')
+    page.locator('.overview-bins button').first.hover()
+    expect(page.get_by_role('tooltip')).to_contain_text('X · Time:')
+    expect(page.get_by_role('tooltip')).to_contain_text('Y · Count:')
     page.get_by_role("button", name="Charts", exact=True).click()
     page.locator('.run-charts').evaluate("root => root.dispatchEvent(new CustomEvent('quorum:range', {detail:{start_us:'0',end_us:'2000000'}}))")
     page.get_by_role('button', name='Show recorded charts', exact=True).click()
-    for key in ('allocative_efficiency_percent', 'allocative_efficiency_slice_percent'):
+    for key, count in (('allocative_efficiency_percent', 3), ('surplus_per_cycle_minor', 2)):
         chart = page.locator(f'.chart-box[data-metric="market.{key}"]')
         expect(chart.locator('svg')).to_be_visible()
-        expect(chart.locator('svg circle')).to_have_count(3)
+        expect(chart.locator('svg circle')).to_have_count(count)
+    point = page.locator('.chart-box[data-metric="market.allocative_efficiency_percent"] circle').first
+    point.hover()
+    expect(page.get_by_role('tooltip')).to_contain_text('Series: Allocative efficiency')
+    expect(page.get_by_role('tooltip')).to_contain_text('X · Time:')
+    expect(page.get_by_role('tooltip')).to_contain_text('Y · Value: 0 %')
+    point.focus()
+    point.press('Escape')
+    expect(page.get_by_role('tooltip')).not_to_be_visible()
     expect(page.get_by_role('heading', name='Allocative efficiency', exact=True)).to_be_visible()
-    expect(page.get_by_role('heading', name='Allocative efficiency · last time slice', exact=True)).to_be_visible()
+    expect(page.get_by_role('heading', name='Surplus per trading cycle', exact=True)).to_be_visible()
     for end, count in (('9000000', 9), ('2000000', 3), ('9000000', 9)):
         page.locator('.run-charts').evaluate("(root, end) => root.dispatchEvent(new CustomEvent('quorum:range', {detail:{start_us:'0',end_us:end}}))", end)
-        for chart in page.locator('.efficiency-chart').all():
-            expect(chart.locator('svg circle')).to_have_count(count)
+        expect(page.locator('.chart-box[data-metric="market.allocative_efficiency_percent"] svg circle')).to_have_count(count)
+        expect(page.locator('.chart-box[data-metric="market.surplus_per_cycle_minor"] svg circle')).to_have_count(2 if end == '2000000' else 9)
     Path('data/ui-evidence').mkdir(parents=True, exist_ok=True)
     page.screenshot(path='data/ui-evidence/market-allocative-efficiency.png', full_page=True)
     page.set_viewport_size({'width':390, 'height':844})

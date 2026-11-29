@@ -84,7 +84,7 @@
         const row=node("tr"),first=runs[0];row.append(node("th",`${first.episode_key} · seed ${first.continuation_seed}`));
         for(const arm of arms){const cell=node("td"),matches=runs.filter(r=>r.arm===arm.key);
           if(!matches.length)cell.append(node("span","No recorded run","muted"));
-          for(const run of matches){const entry=node("div",undefined,"hierarchy-run");entry.append(button(run.name||`Seed ${run.continuation_seed}`,()=>window.quorum.openRun(run.id)),node("span",run.status,"badge "+run.status),node("p",run.description));cell.append(entry);}
+          for(const run of matches){const entry=node("div",undefined,"hierarchy-run");entry.append(button(run.name||`Seed ${run.continuation_seed}`,()=>window.quorum.openRun(run.id)),node("span",run.status,"badge "+run.status),node("p",run.description));const efficiency=window.quorum.runEfficiency(run);if(efficiency)entry.firstChild.after(efficiency);cell.append(entry);}
           row.append(cell);
         }
         const a=runs.filter(r=>r.arm===baseline.value),b=runs.filter(r=>r.arm===treatment.value),cell=node("td");

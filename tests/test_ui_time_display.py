@@ -14,6 +14,7 @@ def page():
         browser = playwright.chromium.launch()
         page = browser.new_page()
         page.set_content(html)
+        page.add_style_tag(content=(assets/'app.css').read_text(encoding='utf-8'))
         for name in ('app.js', 'inspection.js'):
             page.add_script_tag(content=(assets/name).read_text(encoding='utf-8'))
         yield page

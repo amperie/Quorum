@@ -156,22 +156,52 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
 
 def series(config: dict[str, Any]) -> list[MetricDescription]:
     instruments = config.get("scenario_params", {}).get("instruments", [])
-    return [MetricDescription(key=f"market.{field}:{instrument['symbol']}",
+    cycle = config.get("scenario_params", {}).get("trading_cycle_us")
+    extra = [MetricDescription(key="market.surplus_per_cycle_minor", label="Surplus per trading cycle",
+        units="currency minor units", scope="Trading cycles anchored at simulation start",
+        display_divisor=100 if instruments and instruments[0].get("currency", "USD") == "USD" else 1,
+        display_units="USD" if instruments and instruments[0].get("currency", "USD") == "USD" else "currency minor units",
+        parameters_json={"trading_cycle_us": cycle},
+        description=f"Buyer plus seller surplus in each {cycle / 1_000_000:g}-second cycle. Half-open intervals; plotted at interval end. Includes zero-trade cycles and losses. The final point includes the observed portion of an unfinished cycle; it is not a rate.")] if cycle else []
+    return extra + [MetricDescription(key=f"market.{field}:{instrument['symbol']}",
         label=f"{instrument['symbol']} · {field}", units=units,
         scope="Executed trades at each timestamp" if field == "volume" else "Recorded sample times",
         metric_version="2" if field == "volume" else "1",
-        display_divisor=100 if field == "price" and instrument["currency"] == "USD" else 1,
-        display_units="USD" if field == "price" and instrument["currency"] == "USD" else units,
+        display_divisor=100 if field == "price" and instrument.get("currency", "USD") == "USD" else 1,
+        display_units="USD" if field == "price" and instrument.get("currency", "USD") == "USD" else units,
         description="Executed shares summed at each trade timestamp; not cumulative or a periodically sampled rate."
                     if field == "volume" else "Recorded market samples; not an aggregate treatment effect.")
         for instrument in instruments for field, units in
-        (("price", f"{instrument['currency']} minor units"), ("volume", "shares"))]
+        (("price", f"{instrument.get('currency', 'USD')} minor units"), ("volume", "shares"))]
 
 
 def series_points(snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
     domain = snapshot.get("fields", {}).get("state", {})
     if domain.get("type") != "quorum.packs.market.types.MarketState" or domain.get("version") != 1:
         return None
+    if key == "market.surplus_per_cycle_minor":
+        from quorum.bootstrap import core_registry
+        from quorum.packs.market import scenario
+        from quorum.packs.market.efficiency import measure
+        from quorum.packs.market.types import CyclePrivateValueSetup
+
+        registry = core_registry()
+        scenario.register(registry)
+        state = registry.codec.decode(domain)
+        if not isinstance(state.setup, CyclePrivateValueSetup):
+            return None
+        start, duration = state.setup.start_time_us, state.setup.trading_cycle_us
+        # Snapshots record the last processed timestamp, inclusive, not the run horizon.
+        through = snapshot["fields"]["scheduler"]["fields"]["time_us"] + 1
+        count = max(0, (through - start + duration - 1) // duration)
+        gains = [0] * count
+        for trade in measure(state)["trades"]:
+            index = (trade["time_us"] - start) // duration
+            if not 0 <= index < count:
+                raise ValueError("Trade lies outside the recorded cycle horizon")
+            gains[index] += trade["realized_surplus_minor"]
+        return [{"time_us": min(start + (i + 1) * duration, through), "value": gain}
+                for i, gain in enumerate(gains)]
     kind, symbol = key.split(":", 1)
     field = kind.removeprefix("market.")
     if field == "volume":

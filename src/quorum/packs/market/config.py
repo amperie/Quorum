@@ -225,11 +225,14 @@ class MarketConfig(StrictConfig):
     data: DataConfig = Field(default_factory=DataConfig)
     models: MarketModelConfig = Field(default_factory=MarketModelConfig)
     fundamental_shocks: list[ShockConfig] = Field(default_factory=list)
+    trading_cycle_us: int | None = Field(default=None, gt=0, description="Surplus chart cycle duration; requires private values. Cycles start at simulation start.")
     private_values: list[PrivateValueConfig] = Field(default_factory=list, max_length=1000)
     information_space_feeds: MarketSpaceFeeds | None = None
 
     @model_validator(mode="after")
     def reconcile(self) -> Self:
+        if self.trading_cycle_us is not None and not self.private_values:
+            raise ValueError("trading_cycle_us requires private values")
         symbols = {i.symbol: i for i in self.instruments}
         if not symbols or len(symbols) != len(self.instruments):
             raise ValueError("instruments must be nonempty and unique")

@@ -87,7 +87,9 @@ def setup(config: MarketConfig, interval_us: int, actor_ids: tuple[str, ...] = (
             public_source=config.information_space_feeds.public_source,
             private_sources=tuple(sorted(config.information_space_feeds.private_sources.items())))
     if config.private_values:
-        return types.PrivateValueSetup(**{f.name: getattr(base, f.name) for f in fields(base)},
+        setup_type = types.CyclePrivateValueSetup if config.trading_cycle_us else types.PrivateValueSetup
+        cycle = {"trading_cycle_us": config.trading_cycle_us} if config.trading_cycle_us else {}
+        return setup_type(**cycle, **{f.name: getattr(base, f.name) for f in fields(base)},
             private_values=tuple(types.PrivateValueSchedule(account_id=v.account_id, symbol=v.symbol,
                 side=v.side, values_minor=tuple(v.values_minor)) for v in config.private_values))
     return base
@@ -355,9 +357,10 @@ class MarketScenario:
         result = measure(current)
         if result is None:
             return base
-        return types.AllocativeMetrics(**{f.name: getattr(base, f.name) for f in fields(base)},
+        return types.ExecutedVolumeMetrics(**{f.name: getattr(base, f.name) for f in fields(base)},
             **{key: result[key] for key in ("buyer_surplus_minor", "seller_surplus_minor", "realized_surplus_minor",
-                "maximum_surplus_minor", "allocative_efficiency_percent", "efficiency_missing_reason")})
+                "maximum_surplus_minor", "allocative_efficiency_percent", "efficiency_missing_reason",
+                "executed_volume_efficiency_percent", "maximum_surplus_at_executed_volume_minor", "executed_volume_missing_reason")})
 
     def serialize_state(self, state: Record) -> Record:
         return state

@@ -44,20 +44,26 @@ def measure(state: MarketState) -> dict[str, Any] | None:
     schedules = {(v.account_id, v.symbol): v for v in state.setup.private_values}
     lots = {i.symbol: i.lot_size for i in state.setup.instruments}
     maxima = {}
+    marginal_gains = {}
     for symbol, lot in lots.items():
         buyers = sorted((x for v in schedules.values() if v.symbol == symbol and v.side == "buy"
                          for x in v.values_minor), reverse=True)
         sellers = sorted(x for v in schedules.values() if v.symbol == symbol and v.side == "sell" for x in v.values_minor)
-        maxima[symbol] = lot * sum(max(0, value - cost) for value, cost in zip(buyers, sellers))
+        marginal_gains[symbol] = [lot * (v - c) for v, c in zip(buyers, sellers)]
+        maxima[symbol] = sum(max(0, gain) for gain in marginal_gains[symbol])
     maximum = sum(maxima.values())
     reason = None if maximum else "No positive gains from trade are feasible under the configured private-value schedules."
     consumed = dict.fromkeys(schedules, 0)
     agents = dict.fromkeys((v.account_id for v in schedules.values()), 0)
     buyer_total = seller_total = 0
+    volume = dict.fromkeys(lots, 0)
+    volume_maximum = 0
+    volume_efficiency = None
     trades = []
     series: list[dict[str, Any]] = [{"time_us": state.setup.start_time_us, "realized_surplus_minor": 0,
                "buyer_surplus_minor": 0, "seller_surplus_minor": 0,
-               "allocative_efficiency_percent": 0.0 if maximum else None}]
+               "allocative_efficiency_percent": 0.0 if maximum else None,
+               "executed_volume_efficiency_percent": None}]
     for trade in state.trades:
         lot = lots[trade.symbol]
         if trade.quantity <= 0 or trade.quantity % lot or trade.unit_factor != 1 or trade.buyer_fee or trade.seller_fee:
@@ -80,6 +86,9 @@ def measure(state: MarketState) -> dict[str, Any] | None:
         agents[trade.buyer] += buyer
         agents[trade.seller] += seller
         realized = buyer_total + seller_total
+        volume[trade.symbol] += trade.quantity // lot
+        volume_maximum = sum(sum(marginal_gains[symbol][:count]) for symbol, count in volume.items())
+        volume_efficiency = 100 * realized / volume_maximum if volume_maximum > 0 else None
         if realized > maximum:
             raise ValueError("realized surplus exceeds the feasible benchmark")
         trades.append({"trade_id": trade.trade_id, "time_us": trade.time_us, "symbol": trade.symbol,
@@ -90,10 +99,15 @@ def measure(state: MarketState) -> dict[str, Any] | None:
         series.append({"time_us": trade.time_us, "trade_id": trade.trade_id,
                        "buyer_surplus_minor": buyer_total, "seller_surplus_minor": seller_total,
                        "realized_surplus_minor": realized,
-                       "allocative_efficiency_percent": 100 * realized / maximum if maximum else None})
+                       "allocative_efficiency_percent": 100 * realized / maximum if maximum else None,
+                       "executed_volume_efficiency_percent": volume_efficiency})
     return {"benchmark": "static-private-values-v1", "maximum_surplus_minor": maximum,
             "maximum_surplus_by_asset": maxima, "buyer_surplus_minor": buyer_total,
             "seller_surplus_minor": seller_total, "realized_surplus_minor": buyer_total + seller_total,
             "allocative_efficiency_percent": series[-1]["allocative_efficiency_percent"],
+            "executed_volume_efficiency_percent": volume_efficiency,
+            "maximum_surplus_at_executed_volume_minor": volume_maximum,
+            "executed_volume_missing_reason": None if volume_efficiency is not None else
+                "No trades executed." if not trades else "No positive benchmark surplus at the executed volume.",
             "efficiency_missing_reason": reason, "agent_surplus_minor": agents,
             "trades": trades, "series": series}

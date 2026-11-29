@@ -65,8 +65,8 @@
       symbol.parentElement.firstChild.textContent=data.presentation?.dimension_label||"Subject";
       symbol.setAttribute("aria-label",data.presentation?.dimension_label||"Subject");
       status.textContent=`${data.total} events · ${seconds(start,run.horizon)}–${seconds(end,run.horizon)} · ${data.attention_count} attention records. Select a band to zoom; charts and activity follow the range. Event filters apply to overview, timeline and outcomes; summary outcomes and technical files retain their recorded scope.`;
-      histogram.replaceChildren();const max=Math.max(1,...data.bins.map(b=>b.count));
-      for(const band of data.bins){const title=`${seconds(band.start_us,run.horizon)} to ${seconds(band.end_us,run.horizon)}: ${band.count} events, ${band.attention} attention records`,b=button("",()=>{from.value=timeValue(band.start_us);to.value=timeValue(band.end_us);return load();}),bar=node("progress");bar.max=max;bar.value=band.count;b.setAttribute("aria-label",title);b.title=title;b.append(bar,node("small",band.count),node("span",band.attention?"!":""));histogram.append(b);}
+      histogram.replaceChildren();const histogramTooltip=window.quorum.chartTooltip(histogram);const max=Math.max(1,...data.bins.map(b=>b.count));
+      for(const band of data.bins){const title=`${seconds(band.start_us,run.horizon)} to ${seconds(band.end_us,run.horizon)}: ${band.count} events, ${band.attention} attention records`,b=button("",()=>{from.value=timeValue(band.start_us);to.value=timeValue(band.end_us);return load();}),bar=node("progress");bar.max=max;bar.value=band.count;b.setAttribute("aria-label",title);histogramTooltip(b,[`Series: ${category||"All events"}`,`X · Time: ${seconds(band.start_us,run.horizon)} – ${seconds(band.end_us,run.horizon)}`,`Y · Count: ${band.count} events`,`Attention records: ${band.attention}`,"Select to zoom into this interval."]);b.append(bar,node("small",band.count),node("span",band.attention?"!":""));histogram.append(b);}
       groups.replaceChildren();for(const c of data.cohorts)groups.append(button(`${c.name} · ${c.agents} agents · ${c.events} involvements · range ${c.min_events}–${c.max_events}`,()=>{cohort.value=c.name;agent.value="";return load();}));
       drawAgents();signals.replaceChildren(node("summary",`Needs inspection · ${data.attention_count} records`));
       for(const signal of data.signals)signals.append(button(`${seconds(signal.sim_time_us,run.horizon)} · ${signal.label}`,async()=>{if(signal.id){const e=(await api(`/runs/${signal.source_run_id}/events/${signal.id}?${query({view})}`)).data;if(current())await onEvent(e);}else{from.value=timeValue(signal.sim_time_us);await load();}}));
@@ -95,10 +95,13 @@
       for(const label of ["Arm","Runs / statuses","Missing seeds","Usable / excluded","Mean","SD","Min–max","Inspect"])head.append(node("th",label));table.append(head);body.replaceChildren(table);body.className="table-wrap";chart.replaceChildren();
       const selected=data.arms.map(a=>({arm:a.arm,...a.metrics[metric.value]})).filter(v=>v.n);
       if(selected.length){
-        const min=Math.min(...selected.map(v=>v.min)),max=Math.max(...selected.map(v=>v.max)),svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox",`0 0 800 ${selected.length*45+35}`);svg.setAttribute("role","img");svg.setAttribute("aria-label","Outcome ranges by arm; line shows minimum to maximum, dot shows mean. Not a confidence interval.");
-        const mark=(tag,attrs,text)=>{const e=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text)e.textContent=text;svg.append(e);};
+        const tooltip=window.quorum.chartTooltip(chart);
+        const min=Math.min(...selected.map(v=>v.min)),max=Math.max(...selected.map(v=>v.max)),svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox",`0 0 800 ${selected.length*45+35}`);svg.setAttribute("role","group");svg.setAttribute("aria-label","Outcome ranges by arm; line shows minimum to maximum, dot shows mean. Not a confidence interval.");
+        const mark=(tag,attrs,text)=>{const e=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text)e.textContent=text;svg.append(e);return e;};
         const x=v=>220+(v-min)/(max-min||1)*520;
-        selected.forEach((v,i)=>{const y=25+i*45;mark("text",{x:5,y:y+4,fill:"#465469"},v.arm);mark("line",{x1:x(v.min),x2:x(v.max),y1:y,y2:y,stroke:"#254edb","stroke-width":4});mark("circle",{cx:x(v.mean),cy:y,r:5,fill:"#254edb"});});
+        selected.forEach((v,i)=>{const y=25+i*45;mark("text",{x:5,y:y+4,fill:"#465469"},v.arm);mark("line",{x1:x(v.min),x2:x(v.max),y1:y,y2:y,stroke:"#254edb","stroke-width":4});const dot=mark("circle",{cx:x(v.mean),cy:y,r:5,fill:"#254edb",tabindex:0});
+          dot.setAttribute("aria-label",`${v.arm}: ${fmt(v.mean)} ${m?.units||""}`);
+          tooltip(dot,[`Series: ${m?.label||"Outcome"}`,`Y · Arm: ${v.arm}`,`X · Mean: ${fmt(v.mean)} ${m?.units||""}`,`Observed range: ${fmt(v.min)} – ${fmt(v.max)}`,`SD: ${fmt(v.sd)} · Usable runs: ${v.n}`,"Observed variation, not a confidence interval."]);});
         mark("text",{x:220,y:selected.length*45+20},`${fmt(min)}–${fmt(max)} ${m?.units||""}`);chart.append(svg,node("p","Line: observed minimum–maximum. Dot: mean. This is variation across runs, not a confidence interval.","muted"));
       }
       for(const a of data.arms){const v=a.metrics[metric.value],row=node("tr"),links=node("td");

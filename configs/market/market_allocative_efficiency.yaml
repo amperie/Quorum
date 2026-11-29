@@ -566,6 +566,7 @@ actors:
     - {decision_index: 90, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
     - {decision_index: 95, symbol: ACME, side: sell, quantity: 1, price: 10000, time_in_force: GTC}
 scenario_params:
+  trading_cycle_us: 5000000
   data:
     history_limit: 1
   instruments:

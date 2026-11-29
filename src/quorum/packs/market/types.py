@@ -351,6 +351,11 @@ class PrivateValueSetup(SpaceMarketSetup):
 
 
 @dataclass(frozen=True, kw_only=True)
+class CyclePrivateValueSetup(PrivateValueSetup):
+    trading_cycle_us: int
+
+
+@dataclass(frozen=True, kw_only=True)
 class PrivateValues(Record):
     schedules: tuple[PrivateValueSchedule, ...]
 
@@ -497,6 +502,13 @@ class AllocativeMetrics(MarketMetrics):
     maximum_surplus_minor: int
     allocative_efficiency_percent: float | None
     efficiency_missing_reason: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ExecutedVolumeMetrics(AllocativeMetrics):
+    executed_volume_efficiency_percent: float | None
+    maximum_surplus_at_executed_volume_minor: int
+    executed_volume_missing_reason: str | None
 
 
 @dataclass(frozen=True, kw_only=True)

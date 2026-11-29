@@ -12,6 +12,38 @@ const formatTimeNumber = value => {
 const timeText = value => String(value).replace(/(?<![\w.])(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?:–(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?))? (seconds?|s|min|h)\b/gi,
   (_, first, last, unit) => `${formatTimeNumber(first)}${last === undefined ? "" : "–" + formatTimeNumber(last)} ${unit}`);
 const node = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = ["pre", "code"].includes(tag) ? String(text) : timeText(text); if (cls) n.className = cls; return n; };
+let tooltipId=0,activeTooltip=null;
+const tooltipRoots=new WeakSet();
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&activeTooltip)activeTooltip.hidden=true;});
+function chartTooltip(root) {
+  const tip=node("div",undefined,"chart-tooltip");tip.id=`chart-tooltip-${++tooltipId}`;tip.role="tooltip";tip.hidden=true;root.append(tip);
+  if(!tooltipRoots.has(root)){tooltipRoots.add(root);root.addEventListener("scroll",()=>{const current=root.querySelector(".chart-tooltip");if(current)current.hidden=true;},true);}
+  return (target,content)=>{
+    target.setAttribute("aria-describedby",tip.id);
+    const show=event=>{
+      if(activeTooltip&&activeTooltip!==tip)activeTooltip.hidden=true;activeTooltip=tip;
+      tip.textContent=timeText((typeof content==="function"?content(event):content).filter(Boolean).join("\n"));tip.hidden=false;
+      const rect=target.getBoundingClientRect(),x=event.clientX??rect.right,y=event.clientY??rect.top;
+      tip.style.left=`${Math.max(8,Math.min(x+12,innerWidth-tip.offsetWidth-8))}px`;
+      tip.style.top=`${Math.max(8,Math.min(y+12,innerHeight-tip.offsetHeight-8))}px`;
+    };
+    for(const name of ["mouseenter","mousemove","focus"])target.addEventListener(name,show);
+    for(const name of ["mouseleave","blur"])target.addEventListener(name,()=>{tip.hidden=true;});
+    target.addEventListener("keydown",event=>{if(event.key==="Escape")tip.hidden=true;});
+  };
+}
+function runEfficiency(run) {
+  if(run.scenario!=="market")return null;
+  const metrics=(run.summary_metrics||[]).filter(m=>m.metric_key==="allocative_efficiency_percent" &&
+    String(m.source_commit_seq)===String(run.last_commit_seq) &&
+    [m.scope_json,m.horizon_json,m.parameters_json].every(v=>!Object.keys(v||{}).length));
+  const metric=metrics.length===1?metrics[0]:null,value=metric?.value_json;
+  const valid=run.status==="completed" && !metric?.missing_reason && typeof value==="number" && Number.isFinite(value);
+  const badge=node("span",`Allocative efficiency: ${valid?value.toLocaleString("en-US",{maximumFractionDigits:2})+"%":run.status==="running"||run.status==="queued"?"Pending":"Unavailable"}`,"run-efficiency");
+  badge.title=valid?"Whole-run realized gains divided by maximum potential gains, times 100. Recorded final metric.":
+    run.status!=="completed"?"Whole-run efficiency requires a completed run.":metric?.missing_reason||"A unique final whole-run efficiency metric is not recorded; the private-value benchmark may be disabled or undefined.";
+  return badge;
+}
 const timeValue = value => {const n = BigInt(value), fraction = String(n % 1000000n).padStart(6,"0").replace(/0+$/,""); return `${n / 1000000n}${fraction ? "." + fraction : ""}`;};
 const seconds = (value, horizon = value) => {
   const span = BigInt(horizon), scale = span >= 3600000000n ? 3600000000n : span >= 60000000n ? 60000000n : 1000000n;
@@ -53,13 +85,13 @@ async function loadRuns(append = false) {
   notice(); $("run-count").textContent = "Loading runs…";
   const filters = {}; if (state.arm) filters.arm = state.arm; if (state.experiment) filters.experiment_id = state.experiment; if ($("status").value) filters.status = $("status").value; if ($("scenario").value.trim()) filters.scenario = $("scenario").value.trim();
   for (const key of ["arm", "split", "campaign_kind", "template_id", "config_hash"]) {const value = $("filter-" + key)?.value.trim(); if (value) filters[key] = value;}
-  const result = await api("/runs?" + query({filters, search: $("search").value, sort: $("sort").value, descending: $("sort").value === "created_at", limit: limit(), cursor: append ? state.cursor : null}), {cache:"no-store"});
+  const result = await api("/runs?" + query({filters, metric_keys:["allocative_efficiency_percent"], search: $("search").value, sort: $("sort").value, descending: $("sort").value === "created_at", limit: limit(), cursor: append ? state.cursor : null}), {cache:"no-store"});
   if (epoch !== state.listEpoch) return;
   if (!append) { state.runs = []; state.selected.clear(); $("runs").replaceChildren(); selection(); }
   state.runs.push(...result.data); state.cursor = result.page.next_cursor;
   for (const run of result.data) {
     const tr = node("tr"), checkCell = node("td"), check = node("input"); check.type = "checkbox"; check.dataset.runId = run.id; check.setAttribute("aria-label", "Select " + run.name); check.onchange = () => {if (check.checked) state.selected.add(run.id); else state.selected.delete(run.id); selection();}; checkCell.append(check); tr.append(checkCell);
-    const title = node("td"), open = node("button", run.name || "Recorded run"); open.dataset.runName = run.name; open.title = run.condition_description || run.name; open.onclick = () => openRun(run.id).catch(failure); title.append(open, node("small", run.description)); const study = node("td"), studyButton = node("button", run.experiment_name || "Recorded study");
+    const title = node("td"), open = node("button", run.name || "Recorded run"); open.dataset.runName = run.name; open.title = run.condition_description || run.name; open.onclick = () => openRun(run.id).catch(failure); title.append(open); const efficiency=runEfficiency(run); if(efficiency)title.append(efficiency); title.append(node("small", run.description)); const study = node("td"), studyButton = node("button", run.experiment_name || "Recorded study");
     studyButton.dataset.experimentId = run.experiment_id;
     studyButton.onclick = () => window.openExperiment(run.experiment_id).catch(failure);
     study.append(studyButton); const arm = node("td", run.arm_label || run.arm); arm.title = run.arm_description || ""; tr.append(title, arm, study, node("td", run.continuation_seed));
@@ -144,7 +176,7 @@ $("refresh").onclick = () => connect().catch(failure);
 $("logout").onclick = async () => {try{await api("/session",{method:"DELETE"});state.token="";location.reload();}catch(error){failure(error);}};
 $("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;savePage({run:null,event:null});window.dispatchEvent(new Event("quorum:run-closed"));};
 $("compare").onclick = () => window.compareRuns?.([...state.selected]).catch(failure);
-window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage,formatTimeNumber,timeText,loadRuns};
+window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage,formatTimeNumber,timeText,loadRuns,chartTooltip,runEfficiency};
 window.addEventListener("DOMContentLoaded",()=>{$("login").hidden=true;connect().catch(error=>{if($("workspace").hidden){$("login").hidden=false;if(error.status!==401)$("login-error").textContent=error.message;}else failure(error);});});
 
 let deletion = null, deleting = false;

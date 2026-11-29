@@ -58,6 +58,18 @@ research runs. Errors/timeouts are not confirmation that the server stopped.
 
 ## Inspecting results
 
+Hover over chart points (or a recorded-series line) to see the series/run, axis
+values with units, and available expected ranges, missingness, or sample counts.
+Line hover identifies the nearest recorded point rather than interpolating a new
+measurement. Keyboard focus also shows point tooltips; Escape dismisses them.
+Selecting a point still requests its exact recorded timestamp and value.
+
+Market runs show **Allocative efficiency** beside their names in the run list and
+experiment matrix. This is the unique recorded final whole-run percentage, rounded
+to two decimal places for display. Running/queued runs show Pending; absent,
+undefined, ambiguous, or incomplete results show Unavailable rather than zero.
+The underlying stored metric remains unchanged.
+
 Opening a run now starts with **Overview**: its condition, execution status,
 planned simulation end time in seconds, and explained outcomes declared by its
 scenario pack. Fields without a declared interpretation are not promoted to

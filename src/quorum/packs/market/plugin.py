@@ -39,18 +39,21 @@ from quorum.packs.market.types import (
     MarketSetup,
     MarketState,
     PrivateValueSetup,
+    CyclePrivateValueSetup,
     SignalSpec,
     SpaceMarketSetup,
 )
 
 EFFICIENCY_METRICS = (
     ("allocative_efficiency_percent", "Allocative efficiency", "%"),
+    ("executed_volume_efficiency_percent", "Efficiency at executed volume", "%"),
     ("buyer_surplus_minor", "Cumulative buyer surplus", "currency minor units"),
     ("seller_surplus_minor", "Cumulative seller surplus", "currency minor units"),
     ("realized_surplus_minor", "Realized gains from trade", "currency minor units"),
     ("maximum_surplus_minor", "Maximum feasible gains", "currency minor units"),
 )
 EFFICIENCY_DESCRIPTIONS = {
+    "executed_volume_efficiency_percent": "Cumulative realized gains divided by the best gains achievable at the same executed quantity of each asset, times 100. Uses all initial private values, not only submitted orders. Undefined before trading or without a positive benchmark; losses are retained.",
     "allocative_efficiency_percent": "Realized gains divided by maximum potential gains, times 100. Undefined when maximum gains are zero.",
     "buyer_surplus_minor": "Private buyer values minus actual execution payments, summed over traded quantities.",
     "seller_surplus_minor": "Actual execution payments minus private seller costs, summed over traded quantities.",
@@ -81,7 +84,7 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
 def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> Engine:
     params = validate_scenario(config)
     registry = core_registry()
-    market.register(registry, PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
+    market.register(registry, CyclePrivateValueSetup if params.trading_cycle_us else PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
     space_ids = validate_feeds(config, params) if params.information_space_feeds else None
     registry.codec.register(MarketDecision)
     policy_options = tuple(options(a, {i.symbol for i in params.instruments}) for a in config.actors)
@@ -219,18 +222,18 @@ class MarketPlugin(ScenarioPlugin):
             value, explanation = interval_measure(state,
                 max(config.engine.start_time_us, time_us - config.engine.decision_interval_us), time_us, welfare)
             samples.append(RoundMetric(key="market.allocative_efficiency_slice_percent",
-                label="Allocative efficiency · last time slice", units="%",
-                description="Gains in the last completed decision interval divided by maximum gains still available at its start, times 100. Undefined without positive remaining gains.",
+                label="Remaining gains captured this interval", units="%",
+                description="Gains in the last completed decision interval divided by maximum gains still available at its start, times 100. Measures opportunity capture pace, not allocation quality. Undefined without positive remaining gains.",
                 explanation=explanation, value=value, missing_reason=explanation if value is None else None,
                 expected_low=0, expected_high=100))
             for key, label, units in EFFICIENCY_METRICS:
                 value = welfare[key]
                 samples.append(RoundMetric(key="market." + key, label=label, units=units,
                     description=EFFICIENCY_DESCRIPTIONS[key],
-                    explanation="Cumulative executed trades before this round's actions. Untraded profitable opportunities remain in the fixed denominator. Researcher-only measurement.",
-                    value=value, missing_reason=welfare["efficiency_missing_reason"] if value is None else None,
-                    expected_low=0 if key == "allocative_efficiency_percent" else None,
-                    expected_high=100 if key == "allocative_efficiency_percent" else None))
+                    explanation=EFFICIENCY_DESCRIPTIONS[key] + " Cumulative trades before this round's actions. Researcher-only measurement.",
+                    value=value, missing_reason=welfare["executed_volume_missing_reason" if key == "executed_volume_efficiency_percent" else "efficiency_missing_reason"] if value is None else None,
+                    expected_low=0 if key in {"allocative_efficiency_percent", "executed_volume_efficiency_percent"} else None,
+                    expected_high=100 if key in {"allocative_efficiency_percent", "executed_volume_efficiency_percent"} else None))
         return tuple(samples)
 
     def series_points(self, snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
@@ -240,7 +243,7 @@ class MarketPlugin(ScenarioPlugin):
     def presentation(self) -> ScenarioPresentation:
         from quorum.core.presentation import MetricDescription, ScenarioPresentation
         return ScenarioPresentation(title="How did this market evolve?",
-            featured_series=("market.allocative_efficiency_percent", "market.allocative_efficiency_slice_percent"),
+            featured_series=("market.allocative_efficiency_percent", "market.surplus_per_cycle_minor"),
             analysis_label="Executed trades", dimension_label="Trading symbol",
             attention_change_percent=1, attention_label="Trade price moved at least 1%",
             question="Inspect recorded activity, prices and configured private-value benchmarks where available. No treatment effect is assumed.",

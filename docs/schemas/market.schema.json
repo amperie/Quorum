@@ -832,6 +832,20 @@
       "title": "Fundamental Shocks",
       "type": "array"
     },
+    "trading_cycle_us": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Surplus chart cycle duration; requires private values. Cycles start at simulation start.",
+      "title": "Trading Cycle Us"
+    },
     "private_values": {
       "items": {
         "$ref": "#/$defs/PrivateValueConfig"
