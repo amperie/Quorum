@@ -103,3 +103,41 @@ def test_failed_range_and_agent_reads_can_retry(browser_app, explorer_store):
     panel.get_by_role("button", name="What buyer knew", exact=True).click()
     expect(panel).to_contain_text("What buyer observed")
     assert errors == []
+
+
+def test_expanded_detail_layout_and_long_pack_text(browser_app, explorer_store):
+    page, _, errors = browser_app
+    login(page)
+    run = learning_run(explorer_store)
+    page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
+    page.get_by_label("Jump to · seconds", exact=True).fill("3")
+    page.get_by_role("button", name="Jump to time").click()
+    expect(page.locator(".activity-feed time").first).to_have_text("3 s")
+    page.locator(".activity-feed").get_by_role("button", name="buyer bought 3 ACME", exact=False).click()
+    panel = page.locator(".activity-panel")
+    expect(panel).to_contain_text("Action accepted")
+    Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
+    panel.evaluate("e => e.scrollIntoView({block:'start'})")
+    page.screenshot(path="data/ui-evidence/audit-trade-desktop.png")
+    panel.get_by_text("Raw recorded event · technical details", exact=True).first.click()
+    # Stress the same generic renderer with long scenario-owned text and tokens.
+    page.evaluate("""() => document.querySelector('.activity-panel').append(window.quorum.eventSummary({
+        type:'custom', sim_time_us:'3000000', presentation:{title:'Long scenario observation',
+        fields:{['Observation '+ 'label'.repeat(15)]:'unbroken'.repeat(60),
+        'Explanation':'A long research observation. '.repeat(30)}}}))""")
+    for width in (1440, 1024, 768, 390, 320):
+        page.set_viewport_size({"width": width, "height": 900})
+        panel.evaluate("e => {e.scrollIntoView({block:'start'});e.scrollTop=e.scrollHeight;}")
+        if width <= 900:
+            panel.locator(".event-summary").last.evaluate("e => e.scrollIntoView({block:'end'})")
+        close = panel.get_by_role("button", name="Close detail")
+        assert close.evaluate("e => {const r=e.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight;}"), width
+        page.screenshot(path=f"data/ui-evidence/audit-detail-{width}.png")
+        expect(panel).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), width
+        assert panel.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), width
+        assert panel.locator(".event-facts dt, .event-facts dd").evaluate_all(
+            "nodes => nodes.every(e => e.scrollWidth <= e.clientWidth + 1)"), width
+    panel.get_by_role("button", name="Close detail").click()
+    expect(panel).to_be_hidden()
+    assert errors == []

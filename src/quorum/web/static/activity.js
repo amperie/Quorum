@@ -61,13 +61,15 @@
         if(!bands.has(band))bands.set(band,{first:summary,time:primary.sim_time_us,count:0});bands.get(band).count++;
       }
       for(const band of bands.values())overview.append(button(`${format(band.time)} · ${band.count}`,()=>{band.first.scrollIntoView({block:"center"});band.first.focus({preventScroll:true});}));
-      status.textContent=`${shown} interactions shown · ${rows.size} recorded events loaded${hidden?` · ${hidden} events hidden by filters`:""}${cursor?" · more available":" · end of selected range"}. Filters apply to loaded pages.`;
+      status.textContent=`${appliedRange?`Range ${format(appliedRange[0])}–${format(appliedRange[1])}. `:""}${shown} interactions shown · ${rows.size} recorded events loaded${hidden?` · ${hidden} events hidden by filters`:""}${cursor?" · more available":" · end of selected range"}. Filters apply to loaded pages.`;
       if(!shown&&loaded)status.textContent+=" No matching activity on the loaded pages; change filters or load more.";
     }
     async function load(append){
       if(append&&busy)return;
       const [low,high]=append&&appliedRange?appliedRange:[timeMicros(from.value),timeMicros(to.value)];if(high<low)throw new Error("End time must follow start time.");
       const request=++generation;busy=true;more.disabled=true;
+      status.textContent=append?"Loading more recorded activity…":"Loading the selected time range…";
+      if(!append)for(const group of groups.values())group.summary.disabled=true;
       try{
         const response=await api(`/runs/${run.id}/timeline?${query({view,start_us:String(low),end_us:String(high),limit:50,cursor:append?cursor:null})}`);
         if(!current()||request!==generation)return;
@@ -84,15 +86,18 @@
         }
         cursor=response.page.next_cursor;loaded=true;more.hidden=!cursor;draw();
       }catch(error){if(current()&&request===generation)status.textContent="Could not load activity. Retry the time range or load more; previously loaded entries are retained.";throw error;}
-      finally{if(request===generation){busy=false;more.disabled=false;}}
+      finally{if(request===generation){busy=false;more.disabled=false;for(const group of groups.values())group.summary.disabled=false;}}
     }
     async function choose(event,sourceButton){
       const selection=++picked;
       ++observationSelection;
       if(panel.hidden||sourceButton&&sourceButton!==anchor)savedScroll=window.scrollY;
+      anchor?.setAttribute("aria-pressed","false");
       anchor=sourceButton||anchor;
-      const close=button("Close detail",()=>{++picked;panel.hidden=true;anchor?.focus({preventScroll:true});window.scrollTo({top:savedScroll});});
+      anchor?.setAttribute("aria-pressed","true");
+      const close=button("Close detail",()=>{++picked;panel.hidden=true;anchor?.setAttribute("aria-pressed","false");anchor?.focus({preventScroll:true});window.scrollTo({top:savedScroll});});
       panel.hidden=false;panel.replaceChildren(close,node("p","Loading recorded interaction…"));
+      panel.scrollTop=0;
       try{
         const response=await api(`/runs/${event.source_run_id||event.run_id}/interactions/${event.id}?${query({view})}`);
         if(!current()||selection!==picked)return;

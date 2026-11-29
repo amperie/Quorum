@@ -175,3 +175,75 @@ comparisons and chart inspection were reviewed in `data/ui-evidence`. The final
 reading order is coherent; no further layout defects were identified. Ruff,
 mypy (104 source files) and `git diff --check` pass. Disposable services cleaned
 up after both gates. The pre-existing untracked mockup is not part of this change.
+
+## Vertical timeline visual audit — 2026-11-28
+
+Audited recorded market learning runs, toy baseline/treatment comparison, the
+experiment explanation, exact chart-point inspection and expanded raw evidence.
+The layout matrix covers 1440, 1024, 768, 390 and 320 pixel widths for detail and
+comparison views. Scenario text stress cases include long labels, unbroken values
+and long prose. These are browser checks against local HTTP servers and stored
+evidence, with a fake model adapter; they do not audit a deployed Z440 instance.
+
+Findings and corrections:
+
+- Long field labels could consume the detail grid and force values into a
+  one-character column. Bounded label/value columns and wrapping now prevent
+  this; phone-sized panels stack labels above values.
+- Timeline selection was visually ambiguous. The selected card is highlighted
+  and exposes pressed state; closing detail clears selection and returns focus.
+- Scrolling expanded detail could hide its close control, and following links
+  could retain an unrelated scroll offset. The close control stays visible and
+  newly selected detail starts at the top.
+- Applied versus edited time ranges were hard to distinguish. The loaded range
+  is now stated alongside event counts, with explicit loading feedback. Cards
+  are disabled while a replacement range loads, preventing stale selections
+  whose detail would otherwise disappear when the response arrived.
+- Recorded charts required point selection to interpret their scale. Added
+  labeled value gridlines, units and endpoint times; the exact time marker still
+  aligns with the selected point. Narrow screens scroll within the plot instead
+  of shrinking labels or overflowing the page.
+- The comparison repeated its interpretation warning. Detailed matching rules
+  now sit under technical evidence, while the causal limitation remains visible.
+
+Research assessment: appropriate for recorded-run inspection and descriptive
+comparison. Baseline/treatment direction, exact time boundaries, agent observations
+versus world state, absent evidence and incompatible comparisons remain explicit.
+Scenario-defined experiment summaries supply domain outcomes; the generic UI does
+not infer intent or scientific treatment effects. Raw IDs stay in technical views.
+
+Remaining usability priorities: delivery cards without semantic projections are
+still repetitive; enrich them through recorded publication links and pack hooks,
+not guessed or globally hidden content. Filters and activity bands apply to loaded
+pages only, as labeled. Large technical tables and charts can require horizontal
+scrolling on phones. This is not a substitute for multi-seed statistical analysis.
+
+Validation: initial audit gate passed all 8 workflows. The final chart/layout gate
+passed 7 and exposed the stale-card timing issue above; after that fix all 4
+timeline workflows passed again (46.17 seconds), including the failing retry flow.
+Comparison, experiment explanation, large paged raw evidence and exact chart-point
+inspection passed in the broader gate. Detail/label containment and comparison
+control widths are checked at five viewport sizes. The expanded panel's close
+button is verified in the viewport even after scrolling long content. Charts
+retain exact point/marker alignment and scroll within their container on phones.
+Ruff and `git diff --check` passed. PostgreSQL variants were excluded.
+
+Screenshots were visually reviewed for trade detail, long content, comparison,
+experiment explanation and labeled charts. They are saved locally under
+`data/ui-evidence/audit-*`; generated evidence is ignored by Git. JUnit reports:
+`data/ui-visual-audit.xml` and `data/ui-visual-audit-timeline.xml`.
+
+### Repeat audit before commit
+
+Repeated the responsive layout, expansion, selected-card, loading/retry and
+comparison review. Expanded the chart regression to ordinary values, very large
+values and a constant negative series. This exposed clipping of large numeric
+axis labels; scientific notation now keeps those labels inside the plot while
+point selection retains the exact recorded-value display. Added label-boundary
+assertions and made the horizontally scrollable plot keyboard-focusable.
+
+Validation: the complete file-backend explorer/activity browser suite passed:
+24 passed, 24 PostgreSQL/MinIO variants deselected, in 213.77 seconds. Results are
+recorded in `data/ui-repeat-audit.xml`. Refreshed desktop detail, 320-pixel expanded
+content and flat-series chart screenshots were reviewed. Ruff passed and mypy
+passed across all 107 source files. No scenario semantics were added to the frontend.

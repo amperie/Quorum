@@ -446,12 +446,20 @@ def test_synchronized_inspection_and_comparison(browser_app, request):
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.screenshot(path=f"data/ui-evidence/phase4-mobile-{request.node.callspec.id}.png", full_page=True)
+    for width in (1440, 1024, 768, 390, 320):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.locator("#comparison").evaluate("e => e.scrollIntoView({block:'start'})")
+        page.screenshot(path=f"data/ui-evidence/audit-comparison-{width}.png")
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), width
+        assert page.locator("#comparison .inspection-controls label").evaluate_all(
+            "nodes => nodes.every(e => e.scrollWidth <= e.clientWidth + 1)"), width
     page.get_by_role("button", name="Close comparison", exact=True).click()
     expect(page.locator("#comparison")).to_be_hidden()
     assert errors == []
 
 
-def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_store, request):
+@pytest.mark.parametrize("values", [(7, 9), (10**18, 2 * 10**18), (-1, -1)])
+def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_store, request, values):
     import json
 
     from quorum.storage.models import MetricDefinition, MetricResult
@@ -462,12 +470,12 @@ def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_st
     store = explorer_store
     _, _, run = seed(store, name="Synthetic chart fixture", horizon=10)
     commit(store, run)
-    payload = {"codec": "quorum.metric-series.v1", "points": [{"time_us": 1, "value": 7}, {"time_us": 2, "value": 9}]}
+    payload = {"codec": "quorum.metric-series.v1", "points": [{"time_us": 1, "value": values[0]}, {"time_us": 2, "value": values[1]}]}
     output = artifact(store, run, "series.json", json.dumps(payload).encode())
     definition = MetricDefinition(namespace="test", name="value", version="1", code_hash="x", units="count")
     store.register_metric_definition(definition, key="chart-definition")
     store.finalize_run(run.id, "completed", expected_revision=store.get_run(run.id)["revision"], metrics=[
-        MetricResult(run_id=run.id, definition_id=definition.id, metric_key="value", value_json=9,
+        MetricResult(run_id=run.id, definition_id=definition.id, metric_key="value", value_json=values[1],
                      source_commit_seq=1, series_artifact_id=output.id)], key="chart-final")
     page.get_by_role("button", name="Refresh", exact=True).click()
     page.get_by_role("button", name="Synthetic chart fixture", exact=True).click()
@@ -478,10 +486,19 @@ def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_st
     expect(page.locator(".chart-box circle")).to_have_count(2)
     page.locator(".chart-box circle").first.focus()
     page.keyboard.press("Enter")
-    expect(page.locator(".chart-box")).to_contain_text("exact 0.000001 s: 7 count")
+    expect(page.locator(".chart-box")).to_contain_text(f"exact 0.000001 s: {values[0]} count")
+    expect(page.locator(".chart-box svg")).to_contain_text("count")
+    expect(page.locator(".chart-box svg")).to_contain_text("0.000001 s")
+    assert page.locator(".chart-box svg text").evaluate_all(
+        "nodes => nodes.every(e => {const b=e.getBBox();return b.x>=0 && b.x+b.width<=800;})")
+    assert page.locator(".chart-box .time-marker").get_attribute("x1") == page.locator(".chart-box circle").first.get_attribute("cx")
     expect(page.get_by_label("Selected simulation time in seconds", exact=True)).to_have_value("0.000001")
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.screenshot(path=f"data/ui-evidence/phase4-chart-{request.node.callspec.id}.png", full_page=True)
+    page.locator(".chart-box").screenshot(path="data/ui-evidence/audit-chart.png")
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert page.locator(".chart-plot").evaluate("e => e.scrollWidth > e.clientWidth")
     assert errors == []
 
 

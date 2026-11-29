@@ -197,7 +197,7 @@
       svg.querySelector(".time-marker")?.remove();
       const low = BigInt(svg.dataset.minTime), high = BigInt(svg.dataset.maxTime);
       if (time < low || time > high) return;
-      const x = 30 + Number((time - low) * 740000n / (high - low || 1n)) / 1000;
+      const x = 90 + Number((time - low) * 680000n / (high - low || 1n)) / 1000;
       const marker = document.createElementNS(svg.namespaceURI, "line"); marker.setAttribute("class", "time-marker"); marker.setAttribute("x1", x); marker.setAttribute("x2", x); marker.setAttribute("y1", "20"); marker.setAttribute("y2", "220"); marker.setAttribute("stroke", "#111"); marker.setAttribute("stroke-dasharray", "4"); marker.setAttribute("pointer-events", "none"); svg.append(marker);
     }
     async function draw() {
@@ -216,9 +216,18 @@
       const all = available.flatMap(r => r.points), minT = all.reduce((n, p) => BigInt(p.time_us) < n ? BigInt(p.time_us) : n, BigInt(all[0].time_us)), maxT = all.reduce((n, p) => BigInt(p.time_us) > n ? BigInt(p.time_us) : n, minT);
       const ys = all.map(p => Number(p.value)), minY = Math.min(...ys), maxY = Math.max(...ys), rangeT = maxT - minT || 1n;
       if (!ys.every(Number.isFinite) || !Number.isFinite(maxY - minY)) {chartInfo.textContent = "Values exceed browser plotting range. Download the recorded artifact for exact values."; return;}
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 800 240"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", key + " · " + available[0].definition.units);
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 800 260"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", key + " · " + available[0].definition.units);
       svg.dataset.minTime = String(minT); svg.dataset.maxTime = String(maxT);
-      const x = p => 30 + Number((BigInt(p.time_us) - minT) * 740000n / rangeT) / 1000, y = p => 210 - (Number(p.value) - minY) / (maxY - minY || 1) * 180;
+      const x = p => 90 + Number((BigInt(p.time_us) - minT) * 680000n / rangeT) / 1000, y = p => 210 - (Number(p.value) - minY) / (maxY - minY || 1) * 180;
+      const axisText=(text,x,y,anchor="start")=>{const label=document.createElementNS(svg.namespaceURI,"text");label.textContent=text;label.setAttribute("x",x);label.setAttribute("y",y);label.setAttribute("text-anchor",anchor);label.setAttribute("font-size","13");label.setAttribute("fill","#465469");svg.append(label);};
+      for(const value of new Set([minY,minY+(maxY-minY)/2,maxY])){
+        const height=y({value}),grid=document.createElementNS(svg.namespaceURI,"line");
+        for(const [key,value] of Object.entries({x1:90,x2:770,y1:height,y2:height,stroke:"#dce3ec"}))grid.setAttribute(key,value);
+        const label=value!==0&&(Math.abs(value)>=1e6||Math.abs(value)<1e-3)?value.toExponential(2):Number(value.toPrecision(5)).toString();
+        svg.append(grid);axisText(label,80,height+4,"end");
+      }
+      axisText(available[0].definition.units,90,16);
+      axisText(formatTime(minT),90,244);axisText(formatTime(maxT),770,244,"end");
       results.forEach((response, index) => {
         const result = response.data, color = index ? "#b85b21" : "#254edb";
         if (result.availability !== "available") return;
@@ -234,7 +243,8 @@
           dot.onclick = () => pick().catch(failure); dot.onkeydown = event => {if (["Enter", " "].includes(event.key)) {event.preventDefault(); pick().catch(failure);}}; svg.append(dot);
         }
       });
-      chart.append(svg, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${minY}–${maxY} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."}`, "muted"));
+      const plot=node("div",undefined,"chart-plot");plot.tabIndex=0;plot.setAttribute("aria-label","Recorded chart; scroll horizontally on narrow screens");plot.append(svg);
+      chart.append(plot, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${minY}–${maxY} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."} Select a point for its exact value.`, "muted"));
       markChart();
       chartInfo.textContent = available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");
     }
@@ -265,14 +275,14 @@
     const result = await post("/comparisons/diff", {baseline_id: ids[0], treatment_id: ids[1], view}); if (epoch !== state.detailEpoch) return;
     state.view = view;
     const data = result.data, box = $("comparison"), content = node("div"), table = node("table"), body = node("tbody");
-    box.replaceChildren(node("h2", "Compare recorded runs"), node("p", `Baseline: ${data.baseline.name} → Treatment: ${data.treatment.name}`), button("Swap baseline", () => window.compareRuns([...ids].reverse())), button("Close comparison", () => {++state.detailEpoch; state.view = null; box.hidden = true;}), node("p", data.interpretation, "muted"));
+    box.replaceChildren(node("h2", "Compare recorded runs"), node("p", `Baseline: ${data.baseline.name} → Treatment: ${data.treatment.name}`), button("Swap baseline", () => window.compareRuns([...ids].reverse())), button("Close comparison", () => {++state.detailEpoch; state.view = null; box.hidden = true;}));
     if (data.warnings.length) box.append(node("p", data.warnings.join(" · ") + ". Numeric differences are suppressed.", "missing"));
     const header = node("tr"); for (const title of ["Full-run metric", "Baseline", "Treatment", "Treatment − baseline"]) header.append(node("th", title)); table.append(header, body);
     const value = m => !m || m.missing_reason ? "Unavailable" : typeof m.value_json === "object" ? "Structured result" : m.value_json;
     for (const m of data.metrics) {const row = node("tr"); row.append(node("td", m.metric_key), node("td", value(m.baseline)), node("td", value(m.treatment)), node("td", m.difference ?? (m.compatible ? "Unavailable" : "Incompatible / missing"))); body.append(row);}
     const wrap = node("div", undefined, "table-wrap"); wrap.append(table); const audit = node("details"); audit.append(node("summary", "Technical comparison evidence"), wrap, details("Configuration comparison", {equal: data.config_equal, baseline: data.baseline.config_json, treatment: data.treatment.config_json}));
     for (const [key, title] of [["first_divergence", "First recorded event difference"], ["first_observation_difference", "First recorded observation difference"], ["first_action_difference", "First recorded proposed-action difference"], ["first_state_difference", "First differing recorded snapshot"]]) audit.append(details(title, data[key] || "No difference found in available evidence"));
-    audit.append(node("p", data.state_divergence, "muted"), details(`${data.differences.length} differing event groups · unmatched events retained`, data.differences));
+    audit.append(node("p", data.interpretation, "muted"), node("p", data.state_divergence, "muted"), details(`${data.differences.length} differing event groups · unmatched events retained`, data.differences));
     const overview = node("div", undefined, "run-outcomes");
     for (const [key,title] of [["first_divergence","Events"],["first_observation_difference","Recorded observations"],["first_action_difference","Proposed actions"],["first_state_difference","Recorded snapshots"]]) {
       const found=data[key], card=node("section",undefined,"run-outcome");
