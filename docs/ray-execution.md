@@ -1,0 +1,164 @@
+# Optional whole-run Ray execution
+
+Ray is an optional deployment backend for `q`. Serial execution remains the default.
+Each Ray task executes one complete simulation with the existing engine and pack.
+The coordinator assigns run identities, arms, and paired seeds before dispatch.
+Results may arrive in any order; the experiment manifest retains input order.
+
+## Local execution
+
+Install with `uv sync --extra ray` (add your other extras, or use `--all-extras`).
+Run the included small example:
+
+```powershell
+uv run --extra ray q configs/toy_ray_experiment.yaml
+```
+
+The experiment config contains:
+
+```yaml
+workflow: experiment
+base_config: toy.yaml
+seeds: [1, 2, 3, 4]
+execution:
+  backend: ray
+  mode: local
+  max_parallel_runs: 2
+  cpus_per_run: 1
+```
+
+`base_config` is relative to this YAML file. By default, the pack defines experiment arms.
+For packs without predefined arms, or an explicit experiment design, add:
+
+```yaml
+arms:
+  - arm_id: baseline
+    overrides: {}
+```
+
+Overrides use the existing generic config merge and pack validation. Arms cannot
+replace the paired seed. An explicit baseline makes independent seed sweeps
+available to every pack, including the market pack.
+The same `execution` block can be added to a single-run YAML passed to `q`.
+Execution settings are removed before scientific configuration is recorded;
+they do not change agent order, seeds, or pack behavior. Older low-level run
+commands and pack-owned custom study workflows do not use this adapter.
+
+Local mode explicitly starts a new Ray instance; it does not silently attach
+to another instance via `RAY_ADDRESS`. Its logical CPU capacity equals
+`max_parallel_runs * cpus_per_run`. Choose this within the machine's available
+CPU and memory capacity; it is not physical CPU isolation. The coordinator
+shuts down the instance when finished.
+
+## Existing clusters and managed services
+
+```yaml
+execution:
+  backend: ray
+  mode: remote
+  address: ray://cluster.example:10001
+  namespace: quorum
+  max_parallel_runs: 4
+  cpus_per_run: 1
+  task_timeout_seconds: 3600
+  max_result_bytes: 268435456
+  runtime_env: {}
+```
+
+Use a native Ray address (`host:port` or `auto`) from an environment able to
+join the cluster, or a Ray Client endpoint (`ray://host:port`) from a workstation.
+A third-party service is supported when it exposes that Ray connection interface.
+Use its SDK/tunnel and authentication setup as required by the provider.
+An HTTP dashboard/Jobs API endpoint is **not** interchangeable with Ray Client;
+this version rejects HTTP URLs and does not implement provider-specific Jobs
+submission or provisioning. No managed provider is implicitly selected or billed.
+
+`runtime_env` passes through to `ray.init` for Ray-supported dependency and
+environment setup. Provision the same Quorum source tree, lockfile, Python version,
+dependencies, and installed packs on workers. A checkout and a wheel have different
+code fingerprints: use the same layout on coordinator and workers. Runtime and
+source mismatches, including the pack's own provenance, fail before simulation/model calls. Keep credentials in the
+provider's secret/environment mechanism, not tracked YAML. Backend credentials
+are not sent to workers; model-provider credentials must be available there.
+Remote completion detaches the coordinator without shutting down the cluster.
+
+Official interfaces: [Ray Client](https://docs.ray.io/en/latest/cluster/running-applications/job-submission/ray-client.html),
+[runtime environments](https://docs.ray.io/en/latest/ray-core/handling-dependencies.html).
+Windows multi-node support remains experimental; prefer Linux for distributed
+clusters. See [Ray platform support](https://docs.ray.io/en/latest/ray-overview/installation.html).
+
+## Evidence and failure semantics
+
+Workers execute `EngineRuns` against isolated temporary file stores, including
+normal commits, events, observations, model responses, metrics, and artifacts.
+Each completed or engine-failed run returns a portable bundle. The coordinator
+validates identities, configuration, fingerprints, checksums, and result summaries,
+then imports it through the configured storage backend. Existing inspection,
+reporting, export, and exact replay consume the same records. No pack imports or
+special-case market rules occur in the scheduler or transport.
+
+Only the coordinator imports results, so remote workers need neither shared
+paths nor access to PostgreSQL/MinIO. Identical metric definitions registered by
+different workers may have different registration timestamps; import retains
+the existing timestamp and still rejects differences in all semantic fields.
+
+Submission is bounded by `max_parallel_runs`. `max_result_bytes` defaults to
+256 MiB per run; both worker export and coordinator ingestion enforce limits.
+Bundles are transferred in memory, and backend limits also apply. This is not
+a streaming artifact transport: budget memory for concurrent returned bundles.
+
+Ray task retries are disabled to avoid silently repeating paid model calls.
+Infrastructure failures are reported as incomplete experiment entries; worker
+temporary evidence is not a durable partial-run recovery mechanism. Timeout
+includes scheduling/queue time. On timeout, the batch stops, outstanding tasks
+are cancelled, and undispatched runs are recorded as incomplete. Cancellation
+cannot revoke a request already accepted by a model provider. Driver/cluster
+crashes require explicit recovery; no automatic resume or exactly-once claim.
+
+Model concurrency remains per run: four concurrent runs with a model limit of
+four may issue sixteen calls. This version has no cluster-wide provider limiter.
+Use conservative run concurrency against your provider quota. Ray preserves
+recorded replay, but repeated fresh live-model executions can still differ.
+
+## Validation
+
+Tests: `tests/test_ray_execution.py`. Real local Ray tests cover toy and market
+experiments, serial equivalence, stored replay without provider calls, and the
+single-run and experiment `q` paths. Transport tests cover duplicate ingestion, identity and
+size limits, code/runtime mismatch, reverse completion, bounded submission,
+worker errors, cancellation, and timeouts. The existing-cluster test starts an
+independently owned local cluster and checks it survives coordinator detachment.
+
+### Phase 1: configuration and workers
+
+- Bug sweep 1: strict config, connection modes, explicit CPU/run limits.
+- Bug sweep 2: isolated storage, code/runtime checks, bounded transfer.
+- Validation: 9 initial focused tests and lint passed.
+
+### Phase 2: scheduling and storage
+
+- Bug sweep 1: stable arm/seed/run mapping, reverse completion, serial compatibility.
+- Bug sweep 2: bundle identities, duplicate delivery, semantic metric-definition
+  conflicts, and exact replay. Fixed independently registered definition timestamps.
+- Validation: worker transfer/replay tests passed for two packs; 19 existing
+  CLI/experiment regressions passed; real local Ray matched serial toy results.
+
+### Phase 3: failure handling and end-to-end integration
+
+- Bug sweep 1: task failures, bounded dispatch, timeouts, cancellation, disconnect
+  cleanup. Cleanup now continues if an individual cancellation request fails.
+- Bug sweep 2: CLI routing, remote lifecycle, result-evidence consistency, external
+  pack provenance, and pack independence. Added explicit experiment arms for packs
+  without predefined arms and checked pack fingerprints before worker execution.
+- Final acceptance exercises both packs, both `q` workflows, model concurrency
+  four, and connection to an independently owned cluster. No live model calls.
+- Final Ray/CLI/experiment acceptance: 39 passed in 113.15 seconds. Additional
+  tampered-summary transfer/replay checks: 2 passed. Results are in ignored local
+  `data/ray-final-tests.xml`, `data/ray-regression-tests.xml`, and
+  `data/ray-bundle-tests.xml`.
+
+The broader regression pass completed with 357 passed and one remote-backend
+skip. Bundle regressions completed with 12 passed and one remote-backend skip.
+Type checks passed across 30 files; changed-file lint and whitespace checks passed.
+PostgreSQL/MinIO and a third-party managed provider were not provisioned for this
+validation; their deployment-specific behavior is not claimed as tested.

@@ -9,6 +9,7 @@ from quorum.core.experiments import ExperimentSpec, merge
 from quorum.core.extensions import load_plugin
 from quorum.core.models import parse_json
 from quorum.services.engine_runs import EngineRuns, scientific_config
+from quorum.services.execution import ExecutionConfig
 from quorum.services.progress import stage
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import NotFound
@@ -19,10 +20,12 @@ class EngineExperiments:
     def __init__(self, storage: StorageBackend):
         self.storage = storage
 
-    def execute(self, config: RunConfig, seeds):
+    def execute(self, config: RunConfig, seeds, execution: ExecutionConfig | None = None, *, arms=None):
+        execution = execution or ExecutionConfig()
         base = scientific_config(config)
         plugin = load_plugin(config.scenario)
-        spec = ExperimentSpec(base_config=base, arms=plugin.arms(RunConfig.model_validate(base)), seeds=seeds)
+        spec = ExperimentSpec(base_config=base,
+            arms=plugin.arms(RunConfig.model_validate(base)) if arms is None else arms, seeds=seeds)
         configs = {}
         for arm in spec.arms:
             if "seed" in arm.overrides.get("engine", {}):
@@ -38,23 +41,38 @@ class EngineExperiments:
         for seed in seeds:
             episode = Episode(experiment_id=experiment.id, episode_key=f"seed:{seed}", seed=str(seed))
             self.storage.create_episode(episode, key=episode.id)
-            episodes[seed] = episode.id
+            episodes[seed] = episode
             for arm in spec.arms:
                 manifest["runs"].append({"seed": seed, "arm": arm.arm_id, "status": "pending",
                     "run_id": str(uuid5(UUID(experiment.id), f"{seed}:{arm.arm_id}"))})
         self._artifact(experiment, "experiment.initial.json", canonical(manifest))
         total_stages = len(manifest["runs"]) + 1
-        for index, entry in enumerate(manifest["runs"], 1):
-            stage(f"Seed {entry['seed']}: {entry['arm']}", index, total_stages)
+        jobs = []
+        implementation = plugin.provenance() if execution.backend == "ray" else None
+        for entry in manifest["runs"]:
             data = deepcopy(configs[entry["arm"]])
             data["engine"]["seed"] = entry["seed"]
             data.update(episode_id=f"seed:{entry['seed']}", run_id=f"seed{entry['seed']}-{entry['arm']}")
-            try:
-                result = EngineRuns(self.storage).execute(RunConfig.model_validate(data), run_id=entry["run_id"],
-                    experiment_id=experiment.id, episode_id=episodes[entry["seed"]], arm=entry["arm"])
-                entry.update(status=result["status"], result_hash=result["final_hash"], error=result["error"])
-            except Exception as exc:
-                entry.update(status="incomplete", error=type(exc).__name__)
+            jobs.append(dict(config=data, run_id=entry["run_id"], arm=entry["arm"],
+                             implementation=implementation,
+                             experiment=experiment.model_dump(), episode=episodes[entry["seed"]].model_dump()))
+        if execution.backend == "ray":
+            from quorum.services.ray_execution import execute_jobs
+            outcomes = execute_jobs(self.storage, jobs, execution)
+        else:
+            outcomes = self._serial(jobs)
+        try:
+            for completed, (index, result, error) in enumerate(outcomes, 1):
+                entry = manifest["runs"][index]
+                stage(f"Seed {entry['seed']}: {entry['arm']}", completed, total_stages)
+                if result is None:
+                    entry.update(status="incomplete", error=error)
+                else:
+                    entry.update(status=result["status"], result_hash=result["final_hash"], error=result["error"])
+        except Exception as exc:
+            for entry in manifest["runs"]:
+                if entry["status"] == "pending":
+                    entry.update(status="incomplete", error=type(exc).__name__)
         manifest["status"] = "completed" if all(e["status"] == "completed" for e in manifest["runs"]) else "failed"
         self._artifact(experiment, "experiment.final.json", canonical(manifest))
         stage("Publishing experiment reports", total_stages, total_stages)
@@ -64,6 +82,17 @@ class EngineExperiments:
                 raise ValueError("Unsupported report artifact name")
             self._artifact(experiment, name, content.encode())
         return manifest
+
+    def _serial(self, jobs):
+        for index, job in enumerate(jobs):
+            try:
+                result = EngineRuns(self.storage).execute(RunConfig.model_validate(job["config"]),
+                    run_id=job["run_id"], experiment_id=job["experiment"]["id"],
+                    episode_id=job["episode"]["id"], arm=job["arm"])
+            except Exception as exc:
+                yield index, None, type(exc).__name__
+            else:
+                yield index, result, None
 
     def _artifact(self, experiment, name, content):
         spec = ArtifactSpec(id=str(uuid5(UUID(experiment.id), name)), created_at=experiment.created_at,

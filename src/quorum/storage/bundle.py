@@ -199,6 +199,9 @@ def validate_graph(tables):
 
 def equivalent(table, first, second):
     ignore = {"key"} if table == "operations" else {"blob_id"} if table == "artifacts" else set()
+    if table == "metric_definitions":
+        # Independent stores may register the same immutable definition at different times.
+        ignore = {"created_at"}
     return {k: v for k, v in first.items() if k not in ignore} == {k: v for k, v in second.items() if k not in ignore}
 
 

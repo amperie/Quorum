@@ -12,9 +12,11 @@ from dotenv import dotenv_values
 from pydantic import Field, model_validator
 
 from quorum.core.config import NonnegativeInt, RunConfig, StrictConfig, UniqueKeyLoader, load_config
+from quorum.core.experiments import ArmSpec
 from quorum.core.extensions import load_plugin
 from quorum.services.engine_experiments import EngineExperiments
 from quorum.services.engine_runs import EngineRuns
+from quorum.services.execution import ExecutionConfig
 from quorum.services.progress import console_progress, stage
 from quorum.storage import create_backend
 from quorum.storage import load_config as load_storage
@@ -26,11 +28,15 @@ class ExperimentConfig(StrictConfig):
     workflow: Literal["experiment"]
     base_config: str = Field(min_length=1)
     seeds: list[NonnegativeInt] = Field(min_length=1)
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
+    arms: list[ArmSpec] | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def unique_seeds(self) -> Self:
         if len(set(self.seeds)) != len(self.seeds):
             raise ValueError("Duplicate experiment seeds")
+        if self.arms is not None and len({arm.arm_id for arm in self.arms}) != len(self.arms):
+            raise ValueError("Duplicate experiment arms")
         return self
 
 
@@ -57,15 +63,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return plugin.run_study(args.config, live=args.live)
             experiment = ExperimentConfig.model_validate(data)
         else:
+            execution = ExecutionConfig.model_validate(data.pop("execution", {}))
             config = RunConfig.model_validate(data)
             load_plugin(config.scenario).validate(config)
         with console_progress(live_view=args.live):
             with create_backend(load_storage(default_config_path())) as storage:
                 if experiment is None:
                     stage(f"Running {config.scenario}", 1, 1)
-                    result = EngineRuns(storage).execute(config)
+                    if execution.backend == "ray":
+                        from quorum.services.ray_runs import execute_run
+                        result = execute_run(storage, config, execution)
+                    else:
+                        result = EngineRuns(storage).execute(config)
                 else:
-                    result = EngineExperiments(storage).execute(config, experiment.seeds)
+                    result = EngineExperiments(storage).execute(config, experiment.seeds, experiment.execution,
+                                                               arms=experiment.arms)
         print(json.dumps(result, sort_keys=True, allow_nan=False))
         return 0 if result.get("status") == "completed" else 1
     except Exception as exc:

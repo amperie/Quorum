@@ -1,0 +1,11 @@
+schema_version: "1"
+workflow: experiment
+base_config: market_cash_single.yaml
+seeds: [1, 2, 3, 4]
+arms:
+  - arm_id: baseline
+    overrides: {}
+execution:
+  backend: ray
+  mode: local
+  max_parallel_runs: 2

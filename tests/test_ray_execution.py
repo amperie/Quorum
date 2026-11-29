@@ -1,0 +1,268 @@
+"""Execution configuration and transport boundaries are scenario independent."""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from quorum.core.config import load_config
+from quorum.core.extensions import load_plugin
+from quorum.core.recording import code_fingerprint, environment_metadata
+from quorum.services.execution import ExecutionConfig
+from quorum.services.run_worker import run_worker
+from quorum.storage import StorageConfig, create_backend
+from quorum.storage.bundle import equivalent
+from quorum.storage.models import Episode, Experiment, uid
+
+
+def job(profile="configs/toy.yaml"):
+    config = load_config(Path(profile))
+    experiment = Experiment(name="worker", scenario=config.scenario)
+    episode = Episode(experiment_id=experiment.id, episode_key="episode", seed="1")
+    return dict(config=config.model_dump(), experiment=experiment.model_dump(),
+                implementation=load_plugin(config.scenario).provenance(),
+                episode=episode.model_dump(), run_id=uid(), arm="default")
+
+
+@pytest.mark.parametrize("settings", [
+    {"mode": "remote"}, {"address": "auto"},
+    {"mode": "remote", "address": "https://jobs.example"},
+    {"max_parallel_runs": 0}, {"cpus_per_run": 0}, {"max_result_bytes": 0},
+    {"max_parallel_runs": True},
+])
+def test_invalid_execution(settings):
+    with pytest.raises(ValueError):
+        ExecutionConfig.model_validate(settings)
+
+
+def test_remote_execution():
+    config = ExecutionConfig(backend="ray", mode="remote", address="ray://cluster:10001")
+    assert config.address == "ray://cluster:10001"
+    assert ExecutionConfig().backend == "serial"
+
+
+@pytest.mark.parametrize("arms", [[], [{"arm_id": "a"}, {"arm_id": "a"}]])
+def test_invalid_explicit_arms(arms):
+    from quorum.config_cli import ExperimentConfig
+    with pytest.raises(ValueError):
+        ExperimentConfig.model_validate(dict(workflow="experiment", base_config="toy.yaml", seeds=[1], arms=arms))
+
+
+def test_worker_rejects_code_and_runtime_mismatch():
+    with pytest.raises(ValueError, match="code differs"):
+        run_worker({}, "wrong", {}, 100)
+    with pytest.raises(ValueError, match="runtime differs"):
+        run_worker({}, code_fingerprint(), dict(environment_metadata(), python="wrong"), 100)
+    with pytest.raises(ValueError, match="scenario pack differs"):
+        run_worker(dict(job(), implementation={}), code_fingerprint(), environment_metadata(), 100)
+
+
+def test_metric_definition_timestamp_equivalence():
+    first = dict(id="id", created_at="a", units="shares")
+    second = dict(first, created_at="b")
+    assert equivalent("metric_definitions", first, second)
+    assert not equivalent("metric_definitions", first, dict(second, units="dollars"))
+    assert not equivalent("runs", first, second)
+
+
+@pytest.mark.parametrize("profile", ["configs/toy.yaml", "configs/market/market_cash_single.yaml"])
+def test_worker_transfer_and_replay(tmp_path, monkeypatch, profile):
+    from quorum.core.models import ModelGateway
+    from quorum.services.engine_replay import EngineReplay
+    from quorum.services.ray_execution import ingest_result
+
+    task = job(profile)
+    result, bundle = run_worker(task, code_fingerprint(), environment_metadata(), 10000000)
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as storage:
+        ingest_result(storage, task, result, bundle, 10000000)
+        # Repeat delivery is idempotent.
+        ingest_result(storage, task, result, bundle, 10000000)
+        monkeypatch.setattr(ModelGateway, "_call", lambda *a: pytest.fail("provider during replay"))
+        replay = EngineReplay(storage).replay(task["run_id"])
+        assert replay["final_hash"] == result["final_hash"]
+        with pytest.raises(ValueError, match="identity"):
+            ingest_result(storage, dict(task, run_id=uid()), result, bundle, 10000000)
+        with pytest.raises(ValueError, match="limit"):
+            ingest_result(storage, task, result, bundle, 1)
+        with pytest.raises(ValueError, match="summary differs"):
+            ingest_result(storage, task, dict(result, final_hash="wrong"), bundle, 10000000)
+
+
+@pytest.mark.parametrize("profile", ["configs/toy.yaml", "configs/market/market_cash_single.yaml"])
+def test_real_ray_experiment_and_replay(tmp_path, monkeypatch, profile):
+    pytest.importorskip("ray")
+    from quorum.core.experiments import ArmSpec
+    from quorum.core.models import ModelGateway
+    from quorum.services.engine_experiments import EngineExperiments
+    from quorum.services.engine_replay import EngineReplay
+
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as storage:
+        service = EngineExperiments(storage)
+        config = load_config(Path(profile))
+        config = config.model_copy(update={"engine": config.engine.model_copy(update={
+            "model_budget": config.engine.model_budget.model_copy(update={"max_concurrency": 4})})})
+        arms = [ArmSpec(arm_id="baseline")] if config.scenario == "market" else None
+        serial = service.execute(config, [1, 2], arms=arms)
+        parallel = service.execute(config, [1, 2], ExecutionConfig(backend="ray", max_parallel_runs=2), arms=arms)
+        assert parallel["status"] == "completed", parallel
+        assert [(r["seed"], r["arm"], r["result_hash"]) for r in parallel["runs"]] == [
+            (r["seed"], r["arm"], r["result_hash"]) for r in serial["runs"]]
+        monkeypatch.setattr(ModelGateway, "_call", lambda *a: pytest.fail("provider during replay"))
+        for entry in parallel["runs"]:
+            assert EngineReplay(storage).replay(entry["run_id"])["final_hash"] == entry["result_hash"]
+        assert "report.json" in service.report(parallel["experiment_id"])
+
+
+@pytest.mark.parametrize("experiment", [False, True])
+def test_q_ray_end_to_end(tmp_path, monkeypatch, capsys, experiment):
+    pytest.importorskip("ray")
+    import json
+
+    import yaml
+
+    from quorum.config_cli import main
+    from quorum.services.engine_replay import EngineReplay
+
+    config = load_config(Path("configs/toy.yaml")).model_dump()
+    config["execution"] = {"backend": "ray", "max_parallel_runs": 1}
+    (tmp_path / "run.yaml").write_text(yaml.safe_dump(config))
+    entrypoint = tmp_path / "run.yaml"
+    if experiment:
+        config.pop("execution")
+        (tmp_path / "base.yaml").write_text(yaml.safe_dump(config))
+        entrypoint = tmp_path / "experiment.yaml"
+        entrypoint.write_text(yaml.safe_dump(dict(workflow="experiment", base_config="base.yaml",
+            seeds=[1, 2], arms=[{"arm_id": "baseline"}], execution={"backend": "ray"})))
+    (tmp_path / "config.yaml").write_text(yaml.safe_dump({
+        "storage": {"backend": "file", "file": {"root": str(tmp_path / "store")}}}))
+    monkeypatch.chdir(tmp_path)
+    assert main([str(entrypoint)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as storage:
+        entries = result["runs"] if experiment else [dict(run_id=result["run_id"], result_hash=result["final_hash"])]
+        for entry in entries:
+            assert "execution" not in storage.get_run(entry["run_id"])["config_json"]
+            assert EngineReplay(storage).replay(entry["run_id"])["final_hash"] == entry["result_hash"]
+
+
+class FakeRay:
+    def __init__(self, *, failure=None, never_ready=False):
+        self.active = set()
+        self.peak = 0
+        self.next = 0
+        self.failure = failure
+        self.never_ready = never_ready
+        self.cancelled = []
+        self.stopped = False
+
+    def is_initialized(self):
+        return False
+
+    def init(self, **options):
+        self.options = options
+
+    def remote(self, **options):
+        self.task_options = options
+        return lambda worker: SimpleNamespace(remote=self.submit)
+
+    def submit(self, *args):
+        ref = self.next
+        self.next += 1
+        self.active.add(ref)
+        self.peak = max(self.peak, len(self.active))
+        return ref
+
+    def wait(self, refs, **kwargs):
+        return ([], refs) if self.never_ready else ([max(refs)], [])
+
+    def get(self, ref):
+        self.active.remove(ref)
+        if ref == self.failure:
+            raise RuntimeError("worker failed")
+        return {"index": ref}, b"bundle"
+
+    def cancel(self, ref, **kwargs):
+        self.cancelled.append(ref)
+
+    def shutdown(self):
+        self.stopped = True
+
+
+def test_bounded_out_of_order_and_remote_configuration(monkeypatch):
+    from quorum.services import ray_execution as module
+    ray = FakeRay(failure=1)
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    monkeypatch.setattr(module, "ingest_result", lambda store, job, result, *a: result)
+    execution = ExecutionConfig(backend="ray", mode="remote", address="ray://managed:10001",
+                                runtime_env={"pip": ["example-pack==1.0"]})
+    outcomes = list(module.execute_jobs(None, [{} for _ in range(5)], execution))
+    assert sorted(index for index, _, _ in outcomes) == list(range(5))
+    assert outcomes[0] == (1, None, "RuntimeError")
+    assert ray.peak == 2 and ray.stopped
+    assert ray.options == dict(address=execution.address, namespace="quorum", runtime_env=execution.runtime_env)
+    assert ray.task_options == dict(num_cpus=1, max_retries=0)
+
+
+def test_timeout_stops_dispatch_and_cancels(monkeypatch):
+    from quorum.services import ray_execution as module
+    ray = FakeRay(never_ready=True)
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    clock = iter([0, 0, 5, 5])
+    monkeypatch.setattr(module, "monotonic", lambda: next(clock))
+    outcomes = list(module.execute_jobs(None, [{}] * 4,
+        ExecutionConfig(backend="ray", task_timeout_seconds=1)))
+    assert [row[2] for row in outcomes] == ["RayTaskTimeout"] * 2 + ["RayBatchStopped"] * 2
+    assert ray.cancelled == [0, 1] and ray.next == 2 and ray.stopped
+
+
+def test_generator_close_cancels_outstanding_work(monkeypatch):
+    from quorum.services import ray_execution as module
+    ray = FakeRay()
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    monkeypatch.setattr(module, "ingest_result", lambda *a: {})
+    outcomes = module.execute_jobs(None, [{}] * 5, ExecutionConfig(backend="ray"))
+    next(outcomes)
+    outcomes.close()
+    assert ray.cancelled == [0] and ray.stopped
+
+
+def test_existing_ray_cluster_end_to_end(tmp_path):
+    pytest.importorskip("ray")
+    import subprocess
+    import sys
+    import time
+
+    from quorum.services.engine_replay import EngineReplay
+    from quorum.services.ray_runs import execute_run
+
+    address_file, stop_file = tmp_path / "address", tmp_path / "stop"
+    script = """
+import ray, sys, time
+from pathlib import Path
+context = ray.init(address='local', num_cpus=2, include_dashboard=False)
+Path(sys.argv[1]).write_text(context.address_info['gcs_address'])
+while not Path(sys.argv[2]).exists():
+    time.sleep(0.1)
+ray.shutdown()
+"""
+    with (tmp_path / "cluster.log").open("w") as log:
+        process = subprocess.Popen([sys.executable, "-c", script, str(address_file), str(stop_file)],
+                                   stdout=log, stderr=log)
+        try:
+            deadline = time.monotonic() + 90
+            while not address_file.exists() and process.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.1)
+            assert address_file.exists(), (tmp_path / "cluster.log").read_text()
+            settings = ExecutionConfig(backend="ray", mode="remote", address=address_file.read_text())
+            with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as storage:
+                result = execute_run(storage, load_config(Path("configs/toy.yaml")), settings)
+                assert result["status"] == "completed", result
+                assert EngineReplay(storage).replay(result["run_id"])["final_hash"] == result["final_hash"]
+            assert process.poll() is None  # Detaching did not stop the externally owned cluster.
+        finally:
+            stop_file.touch()
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                process.terminate()
+                process.wait(timeout=10)
