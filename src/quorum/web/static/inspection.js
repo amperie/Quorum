@@ -79,6 +79,8 @@
     for (const id of new Set(runs.flatMap(r => (r.config_json?.actors || []).map(a => a.actor_id)))) if (id) {const option = node("option"); option.value = id; subjects.append(option);}
     const controls = node("div", undefined, "inspection-controls"), boundary = node("p", "", "muted");
     const panels = node("div", undefined, "inspection-lanes"), chartBox = node("section", undefined, "chart-box"), chart = node("div"), chartInfo = node("p", "", "muted");
+    chartInfo.classList.add("metric-explanation");
+    const chartFrom=input("Chart from · seconds","0"),chartThrough=input("Chart through · seconds",timeValue(horizon));
     const seriesSelect = select("Chart series", [["", "Choose a recorded series"]]);
     const showCharts = button("Show recorded charts", async () => {
       showCharts.disabled = true;
@@ -86,7 +88,9 @@
       finally {showCharts.disabled = false;}
     });
     seriesSelect.hidden = true;
-    chartBox.append(node("h3", onChartTime?"Run charts":"Recorded series"), showCharts, seriesSelect, chartInfo, chart);
+    const chartRange=node("div",undefined,"activity-controls");
+    chartRange.append(label("Chart from · seconds",chartFrom),label("Chart through · seconds",chartThrough),button("Apply chart range",()=>draw()));
+    chartBox.append(node("h3", onChartTime?"Run charts":"Recorded series"), showCharts, seriesSelect, chartRange, chartInfo, chart);
     controls.append(label("Simulation time · seconds", clock), label("Time scrubber", scrub), label("What to inspect", perspective), label("Subject", subject), subjects, button("Inspect time", () => inspect()));
     mount.replaceChildren(node("h3", "Follow the recorded sequence"), node("p", "Choose an event below to inspect what was recorded at that moment. To see an agent’s recorded input, choose Agent view and enter its ID. This shows evidence, not inferred reasoning. Snapshots retain their actual observation time.", "muted"), controls, boundary, chartBox, panels);
     if(onChartTime)mount.replaceChildren(chartBox);
@@ -205,18 +209,22 @@
     async function draw() {
       const generation = ++chartEpoch; chart.replaceChildren(); chartInfo.textContent = "";
       if (!seriesSelect.value) return;
-      const key = seriesSelect.value, results = await Promise.all(runs.map(r => api(`/runs/${r.id}/metric-series?${query({view, metric_key: key, points: Math.min(500, state.context.limits.max_points)})}`)));
+      const start=timeMicros(chartFrom.value),end=timeMicros(chartThrough.value);
+      if(end<start)throw new Error("Chart end time must follow start time.");
+      const key = seriesSelect.value, results = await Promise.all(runs.map(r => api(`/runs/${r.id}/metric-series?${query({view, metric_key: key,start_us:String(start),end_us:String(end), points: Math.min(500, state.context.limits.max_points)})}`)));
       if (!current() || generation !== chartEpoch) return;
       for (const {data} of results) {
         const divisor = data.definition?.display_divisor || 1;
         if (data.definition) data.definition = {...data.definition, units: data.definition.display_units || data.definition.units};
-        data.points = (data.points || []).map(p => ({...p, value: Number(p.value) / divisor}));
+        data.points = (data.points || []).map(p => ({...p, value:p.value==null?null:Number(p.value)/divisor,
+          expected_low:p.expected_low==null?null:Number(p.expected_low)/divisor,expected_high:p.expected_high==null?null:Number(p.expected_high)/divisor}));
       }
       const available = results.map(r => r.data).filter(r => r.availability === "available" && r.points.length);
       if (!available.length) {chartInfo.textContent = "Recorded series unavailable."; return;}
-      if (available.some(r => r.definition.units !== available[0].definition.units || r.definition.version !== available[0].definition.version)) {chartInfo.textContent = "Series definitions are incompatible; overlay unavailable."; return;}
+      if (available.some(r => r.definition.units !== available[0].definition.units || r.definition.version !== available[0].definition.version || r.definition.description !== available[0].definition.description || r.definition.code_hash !== available[0].definition.code_hash)) {chartInfo.textContent = "Series definitions are incompatible; overlay unavailable."; return;}
       const all = available.flatMap(r => r.points), minT = all.reduce((n, p) => BigInt(p.time_us) < n ? BigInt(p.time_us) : n, BigInt(all[0].time_us)), maxT = all.reduce((n, p) => BigInt(p.time_us) > n ? BigInt(p.time_us) : n, minT);
-      const ys = all.map(p => Number(p.value)), minY = Math.min(...ys), maxY = Math.max(...ys), rangeT = maxT - minT || 1n;
+      const ys = all.flatMap(p => [p.value,p.expected_low,p.expected_high].filter(v=>v!=null).map(Number));
+      const minY = ys.length?Math.min(...ys):0, maxY = ys.length?Math.max(...ys):1, rangeT = maxT - minT || 1n;
       if (!ys.every(Number.isFinite) || !Number.isFinite(maxY - minY)) {chartInfo.textContent = "Values exceed browser plotting range. Download the recorded artifact for exact values."; return;}
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 800 260"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", key + " · " + available[0].definition.units);
       svg.dataset.minTime = String(minT); svg.dataset.maxTime = String(maxT);
@@ -233,13 +241,35 @@
       results.forEach((response, index) => {
         const result = response.data, color = index ? "#b85b21" : "#254edb";
         if (result.availability !== "available") return;
-        const line = document.createElementNS(svg.namespaceURI, "polyline"); line.setAttribute("points", result.points.map(p => `${x(p)},${y(p)}`).join(" ")); line.setAttribute("fill", "none"); line.setAttribute("stroke", color); line.setAttribute("stroke-width", "2"); svg.append(line);
+        const segment=points=>{if(!points.length)return;const line=document.createElementNS(svg.namespaceURI,"polyline");line.setAttribute("points",points.map(p=>`${x(p)},${y(p)}`).join(" "));line.setAttribute("fill","none");line.setAttribute("stroke",color);line.setAttribute("stroke-width","2");svg.append(line);};
+        let continuous=[];
+        for(let i=0;i<result.points.length;i++){
+          const p=result.points[i],previous=result.points[i-1];
+          if(p.expected_low!=null){
+            const a=previous?.expected_low!=null?previous:p, band=document.createElementNS(svg.namespaceURI,"polygon");
+            band.setAttribute("class","expected-band");band.setAttribute("points",`${x(a)-2},${y({value:a.expected_low})} ${x(p)+2},${y({value:p.expected_low})} ${x(p)+2},${y({value:p.expected_high})} ${x(a)-2},${y({value:a.expected_high})}`);
+            band.setAttribute("fill",color);band.setAttribute("fill-opacity","0.12");band.setAttribute("stroke",color);band.setAttribute("stroke-opacity","0.25");svg.append(band);
+          }
+          if(p.value==null){segment(continuous);continuous=[];}else continuous.push(p);
+        }
+        segment(continuous);
         for (const point of result.points) {
-          const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", y(point)); dot.setAttribute("r", "4"); dot.setAttribute("fill", color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", `${runs[index].name} · ${formatTime(point.time_us)} · ${point.value} ${result.definition.units}`);
+          const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", point.value==null?228:y(point)); dot.setAttribute("r", point.status==="outside"?"6":"4"); dot.setAttribute("fill", point.value==null?"#777":point.status==="outside"?"#ad3544":color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", `${runs[index].name} · ${formatTime(point.time_us)} · ${point.value==null?"Missing measurement":point.value+" "+result.definition.units}${point.status==="outside"?" · Outside expected range":""}`);
           const pick = async () => {
             const exact = await api(`/runs/${runs[index].id}/metric-series?${query({view, metric_key: key, start_us: point.time_us, end_us: point.time_us, points: 2, exact: true})}`);
             if (!current() || generation !== chartEpoch) return;
-            chartInfo.textContent = `${runs[index].name} · exact ${formatTime(point.time_us)}: ${(exact.data.points[0] ? Number(exact.data.points[0].value) / (exact.data.definition?.display_divisor || 1) : "unavailable")} ${result.definition.units}`;
+            const measured=exact.data.points[0], divisor=exact.data.definition?.display_divisor||1;
+            const display=value=>divisor===1?String(value):String(Number(value)/divisor);
+            chartInfo.replaceChildren(node("span",`${runs[index].name} · exact ${formatTime(point.time_us)}: ${measured?.value==null?"Unavailable":display(measured.value)+" "+result.definition.units}`));
+            if(measured?.explanation){
+              chartInfo.append(node("strong","Measurement explanation"),node("span",result.definition.description),node("span",measured.explanation));
+              if(measured.expected_low!=null)chartInfo.append(node("span",`Expected range: ${display(measured.expected_low)}–${display(measured.expected_high)} ${result.definition.units} · ${measured.status}`));
+              if(measured.missing_reason)chartInfo.append(node("span",measured.missing_reason));
+              if(measured.event_id)chartInfo.append(button("Open recorded round",async()=>{
+                const evidence=await api(`/runs/${measured.source_run_id}/events/${measured.event_id}?${query({view})}`);
+                if(current()&&generation===chartEpoch)await window.quorum.openRun(runs[index].id,view,{...evidence.data,source_run_id:measured.source_run_id});
+              }));
+            }
             clock.value = timeValue(point.time_us);
             if(onChartTime){time=BigInt(point.time_us);markChart();await onChartTime(point.time_us);}else await inspect();
           };
@@ -247,7 +277,7 @@
         }
       });
       const plot=node("div",undefined,"chart-plot");plot.tabIndex=0;plot.setAttribute("aria-label","Recorded chart; scroll horizontally on narrow screens");plot.append(svg);
-      chart.append(plot, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${minY}–${maxY} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."} Select a point for its exact value.`, "muted"));
+      chart.append(plot, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${minY}–${maxY} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."} Select a point for its exact value and explanation. Shading: pack-defined expected range. Red: outside range. Gray markers below the plot: missing measurements, not zero.`, "muted"));
       markChart();
       chartInfo.textContent = available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");
     }
@@ -272,6 +302,7 @@
   window.mountRunCharts = (root,run,view,epoch,onTime) => mount(root,[run],view,epoch,false,{},onTime);
   window.quorum.evidenceDetails = details;
   window.compareRuns = async ids => {
+    window.quorum.savePage({run:null,event:null,comparison:ids});
     const epoch = ++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;
     window.quorum.notice("Loading pinned comparison…");
     const captured = await post("/read-views", {run_ids: ids}); if (epoch !== state.detailEpoch) return;
@@ -279,7 +310,7 @@
     const result = await post("/comparisons/diff", {baseline_id: ids[0], treatment_id: ids[1], view}); if (epoch !== state.detailEpoch) return;
     state.view = view;
     const data = result.data, box = $("comparison"), content = node("div"), table = node("table"), body = node("tbody");
-    box.replaceChildren(node("h2", "Compare recorded runs"), node("p", `Baseline: ${data.baseline.name} → Treatment: ${data.treatment.name}`), button("Swap baseline", () => window.compareRuns([...ids].reverse())), button("Close comparison", () => {++state.detailEpoch; state.view = null; box.hidden = true;}));
+    box.replaceChildren(node("h2", "Compare recorded runs"), node("p", `Baseline: ${data.baseline.name} → Treatment: ${data.treatment.name}`), button("Swap baseline", () => window.compareRuns([...ids].reverse())), button("Close comparison", () => {++state.detailEpoch; state.view = null; box.hidden = true;window.quorum.savePage({comparison:null});}));
     if (data.warnings.length) box.append(node("p", data.warnings.join(" · ") + ". Numeric differences are suppressed.", "missing"));
     const header = node("tr"); for (const title of ["Full-run metric", "Baseline", "Treatment", "Treatment − baseline"]) header.append(node("th", title)); table.append(header, body);
     const value = m => !m || m.missing_reason ? "Unavailable" : typeof m.value_json === "object" ? "Structured result" : m.value_json;

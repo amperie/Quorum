@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from quorum.core.extensions import load_plugin
+from quorum.core.metrics import RoundMetric, RoundMetrics
 from quorum.services.explorer import ExplorerService
 from quorum.services.presentation import agent_summary, event_summary, presentation_for
 from quorum.storage.errors import IntegrityError, InvalidQuery, UnsupportedCapability
@@ -260,9 +261,43 @@ class InspectionService:
                   for m in metrics if m["series_artifact_id"]}
         for description in declared:
             series.setdefault(description.key, description.model_dump())
+        for key, data in self.round_series(run_id, view).items():
+            series[key] = {"key": key, **data["definition"]}
         return self.envelope({"series": list(series.values()), "state_kinds": ["engine_snapshot", "json"],
                               "restore": False, "restore_reason": "Checkpoint execution restore is not implemented",
-                              "renderer": "recorded-json-v1", "series_codec": "quorum.metric-series.v1"}, view)
+                              "renderer": "recorded-json-v1", "series_codec": "quorum.metric-series.v1",
+                              "series_codecs": ["quorum.metric-series.v1", "quorum.metric-series.v2"]}, view)
+
+    def round_series(self, run_id: str, view: ReadView) -> dict[str, Any]:
+        """Read persisted pack measurements; never invoke a measurement hook during analysis."""
+        result: dict[str, Any] = {}
+        fingerprints = {}
+        for event in self.history("events", run_id, view, filters={"type": "core.round_metrics"}):
+            if event["run_id"] not in fingerprints:
+                fingerprints[event["run_id"]] = self.explorer.run(event["run_id"], view)["data"]["code_fingerprint"]
+            payload = fields(fields(event["payload_json"].get("engine_event")).get("payload"))
+            try:
+                batch = RoundMetrics(round_index=payload["round_index"], samples=tuple(
+                    RoundMetric(**fields(s)) for s in payload["samples"]["tuple"]))
+            except (ValueError, TypeError, KeyError) as exc:
+                raise IntegrityError("Malformed recorded round metrics") from exc
+            for sample in batch.samples:
+                definition = {"label": sample.label, "units": sample.units, "version": sample.metric_version,
+                              "description": sample.description, "participant": sample.participant,
+                              "code_hash": fingerprints[event["run_id"]]}
+                series = result.setdefault(sample.key, {"definition": definition, "points": []})
+                if series["definition"] != definition:
+                    raise IntegrityError("Round metric definition changed within the recorded series")
+                if series["points"] and event["sim_time_us"] <= series["points"][-1]["time_us"]:
+                    raise IntegrityError("Round metric times must increase")
+                status = ("missing" if sample.value is None else "unclassified" if sample.expected_low is None else
+                          "outside" if sample.value < sample.expected_low or sample.expected_high is not None and sample.value > sample.expected_high else "within")
+                series["points"].append({"time_us": event["sim_time_us"], "value": sample.value,
+                    "expected_low": sample.expected_low, "expected_high": sample.expected_high,
+                    "explanation": sample.explanation, "missing_reason": sample.missing_reason, "status": status,
+                    "round_index": batch.round_index, "event_id": event["id"], "source_run_id": event["run_id"],
+                    "commit_seq": event["commit_seq"]})
+        return result
 
     def diff(self, request: DiffRequest) -> dict[str, Any]:
         if request.baseline_id == request.treatment_id:
@@ -337,6 +372,22 @@ class InspectionService:
                end_us: int | None = None, points: int = 500, exact: bool = False) -> dict[str, Any]:
         if points > self.limits["max_points"] or points < 2 or end_us is not None and end_us < start_us:
             raise InvalidQuery("Invalid series range or point budget")
+        recorded = self.round_series(run_id, view).get(metric_key)
+        if recorded:
+            round_rows = [p for p in recorded["points"] if p["time_us"] >= start_us and (end_us is None or p["time_us"] <= end_us)]
+            count = len(round_rows)
+            if count > points:
+                important = {0, count - 1} | {i for i, p in enumerate(round_rows) if p["status"] in {"outside", "missing"}}
+                if exact or len(important) > points:
+                    raise InvalidQuery("Too many significant metric points; narrow the time range or increase the point budget")
+                remaining = [i for i in range(count) if i not in important]
+                slots = points - len(important)
+                chosen = important | {remaining[i * len(remaining) // slots] for i in range(slots)}
+                round_rows = [round_rows[i] for i in sorted(chosen)]
+            return self.envelope({"availability": "available", "metric": {"metric_key": metric_key},
+                "definition": recorded["definition"], "points": round_rows, "codec": "quorum.metric-series.v2",
+                "original_count": count, "returned_count": len(round_rows),
+                "method": "none" if count == len(round_rows) else "preserve-deviations-and-missing"}, view)
         metrics = self.rows("metrics", run_id, view, filters={"metric_key": metric_key})
         definition = None
         if len(metrics) == 1 and metrics[0]["series_artifact_id"]:

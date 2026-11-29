@@ -68,6 +68,7 @@
     const panes = [results, timeline, evidence]; let timelineLoaded = false;
     const labels = ["Results explained", "What happened", "Evidence & technical details"];
     labels.forEach((label, index) => tabs.append(action(label, async () => {
+      window.quorum.savePage({storyTab:index});
       panes.forEach((p,i) => p.hidden = i !== index);
       [...tabs.children].forEach((b,i) => {b.classList.toggle("active",i === index); b.setAttribute("aria-pressed",String(i === index));});
       if (index === 1 && !timelineLoaded) {
@@ -79,6 +80,7 @@
     })));
     panes.forEach((p,i) => p.hidden = i !== 0); tabs.firstChild.classList.add("active");
     root.append(tabs, ...panes);
+    if([1,2].includes(state.page?.storyTab))tabs.children[state.page.storyTab].click();
     if (!data.supported) {
       results.append(card("Automatic comparison unavailable", data.reason));
       if (data.question) results.append(node("p", data.question));

@@ -15,6 +15,53 @@ def learning_run(store):
     return EngineRuns(store).execute(RunConfig.model_validate(data))
 
 
+def test_round_metric_chart_shows_bands_and_opens_recorded_explanation(browser_app, explorer_store):
+    page, _, errors = browser_app
+    login(page)
+    run = learning_run(explorer_store)
+    page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
+    charts = page.locator(".run-charts")
+    charts.get_by_role("button", name="Show recorded charts").click()
+    charts.get_by_label("Chart series", exact=True).select_option("market.information_age:ai_buyer")
+    expect(charts.locator(".expected-band").first).to_be_visible()
+    dot = charts.locator("svg circle[role=button]").last
+    dot.focus()
+    dot.press("Enter")
+    expect(charts).to_contain_text("Measurement explanation")
+    expect(charts).to_contain_text("Expected range:")
+    expect(charts).to_contain_text("freshness benchmark, not a policy violation")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
+    charts.screenshot(path="data/ui-evidence/round-metric-mobile.png")
+    charts.get_by_role("button", name="Open recorded round", exact=True).click()
+    panel = page.locator(".activity-panel")
+    expect(panel).to_contain_text("measurements")
+    expect(panel).to_contain_text("Before this round's proposed actions execute")
+    expect(panel.get_by_role("button", name="What ai_buyer knew", exact=True)).to_be_visible()
+    assert errors == []
+
+
+def test_custom_round_metrics_render_missing_and_outside_values(browser_app, explorer_store, monkeypatch):
+    from quorum.packs.toy_transfer.plugin import ToyPlugin
+    from tests.test_round_metrics import sample
+    page, _, errors = browser_app
+    login(page)
+    monkeypatch.setattr(ToyPlugin, "round_metrics", lambda self, state, views, time, index, config:
+                        (sample(value=None, missing_reason="No reading") if index == 1 else sample(value=index),))
+    run = EngineRuns(explorer_store).execute(load_config(Path("configs/toy.yaml")))
+    page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
+    charts = page.locator(".run-charts")
+    charts.get_by_role("button", name="Show recorded charts").click()
+    charts.get_by_label("Chart series", exact=True).select_option("custom")
+    expect(charts.get_by_role("button", name="Outside expected range", exact=False)).to_be_visible()
+    charts.get_by_role("button", name="Missing measurement", exact=False).click()
+    expect(charts.locator(".metric-explanation")).to_contain_text("Unavailable")
+    expect(charts.locator(".metric-explanation")).to_contain_text("No reading")
+    assert charts.locator("svg polyline").count() == 2
+    assert errors == []
+
+
 def test_vertical_timeline_groups_trade_and_drills_into_model(browser_app, explorer_store):
     page, _, errors = browser_app
     login(page)
@@ -124,6 +171,10 @@ def test_receipt_delivery_surfaces_action_without_opening_objects(browser_app, e
     expect(panel).to_contain_text("$100.00 USD")
     expect(panel).to_contain_text("ACME")
     assert panel.locator("details[open]").count() == 0
+    page.reload()
+    expect(panel.get_by_role("heading", name="Action acknowledged · Submit order", exact=True).first).to_be_visible()
+    expect(page.locator("#run-overview")).to_be_visible()
+    expect(page.locator(".state-changes th").last).to_have_text("Last recorded change")
     assert errors == []
 
 

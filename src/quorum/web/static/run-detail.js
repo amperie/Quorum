@@ -70,6 +70,7 @@
     function loadCharts(){return chartsLoading ||= window.mountRunCharts(chartRoot,run,view,epoch,async time=>{await loadActivity();await activity.jump(time);}).catch(error=>{chartsLoading=null;throw error;});}
     async function show(index) {
       if (!current()) return;
+      window.quorum.savePage({tab:index});
       const selection=++tabSelection;
       panes.forEach((p,i) => p.hidden = i !== index);
       [...$("run-tabs").children].forEach((b,i) => {b.classList.toggle("active", i === index); b.setAttribute("aria-pressed", String(i === index));});
@@ -87,7 +88,13 @@
     for (const [i,title] of ["Overview", "Timeline & decisions", "Technical evidence"].entries()) {
       const b = node("button", title); b.type="button";b.onclick=()=>show(i);$("run-tabs").append(b);
     }
-    await show(selectedEvent ? 1 : 0);
+    const initialTab=selectedEvent?1:[0,1,2].includes(state.page?.tab)?state.page.tab:0;
+    if(!selectedEvent&&state.page?.event&&initialTab!==2){
+      const saved=state.page.event;
+      try{selectedEvent=(await api(`/runs/${encodeURIComponent(saved.run)}/events/${encodeURIComponent(saved.id)}?${query({view})}`)).data;}
+      catch(error){window.quorum.savePage({event:null});failure(error);}
+    }
+    await show(initialTab);
     if (selectedEvent && current() && activity) await activity.choose(selectedEvent);
   };
 })();

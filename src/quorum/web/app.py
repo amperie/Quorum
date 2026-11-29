@@ -1,7 +1,9 @@
 """Authenticated HTTP adapter. Persistence is accessed only through services."""
 
+import hmac
 import json
 import secrets
+import time
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import uuid4
@@ -73,9 +75,16 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     app.add_middleware(BodyLimit, limit=max_request_bytes)
     bearer = HTTPBearer(auto_error=False)
 
-    def authenticate(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> None:
-        if credentials is None or not secrets.compare_digest(credentials.credentials.encode(), token.encode()):
-            raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Bearer"})
+    def authenticate(request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> None:
+        if credentials is not None:
+            if secrets.compare_digest(credentials.credentials.encode(), token.encode()):
+                return
+        elif request.headers.get("X-Quorum-Client") == "browser":
+            expiry, _, signature = request.cookies.get("quorum_session", "").partition(".")
+            expected = hmac.digest(token.encode(), ("browser-session:" + expiry).encode(), "sha256").hex()
+            if expiry.isascii() and expiry.isdecimal() and len(expiry) <= 12 and int(expiry) > time.time() and secrets.compare_digest(signature, expected):
+                return
+        raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Bearer"})
 
     def error(status: int, code: str, message: str) -> JSONResponse:
         return JSONResponse({"error": {"code": code, "message": message, "retryable": status in {409, 503},
@@ -123,6 +132,24 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return JSONResponse(data)
 
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(authenticate)], default_response_class=JSONResponse)
+
+    @api.post("/session")
+    def session(request: Request) -> Response:
+        lifetime = 30 * 24 * 60 * 60
+        expiry = str(int(time.time()) + lifetime)
+        signature = hmac.digest(token.encode(), ("browser-session:" + expiry).encode(), "sha256").hex()
+        response = JSONResponse({"data": {"expires_in": lifetime}})
+        response.set_cookie("quorum_session", expiry + "." + signature, max_age=lifetime,
+                            httponly=True, samesite="strict", secure=request.url.scheme == "https", path="/api/v1")
+        return response
+
+    @app.delete("/api/v1/session")
+    def disconnect(request: Request) -> Response:
+        if request.headers.get("X-Quorum-Client") != "browser":
+            raise HTTPException(403, "Same-origin browser request required")
+        response = JSONResponse({"data": {"signed_out": True}})
+        response.delete_cookie("quorum_session", path="/api/v1")
+        return response
     inspector = InspectionService(service)
 
     @api.post("/runs/delete", response_model=Envelope)

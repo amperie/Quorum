@@ -12,8 +12,10 @@ from quorum.core.config import RunConfig
 from quorum.core.contracts import RunResult
 
 if TYPE_CHECKING:
+    from quorum.core.contracts import AgentView, Record
     from quorum.core.engine import Engine
     from quorum.core.experiments import ArmSpec
+    from quorum.core.metrics import RoundMetric
     from quorum.core.models import ModelCallRecord
     from quorum.core.presentation import (
         EventSummary,
@@ -71,6 +73,11 @@ class ScenarioPlugin(ABC):
     def series(self, config: dict[str, Any]) -> list[MetricDescription]:
         """Declare snapshot-backed series using configuration only, without I/O."""
         return []
+
+    def round_metrics(self, state: Record, views: tuple[AgentView, ...], time_us: int,
+                      round_index: int, config: RunConfig) -> tuple[RoundMetric, ...]:
+        """Pure measurements before this round's proposed actions execute; no I/O or model calls."""
+        return ()
 
     def series_points(self, snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
         """Decode a declared series from recorded state; never rerun the scenario."""

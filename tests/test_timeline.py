@@ -180,7 +180,9 @@ def test_nonmarket_pack_supplies_its_own_facts(recorded):
     run = EngineRuns(service.store).execute(load_config(Path("configs/toy.yaml")))["run_id"]
     view = service.explorer.capture(ViewRequest(run_ids=[run]))
     facts = service.state_summary(run, view)["data"]["facts"]
-    assert facts[0] == {"label": "Resource balance", "subject": "A", "before": "5", "after": "3", "changed": True}
+    assert facts[0] == {"label": "Resource balance", "subject": "A", "before": "5", "after": "3", "changed": True,
+                        "changed_at_us": facts[0]["changed_at_us"]}
+    assert facts[0]["changed_at_us"] is not None
 
 
 def test_information_space_projection_uses_configured_membership(installed_spaces):

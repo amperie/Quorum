@@ -10,11 +10,11 @@
     const data=response.data, actor=select("All participants"), unchanged=node("input"), body=node("tbody"), table=node("table"), header=node("tr");
     unchanged.type="checkbox";
     for(const name of new Set(data.facts.map(f=>f.subject).filter(Boolean)))actor.append(new Option(name,name));
-    for(const title of ["Participant","Fact","Initial","Latest recorded"])header.append(node("th",title));
+    for(const title of ["Participant","Fact","Initial","Latest recorded","Last recorded change"])header.append(node("th",title));
     const head=node("thead");head.append(header);table.append(head,body);
     const draw=()=>{body.replaceChildren();for(const fact of data.facts){if(actor.value&&fact.subject!==actor.value||!unchanged.checked&&!fact.changed&&fact.before!=null&&fact.after!=null)continue;
-      const row=node("tr");row.append(node("td",fact.subject||"World"),node("td",fact.label),node("td",fact.before??"Unavailable"),node("td",fact.after??"Unavailable"));body.append(row);}
-      if(!body.children.length){const row=node("tr"),cell=node("td",data.facts.length?"No changed facts in this selection. Show unchanged facts to inspect the recorded state.":"No state projection is declared for this recorded scenario/version.");cell.colSpan=4;row.append(cell);body.append(row);}};
+      const row=node("tr");row.append(node("td",fact.subject||"World"),node("td",fact.label),node("td",fact.before??"Unavailable"),node("td",fact.after??"Unavailable"),node("td",fact.changed_at_us==null?"Not recorded":seconds(fact.changed_at_us,run.horizon)));body.append(row);}
+      if(!body.children.length){const row=node("tr"),cell=node("td",data.facts.length?"No changed facts in this selection. Show unchanged facts to inspect the recorded state.":"No state projection is declared for this recorded scenario/version.");cell.colSpan=5;row.append(cell);body.append(row);}};
     actor.onchange=unchanged.onchange=draw;
     const wrap=node("div",undefined,"table-wrap"), controls=node("div",undefined,"activity-controls");wrap.append(table);
     controls.append(field("State participant",actor),field("Show unchanged facts",unchanged));
@@ -73,7 +73,7 @@
       try{
         const response=await api(`/runs/${run.id}/activity?${query({view,filters,start_us:String(low),end_us:String(high),limit:50,cursor:append?cursor:null})}`);
         if(!current()||request!==generation)return;
-        if(!append){++picked;panel.hidden=true;rows.clear();groups.clear();feed.replaceChildren();cursor=null;loaded=false;}
+        if(!append){++picked;panel.hidden=true;window.quorum.savePage({event:null});rows.clear();groups.clear();feed.replaceChildren();cursor=null;loaded=false;}
         appliedRange=[low,high];
         appliedFilters=filters;totalMatches=response.page.total_matches;totalEvents=response.page.total_events;
         for(const [key,control] of [["participant",actor],["category",category],["space",space]]){
@@ -100,13 +100,14 @@
       anchor?.setAttribute("aria-pressed","false");
       anchor=sourceButton||anchor;
       anchor?.setAttribute("aria-pressed","true");
-      const close=button("Close detail",()=>{++picked;panel.hidden=true;anchor?.setAttribute("aria-pressed","false");anchor?.focus({preventScroll:true});window.scrollTo({top:savedScroll});});
+      const close=button("Close detail",()=>{++picked;panel.hidden=true;window.quorum.savePage({event:null});anchor?.setAttribute("aria-pressed","false");anchor?.focus({preventScroll:true});window.scrollTo({top:savedScroll});});
       panel.hidden=false;panel.replaceChildren(close,node("p","Loading recorded interaction…"));
       panel.scrollTop=0;
       try{
         const response=await api(`/runs/${event.source_run_id||event.run_id}/interactions/${event.id}?${query({view})}`);
         if(!current()||selection!==picked)return;
         const data=response.data;
+        window.quorum.savePage({event:{id:event.id,run:event.source_run_id||event.run_id}});
         panel.replaceChildren(close,window.quorum.eventSummary(data.event,horizon));
         if(data.publication){
           const context=node("details",undefined,"publication-context");

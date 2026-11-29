@@ -19,7 +19,7 @@ uv run --locked python -m quorum ui status --config config.yaml
 uv run --locked python -m quorum ui stop --config config.yaml
 ```
 
-`start` launches a hidden background UI server and waits for authenticated readiness. It prints the URL and log filename, never the token. Open that URL and copy `QUORUM_EXPLORER_TOKEN` from your configured `.env` into the login field. The browser keeps it only in tab memory. `init-token` appends a generated token only when the configured variable is absent/empty and preserves other secrets. Existing nonempty tokens are never replaced. Environment interpolation is disabled.
+`start` launches a hidden background UI server and waits for authenticated readiness. It prints the URL and log filename, never the token. Open that URL and copy `QUORUM_EXPLORER_TOKEN` from your configured `.env` into the login field. Login exchanges the token for a 30-day HttpOnly, SameSite browser session cookie; the token is then cleared from browser memory. Disconnect removes the cookie. Rotating the configured token invalidates existing sessions. HTTPS sessions use Secure cookies. `init-token` appends a generated token only when the configured variable is absent/empty and preserves other secrets. Existing nonempty tokens are never replaced. Environment interpolation is disabled.
 
 For foreground operation, use `quorum ui serve --config config.yaml` or the backward-compatible `quorum serve --config config.yaml`. Ctrl+C stops a foreground server; `ui stop` also works. These commands manage only the UI server, not PostgreSQL, MinIO or simulation workers. Use the existing storage administration commands to provision the selected backend first.
 
@@ -230,3 +230,5 @@ show public/private delivery-channel counts instead. Market-owned summaries expo
 available cash, pending settlement, own orders, value signals, and announcements.
 The fact-change comparison covers only pack-defined comparable facts, not every
 message. Full recorded observations remain available under technical details.
+
+Refresh restores the experiment, run, detail tab, selected interaction, or comparison from the URL, using a fresh recorded read view. The state-change table shows the last snapshot time at which each value changed; these are observation times, not inferred transaction timestamps.

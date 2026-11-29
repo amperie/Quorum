@@ -57,6 +57,39 @@ def login(page):
     expect(page.locator("#runs tr")).to_have_count(2)
 
 
+def test_login_and_current_run_survive_reload_and_new_browser_context(browser_app):
+    page, manifest, errors = browser_app
+    login(page)
+    run = manifest["runs"][0]["run_id"]
+    page.evaluate("id => window.quorum.openRun(id)", run)
+    run_tab(page, "Technical evidence")
+    page.reload()
+    expect(page.locator("#workspace")).to_be_visible()
+    expect(page.locator("#run-technical")).to_be_visible()
+    assert page.evaluate("window.quorum.state.active") == run
+    assert page.evaluate("window.quorum.state.token") == ""
+    assert "quorum_session" not in page.evaluate("document.cookie")
+    cookies = page.context.cookies()
+    session = next(c for c in cookies if c["name"] == "quorum_session")
+    assert session["httpOnly"] and session["expires"] > time.time() + 29 * 86400
+    context = page.context.browser.new_context(storage_state=page.context.storage_state())
+    try:
+        reopened = context.new_page()
+        reopened.goto(page.url)
+        expect(reopened.locator("#run-technical")).to_be_visible()
+        reopened.get_by_role("button", name="Disconnect", exact=True).click()
+        expect(reopened.locator("#login")).to_be_visible()
+        reopened.reload()
+        expect(reopened.locator("#login")).to_be_visible()
+    finally:
+        context.close()
+    page.evaluate("ids => window.compareRuns(ids)", [r["run_id"] for r in manifest["runs"]])
+    page.reload()
+    expect(page.locator("#comparison")).to_be_visible()
+    expect(page.locator("#detail")).to_be_hidden()
+    assert errors == []
+
+
 def test_compact_market_event_surfaces_observations_and_keeps_raw_collapsed(browser_app):
     from quorum.runner import build_engine
     from quorum.services.presentation import event_summary

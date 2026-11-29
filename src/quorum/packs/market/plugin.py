@@ -5,8 +5,10 @@ from typing import Any
 from quorum.bootstrap import core_registry
 from quorum.core.agents import ActorBinding
 from quorum.core.config import RunConfig
+from quorum.core.contracts import AgentView, Record
 from quorum.core.engine import Engine
 from quorum.core.extensions import RunExecutor, ScenarioPlugin
+from quorum.core.metrics import RoundMetric
 from quorum.core.models import (
     ModelCallRecord,
     ModelGateway,
@@ -19,7 +21,13 @@ from quorum.core.presentation import (
 )
 from quorum.core.recording import durable_json
 from quorum.packs.market import scenario as market
-from quorum.packs.market.agents import FundamentalOptions, MarketDecision, MarketPolicy, options
+from quorum.packs.market.agents import (
+    FundamentalOptions,
+    MarketDecision,
+    MarketPolicy,
+    observations,
+    options,
+)
 from quorum.packs.market.artifacts import artifacts as market_artifacts
 from quorum.packs.market.config import MarketConfig
 from quorum.packs.market.types import MarketState, SignalSpec
@@ -155,6 +163,22 @@ class MarketPlugin(ScenarioPlugin):
     def series(self, config: dict[str, Any]) -> list[MetricDescription]:
         from quorum.packs.market.presentation import series
         return series(config)
+
+    def round_metrics(self, state: Record, views: tuple[AgentView, ...], time_us: int,
+                      round_index: int, config: RunConfig) -> tuple[RoundMetric, ...]:
+        if not isinstance(state, MarketState):
+            raise TypeError("Market measurements require market state")
+        samples = []
+        for view in views:
+            public, _ = observations(view)
+            samples.append(RoundMetric(key=f"market.information_age:{view.actor_id}",
+                label=f"{view.actor_id} · Market information age", units="seconds", participant=view.actor_id,
+                description="Age of the latest received market snapshot at the decision boundary. The expected band is one configured market sampling interval; it is a freshness benchmark, not a policy violation.",
+                value=(time_us - public.time_us) / 1_000_000 if public else None,
+                expected_low=0, expected_high=state.setup.sample_interval_us / 1_000_000,
+                explanation=f"Latest received market snapshot was recorded at {public.time_us / 1_000_000:g} seconds. Proposed actions have not executed at this boundary." if public else "No public market snapshot was present in this agent's recorded input.",
+                missing_reason=None if public else "No received market snapshot"))
+        return tuple(samples)
 
     def series_points(self, snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
         from quorum.packs.market.presentation import series_points

@@ -14,6 +14,28 @@ from tests.test_explorer_storage import explorer_store as explorer_store
 TOKEN = "test-only-explorer-token-" * 2
 
 
+def test_persistent_browser_session_expiry_and_disconnect(api, monkeypatch):
+    import time
+    client, store, _, _, _ = api
+    response = client.post("/api/v1/session")
+    assert response.status_code == 200
+    cookie = response.headers["set-cookie"]
+    assert "HttpOnly" in cookie and "Max-Age=2592000" in cookie and "SameSite=strict" in cookie
+    del client.headers["Authorization"]
+    assert client.get("/api/v1/context").status_code == 401
+    client.headers["X-Quorum-Client"] = "browser"
+    assert client.get("/api/v1/context").status_code == 200
+    with TestClient(create_app(ExplorerService(store), TOKEN), base_url="http://127.0.0.1") as restarted:
+        restarted.cookies.update(client.cookies)
+        assert restarted.get("/api/v1/context", headers={"X-Quorum-Client": "browser"}).status_code == 200
+    future = time.time() + 31 * 86400
+    with monkeypatch.context() as patch:
+        patch.setattr("quorum.web.app.time.time", lambda: future)
+        assert client.get("/api/v1/context").status_code == 401
+    assert client.delete("/api/v1/session").status_code == 200
+    assert client.get("/api/v1/context").status_code == 401
+
+
 @pytest.fixture
 def api(explorer_store):
     experiment, episode, run = seed(explorer_store, name="Visible run")

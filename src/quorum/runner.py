@@ -1,5 +1,6 @@
 """Domain-independent orchestration through installed scenario interfaces."""
 import re
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -7,7 +8,7 @@ from quorum.core.config import RunConfig
 from quorum.core.contracts import RunResult
 from quorum.core.engine import Engine
 from quorum.core.experiments import ExperimentSpec, run_experiment
-from quorum.core.extensions import load_plugin
+from quorum.core.extensions import ScenarioPlugin, load_plugin
 from quorum.core.models import ModelCallRecord, parse_json
 from quorum.core.recording import IntegrityError, RunRecorder
 from quorum.core.replay import replay_run
@@ -25,6 +26,8 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
         raise TypeError("scenario plugin must build an Engine")
     engine.registry.codec.dumps(engine.snapshot())
     engine.implementation = plugin.provenance()
+    if type(plugin).round_metrics is not ScenarioPlugin.round_metrics:
+        engine.round_metrics = lambda state, views, time_us, index: plugin.round_metrics(state, views, time_us, index, deepcopy(config))
     return engine
 
 

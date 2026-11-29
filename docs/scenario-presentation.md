@@ -14,6 +14,11 @@ a metric or decode domain state.
 
 ## Optional plugin hooks
 
+For measurements computed during execution, see [Pack-owned round metrics](round-metrics.md).
+The optional `round_metrics()` hook records values, expected ranges, missingness,
+and explanations at decision boundaries. These are stored measurements, separate
+from the read-only presentation hooks below.
+
 `ScenarioPlugin.presentation()` returns a `ScenarioPresentation` or `None`.
 The data-only Pydantic contract is in `quorum.core.presentation`. It identifies
 supported recorded `scenario_versions`, the title/question, condition labels and

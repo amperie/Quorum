@@ -184,12 +184,26 @@ class TimelineService:
         except (ValueError, TypeError, KeyError, AttributeError):
             return self.inspector.envelope({"facts": [], "note": "The pack could not interpret these snapshots; recorded data remain under technical evidence."}, view)
         rows = []
+        changed_at = {}
+        previous = before
+        try:
+            for snapshot in self.inspector.rows("state", run_id, view, filters={"kind": "engine_snapshot"}):
+                if snapshot.get("base_state_id"):
+                    continue
+                facts = {f.key: f for f in plugin.state_facts(self.inspector.json_artifact(snapshot["artifact_id"], view), run["config_json"])}
+                for key, fact in facts.items():
+                    if key in previous and fact.value != previous[key].value:
+                        changed_at[key] = snapshot["sim_time_us"]
+                previous = facts
+        except (ValueError, TypeError, KeyError, AttributeError):
+            changed_at = {}
         for key in dict.fromkeys([*before, *after]):
             a, b = before.get(key), after.get(key)
             fact = after[key] if key in after else before[key]
             rows.append({"label": fact.label, "subject": fact.subject,
                          "before": a.value if a else None, "after": b.value if b else None,
+                         "changed_at_us": changed_at.get(key),
                          "changed": a is not None and b is not None and a.value != b.value})
         return self.inspector.envelope({"facts": rows, "initial_time_us": commits[0]["sim_time_us"] if initial else None,
             "latest_time_us": states[0]["sim_time_us"] if states else None,
-            "note": "Initial and latest recorded snapshots; not reconstructed intermediate state."}, view)
+            "note": "Initial and latest recorded snapshots. Change times mark the snapshot where a change was last observed, not necessarily the exact event time."}, view)

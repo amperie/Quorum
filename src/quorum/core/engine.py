@@ -1,7 +1,7 @@
 """Transactional execution independent of any scenario domain."""
 from copy import deepcopy
 from dataclasses import dataclass, fields
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 from quorum.core.agents import ActorBinding, CommandReceipt, DecisionTick, TurnContext, decide_all
 from quorum.core.config import EngineConfig
@@ -26,6 +26,7 @@ from quorum.core.delivery import (
     DeliveryStore,
     hold,
 )
+from quorum.core.metrics import RoundMetric, RoundMetrics
 from quorum.core.models import ModelCallRecord, ModelGateway
 from quorum.core.observers import HoldOutcome, HoldRequest, Observation, Observe, ObserverRuntime
 from quorum.core.registry import Registry
@@ -78,6 +79,7 @@ class Engine:
                  observers: ObserverRuntime | None = None,
                  scheduler: SchedulerProtocol | None = None) -> None:
         registration = registry.scenarios.get(scenario_name)
+        self.round_metrics: Callable[[Record, tuple[AgentView, ...], int, int], tuple[RoundMetric, ...]] | None = None
         if registration is None or type(scenario_config) is not registration.config_type:
             raise ValueError("unknown scenario or incompatible configuration")
         registry.codec.dumps(scenario_config)
@@ -363,8 +365,14 @@ class Engine:
                 payload=DecisionTick(decision_index=command.payload.decision_index + 1),
                 causal_id=command.command_id,
             ),)
+        samples = self.round_metrics(deepcopy(self.state), deepcopy(tuple(views)), command.due_time_us,
+                                     command.payload.decision_index) if self.round_metrics else ()
+        if not isinstance(samples, tuple):
+            raise TypeError("Round metric hooks must return an immutable tuple")
+        metrics = (DomainEvent(kind="core.round_metrics", payload=RoundMetrics(
+            round_index=command.payload.decision_index, samples=samples)),) if samples else ()
         return TransitionResult(next_state=self.state, scheduled_requests=pending,
-            events=(DomainEvent(kind="core.decided", payload=batch),) + batch.events)
+            events=(DomainEvent(kind="core.decided", payload=batch),) + batch.events + metrics)
 
     def run(self) -> RunResult:
         if self._result is not None:

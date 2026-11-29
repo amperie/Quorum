@@ -87,6 +87,17 @@ def event_summary(event: dict[str, Any], config: dict[str, Any]) -> dict[str, An
             payload = {f["fields"]["name"]: f["fields"]["value"] for f in payload.get("fields", {}).get("tuple", [])}
         kind = event["type"]
         summary = plugin.event_summary(kind, payload, config)
+        if summary is None and kind == "core.round_metrics":
+            sections = []
+            for encoded_sample in payload.get("samples", {}).get("tuple", []):
+                sample = encoded_sample["fields"]
+                sections.append(EventSection(title=sample["label"], fields={
+                    "Value": f"{sample['value']} {sample['units']}" if sample["value"] is not None else sample["missing_reason"],
+                    **({"Expected range": f"{sample['expected_low']}–{sample['expected_high']} {sample['units']}"} if sample["expected_low"] is not None else {}),
+                }, items=(sample["description"], sample["explanation"])))
+            summary = EventSummary(title=f"Round {payload['round_index']} measurements", category="Measurement",
+                fields={"Boundary": "Before this round's proposed actions execute"}, sections=tuple(sections),
+                participants=tuple(dict.fromkeys(s["fields"]["participant"] for s in payload.get("samples", {}).get("tuple", []) if s["fields"].get("participant"))))
         if summary is None and kind == "core.publish" and payload.get("payload", {}).get("type") == "quorum.core.agents.CommandReceipt":
             receipt = payload["payload"].get("fields", {})
             accepted = receipt.get("accepted")

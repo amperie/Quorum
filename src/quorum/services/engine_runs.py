@@ -135,8 +135,10 @@ class EngineRuns:
         try:
             existing = self.storage.get_operation(key)
         except NotFound:
-            definition = MetricDefinition(id=id, namespace=scenario, name=name, version="1",
-                                          code_hash=fingerprint, units="structured" if name == "engine.metrics" else "scenario-defined")
+            presentation = load_plugin(scenario).presentation()
+            description = next((m for m in presentation.metrics if m.key == name), None) if presentation else None
+            definition = MetricDefinition(id=id, namespace=scenario, name=name, version=description.metric_version if description else "1",
+                                          code_hash=fingerprint, units=description.units if description else "structured" if name == "engine.metrics" else "scenario-defined")
             try:
                 existing = self.storage.register_metric_definition(definition, key=key)
             except Conflict:
