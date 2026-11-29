@@ -130,3 +130,54 @@ def test_snapshot_publication_serializes_body_once_and_reuses_it(tmp_path, monke
         assert len(serialized) == 1
         envelope = json.loads((store.root / "snapshot.json").read_bytes())
         assert original(envelope) == (store.root / "snapshot.json").read_bytes()
+
+
+def test_warm_journal_is_reused_but_changed_bytes_are_verified(tmp_path, monkeypatch):
+    import quorum.storage.file as file_store
+
+    config = StorageConfig(file={"root": tmp_path / "store"})
+    with create_backend(config) as store, create_backend(config) as other:
+        _, _, run = seed(store)
+        store.get_run(run.id)
+        loads = file_store.json.loads
+        calls = []
+        monkeypatch.setattr(file_store.json, "loads", lambda raw: (calls.append(len(raw)), loads(raw))[1])
+        store.get_run(run.id)
+        assert calls == []
+        other.update_run_metadata(run.id, {"user": {"notes": "other writer"}},
+                                  expected_revision=store.get_run(run.id)["revision"], key="other")
+        assert store.get_run(run.id)["metadata_json"]["user"]["notes"] == "other writer"
+        assert calls
+        path = max((store.root / "journal").glob("*.txn"))
+        raw = path.read_bytes()
+        path.write_bytes(raw[:-2] + (b"0" if raw[-2:-1] != b"0" else b"1") + raw[-1:])
+        with pytest.raises(IntegrityError, match="checksum"):
+            store.get_run(run.id)
+
+
+def test_large_journal_compacts_before_next_write(tmp_path, monkeypatch):
+    import quorum.storage.file as file_store
+
+    with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as store:
+        _, _, run = seed(store)
+        store.compact()
+        before = (store.root / "snapshot.json").read_bytes()
+        store.update_run_metadata(run.id, {"user": {"notes": "x" * 4096}},
+                                  expected_revision=store.get_run(run.id)["revision"], key="large")
+        monkeypatch.setattr(file_store, "JOURNAL_COMPACT_BYTES", 2048)
+        with store._transaction(write=True):
+            pass
+        assert (store.root / "snapshot.json").read_bytes() != before
+        assert not list((store.root / "journal").glob("*.txn"))
+        assert store.get_run(run.id)["metadata_json"]["user"]["notes"] == "x" * 4096
+
+
+def test_journal_cache_is_not_mutated_by_failed_write(tmp_path):
+    with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as store:
+        _, _, run = seed(store)
+        original = store.get_run(run.id)
+        with pytest.raises(RuntimeError):
+            with store._transaction(write=True) as state:
+                state["runs"][run.id]["metadata_json"]["bad"] = "uncommitted"
+                raise RuntimeError("rollback")
+        assert store.get_run(run.id) == original

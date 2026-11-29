@@ -21,6 +21,8 @@ class ExplorerService:
         self.storage = storage
         self.event_cache: OrderedDict[str, tuple[dict[str, Any], ...]] = OrderedDict()
         self.event_cache_lock = RLock()
+        self.metric_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self.metric_cache_lock = RLock()
         self.context = storage.get_public_context()
         if expected_store_id and self.context["store_id"] != expected_store_id:
             raise Conflict("Explorer is connected to a different store")

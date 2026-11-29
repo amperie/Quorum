@@ -108,3 +108,28 @@ def test_market_round_metrics_use_only_received_observations():
     stale, missing = MarketPlugin().round_metrics(state, views, 10_000_000, 0, config)
     assert stale.value == 10 and stale.expected_high < stale.value
     assert missing.value is None and missing.missing_reason
+
+
+def test_chart_requests_share_measurements_without_sharing_mutable_results(recorded_rounds, monkeypatch):
+    service, run, view = recorded_rounds
+    original = service._round_series
+    builds = []
+    def build(*args):
+        builds.append(args)
+        return original(*args)
+    monkeypatch.setattr(service, "_round_series", build)
+    first = service.round_series(run["run_id"], view)
+    first["custom"]["points"][0]["value"] = 999
+    service.descriptors(run["run_id"], view)
+    assert service.series(run["run_id"], view, "custom")["data"]["points"][0]["value"] == 0
+    assert len(builds) == 1
+    from quorum.storage.errors import InvalidQuery
+    service.limits["max_event_range"] = 1
+    with pytest.raises(InvalidQuery):
+        service.round_series(run["run_id"], view)
+    service.limits["max_event_range"] = 1000
+    # A cache hit still validates the pinned view and access boundary.
+    from quorum.storage.errors import NotFound
+    monkeypatch.setattr(service.store, "get_view_runs", lambda _: (_ for _ in ()).throw(NotFound("removed")))
+    with pytest.raises(NotFound):
+        service.round_series(run["run_id"], view)

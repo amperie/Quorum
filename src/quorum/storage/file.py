@@ -16,6 +16,8 @@ from .errors import Conflict, IntegrityError, NotFound, Unavailable
 from .models import canonical, uid
 from .raw_store import RawRecordingStore
 
+JOURNAL_COMPACT_BYTES = 64 * 1024 * 1024
+
 
 class TransactionTable(MutableMapping):
     """Copy only rows touched by a write; never mutate the loaded snapshot."""
@@ -113,6 +115,8 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
         self._snapshot_bytes = None
         self._snapshot = None
         self._journal_count = 0
+        self._journal_bytes = 0
+        self._journal_cache = {}
 
     def _safe(self, path):
         path = Path(os.path.abspath(path))
@@ -173,6 +177,7 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
         # Publication succeeded. Reuse exactly these verified bytes on the next
         # load, while still rereading and comparing the file for external changes.
         self._snapshot, self._snapshot_bytes = body, envelope
+        self._journal_cache = {}
 
     def _load(self):
         try:
@@ -185,6 +190,8 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
             state = {k: v.copy() for k, v in self._snapshot["state"].items()}
             previous = self._snapshot["last_hash"]
             self._journal_count = 0
+            self._journal_bytes = 0
+            journal_cache = {}
             if state["meta"]["schema_version"] not in {0, 1}:
                 raise IntegrityError("Unsupported file-store schema")
             for path in sorted(self._safe(self.root / "journal").glob("*.txn")):
@@ -195,10 +202,16 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
                 length = int(raw[:16], 16)
                 if len(raw) != 16 + length + 64 + 1 or raw[-1:] != b"\n":
                     raise IntegrityError("Incomplete journal transaction")
-                payload, checksum = raw[16:16 + length], raw[16 + length:-1].decode("ascii")
-                if sha256(payload).hexdigest() != checksum:
-                    raise IntegrityError("Journal checksum mismatch")
-                record = json.loads(payload)
+                cached = self._journal_cache.get(path.name)
+                checksum = raw[16 + length:-1].decode("ascii")
+                if cached is not None and cached[0] == raw:
+                    record = cached[1]
+                else:
+                    payload = raw[16:16 + length]
+                    if sha256(payload).hexdigest() != checksum:
+                        raise IntegrityError("Journal checksum mismatch")
+                    record = json.loads(payload)
+                journal_cache[path.name] = (raw, record)
                 if record["previous_hash"] != previous or revision != state["meta"]["revision"] + 1 or record["meta"]["revision"] != revision:
                     raise IntegrityError("Journal chain or sequence mismatch")
                 for table, changes in record["changes"].items():
@@ -210,6 +223,8 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
                 state["meta"] = record["meta"]
                 previous = checksum
                 self._journal_count += 1
+                self._journal_bytes += len(raw)
+            self._journal_cache = journal_cache
             return state, previous
         except (ValueError, KeyError, TypeError, UnicodeError) as exc:
             raise IntegrityError("Malformed file-store journal or snapshot") from exc
@@ -224,7 +239,7 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
                 raise IntegrityError("Migrate the file schema before writing")
             # Compact before the new write, so maintenance failure cannot make
             # a successfully committed operation appear to have failed.
-            if write and self._journal_count >= 32:
+            if write and (self._journal_count >= 32 or self._journal_bytes >= JOURNAL_COMPACT_BYTES):
                 self._compact_locked(state, previous)
             before_meta = state["meta"].copy()
             if write:

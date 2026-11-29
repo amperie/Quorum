@@ -1,8 +1,9 @@
 """Immutable, validated records at framework boundaries."""
 import math
+from copy import deepcopy
 from dataclasses import dataclass, fields
 from enum import IntEnum
-from typing import TYPE_CHECKING, ClassVar, Protocol, get_type_hints
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, get_type_hints
 
 from pydantic import TypeAdapter
 
@@ -12,18 +13,32 @@ if TYPE_CHECKING:
     from quorum.core.models import ModelRequest, ModelResult
 
 
-def immutable(value: object) -> None:
+_RECORD_FIELDS: dict[type, tuple[str, ...]] = {}
+
+
+def record_fields(cls: type) -> tuple[str, ...]:
+    if cls not in _RECORD_FIELDS:
+        _RECORD_FIELDS[cls] = tuple(field.name for field in fields(cls))
+    return _RECORD_FIELDS[cls]
+
+
+def immutable(value: object, checked: set[int] | None = None) -> None:
     if type(value) is float and not math.isfinite(value):
         raise ValueError("nonfinite record value")
     if value is None or type(value) in (str, int, float, bool) or isinstance(value, IntEnum):
         return
     if isinstance(value, Record):
-        for field in fields(value):
-            immutable(getattr(value, field.name))
+        checked = set() if checked is None else checked
+        if id(value) in checked:
+            return
+        for name in record_fields(type(value)):
+            immutable(getattr(value, name), checked)
+        checked.add(id(value))
         return
     if isinstance(value, (tuple, frozenset)):
+        checked = set() if checked is None else checked
         for item in value:
-            immutable(item)
+            immutable(item, checked)
         return
     raise TypeError(f"mutable or unsupported record value: {type(value).__name__}")
 
@@ -33,10 +48,22 @@ class Record:
     schema_version: ClassVar[int] = 1
 
     def __post_init__(self) -> None:
+        checked: set[int] = set()
         for name, adapter in record_adapters(type(self)):
             value = getattr(self, name)
             adapter.validate_python(value, strict=True)
-            immutable(value)
+            immutable(value, checked)
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+        # Frozen records still need independent copies at untrusted hook boundaries.
+        clone = object.__new__(type(self))
+        memo[id(self)] = clone
+        for name, value in self.__dict__.items():
+            object.__setattr__(clone, name, deepcopy(value, memo))
+        for name in record_fields(type(self)):
+            if name not in self.__dict__:
+                object.__setattr__(clone, name, deepcopy(getattr(self, name), memo))
+        return clone
 
 
 _ADAPTERS: dict[type[Record], tuple[tuple[str, TypeAdapter[object]], ...]] = {}

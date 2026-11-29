@@ -270,6 +270,26 @@ class InspectionService:
                               "series_codecs": ["quorum.metric-series.v1", "quorum.metric-series.v2"]}, view)
 
     def round_series(self, run_id: str, view: ReadView) -> dict[str, Any]:
+        from copy import deepcopy
+
+        self.store.get_view_runs(view)
+        key = digest([run_id, view.model_dump(), self.limits["max_event_range"]])
+        with self.explorer.metric_cache_lock:
+            cache = self.explorer.metric_cache
+            if key in cache:
+                cache.move_to_end(key)
+                result = cache[key]
+            else:
+                result = self._round_series(run_id, view)
+                if (sum(len(s["points"]) for s in result.values()) <= 10000
+                        and len(json.dumps(result).encode("utf-8")) <= 8 * 1024 * 1024):
+                    cache[key] = result
+                    while len(cache) > 3:
+                        cache.popitem(last=False)
+            self.store.get_view_runs(view)
+            return deepcopy(result)
+
+    def _round_series(self, run_id: str, view: ReadView) -> dict[str, Any]:
         """Read persisted pack measurements; never invoke a measurement hook during analysis."""
         result: dict[str, Any] = {}
         fingerprints = {}

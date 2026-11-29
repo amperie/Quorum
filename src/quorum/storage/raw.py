@@ -4,6 +4,7 @@ import base64
 import json
 import os
 from copy import deepcopy
+from hashlib import sha256
 from uuid import UUID, uuid5
 
 from .errors import Conflict, IntegrityError, Unavailable
@@ -63,8 +64,9 @@ class RawRunWriter:
         if self.failed or self.stream.closed:
             raise Unavailable("Raw writer is closed or failed")
         body = {"previous": self.previous, "record": record}
-        checksum = digest(body)
-        content = canonical({"body": body, "hash": checksum}) + b"\n"
+        encoded = canonical(body)
+        checksum = sha256(encoded).hexdigest()
+        content = b'{"body":' + encoded + b',"hash":"' + checksum.encode("ascii") + b'"}\n'
         try:
             if self.stream.write(content) != len(content):
                 raise OSError("Short raw recording write")

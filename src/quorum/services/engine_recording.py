@@ -88,13 +88,16 @@ class BackendRecorder:
             raise Unavailable("Recorder stopped after a recording failure")
         if commit.sequence != self.sequence - 1:
             raise ValueError("Engine commit is not the next boundary")
+        encoded = self.codec.encode(commit)
+        assert isinstance(encoded, dict)
+        encoded_events = encoded["fields"]["events"]["tuple"]
         events = [Event(id=self.identity(event.event_id), created_at=self.created_at,
                         sim_time_us=event.time_us, phase=int(event.phase), actor_id=event.actor_id,
                         type=event.kind, command_id=event.causal_id,
                         # Raw events can contain all agents' views; no implicit public projection.
-                        access_class="researcher-only", payload_json={"engine_event": self.codec.encode(event)})
-                  for event in commit.events]
-        self._commit({"engine_schema": 1, "engine_commit": self.codec.encode(commit)}, commit.state_hash,
+                        access_class="researcher-only", payload_json={"engine_event": payload})
+                  for event, payload in zip(commit.events, encoded_events, strict=True)]
+        self._commit({"engine_schema": 1, "engine_commit": encoded}, commit.state_hash,
                      commit.command.due_time_us, int(commit.command.phase), events)
 
     def record_model(self, record: ModelCallRecord) -> None:

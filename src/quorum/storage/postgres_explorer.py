@@ -31,8 +31,21 @@ class PostgresExplorerReads:
             sequence = "COALESCE((t.data->>'seq')::bigint,(t.data->>'decision_index')::bigint,0)"
             commit = "COALESCE((t.data->>'commit_seq')::bigint,(t.data->>'source_commit_seq')::bigint,"
             commit += "(t.data->>'seq')::bigint,0)" if query.kind == "commits" else "0)"
+            if query.kind == "events":
+                # These generated columns have the run/time and run/type indexes.
+                # JSON casts bypass those indexes and repeatedly detoast payloads.
+                time, phase, sequence, commit = "t.sim_time_us", "t.phase", "t.seq", "t.commit_seq"
             owner = "t.run_id=%s" if query.kind != "dependencies" else "EXISTS (SELECT 1 FROM artifacts a WHERE a.id=t.artifact_id AND a.run_id=%s)"
-            clauses, parameters = [owner, f"{commit}<=%s", f"{time}>=%s", "t.data @> %s"], [query.run_id, cutoff, query.start_us, Jsonb(query.filters)]
+            indexed = {k: v for k, v in query.filters.items()
+                       if query.kind == "events" and k in {"actor_id", "space_id", "type"}}
+            residual = {k: v for k, v in query.filters.items() if k not in indexed}
+            clauses, parameters = [owner, f"{commit}<=%s", f"{time}>=%s"], [query.run_id, cutoff, query.start_us]
+            if residual:
+                clauses.append("t.data @> %s")
+                parameters.append(Jsonb(residual))
+            for field, value in indexed.items():
+                clauses.append(f"t.{field}=%s")
+                parameters.append(value)
             if query.end_us is not None:
                 clauses.append(f"{time}<=%s")
                 parameters.append(query.end_us)

@@ -6,7 +6,7 @@ from dataclasses import fields
 from enum import IntEnum
 from typing import Any
 
-from quorum.core.contracts import Record
+from quorum.core.contracts import Record, record_fields
 
 
 def canonical_json(value: object) -> str:
@@ -33,7 +33,7 @@ class Codec:
     def encode(self, value: object) -> object:
         return self._encode(value, False)
 
-    def _encode(self, value: object, in_record: bool) -> object:
+    def _encode(self, value: object, in_record: bool, memo: dict[int, object] | None = None) -> object:
         if value is None or type(value) in (str, bool, int):
             return value
         if type(value) is float:
@@ -46,14 +46,20 @@ class Codec:
                 raise ValueError(f"unregistered record type: {name}")
             if isinstance(value, IntEnum):
                 return {"type": name, "enum": value.value}
-            return {"type": name, "version": value.schema_version,
-                    "fields": {f.name: self._encode(getattr(value, f.name), True) for f in fields(value)}}
+            if memo is not None and id(value) in memo:
+                return memo[id(value)]
+            encoded = {"type": name, "version": value.schema_version,
+                       "fields": {key: self._encode(getattr(value, key), True, memo)
+                                  for key in record_fields(type(value))}}
+            if memo is not None:
+                memo[id(value)] = encoded
+            return encoded
         if isinstance(value, tuple):
-            return {"tuple": [self._encode(v, in_record) for v in value]}
+            return {"tuple": [self._encode(v, in_record, memo) for v in value]}
         if isinstance(value, frozenset):
-            return {"set": sorted((self._encode(v, in_record) for v in value), key=canonical_json)}
+            return {"set": sorted((self._encode(v, in_record, memo) for v in value), key=canonical_json)}
         if not in_record and isinstance(value, dict) and all(type(k) is str for k in value):
-            return {"map": {k: self._encode(v, False) for k, v in value.items()}}
+            return {"map": {k: self._encode(v, False, memo) for k, v in value.items()}}
         raise TypeError(f"unsupported serialization type: {type(value).__name__}")
 
     def decode(self, value: Any) -> object:
@@ -88,7 +94,9 @@ class Codec:
         return cls(**{k: self.decode(v) for k, v in value["fields"].items()})
 
     def dumps(self, value: object) -> str:
-        return canonical_json(self.encode(value))
+        # Call-local sharing avoids repeat traversal without exposing aliased JSON
+        # containers from encode(), or hiding mutations between calls.
+        return canonical_json(self._encode(value, False, {}))
 
     def loads(self, text: str) -> object:
         def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

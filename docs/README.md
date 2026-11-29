@@ -30,6 +30,7 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 - [Linux server setup, upgrades and component lifecycle](linux-setup.md)
 - [Model errors, diagnostics and retries](model-errors.md)
 - [End-to-end suites and result artifacts](end-to-end-tests.md)
+- [Run workflow performance: two sweeps and measured results](run-workflow-performance.md)
 - [AI scenario-pack implementation specification: all interfaces, recording and UI](creating-a-pack.md)
 - [Complete presentation payload and chart contract](scenario-presentation.md)
 - [Documentation audit and review evidence](documentation-review.md)

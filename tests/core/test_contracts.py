@@ -156,3 +156,40 @@ def test_cached_schema_still_validates_each_new_record():
         Transfer(quantity=True, recipient="B")
     with pytest.raises(ValueError):
         Transfer(quantity=1, recipient=[])
+
+
+def test_shared_records_keep_canonical_bytes_and_copy_isolation(codec):
+    from copy import deepcopy
+
+    from quorum.core.codec import canonical_json
+
+    for item in [*examples(), {"unicode": "雪\n\"", "float": -0.0, "set": frozenset((2, 10))}]:
+        shared = (item, item)
+        assert codec.dumps(shared) == canonical_json(codec.encode(shared))
+    item = Transfer(quantity=3, recipient="B")
+    view = AgentView(actor_id="A", as_of_time_us=0, private_data=(item, item))
+    copied = deepcopy(view)
+    assert list(vars(copied)) == list(vars(view))
+    assert copied.private_data[0] is copied.private_data[1]
+    assert copied.private_data[0] is not item
+    before = codec.dumps(view)
+    object.__setattr__(item, "quantity", 4)
+    assert codec.dumps(view) != before
+    assert copied.private_data[0].quantity == 3
+    object.__setattr__(item, "recipient", [])
+    with pytest.raises(TypeError, match="mutable"):
+        AgentView(actor_id="A", as_of_time_us=0, private_data=(item,))
+
+
+def test_record_copy_preserves_slotted_fields_and_extra_attributes():
+    from copy import deepcopy
+
+    @dataclass(frozen=True, slots=True)
+    class Slotted(Record):
+        payload: Record
+
+    item = Slotted(payload=Transfer(quantity=1, recipient="B"))
+    object.__setattr__(item, "diagnostic", {"mutable": []})
+    copied = deepcopy(item)
+    assert copied == item and copied.payload is not item.payload
+    assert copied.diagnostic == item.diagnostic and copied.diagnostic is not item.diagnostic

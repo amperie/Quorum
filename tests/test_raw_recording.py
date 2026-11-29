@@ -53,6 +53,18 @@ def test_torn_tail_preserves_prefix_but_corrupt_complete_frame_is_rejected(tmp_p
         list(records(stream))
 
 
+def test_raw_frames_retain_exact_canonical_encoding(tmp_path):
+    import json
+
+    from quorum.storage.models import Run, canonical
+    path = tmp_path / "canonical.jsonl"
+    writer = RawRunWriter(path.open("xb"), Run(experiment_id="a", episode_id="b").model_dump(mode="json"), 10000)
+    writer._append({"type": "test", "unicode": "雪\n\"", "float": -0.0})
+    writer.close()
+    for line in path.read_bytes().splitlines(keepends=True):
+        assert canonical(json.loads(line)) + b"\n" == line
+
+
 def test_failed_flush_poison_writer_and_does_not_acknowledge_commit(tmp_path, monkeypatch):
     from quorum.storage.models import CommitBatch, Run
     run = Run(experiment_id="a", episode_id="b").model_dump(mode="json")
