@@ -1,4 +1,5 @@
 "use strict";
+import { formatNumber } from "../format";
 export default function register(q, panels) {
   const {node, api, query, state, seconds} = q;
   panels.mountExperimentCharts = async (root, id, current) => {
@@ -79,7 +80,7 @@ export default function register(q, panels) {
         const mark = (tag, attrs, text) => {const e=document.createElementNS(svg.namespaceURI,tag); for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v); if(text!=null)e.textContent=text; svg.append(e); return e;};
         const x=p=>90+Number((BigInt(p.time_us)-loT)*660000n/(hiT-loT||1n))/1000;
         const y=p=>220-(Number(p.value)/divisor-loY)/(hiY-loY||1)*180;
-        for (const v of new Set([loY,(loY+hiY)/2,hiY])) {const yy=y({value:v*divisor}); mark("line",{x1:90,x2:750,y1:yy,y2:yy,stroke:"#dce3ec"}); mark("text",{x:80,y:yy+4,"text-anchor":"end","font-size":12},Number(v.toPrecision(5)));}
+        for (const v of new Set([loY,(loY+hiY)/2,hiY])) {const yy=y({value:v*divisor}); mark("line",{x1:90,x2:750,y1:yy,y2:yy,stroke:"#dce3ec"}); mark("text",{x:80,y:yy+4,"text-anchor":"end","font-size":12},formatNumber(v));}
         mark("text",{x:90,y:20,"font-size":13},units);
         mark("text",{x:90,y:250,"font-size":13},seconds(String(loT),String(hiT)));
         mark("text",{x:750,y:250,"text-anchor":"end","font-size":13},seconds(String(hiT),String(hiT)));
@@ -89,11 +90,11 @@ export default function register(q, panels) {
           const flush=()=>{if(segment.length>1)mark("polyline",{points:segment.map(p=>`${x(p)},${y(p)}`).join(" "),fill:"none",stroke:s.color,"stroke-width":2,"data-run-id":s.run_id});segment=[];};
           for(const p of s.points){if(p.value==null){flush();continue;} segment.push(p);
             const dot=mark("circle",{cx:x(p),cy:y(p),r:3,fill:s.color,tabindex:0,"data-run-id":s.run_id});
-            const info=[s.name,`Run: ${s.run_id}`,`Seed ${s.seed} · ${s.arm} · ${s.status}`,`Time: ${seconds(p.time_us,String(hiT))}`,`Value: ${Number(p.value)/divisor} ${units}`,`${s.returned_count}/${s.original_count} points · ${s.method}`,p.explanation||""];
+            const info=[s.name,`Run: ${s.run_id}`,`Seed ${s.seed} · ${s.arm} · ${s.status}`,`Time: ${seconds(p.time_us,String(hiT))}`,`Value: ${formatNumber(Number(p.value)/divisor)} ${units}`,`${s.returned_count}/${s.original_count} points · ${s.method}`,p.explanation||""];
             dot.setAttribute("aria-label",info.slice(0,5).join(" · ")); tooltip(dot,info);
           } flush();
         }
-        box.append(svg,node("p", values[0].method === "final-summary" ? "Final summary values shown at each run’s planned horizon; these are not time-series observations." : "Recorded simulation time. Lines connect available samples; hover or focus a point for run identity and exact value.","muted")); plot.append(box);
+        box.append(svg,node("p", values[0].method === "final-summary" ? "Final summary values shown at each run’s planned horizon; these are not time-series observations." : "Recorded simulation time. Lines connect available samples; hover or focus a point for run identity and value (up to two decimals).","muted")); plot.append(box);
       }
       for(const text of missing)plot.append(node("p",text,"muted"));
     }

@@ -1,5 +1,20 @@
 import { expect, it } from "vitest";
-import { formatOutcome } from "./format";
+import { formatNumber, formatOutcome } from "./format";
+
+it("caps displayed numbers at two decimals without changing values", () => {
+  for (const [value, text] of [
+    [23.969949, "23.97"],
+    [-7.416309, "-7.42"],
+    [1.999, "2"],
+    [12, "12"],
+    [-0.0001, "0"],
+  ])
+    expect(formatNumber(value)).toBe(text);
+  const outcome = { value: 23.969949, units: "%" };
+  expect(formatOutcome(outcome, {})).toBe("23.97 %");
+  expect(outcome.value).toBe(23.969949);
+  expect(formatNumber("9007199254740993")).toBe("9007199254740993");
+});
 
 it("shows USD minor-unit outcomes as dollars for market and nested E1 runs", () => {
   const market = { instruments: [{ currency: "USD" }] };

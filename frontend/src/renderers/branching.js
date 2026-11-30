@@ -1,4 +1,5 @@
 "use strict";
+import { formatNumber } from "../format";
 export default function register(q, panels) {
   const {state,$,node,api,post,failure}=q;
   const button=(text,action)=>{const b=node("button",text);b.type="button";b.onclick=()=>Promise.resolve().then(action).catch(failure);return b;};
@@ -83,7 +84,7 @@ export default function register(q, panels) {
       summary.append(button("Summarize matched continuations",async()=>{
         const result=(await post("/branch-summary",{run_ids:ids,baseline_name:runs[0].name,metric_key:metric.value})).data;
         output.replaceChildren(node("p",result.interpretation));
-        for(const arm of result.arms)output.append(node("p",`${arm.name}: mean difference ${arm.mean_difference}; ${arm.continuation_pairs} matched futures from ${arm.checkpoint_count} checkpoints.`),q.evidenceDetails("Variation within each checkpoint",arm.within_checkpoint));
+        for(const arm of result.arms)output.append(node("p",`${arm.name}: mean difference ${formatNumber(arm.mean_difference)}; ${arm.continuation_pairs} matched futures from ${arm.checkpoint_count} checkpoints.`),q.evidenceDetails("Variation within each checkpoint",arm.within_checkpoint));
         output.append(q.evidenceDetails("Excluded pairs",result.exclusions));
       }),output);box.append(summary);
     }
@@ -91,7 +92,7 @@ export default function register(q, panels) {
     for(const pair of pairs){const data=pair.data,section=node("section");section.append(node("h3",data.treatment.name));
       section.append(q.evidenceDetails("Interventions and fork",data.interventions));
       if(data.warnings.length)section.append(node("p",data.warnings.join(" · "),"missing"));
-      for(const m of data.metrics)if(m.difference!=null)section.append(node("p",`${m.metric_key}: ${m.difference>=0?"+":""}${m.difference} from baseline`));
+      for(const m of data.metrics)if(m.difference!=null)section.append(node("p",`${m.metric_key}: ${m.difference>=0?"+":""}${formatNumber(m.difference)} from baseline`));
       for(const [key,title] of [["first_observation_difference","First observation difference"],["first_action_difference","First action difference"],["first_state_difference","First recorded state difference"],["first_metric_difference","First measurement difference"]]){
         section.append(q.evidenceDetails(title,data[key]||"No difference found in recorded evidence"));
         if(data[key])jumps.push([section,title,data[key].sim_time_us]);}

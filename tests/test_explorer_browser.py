@@ -551,7 +551,7 @@ def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_st
     expect(page.locator(".chart-box circle")).to_have_count(2)
     page.locator(".chart-box circle").first.focus()
     page.keyboard.press("Enter")
-    expect(page.locator(".chart-box")).to_contain_text(f"exact 0 seconds: {values[0]} count")
+    expect(page.locator(".chart-box")).to_contain_text(f"recorded 0 seconds: {values[0]} count")
     expect(page.locator(".chart-box svg")).to_contain_text("count")
     expect(page.locator(".chart-box svg")).to_contain_text("0 seconds")
     assert page.locator(".chart-box svg text").evaluate_all(

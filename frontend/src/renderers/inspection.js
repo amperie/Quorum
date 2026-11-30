@@ -1,4 +1,5 @@
 "use strict";
+import { formatNumber } from "../format";
 export default function register(q, panels) {
   const runColors = new Map();
   const {state, $, node, api, post, query, failure, limit, timeValue, timeMicros, formatTimeNumber, timeText} = q;
@@ -255,7 +256,7 @@ export default function register(q, panels) {
       for(const value of new Set([minY,minY+(maxY-minY)/2,maxY])){
         const height=y({value}),grid=document.createElementNS(svg.namespaceURI,"line");
         for(const [key,value] of Object.entries({x1:90,x2:770,y1:height,y2:height,stroke:"#dce3ec"}))grid.setAttribute(key,value);
-        const label=available[0].definition.units==="seconds"?formatTimeNumber(value):value!==0&&(Math.abs(value)>=1e6||Math.abs(value)<1e-3)?value.toExponential(2):Number(value.toPrecision(5)).toString();
+        const label=available[0].definition.units==="seconds"?formatTimeNumber(value):formatNumber(value);
         svg.append(grid);axisText(label,80,height+4,"end");
       }
       axisText(available[0].definition.units,90,16);
@@ -264,7 +265,7 @@ export default function register(q, panels) {
       results.forEach((response, index) => {
         const result = response.data, color = colors[index];
         if (result.availability !== "available") return;
-        const value=v=>v==null?"Missing measurement":`${result.definition.units==="seconds"?formatTimeNumber(v):Number(v).toLocaleString("en-US",{maximumFractionDigits:2})} ${result.definition.units}`;
+        const value=v=>v==null?"Missing measurement":`${result.definition.units==="seconds"?formatTimeNumber(v):formatNumber(Number(v))} ${result.definition.units}`;
         const pointInfo=p=>[
           `Series: ${seriesSelect.selectedOptions[0]?.textContent||key}`,
           `Run: ${runs[index].name}${runs.length>1?index?" (treatment)":" (baseline)":""}`,
@@ -288,15 +289,15 @@ export default function register(q, panels) {
         }
         segment(continuous);
         for (const point of result.points) {
-          const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", point.value==null?228:y(point)); dot.setAttribute("r", point.status==="outside"?"6":"4"); dot.setAttribute("fill", point.value==null?"#777":point.status==="outside"?"#ad3544":color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", timeText(`${runs[index].name} · ${formatTime(point.time_us)} · ${point.value==null?"Missing measurement":point.value+" "+result.definition.units}${point.status==="outside"?" · Outside expected range":""}`));
+          const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", point.value==null?228:y(point)); dot.setAttribute("r", point.status==="outside"?"6":"4"); dot.setAttribute("fill", point.value==null?"#777":point.status==="outside"?"#ad3544":color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", timeText(`${runs[index].name} · ${formatTime(point.time_us)} · ${point.value==null?"Missing measurement":formatNumber(point.value)+" "+result.definition.units}${point.status==="outside"?" · Outside expected range":""}`));
           dot.setAttribute("stroke","transparent");dot.setAttribute("stroke-width","10");
           tooltip(dot,pointInfo(point));
           const pick = async () => {
             const exact = await api(`/runs/${runs[index].id}/metric-series?${query({view, metric_key: key, start_us: point.time_us, end_us: point.time_us, points: 2, exact: true})}`);
             if (!current() || generation !== chartEpoch) return;
             const measured=exact.data.points[0], divisor=exact.data.definition?.display_divisor||1;
-            const display=value=>result.definition.units==="seconds"?formatTimeNumber(Number(value)/divisor):divisor===1?String(value):String(Number(value)/divisor);
-            chartInfo.replaceChildren(node("span",`${runs[index].name} · exact ${formatTime(point.time_us)}: ${measured?.value==null?"Unavailable":display(measured.value)+" "+result.definition.units}`));
+            const display=value=>result.definition.units==="seconds"?formatTimeNumber(Number(value)/divisor):formatNumber(divisor===1?value:Number(value)/divisor);
+            chartInfo.replaceChildren(node("span",`${runs[index].name} · recorded ${formatTime(point.time_us)}: ${measured?.value==null?"Unavailable":display(measured.value)+" "+result.definition.units}`));
             if(measured?.explanation){
               chartInfo.append(node("strong","Measurement explanation"),node("span",result.definition.description),node("span",measured.explanation));
               if(measured.expected_low!=null)chartInfo.append(node("span",`Expected range: ${display(measured.expected_low)}–${display(measured.expected_high)} ${result.definition.units} · ${measured.status}`));
@@ -319,7 +320,7 @@ export default function register(q, panels) {
         mark.setAttribute("aria-label","Fork point");svg.append(mark);axisText("Fork",position+4,27);
       }
       const plot=node("div",undefined,"chart-plot");plot.tabIndex=0;plot.setAttribute("aria-label","Recorded chart; scroll horizontally on narrow screens");plot.append(svg);
-      const rangeValue=value=>available[0].definition.units==="seconds"?formatTimeNumber(value):String(value);
+      const rangeValue=value=>available[0].definition.units==="seconds"?formatTimeNumber(value):formatNumber(value);
       chart.append(plot, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${rangeValue(minY)}–${rangeValue(maxY)} ${available[0].definition.units} · ${runs.length > 1 ? "Colors follow the run legend." : "Recorded series."} Select a point for its recorded value and explanation. Displayed times are rounded; stored timestamps retain full precision. Shading: pack-defined expected range. Red: outside range. Gray markers below the plot: missing measurements, not zero.`, "muted"));
       markChart();
       if(!keepExplanation)chartInfo.textContent = (fixedSeries ? available[0].definition.description + " " : "") + available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");

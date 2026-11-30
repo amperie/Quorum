@@ -1,4 +1,5 @@
 "use strict";
+import { formatNumber } from "./format";
 const $ = id => document.getElementById(id);
 const state = {token: "", context: null, experiment: "", arm: "", cursor: null, runs: [], selected: new Set(), active: null, view: null, listEpoch: 0, detailEpoch: 0, pages: {}};
 function savePage(update){state.page={...state.page,...update};history.replaceState(null,"",location.pathname+location.search+"#"+encodeURIComponent(JSON.stringify(state.page)));}
@@ -10,7 +11,7 @@ const formatTimeNumber = value => {
 };
 const timeText = value => String(value).replace(/(?<![\w.])(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?:–(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?))? (seconds?|s|min|h)\b/gi,
   (_, first, last, unit) => `${formatTimeNumber(first)}${last === undefined ? "" : "–" + formatTimeNumber(last)} ${unit}`);
-const node = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = ["pre", "code"].includes(tag) ? String(text) : timeText(text); if (cls) n.className = cls; return n; };
+const node = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = ["pre", "code"].includes(tag) ? String(text) : timeText(typeof text === "number" ? formatNumber(text) : text); if (cls) n.className = cls; return n; };
 let tooltipId=0,activeTooltip=null;
 const tooltipRoots=new WeakSet();
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&activeTooltip)activeTooltip.hidden=true;});

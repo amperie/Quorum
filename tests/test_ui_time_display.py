@@ -26,6 +26,21 @@ def page(renderer_bundle):
         browser.close()
 
 
+def test_numeric_labels_round_but_raw_evidence_keeps_precision(page):
+    result = page.evaluate('''async () => {
+      const q=window.quorum;q.state.detailEpoch=1;q.state.metricDefinitions=new Map([
+        ['efficiency',{units:'%',direction:'neutral'}]]);
+      const metric={definition_id:'efficiency',metric_key:'executed_volume_efficiency_percent',
+        value_json:23.969949,source_commit_seq:1};
+      await q.renderMetrics([metric],1);
+      const raw=q.evidenceDetails('Raw measurement',metric.value_json);document.body.append(raw);raw.open=true;
+      return {metric:document.querySelector('#metrics strong').textContent,
+        comparison:q.node('td',-7.416309).textContent,original:metric.value_json};
+    }''')
+    assert result == {'metric': '23.97', 'comparison': '-7.42', 'original': 23.969949}
+    expect(page.locator('details[open] pre')).to_have_text('23.969949')
+
+
 def test_time_text_zero_scientific_notation_and_exact_inputs(page):
     result = page.evaluate('''() => {
       const q=window.quorum, event={sim_time_us:'1',type:'measurement',presentation:{title:'Timing',
@@ -61,7 +76,7 @@ def test_time_chart_rounds_labels_but_uses_exact_value_and_timestamp(page):
     page.get_by_label('Chart series',exact=True).select_option('latency')
     expect(page.locator('.chart-box circle')).to_have_count(1)
     page.locator('.chart-box circle').click()
-    expect(page.locator('.metric-explanation')).to_contain_text('exact 0 seconds: 0 seconds')
+    expect(page.locator('.metric-explanation')).to_contain_text('recorded 0 seconds: 0 seconds')
     assert page.evaluate('window.picked') == '1'
     assert 'start_us=1&end_us=1' in page.evaluate('window.requested.at(-1)')
     assert 'e-' not in page.locator('.chart-box').inner_text()
@@ -92,7 +107,7 @@ def test_volume_chart_displays_trades_and_distinguishes_empty_range(page):
     expect(page.locator('.chart-box circle')).to_have_count(1)
     expect(page.locator('.chart-box circle')).to_have_attribute('aria-label', 'Test · 17.0 seconds · 2 shares')
     page.locator('.chart-box circle').click()
-    expect(page.locator('.metric-explanation')).to_contain_text('exact 17.0 seconds: 2 shares')
+    expect(page.locator('.metric-explanation')).to_contain_text('recorded 17.0 seconds: 2 shares')
     page.evaluate('window.emptyRange=true')
     page.evaluate(select_range)
     expect(page.locator('.metric-explanation')).to_contain_text('No recorded points in this time range.')

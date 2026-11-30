@@ -1,9 +1,9 @@
 "use strict";
-import { formatOutcome } from "../format";
+import { formatNumber, formatOutcome } from "../format";
 export default function register(q, panels) {
   const {state, $, node, api, post, query, failure, limit} = q;
   let epoch = 0, loadedKey = null, activeExperiment = null;
-  const number = value => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString(undefined, {maximumFractionDigits: 6}) : typeof value === "string" && /^-?\d+$/.test(value) ? value : "Unavailable";
+  const number = value => typeof value === "number" && Number.isFinite(value) ? formatNumber(value) : typeof value === "string" && /^-?\d+$/.test(value) ? value : "Unavailable";
   const action = (text, fn) => {const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(fn).catch(failure); return b;};
   function card(title, text) {const box = node("section", undefined, "story-card"); box.append(node("h3", title), node("p", text)); return box;}
   async function open(experimentId, mounted = () => true) {
