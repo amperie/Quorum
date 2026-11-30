@@ -69,7 +69,7 @@ def test_upgrade_backfills_nested_shared_records_and_literal_escapes(request):
     migration = settings(Path(path))
     migration["postgres_minio"]["postgres"]["schema"] = schema
     catalog = load_catalog(Path("db/migrations"))
-    database_migrations(migration, catalog[:-1], apply=True)
+    database_migrations(migration, [m for m in catalog if m.id < "0004"], apply=True)
     with create_backend(config) as store:
         try:
             experiment, episode, first = seed(store)

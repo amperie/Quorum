@@ -295,7 +295,53 @@ bytes shared with surviving artifacts are retained. Experiment/run prefixes can
 help browsing, but cannot replace relational dependency checks or shared-blob
 ownership: object-store folders are prefixes, not atomic deletion boundaries.
 
-### 6.2 Reconciliation, retention, and backups
+### 6.2 Concurrent PostgreSQL imports and lock audit
+
+Independent bundle imports acquire a shared catalog gate instead of the exclusive
+writer lock. Imports with the same idempotency key serialize their reservation and
+publication transactions. Ordinary mutations, deletion and shared-record collection
+still acquire the exclusive gate, so they cannot invalidate an import mid-publication.
+This permits independent imports to overlap; it does not make deletion or existing
+raw-recording publication concurrent with imports.
+
+Bundle hashes, graph relationships and internal identities are checked before
+publication. PostgreSQL imports bulk-insert immutable rows in batches of 1,000 with
+`ON CONFLICT (id) DO NOTHING`, then compare conflicting identities rather than
+overwriting them. Database uniqueness constraints and deferred foreign keys protect
+cross-bundle merges. The store revision is updated at the end of the transaction;
+that short update still serializes commits. Creating the same previously absent
+shared identity can also require waiting for its creating transaction.
+
+Reservation prefetches only incoming identities and selects ready blobs by hash;
+`0005_import_blob_lookup` indexes that lookup. PostgreSQL publication no longer
+revalidates the entire destination catalog or repeats graph validation under the
+write gate. An owner present at reservation must still exist at publication, so a
+completed deletion during upload cannot silently resurrect it. Failed publication
+rolls back its logical rows; durable upload intents retain cleanup/retry evidence.
+
+The lock audit removed the remaining shared advisory locks from read-only SQL
+queries. Both SQL read paths now use repeatable-read, read-only snapshots: readers
+see a consistent committed catalog without holding up writers. Per-blob locks remain
+necessary to fence uploads against physical deletion. Per-run raw-file locks prevent
+two writers corrupting the same journal; the file backend's catalog lock protects its
+single journal and compaction. Event and metric cache locks now protect only cache
+lookup/update, not database reads, projection, iteration or copying results. Concurrent
+misses may compute the same pinned result twice. Progress and branch-job locks protect
+shared mutable state and remain in place.
+
+The Ray coordinator still collects/imports results sequentially within one batch;
+this change permits concurrent import callers and removes reader-induced contention.
+It does not change Ray scheduling or increase the number of result bundles held in RAM.
+
+Validation: sweep 1 passed 36 tests and 13 migration checks. Sweep 2 exercised ten
+simultaneous imports, conflicting parents, duplicate delivery, deletion during upload,
+snapshot reads and Ray worker publication/replay. It passed 84 tests; one provenance
+test correctly rejected a source edit made during execution. With source held fixed,
+the final gate passed all 40 tests, including that case and rollback after bulk inserts.
+The narrowed caches passed 35 local overview/inspection/metric regressions. Ruff and
+mypy passed. All remote checks used disposable PostgreSQL/MinIO services.
+
+### 6.3 Reconciliation, retention, and backups
 
 - PostgreSQL drives routine reconciliation: pending intents, due jobs, expired leases, and ready blobs needing verification. Bucket enumeration is a secondary integrity audit, never the result catalogue.
 - Missing/corrupt referenced bytes mark affected artifacts unavailable and alert; retain their provenance. Restore from backup or explicitly delete affected results. Do not silently mark the run healthy.

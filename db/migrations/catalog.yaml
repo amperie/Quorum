@@ -8,3 +8,5 @@ migrations:
     file: 0003_record_payloads.sql
   - id: 0004_deletion_indexes
     file: 0004_deletion_indexes.sql
+  - id: 0005_import_blob_lookup
+    file: 0005_import_blob_lookup.sql

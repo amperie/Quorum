@@ -69,48 +69,50 @@ def interpreted(inspector, run_id, view):
     inspector.store.get_view_runs(view)
     key = digest([run_id, view.model_dump()])
     with explorer.event_cache_lock:
-        if key in explorer.event_cache:
-            if len(explorer.event_cache[key]) > inspector.limits["max_scan_records"]:
-                raise InvalidQuery("Overview exceeds scan budget")
+        hit = explorer.event_cache.get(key)
+        if hit is not None:
             explorer.event_cache.move_to_end(key)
-            yield from explorer.event_cache[key]
-            return
-        configs, plugins, publications = {}, {}, {}
-        cached = []
-        cacheable = True
-        for row in records(inspector, "events", run_id, view):
-            source = row["source_run_id"]
-            if source not in configs:
-                configs[source] = explorer.run(source, view)["data"]["config_json"]
-                try:
-                    plugins[source] = load_plugin(configs[source]["scenario"])
-                except (ValueError, KeyError):
-                    plugins[source] = None
-            row["presentation"] = event_summary(row, configs[source], plugins[source])
-            payload = fields(fields(row.get("payload_json", {}).get("engine_event")).get("payload"))
-            if row["type"] in {"core.publish", "core.space_projected"}:
-                message = payload.get("message_id", fields(payload.get("item")).get("item_id"))
-                if message:
-                    publications[message] = {"presentation": {k: v for k, v in (row["presentation"] or {}).items() if k not in {"items", "sections"}}}
-            elif row["type"] in {"core.delivered", "core.delivery_skipped", "core.held"}:
-                publication = publications.get(payload.get("message_id"))
-                if publication:
-                    row["presentation"] = delivery_summary(row, publication)
-            compact = {k: v for k, v in row.items() if k != "payload_json"}
-            if compact["presentation"]:
-                compact["presentation"] = {k: v for k, v in compact["presentation"].items() if k not in {"items", "sections"}}
-            if cacheable:
-                cached.append(compact)
-                if len(cached) > 10000:
-                    cached.clear()
-                    cacheable = False
-            yield compact
-        inspector.store.get_view_runs(view)
+    if hit is not None:
+        if len(hit) > inspector.limits["max_scan_records"]:
+            raise InvalidQuery("Overview exceeds scan budget")
+        yield from hit
+        return
+    configs, plugins, publications = {}, {}, {}
+    cached = []
+    cacheable = True
+    for row in records(inspector, "events", run_id, view):
+        source = row["source_run_id"]
+        if source not in configs:
+            configs[source] = explorer.run(source, view)["data"]["config_json"]
+            try:
+                plugins[source] = load_plugin(configs[source]["scenario"])
+            except (ValueError, KeyError):
+                plugins[source] = None
+        row["presentation"] = event_summary(row, configs[source], plugins[source])
+        payload = fields(fields(row.get("payload_json", {}).get("engine_event")).get("payload"))
+        if row["type"] in {"core.publish", "core.space_projected"}:
+            message = payload.get("message_id", fields(payload.get("item")).get("item_id"))
+            if message:
+                publications[message] = {"presentation": {k: v for k, v in (row["presentation"] or {}).items() if k not in {"items", "sections"}}}
+        elif row["type"] in {"core.delivered", "core.delivery_skipped", "core.held"}:
+            publication = publications.get(payload.get("message_id"))
+            if publication:
+                row["presentation"] = delivery_summary(row, publication)
+        compact = {k: v for k, v in row.items() if k != "payload_json"}
+        if compact["presentation"]:
+            compact["presentation"] = {k: v for k, v in compact["presentation"].items() if k not in {"items", "sections"}}
         if cacheable:
+            cached.append(compact)
+            if len(cached) > 10000:
+                cached.clear()
+                cacheable = False
+        yield compact
+    inspector.store.get_view_runs(view)
+    if cacheable:
+        with explorer.event_cache_lock:
             explorer.event_cache[key] = tuple(cached)
             while len(explorer.event_cache) > 3:
                 explorer.event_cache.popitem(last=False)
-
 
 class OverviewService:
     def __init__(self, explorer: ExplorerService) -> None:

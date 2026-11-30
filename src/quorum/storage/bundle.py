@@ -36,6 +36,7 @@ from .models import (
     validate_scientific_config,
 )
 from .references import reachable, unpack_rows
+from .selection import select
 
 TRANSFER = tuple(t for t in TABLES if t not in {"schema_migrations", "upload_intents", "object_jobs"})
 MODELS = {"experiments": Experiment, "episodes": Episode, "runs": Run, "artifacts": Artifact,
@@ -311,6 +312,8 @@ def import_bundle(backend, path, key):
     for op in tables["operations"].values():
         op["key"] = f"import:{manifest['source_store_id']}:{op['id']}"
     def reserve(state, op):
+        backend._prepare_import(state, tables)
+        owners = {}
         # Fail before uploading if an immutable domain identity conflicts.
         for table, rows in tables.items():
             if table in {"blobs", "artifacts"}:
@@ -318,9 +321,11 @@ def import_bundle(backend, path, key):
             for id, row in rows.items():
                 if id in state[table] and not equivalent(table, state[table][id], row):
                     raise Conflict("Import would overwrite an existing record")
+            if table in {"experiments", "episodes", "runs", "analyses"}:
+                owners[table] = [id for id in rows if id in state[table]]
         mapping, intents = {}, []
         for source_id, source in tables["blobs"].items():
-            blob = next((b for b in state["blobs"].values() if b["sha256"] == source["sha256"] and b["state"] == "ready"), None)
+            blob = next(iter(select(state, "blobs", {"sha256": {source["sha256"]}, "state": {"ready"}})), None)
             if blob is None:
                 id = uid()
                 blob = {**source, "id": id, "state": "reserved", "object_key": f"blobs/{id}/{source['sha256']}",
@@ -332,8 +337,9 @@ def import_bundle(backend, path, key):
                 "state": "pending", "started_at": time.time(), "spec": {"owner": {"kind": "analysis", "id": op["id"]}}}
             intents.append(id)
         op["state"] = "pending"
-        return {"mapping": mapping, "intents": intents}
-    receipt = backend._mutation("import", digest(manifest), key, reserve)
+        return {"mapping": mapping, "intents": intents, "owners": owners}
+    receipt = backend._mutation("import", digest(manifest), key, reserve,
+                                transaction=lambda: backend._import_transaction(key))
     if receipt.state == "succeeded":
         return receipt
     if receipt.state != "pending":
@@ -350,36 +356,25 @@ def import_bundle(backend, path, key):
         if sha256(content).hexdigest() != blob["sha256"] or len(content) != blob["size_bytes"]:
             raise IntegrityError("Imported object failed verification")
         versions[blob_id] = version
-    with backend._transaction(write=True) as state:
+    imported = {t: deepcopy(rows) for t, rows in tables.items() if t != "blobs"}
+    for row in imported["artifacts"].values():
+        row["blob_id"] = receipt.result["mapping"][row["blob_id"]]
+    with backend._import_transaction(key) as state:
         op = require(state, "operations", receipt.operation_id)
         if op["state"] == "succeeded":
             return Receipt(operation_id=op["id"], result=deepcopy(op["result"]))
         if op["state"] != "pending":
             raise Conflict("Import was fenced")
+        for table, identities in receipt.result.get("owners", {}).items():
+            if any(identity not in state[table] for identity in identities):
+                raise Conflict("Import owner was deleted during upload")
         for blob_id, version in versions.items():
             blob = state["blobs"][blob_id]
             if blob["state"] not in {"reserved", "ready"}:
                 raise Conflict("Imported bytes were fenced")
-            blob.update(state="ready", version_id=version)
-        for table, rows in tables.items():
-            if table == "blobs":
-                continue
-            for id, source in rows.items():
-                row = deepcopy(source)
-                if table == "artifacts":
-                    row["blob_id"] = receipt.result["mapping"][row["blob_id"]]
-                if id in state[table]:
-                    if not equivalent(table, state[table][id], row):
-                        raise Conflict("Concurrent import identity conflict")
-                else:
-                    state[table][id] = row
-        # The bundle contains its complete dependency graph. Validate the actual
-        # imported rows after blob remapping, without reading unrelated event/state
-        # histories or rejecting unrelated unfinished recordings in the destination.
-        imported = {t: {id: state[t][id] for id in rows} for t, rows in tables.items() if t != "blobs"}
-        imported["blobs"] = {a["blob_id"]: state["blobs"][a["blob_id"]] for a in imported["artifacts"].values()}
-        validate_graph(imported)
-        validate_identities(state)
+            if blob["state"] == "reserved":
+                blob.update(state="ready", version_id=version)
+        backend._import_records(state, imported)
         for id in receipt.result["intents"]:
             intent = state["upload_intents"][id]
             if intent["state"] != "pending":

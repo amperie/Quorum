@@ -77,7 +77,7 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             raise Unavailable("PostgreSQL connection unavailable") from exc
 
     @contextmanager
-    def _transaction(self, write=False):
+    def _transaction(self, write=False, *, import_key=None):
         import psycopg
         from psycopg import sql
 
@@ -87,7 +87,10 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         try:
             with timed_operation("PostgreSQL transaction"), self._connect() as conn, conn.transaction():
                 if write:
-                    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
+                    lock = "pg_advisory_xact_lock" if import_key is None else "pg_advisory_xact_lock_shared"
+                    conn.execute(sql.SQL("SELECT {}(hashtextextended(%s, 0))").format(sql.Identifier(lock)), (f"quorum:store:{schema}",))
+                    if import_key is not None:
+                        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"quorum:import:{schema}:{import_key}",))
                 else:
                     # Read the last committed catalog while ingestion publishes a new one.
                     # One snapshot keeps metadata and lazily fetched rows consistent.
@@ -116,6 +119,24 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             raise Conflict("Database relationship or uniqueness constraint rejected the operation") from exc
         except psycopg.Error as exc:
             raise Unavailable("PostgreSQL transaction failed") from exc
+
+    def _import_transaction(self, key):
+        return self._transaction(write=True, import_key=key)
+
+    def _prepare_import(self, state, tables):
+        for table, rows in tables.items():
+            if table not in {"blobs", "artifacts"}:
+                keys = list(rows)
+                for start in range(0, len(keys), 1000):
+                    state[table].prefetch(keys[start:start + 1000])
+
+    def _import_records(self, state, tables):
+        from .bundle import equivalent
+        # The complete graph was validated before entering the write transaction.
+        # Database uniqueness/FKs plus immutable identity comparisons protect merges.
+        for table in TABLES:
+            if table in tables:
+                state[table].import_rows(tables[table], lambda a, b: equivalent(table, a, b))
 
     def _key(self, blob):
         return self.config.postgres_minio.minio.prefix + blob["object_key"]
@@ -263,7 +284,7 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         schema = self.config.postgres_minio.postgres.schema_name
         try:
             with timed_operation("PostgreSQL transaction"), self._connect() as conn, conn.transaction():
-                conn.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
                 conn.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
                 version = conn.execute("SELECT schema_version FROM store_metadata WHERE singleton").fetchone()
                 if version is None or version[0] != 1:

@@ -115,12 +115,12 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
     def _find_operation(self, state, key):
         return next((op for op in state["operations"].values() if op["key"] == key), None)
 
-    def _mutation(self, kind, request, key, change):
+    def _mutation(self, kind, request, key, change, *, transaction=None):
         self._researcher()
         if not isinstance(key, str) or not key or len(key) > 200:
             raise ValueError("Provide a stable idempotency key of 1-200 characters")
         fingerprint = digest({"kind": kind, "request": request})
-        with self._transaction(write=True) as state:
+        with (transaction() if transaction else self._transaction(write=True)) as state:
             existing = self._find_operation(state, key)
             if existing:
                 if existing["request_hash"] != fingerprint:
@@ -132,6 +132,25 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             operation["result"] = change(state, operation) or {}
             receipt = Receipt(operation_id=operation["id"], state=operation["state"], result=deepcopy(operation["result"]))
         return receipt
+
+    def _import_transaction(self, key):
+        return self._transaction(write=True)
+
+    def _prepare_import(self, state, tables):
+        pass
+
+    def _import_records(self, state, tables):
+        from .bundle import equivalent, validate_graph, validate_identities
+        for table, rows in tables.items():
+            for identity, row in rows.items():
+                if identity in state[table]:
+                    if not equivalent(table, state[table][identity], row):
+                        raise Conflict("Concurrent import identity conflict")
+                else:
+                    state[table][identity] = deepcopy(row)
+        validate_graph({**tables, "blobs": {a["blob_id"]: state["blobs"][a["blob_id"]]
+                                           for a in tables["artifacts"].values()}})
+        validate_identities(state)
 
     def _insert(self, state, table, row):
         if row["id"] in state[table]:

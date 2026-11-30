@@ -39,6 +39,7 @@ class SQLTable(MutableMapping):
         from psycopg import sql
         missing = [key for key in keys if key not in self.loaded and key not in self.deleted]
         if missing:
+            self.original.update(dict.fromkeys(missing))
             for identity, row in self.conn.execute(sql.SQL("SELECT id,data FROM {} WHERE id=ANY(%s::uuid[])").format(self.name), (missing,)):
                 key = str(identity)
                 self.original[key], self.loaded[key] = row, deepcopy(row)
@@ -160,3 +161,25 @@ class SQLTable(MutableMapping):
         from psycopg import sql
         if self.deleted:
             self.conn.execute(sql.SQL("DELETE FROM {} WHERE id=ANY(%s::uuid[])").format(self.name), (list(self.deleted),))
+
+    def import_rows(self, rows, equivalent):
+        """Insert immutable records in batches; never overwrite a concurrent import."""
+        from psycopg import sql
+        from psycopg.types.json import Jsonb
+
+        from .errors import Conflict
+
+        identities = sorted(rows)
+        for start in range(0, len(identities), 1000):
+            keys = identities[start:start + 1000]
+            inserted = {str(row[0]) for row in self.conn.execute(sql.SQL(
+                "INSERT INTO {} (id,data) SELECT (value->>'id')::uuid,value "
+                "FROM jsonb_array_elements(%s) ON CONFLICT (id) DO NOTHING RETURNING id"
+            ).format(self.name), (Jsonb([rows[key] for key in keys]),))}
+            conflicts = set(keys) - inserted
+            if conflicts:
+                for identity, actual in self.conn.execute(sql.SQL(
+                    "SELECT id,data FROM {} WHERE id=ANY(%s::uuid[])"
+                ).format(self.name), (list(conflicts),)):
+                    if not equivalent(actual, rows[str(identity)]):
+                        raise Conflict("Concurrent import identity conflict")
