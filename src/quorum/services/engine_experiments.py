@@ -93,8 +93,7 @@ class EngineExperiments:
                     run_id=job["run_id"], experiment_id=job["experiment"]["id"],
                     episode_id=job["episode"]["id"], arm=job["arm"])
             except Exception as exc:
-                log.exception("Run %s failed (seed=%s, arm=%s)",
-                              job["run_id"], job["config"]["engine"]["seed"], job["arm"])
+                log.exception("Run %s failed (seed=%s, arm=%s)", job["run_id"], job["config"]["engine"]["seed"], job["arm"])
                 yield index, None, type(exc).__name__
             else:
                 yield index, result, None

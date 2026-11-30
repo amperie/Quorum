@@ -36,6 +36,30 @@ def test_file_roundtrip_and_ui_boundary(source, tmp_path):
             ResultsService(target, expected_store_id=source.health()["store_id"])
 
 
+def test_import_does_not_block_on_unrelated_pending_recording(source, tmp_path, monkeypatch):
+    _, _, incoming = seed(source)
+    commit(source, incoming)
+    bundle = tmp_path / "incoming.zip"
+    source.export_bundle(bundle)
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as target:
+        experiment, _, active = seed(target)
+        with target._transaction(write=True) as state:
+            state["experiments"][experiment.id]["version"] = "other"
+            state["runs"][active.id]["recording_pending"] = True
+        from quorum.storage import bundle as module
+        validate = module.validate_graph
+        def incoming_only(tables):
+            assert active.id not in tables["runs"], "Import scanned an unrelated run's evidence"
+            return validate(tables)
+        with monkeypatch.context() as patch:
+            patch.setattr(module, "validate_graph", incoming_only)
+            target.import_bundle(bundle, key="incoming")
+        assert target.get_run(incoming.id)["last_commit_seq"] == 1
+        assert target.get_run(active.id)["recording_pending"] is True
+        with pytest.raises(Conflict, match="pending raw recordings"):
+            target.export_bundle(tmp_path / "still-pending.zip")
+
+
 def test_cross_backend_roundtrip(source, remote_backend, tmp_path):
     _, _, run = seed(source)
     spec = artifact(source, run)

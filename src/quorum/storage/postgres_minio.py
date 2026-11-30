@@ -6,6 +6,8 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 
+from quorum.services.logging import timed_operation
+
 from .blob_codec import decode as decode_blob
 from .common import TABLES, TransactionalBackend, empty_state, require
 from .errors import Conflict, IntegrityError, InvalidQuery, NotFound, Unavailable
@@ -82,7 +84,7 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             raise Unavailable("Storage backend is closed")
         schema = self.config.postgres_minio.postgres.schema_name
         try:
-            with self._connect() as conn, conn.transaction():
+            with timed_operation("PostgreSQL transaction"), self._connect() as conn, conn.transaction():
                 if write:
                     conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
                 else:
@@ -154,7 +156,7 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         # Session lock, not a long-running SQL transaction. Closing releases it on failure.
         import psycopg
         try:
-            with self._connect() as conn:
+            with timed_operation("PostgreSQL blob lock"), self._connect() as conn:
                 conn.execute("SELECT pg_advisory_lock(hashtextextended(%s, 0))", (f"quorum:blob:{blob['id']}",))
                 yield
         except psycopg.Error as exc:
@@ -181,9 +183,10 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             except ClientError as exc:
                 if exc.response["Error"]["Code"] not in {"404", "NoSuchKey", "NotFound"}:
                     raise
-            result = self._client.put_object(Bucket=config.bucket, Key=self._key(blob), Body=content,
-                Metadata={"sha256": blob["sha256"], "quorum-encoding": blob.get("encoding", "identity"),
-                          "logical-size": str(blob["size_bytes"])}, IfNoneMatch="*")
+            with timed_operation("MinIO put_object"):
+                result = self._client.put_object(Bucket=config.bucket, Key=self._key(blob), Body=content,
+                    Metadata={"sha256": blob["sha256"], "quorum-encoding": blob.get("encoding", "identity"),
+                              "logical-size": str(blob["size_bytes"])}, IfNoneMatch="*")
             return result.get("VersionId")
         except (BotoCoreError, ClientError) as exc:
             raise Unavailable("Object publication unavailable; raw evidence retained") from exc
@@ -195,7 +198,8 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         if blob.get("version_id"):
             args["VersionId"] = blob["version_id"]
         try:
-            result = self._client.get_object(**args)
+            with timed_operation("MinIO get_object"):
+                result = self._client.get_object(**args)
             try:
                 expected = blob.get("stored_size_bytes", blob["size_bytes"])
                 if result.get("ContentLength", expected) != expected:
@@ -240,7 +244,7 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             raise Unavailable("Storage backend is closed")
         schema = self.config.postgres_minio.postgres.schema_name
         try:
-            with self._connect() as conn, conn.transaction():
+            with timed_operation("PostgreSQL transaction"), self._connect() as conn, conn.transaction():
                 conn.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
                 conn.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
                 version = conn.execute("SELECT schema_version FROM store_metadata WHERE singleton").fetchone()

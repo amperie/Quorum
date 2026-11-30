@@ -2,7 +2,8 @@
 
 import argparse
 import json
-import sys
+import logging
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Sequence
 
@@ -11,6 +12,7 @@ from quorum.runner import validate_scenario
 from quorum.services.engine_experiments import EngineExperiments
 from quorum.services.engine_replay import EngineReplay
 from quorum.services.engine_runs import EngineRuns
+from quorum.services.logging import add_logging_arguments, cli_logging
 from quorum.storage import create_backend
 from quorum.storage import load_config as load_storage
 from quorum.storage.config import default_config_path
@@ -21,6 +23,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("validate", "run", "experiment", "replay", "report", "ingest"):
         command = sub.add_parser(name)
+        add_logging_arguments(command)
         command.add_argument("--storage-config", type=Path, default=default_config_path())
         if name in {"validate", "run", "experiment"}:
             command.add_argument("--config", type=Path, required=True)
@@ -34,8 +37,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if name == "report":
             command.add_argument("--experiment", required=True, help="Stored experiment UUID")
     args = parser.parse_args(argv)
+    logs = ExitStack()
     try:
+        logs.enter_context(cli_logging(args.log_level, args.log_file))
         settings = load_storage(args.storage_config)
+        logging.getLogger("quorum.cli").info("Storage: backend=%s; config=%s", settings.backend, args.storage_config.resolve())
         config = None
         if args.command in {"validate", "run", "experiment"}:
             data = load_config(args.config).model_dump()
@@ -65,5 +71,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps(result, sort_keys=True))
             return 0 if result.get("status", "completed") == "completed" else 1
     except Exception as exc:
-        print(f"Storage command failed: {type(exc).__name__}", file=sys.stderr)
+        logging.getLogger("quorum.cli").exception("Storage command failed: %s: %s", type(exc).__name__, exc)
         return 2
+    finally:
+        logs.close()

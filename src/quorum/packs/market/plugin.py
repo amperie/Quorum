@@ -249,6 +249,12 @@ class MarketPlugin(ScenarioPlugin):
         from quorum.packs.market.presentation import series_points
         return series_points(snapshot, key)
 
+    def metric_unavailability(self, config: dict[str, Any]) -> dict[str, str]:
+        if config.get("scenario_params", {}).get("private_values"):
+            return {}
+        return {key: "Not configured: this run has no private-value schedules. The benchmark cannot be inferred from trade prices."
+                for key, _, _ in EFFICIENCY_METRICS}
+
     def presentation(self) -> ScenarioPresentation:
         from quorum.core.presentation import MetricDescription, ScenarioPresentation
         return ScenarioPresentation(title="How did this market evolve?",

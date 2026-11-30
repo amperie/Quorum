@@ -34,6 +34,11 @@ def run_description(run: dict[str, Any]) -> str:
             or run.get("config_json", {}).get("description") or "No run description recorded.")
 
 
+def metric_unavailability(run: dict[str, Any], experiment: dict[str, Any] | None = None) -> dict[str, str]:
+    plugin, _ = presentation_for(experiment if experiment is not None else run, [])
+    return plugin.metric_unavailability(run["config_json"]) if plugin else {}
+
+
 def hierarchy(explorer: Any, experiment_id: str) -> dict[str, Any]:
     store = explorer.storage
     before = explorer.metadata()
@@ -53,7 +58,8 @@ def hierarchy(explorer: Any, experiment_id: str) -> dict[str, Any]:
     episodes = {id: store.get_episode(id) for id in {r["episode_id"] for r in runs}}
     rows = [{key: r[key] for key in ("id", "name", "arm", "status", "episode_id", "continuation_seed",
                                     "scenario", "last_commit_seq", "summary_metrics")}
-            | {"description": run_description(r), "episode_key": episodes[r["episode_id"]]["episode_key"]}
+            | {"description": run_description(r), "metric_unavailability": metric_unavailability(r),
+               "episode_key": episodes[r["episode_id"]]["episode_key"]}
             for r in runs]
     if explorer.metadata() != before:
         raise Conflict("Experiment changed; refresh navigation")

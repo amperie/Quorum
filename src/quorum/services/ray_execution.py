@@ -1,16 +1,20 @@
 """Bounded whole-run tasks. Only the coordinator writes the selected backend."""
 
 import json
+import logging
+import shutil
 from contextlib import suppress
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
+from uuid import UUID, uuid4
 
 from quorum.core.config import RunConfig
 from quorum.core.recording import code_fingerprint, environment_metadata
 from quorum.services.engine_runs import scientific_config
-from quorum.services.progress import log
+from quorum.services.progress import duration
+from quorum.services.progress import log as progress_log
 from quorum.services.run_worker import run_worker
 from quorum.storage.bundle import read_bundle
 
@@ -45,67 +49,140 @@ def ingest_result(storage, job, result, content, limit):
         recorded = json.loads(contents[artifacts[0]["blob_id"]])["fields"]
         if any(recorded[key] != result[key] for key in ("status", "final_hash", "error")):
             raise ValueError("Ray result summary differs from recorded evidence")
-        storage.import_bundle(path, key="ray-result:" + job["run_id"])
+        try:
+            storage.import_bundle(path, key="ray-result:" + job["run_id"])
+        except Exception:
+            recovery = Path(storage.recording_root) / "ray-results" / f"{UUID(job['run_id'])}-{uuid4().hex}.zip"
+            try:
+                recovery.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, recovery)
+                progress_log.error("[run %s] Import failed; result bundle retained at %s",
+                                   job["run_id"], recovery)
+            except OSError:
+                progress_log.exception("[run %s] Could not retain failed import bundle", job["run_id"])
+            raise
     return result
+
+
+class BatchLog(logging.LoggerAdapter):
+    def process(self, msg, kwargs):
+        return f"[Ray batch {self.extra['batch']}] {msg}", kwargs
 
 
 def execute_jobs(storage, jobs, execution):
     """Yield (input index, result, error); completion order never assigns identities."""
     if execution.backend != "ray":
         raise ValueError("Ray execution must be explicitly selected")
-    ray = import_module("ray")  # Optional dependency; serial execution never imports Ray.
+    log = BatchLog(progress_log, {"batch": uuid4().hex[:8]})
+    log.info("Ray: preparing %s runs with up to %s workers (%s mode)",
+             len(jobs), execution.max_parallel_runs, execution.mode)
+    ray = import_module("ray")  # Serial execution never imports Ray.
     if ray.is_initialized():
         raise ValueError("Ray is already initialized; use a dedicated coordinator process")
-    options = dict(namespace=execution.namespace, runtime_env=execution.runtime_env)
+    options = dict(namespace=execution.namespace, runtime_env=execution.runtime_env,
+                   logging_level=logging.WARNING)
     if execution.mode == "local":
         options.update(address="local", num_cpus=execution.max_parallel_runs * execution.cpus_per_run,
                        include_dashboard=False)
     else:
         options["address"] = execution.address
     pending = {}
+    next_index = finished = succeeded = failed = incomplete = 0
+    started = last_update = monotonic()
+
+    def progress():
+        nonlocal last_update
+        last_update = monotonic()
+        elapsed = last_update - started
+        remaining = len(jobs) - finished
+        eta = (duration(round(elapsed / finished * remaining * 1000000))
+               if finished and not failed and not incomplete else "unknown")
+        log.info("Ray: %s/%s runs finished (%.0f%%) | succeeded %s, failed %s, incomplete %s | "
+                 "in flight %s, queued %s | elapsed %s | rough ETA %s",
+                 finished, len(jobs), 100 * finished / len(jobs) if jobs else 100,
+                 succeeded, failed, incomplete, len(pending), len(jobs) - next_index,
+                 duration(round(elapsed * 1000000)), eta)
+
+    def identity(index):
+        job = jobs[index]
+        return (f"run {job.get('run_id', index + 1)} "
+                f"seed={job.get('episode', {}).get('seed', '?')} arm={job.get('arm', '?')}")
+
+    def finish(index, result=None, error=None):
+        nonlocal finished, succeeded, failed, incomplete
+        finished += 1
+        status = result.get("status", "completed") if result is not None else "incomplete"
+        succeeded += status == "completed"
+        failed += status == "failed"
+        incomplete += status not in {"completed", "failed"}
+        log.info("[%s] %s/%s: %s%s", identity(index), index + 1, len(jobs), status,
+                 f" ({error})" if error else "")
+        progress()
+        return index, result, error
+
     try:
+        log.info("Ray: %s; waiting for workers to become available",
+                 "starting local runtime" if execution.mode == "local" else "connecting to cluster")
         ray.init(**options)
+        log.info("Ray: runtime ready; preparing run inputs")
         remote = ray.remote(num_cpus=execution.cpus_per_run, max_retries=0)(run_worker)
         fingerprint, environment = code_fingerprint(), environment_metadata()
-        next_index = 0
+        started = monotonic()
+        progress()
         while pending or next_index < len(jobs):
+            submitted = 0
             while next_index < len(jobs) and len(pending) < execution.max_parallel_runs:
                 index = next_index
                 next_index += 1
                 try:
                     ref = remote.remote(jobs[index], fingerprint, environment, execution.max_result_bytes)
                     pending[ref] = (index, monotonic())
+                    log.info("[%s] submitted to Ray", identity(index))
+                    submitted += 1
                 except Exception as exc:
-                    log.exception("Ray submission failed for run %s", jobs[index]["run_id"])
-                    yield index, None, type(exc).__name__
+                    log.exception("Ray run %s failed", jobs[index].get("run_id", index))
+                    yield finish(index, error=type(exc).__name__)
+            if submitted:
+                log.info("Ray: submitted %s runs (in flight includes waiting for worker startup)", submitted)
+                progress()
             if not pending:
                 continue
             ready, _ = ray.wait(list(pending), num_returns=1, timeout=1)
             for ref in ready:
                 index, _ = pending.pop(ref)
                 try:
+                    log.info("[%s] collecting and storing results", identity(index))
                     result, content = ray.get(ref)
                     result = ingest_result(storage, jobs[index], result, content, execution.max_result_bytes)
                 except Exception as exc:
-                    log.exception("Ray execution or ingestion failed for job %s", index)
-                    yield index, None, type(exc).__name__
+                    log.exception("Ray run %s failed", jobs[index].get("run_id", index))
+                    yield finish(index, error=type(exc).__name__)
                 else:
-                    yield index, result, None
+                    yield finish(index, result)
+            if monotonic() - last_update >= 10:
+                progress()
             expired = [ref for ref, (_, start) in pending.items()
                        if monotonic() - start > execution.task_timeout_seconds]
             if expired:
                 # Stop the batch rather than replace calls that may still be running remotely.
-                for ref, (index, _) in pending.items():
+                for ref, (index, _) in list(pending.items()):
                     with suppress(Exception):
                         ray.cancel(ref, force=True)
-                    yield index, None, "RayTaskTimeout"
-                pending.clear()
-                for index in range(next_index, len(jobs)):
-                    yield index, None, "RayBatchStopped"
+                    pending.pop(ref)
+                    yield finish(index, error="RayTaskTimeout")
+                while next_index < len(jobs):
+                    index = next_index
+                    next_index += 1
+                    yield finish(index, error="RayBatchStopped")
                 break
+    except Exception as exc:
+        log.exception("Ray execution stopped: %s", type(exc).__name__)
+        raise
     finally:
+        log.info("Ray: cleaning up coordinator (%s/%s runs finished)", finished, len(jobs))
         for ref in pending:
             # A disconnected cluster must not prevent other cancellation attempts or detach.
             with suppress(Exception):
                 ray.cancel(ref, force=True)
         ray.shutdown()
+        log.info("Ray: coordinator stopped")

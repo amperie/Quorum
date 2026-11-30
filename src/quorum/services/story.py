@@ -22,6 +22,8 @@ class StoryService:
         self.explorer, self.store = explorer, explorer.storage
 
     def metric_outcomes(self, run, presentation, view, scenario):
+        from quorum.services.navigation import metric_unavailability
+        unavailable = metric_unavailability(run, self.store.get_experiment(run["experiment_id"]))
         rows, cursor = [], None
         while True:
             page = self.store.query_evidence(EvidenceQuery(kind="metrics", run_id=run["id"], view=view,
@@ -52,7 +54,7 @@ class StoryService:
             except OverflowError:
                 valid = False
             result.append({**description.model_dump(), "value": value if valid else None,
-                "reason": None if valid else "A complete, uniquely recorded metric with a compatible definition is unavailable.",
+                "reason": None if valid else unavailable.get(description.key, "A complete, uniquely recorded metric with a compatible definition is unavailable."),
                 "metric_id": metric["id"] if metric else None})
         return result
 

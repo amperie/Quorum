@@ -57,6 +57,20 @@ def login(page):
     expect(page.locator("#runs tr")).to_have_count(2)
 
 
+def test_experiment_charts_overlay_runs(browser_app):
+    page, manifest, errors = browser_app
+    login(page)
+    page.get_by_role("button", name="Experiments", exact=True).click() if page.get_by_role("button", name="Experiments", exact=True).count() else page.locator("#browse-experiments").click()
+    page.evaluate("id => window.quorum.state.experiment = id", manifest["experiment_id"])
+    page.evaluate("id => {location.hash=encodeURIComponent(JSON.stringify({experiment:id,screen:'experiment'}));}", manifest["experiment_id"])
+    page.reload()
+    metric = page.get_by_label("Experiment metric", exact=True)
+    expect(metric).to_be_enabled(timeout=30000)
+    expect(page.locator('svg[aria-label^="Experiment "]')).to_have_count(1, timeout=30000)
+    assert page.locator('[data-run-id]').evaluate_all("nodes => new Set(nodes.map(n=>n.dataset.runId)).size") == 2
+    assert not errors
+
+
 def test_login_and_current_run_survive_reload_and_new_browser_context(browser_app):
     page, manifest, errors = browser_app
     login(page)

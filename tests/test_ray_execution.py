@@ -98,6 +98,24 @@ def test_worker_transfer_and_replay(tmp_path, monkeypatch, profile):
             ingest_result(storage, task, dict(result, final_hash="wrong"), bundle, 10000000)
 
 
+def test_failed_import_retains_worker_evidence(tmp_path, monkeypatch):
+    from quorum.services.ray_execution import ingest_result
+    from quorum.storage.errors import Conflict
+    task = job()
+    result, bundle = run_worker(task, code_fingerprint(), environment_metadata(), 10000000)
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as storage:
+        original = storage.import_bundle
+        def fail(*args, **kwargs):
+            raise Conflict("injected import failure")
+        monkeypatch.setattr(storage, "import_bundle", fail)
+        with pytest.raises(Conflict):
+            ingest_result(storage, task, result, bundle, 10000000)
+        saved = list((storage.recording_root / "ray-results").glob("*.zip"))
+        assert len(saved) == 1 and saved[0].read_bytes() == bundle
+        original(saved[0], key="retry-retained")
+        assert storage.get_run(task["run_id"])["status"] == "completed"
+
+
 @pytest.mark.parametrize("profile", ["configs/toy.yaml", "configs/market/market_cash_single.yaml"])
 def test_real_ray_experiment_and_replay(tmp_path, monkeypatch, profile):
     pytest.importorskip("ray")
@@ -209,7 +227,8 @@ def test_bounded_out_of_order_and_remote_configuration(monkeypatch):
     assert sorted(index for index, _, _ in outcomes) == list(range(5))
     assert outcomes[0] == (1, None, "RuntimeError")
     assert ray.peak == 2 and ray.stopped
-    assert ray.options == dict(address=execution.address, namespace="quorum", runtime_env=execution.runtime_env)
+    assert ray.options == dict(address=execution.address, namespace="quorum",
+                               runtime_env=execution.runtime_env, logging_level=30)
     assert ray.task_options == dict(num_cpus=1, max_retries=0)
 
 
@@ -223,12 +242,62 @@ def test_timeout_stops_dispatch_and_cancels(monkeypatch, cancel_fails):
             raise ConnectionError("cluster disconnected")
         monkeypatch.setattr(ray, "cancel", cancel)
     monkeypatch.setattr(module, "import_module", lambda _: ray)
-    clock = iter([0, 0, 5, 5])
-    monkeypatch.setattr(module, "monotonic", lambda: next(clock))
+    clock = [0]
+    def wait(refs, **kwargs):
+        clock[0] = 5
+        return [], refs
+    monkeypatch.setattr(ray, "wait", wait)
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
     outcomes = list(module.execute_jobs(None, [{}] * 4,
         ExecutionConfig(backend="ray", task_timeout_seconds=1)))
     assert [row[2] for row in outcomes] == ["RayTaskTimeout"] * 2 + ["RayBatchStopped"] * 2
     assert ray.cancelled == [0, 1] and ray.next == 2 and ray.stopped
+
+
+def test_ray_progress_heartbeat_and_completion_on_stderr(monkeypatch, capsys):
+    from quorum.services import ray_execution as module
+    from quorum.services.progress import console_progress
+
+    ray = FakeRay()
+    clock = [0]
+    waits = [0]
+    def wait(refs, **kwargs):
+        clock[0] += 10
+        waits[0] += 1
+        return ([], refs) if waits[0] == 1 else ([max(refs)], [])
+    monkeypatch.setattr(ray, "wait", wait)
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    monkeypatch.setattr(module, "ingest_result", lambda *a: {"status": "completed"})
+    with console_progress():
+        jobs = [{"run_id": "run-a", "episode": {"seed": "42"}, "arm": "baseline"},
+                {"run_id": "run-b", "episode": {"seed": "43"}, "arm": "baseline"}]
+        outcomes = list(module.execute_jobs(None, jobs, ExecutionConfig(backend="ray")))
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert len(outcomes) == 2
+    assert "[run run-a seed=42 arm=baseline] submitted to Ray" in output.err
+    assert "[run run-b seed=43 arm=baseline] collecting and storing results" in output.err
+    assert all("[Ray batch " in line for line in output.err.splitlines())
+    for text in ("starting local runtime", "runtime ready", "submitted 2 runs",
+                 "0/2 runs finished (0%)", "elapsed 10.0 seconds | rough ETA unknown",
+                 "1/2 runs finished (50%)", "rough ETA 20.0 seconds",
+                 "2/2 runs finished (100%)", "succeeded 2, failed 0, incomplete 0",
+                 "in flight 0, queued 0", "collecting and storing results", "coordinator stopped"):
+        assert text in output.err
+
+
+def test_ray_progress_distinguishes_failure_from_success(monkeypatch, caplog):
+    from quorum.services import ray_execution as module
+
+    ray = FakeRay(failure=1)
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    monkeypatch.setattr(module, "ingest_result", lambda *a: {"status": "failed"})
+    with caplog.at_level("INFO", logger="quorum.progress"):
+        list(module.execute_jobs(None, [{}] * 2, ExecutionConfig(backend="ray")))
+    assert "incomplete (RuntimeError)" in caplog.text
+    assert "2/2 runs finished (100%) | succeeded 0, failed 1, incomplete 1" in caplog.text
+    assert "rough ETA unknown" in caplog.text
 
 
 def test_experiment_consumer_error_closes_executor(tmp_path, monkeypatch):

@@ -1,20 +1,53 @@
-# Optional whole-run Ray execution
+# Whole-run Ray execution
 
-Ray is an optional deployment backend for `q`. Serial execution remains the default.
+Ray is included in the standard dependencies for `q`. Serial execution remains the default.
 Each Ray task executes one complete simulation with the existing engine and pack.
 The coordinator assigns run identities, arms, and paired seeds before dispatch.
 Results may arrive in any order; the experiment manifest retains input order.
 
+Result publication validates the incoming dependency graph and cross-store
+logical identities, without rescanning unrelated event histories. An unfinished
+recording in the destination does not block imports from other runs. Failed
+imports retain received result bundles under the backend recording root's
+`ray-results/` directory, and the terminal reports the recovery path.
+
+The experiment UI includes **Charts across runs**, with a metric selector,
+per-run colors and visibility controls. Recorded series and numeric summary
+metrics are available; summaries appear as points at the planned horizon and
+are labeled accordingly. Incompatible definitions/scopes use separate plots.
+The view supports up to 100 recorded runs and explicitly reports missing data
+and failed experiment manifests, including failures before any run was imported.
+
 ## Local execution
 
-Install with `uv sync --extra ray` (add your other extras, or use `--all-extras`).
-Run the included small example:
+Run an experiment with up to ten local workers, without editing its YAML:
 
 ```powershell
-uv run --extra ray q configs/toy_ray_experiment.yaml
+uv run --locked --no-dev q configs/market/market_scale_10x100_experiment.yaml --ray-workers 10
 ```
 
-The experiment config contains:
+`--ray-workers N` accepts 1–256 and overrides the YAML backend, mode, address and
+parallel-run limit, selecting local Ray. Other execution settings are preserved.
+It does not multiply the number of runs or parallelize agents inside a run.
+Custom pack-owned studies do not support this override and reject it explicitly.
+Use `q -h`, `q --help`, or `q` alone for detailed usage.
+
+The terminal reports runtime startup, submitted runs, result collection, and
+finished-run counts/percentages, with separate success, failure and incomplete
+counts. While waiting for workers, it updates every ten seconds with in-flight
+and queued counts and elapsed time. In-flight includes tasks awaiting worker
+startup; percentages measure finished whole runs, not simulation rounds.
+A rough ETA uses observed completion throughput after the first successful run;
+it is unknown before then or after failures, and can vary substantially when
+runs differ in length. Each coordinator message includes a batch ID; per-run
+messages include the run UUID, seed and arm. Ray's informational startup chatter
+is suppressed while warnings and errors remain visible. During startup or result
+ingestion, the console heartbeat repeats the last identified operation with its
+age, rather than an anonymous "Still running" message. Fresh progress suppresses
+redundant heartbeats. Progress goes to stderr (or the `--live` dashboard), leaving
+stdout available for the final JSON result.
+
+Alternatively, configure Ray in the experiment YAML:
 
 ```yaml
 workflow: experiment

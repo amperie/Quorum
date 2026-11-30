@@ -36,6 +36,7 @@ class ExplorerService:
         from quorum.services.navigation import (
             arm_descriptions,
             experiment_description,
+            metric_unavailability,
             run_description,
         )
         before = self.storage.get_public_context()
@@ -57,6 +58,7 @@ class ExplorerService:
                 row["condition_label"] = condition.label if condition else row["name"] or "Unnamed run"
                 row["condition_description"] = condition.description if condition else ""
                 row["description"] = run_description(row)
+                row["metric_unavailability"] = metric_unavailability(row)
         elif query.kind == "experiments":
             for row in page.items:
                 row["description"] = experiment_description(row)

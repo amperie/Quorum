@@ -6,6 +6,14 @@ This is an opt-in extension of the existing market pack. Run the complete exampl
 q configs/market/market_allocative_efficiency.yaml
 ```
 
+For ten seeded repetitions (42–51), use
+`q configs/market/market_scale_10x100_experiment.yaml`. Its base configuration
+is the private-value example above. The older `market_scale_10x100.yaml` is
+a separate three-symbol liquidity example without private-value schedules;
+its recorded trades cannot establish allocative efficiency. Such runs display
+"Not configured" and still offer price and volume charts. When no featured
+chart is available, the UI displays the first two series declared by the pack.
+
 The runnable example now has **ten agents and 100 one-second decision rounds**
 (rounds 0–99): five scripted buyers and five scripted sellers trading ACME.
 Each agent has a display name, description and metadata covering its role,
@@ -17,7 +25,8 @@ at rounds 1, 6, …, 96. All 200 scheduled orders independently randomize around
 10000 cents by ±5 cents. Matching can occur across any eligible buyer and seller.
 Each seller starts with 20 shares; each buyer has 250000 cents. Each agent has
 20 marginal valuation entries, with declining buyer values and increasing seller
-costs. The full-market maximum gains are 20200 cents. Final quiet rounds allow
+costs. Before private-value randomization, maximum gains are 20200 cents;
+each seeded run recomputes the benchmark from its realized values. Final quiet rounds allow
 the recorded efficiency curves to include all executed trades.
 Feed snapshots include only the most recent trade/completed order (`history_limit:
 1`), avoiding repeated historical payloads over 100 rounds. All active orders,

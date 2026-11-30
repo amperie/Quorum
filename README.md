@@ -51,11 +51,16 @@ uv run q configs/toy.yaml
 # Compare conditions in a small experiment
 uv run q configs/toy_experiment.yaml
 
+# Run the ten-run market experiment with ten local Ray workers
+uv run --locked --no-dev q configs/market/market_scale_10x100_experiment.yaml --ray-workers 10
+
 # Explore private values and market efficiency
 uv run q configs/market/market_allocative_efficiency.yaml
 ```
 
 `q CONFIG.yaml` is equivalent when the command is on your path. Add `--live` for the terminal progress dashboard. Runs use `data/deployment.yaml` when present, otherwise `config.yaml`.
+Use `q -h`, `q --help`, or `q` alone for detailed usage. Ray is included in the
+standard dependencies; `--ray-workers N` selects local Ray without changing YAML.
 
 Open the explorer connected to the same store. For a local configuration, the [UI guide](docs/ui-usage.md) covers dependencies, starting it and signing in:
 

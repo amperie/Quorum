@@ -200,3 +200,17 @@ were stopped by the harness. Work remains uncommitted on `feature/run-branching`
 concurrent changes were preserved. All seven phases and both sweeps per phase are
 complete. Existing historical artifacts were not rewritten; deployment requires
 the new migration and updated readers/writers.
+
+## PR integration with main
+
+Committed the completed feature work and integrated main through `9650afd`,
+preserving its Ray/CLI logging, experiment charts, and efficiency configuration
+fixes. Resolved overlapping CLI, logging, compressed MinIO upload, UI asset,
+and test changes. Added type annotations at the new logging/chart boundaries.
+
+Post-integration checks: 112 targeted CLI/Ray/branch/storage/browser tests passed;
+one remote-only case was exercised in the separate service-backed run. That run
+passed 19 storage/recording tests and 13 migration checks. Architecture and bundle
+checks passed 14 tests, with one remote-only bundle case skipped in that local
+batch. Ruff, mypy (127 source files), and whitespace checks passed. Earlier full
+acceptance and large-scale replay evidence above predates this main integration.
