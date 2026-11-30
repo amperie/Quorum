@@ -348,10 +348,15 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
-        return FileResponse(assets / "index.html", media_type="text/html")
+        return FileResponse(assets / "dist" / "index.html", media_type="text/html")
 
     @app.get("/assets/{name}", include_in_schema=False)
-    def asset(name: Literal["app.js", "navigation.js", "inspection.js", "activity.js", "overview.js", "experiment-charts.js", "branching.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
-        return FileResponse(assets / name, media_type="text/javascript" if name.endswith(".js") else "text/css")
+    def asset(name: str) -> FileResponse:
+        if not name.endswith((".js", ".css")) or Path(name).name != name or "\\" in name:
+            raise HTTPException(404, "Asset not found")
+        target = assets / "dist" / name
+        if not target.is_file():
+            raise HTTPException(404, "Asset not found")
+        return FileResponse(target, media_type="text/javascript" if name.endswith(".js") else "text/css")
 
     return app

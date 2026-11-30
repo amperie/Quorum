@@ -1,0 +1,453 @@
+import { useEffect, useRef, useState } from "react";
+import { api, panels, q, query } from "./runtime";
+import type { PageState, RecordData, Run } from "./types";
+import { listPage } from "./navigation";
+
+export function RunView({
+  run,
+  view,
+  explanation,
+  navigate,
+}: {
+  run: Run;
+  view: RecordData;
+  explanation: RecordData;
+  navigate: (page: PageState) => void;
+}) {
+  const [tab, setTab] = useState<number>(
+    [0, 1, 2, 3, 4].includes(q.state.page?.tab) ? q.state.page.tab : 0,
+  );
+  const [outcomeLabel, setOutcomeLabel] = useState("Outcomes");
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const filters = useRef<HTMLDivElement>(null),
+    overview = useRef<HTMLDivElement>(null),
+    activity = useRef<HTMLDivElement>(null),
+    charts = useRef<HTMLDivElement>(null),
+    outcomes = useRef<HTMLDivElement>(null),
+    advanced = useRef<HTMLDivElement>(null),
+    states = useRef<HTMLDivElement>(null),
+    branch = useRef<HTMLDivElement>(null);
+  const controller = useRef<RecordData>({});
+  const data = explanation.data,
+    condition = data.presentation?.conditions.find(
+      (c: RecordData) => c.key === run.arm,
+    );
+  useEffect(() => {
+    const epoch = ++q.state.detailEpoch;
+    q.state.active = run.id;
+    q.state.view = view;
+    q.state.metricDefinitions = new Map();
+    q.state.pages = {};
+    let alive = true,
+      selection: RecordData | null = null,
+      activityControl: RecordData | null = null,
+      decisionControl: RecordData | null = null,
+      overviewControl: RecordData | null = null;
+    const current = () =>
+      alive && epoch === q.state.detailEpoch && q.state.view === view;
+    const jobs = new Map<string, Promise<unknown>>();
+    const once = (key: string, load: () => Promise<unknown>) => {
+      if (!jobs.has(key))
+        jobs.set(
+          key,
+          load().catch((e) => {
+            jobs.delete(key);
+            throw e;
+          }),
+        );
+      return jobs.get(key)!;
+    };
+    const loadActivity = () =>
+      once("activity", async () => {
+        activityControl = await panels.mountActivity(
+          activity.current,
+          run,
+          view,
+          epoch,
+          selection,
+        );
+        if (current() && selection) await activityControl?.filter(selection);
+      });
+    const loadDecisions = () =>
+      once("outcomes", async () => {
+        decisionControl = await panels.mountActivity(
+          outcomes.current,
+          run,
+          view,
+          epoch,
+          selection,
+          true,
+        );
+        if (current() && selection) await decisionControl?.filter(selection);
+      });
+    const loadCharts = () =>
+      once("charts", () =>
+        panels
+          .mountRunCharts(
+            charts.current,
+            run,
+            view,
+            epoch,
+            async (time: string) => {
+              if (overviewControl) await overviewControl.jump(time);
+              if (current() && activityControl)
+                await activityControl.jump(time);
+            },
+          )
+          .then(() => {
+            if (selection && current())
+              charts.current?.dispatchEvent(
+                new CustomEvent("quorum:range", { detail: selection }),
+              );
+          }),
+      );
+    const loadTechnical = () =>
+      once("technical", async () => {
+        const [metrics, artifacts, lineage] = await Promise.all([
+          api(
+            `/runs/${run.id}/metrics?${query({ view, limit: Math.min(50, q.limit()) })}`,
+          ),
+          api(
+            `/runs/${run.id}/artifacts?${query({ view, limit: Math.min(20, q.limit()) })}`,
+          ),
+          api(`/runs/${run.id}/lineage?${query({ view })}`),
+        ]);
+        if (!current()) return;
+        q.state.pages = {
+          metrics: metrics.page?.next_cursor,
+          artifacts: artifacts.page?.next_cursor,
+        };
+        q.state.evidencePaged = {};
+        q.state.pageLimits = {
+          metrics: Math.min(50, q.limit()),
+          artifacts: Math.min(20, q.limit()),
+        };
+        q.$("run-provenance").replaceChildren(
+          q.evidenceDetails("Run ID, configuration and provenance", run),
+        );
+        q.$("metrics").replaceChildren();
+        q.$("artifacts").replaceChildren();
+        q.$("lineage").replaceChildren();
+        await q.renderMetrics(metrics.data, epoch);
+        if (!current()) return;
+        q.renderArtifacts(artifacts.data);
+        q.renderLineage(lineage);
+        q.updateMore();
+      });
+    const loadOverview = once("overview", async () => {
+      overviewControl = await panels.mountOverview(
+        overview.current,
+        run,
+        view,
+        epoch,
+        async (chosen: RecordData) => {
+          selection = chosen;
+          if (!current()) return;
+          setOutcomeLabel(
+            overview.current!.dataset.analysisLabel || "Outcomes",
+          );
+          if (activityControl) await activityControl.filter(chosen);
+          if (!current() || selection !== chosen) return;
+          if (decisionControl) await decisionControl.filter(chosen);
+          if (!current() || selection !== chosen) return;
+          charts.current?.dispatchEvent(
+            new CustomEvent("quorum:range", { detail: chosen }),
+          );
+        },
+        async (event: RecordData) => {
+          setTab(1);
+          q.savePage({ tab: 1 });
+          await loadActivity();
+          if (current()) await activityControl?.choose(event);
+        },
+        filters.current,
+      );
+    });
+    const filtering = (event: Event) => {
+      for (const root of [
+        activity.current,
+        outcomes.current,
+        charts.current,
+        overview.current,
+      ]) {
+        if (root) {
+          root.inert = (event as CustomEvent).detail;
+          root.setAttribute("aria-busy", String((event as CustomEvent).detail));
+        }
+      }
+    };
+    const filterRoot = filters.current!;
+    filterRoot.addEventListener("quorum:filtering", filtering);
+    controller.current = {
+      current,
+      load: async (index: number) => {
+        await loadOverview;
+        if (!current()) return;
+        if (index === 1) await loadActivity();
+        else if (index === 2) await loadTechnical();
+        else if (index === 3) await loadCharts();
+        else if (index === 4) await loadDecisions();
+      },
+      advanced: () =>
+        once("advanced", () =>
+          panels.mountInspection(
+            run,
+            view,
+            epoch,
+            false,
+            data.presentation?.event_labels || {},
+            advanced.current,
+          ),
+        ),
+      states: () =>
+        once("states", () =>
+          panels.mountStateChanges(states.current, run, view, epoch),
+        ),
+    };
+    void panels
+      .mountBranchControls(run, epoch, branch.current)
+      .catch(q.failure);
+    const saved = q.state.page?.event;
+    if (saved && tab !== 2)
+      void (async () => {
+        await loadOverview;
+        await loadActivity();
+        const event = (
+          await api(
+            `/runs/${encodeURIComponent(saved.run)}/events/${encodeURIComponent(saved.id)}?${query({ view })}`,
+          )
+        ).data;
+        if (current())
+          await (activityControl as RecordData | null)?.choose(event);
+      })().catch(q.failure);
+    return () => {
+      alive = false;
+      ++q.state.detailEpoch;
+      q.state.view = null;
+      filterRoot.removeEventListener("quorum:filtering", filtering);
+    };
+  }, [run.id, view]);
+  useEffect(() => {
+    setError("");
+    q.savePage({ tab });
+    let alive = true;
+    controller.current.load(tab).catch((e: Error) => {
+      if (alive && controller.current.current()) {
+        setError(e.message);
+        q.failure(e);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [tab, retry, run.id, view]);
+  const change = (index: number) => {
+    q.savePage({ tab: index });
+    setTab(index);
+    if (index === tab) setRetry((n) => n + 1);
+  };
+  const format = (value: unknown) =>
+    typeof value === "number"
+      ? value.toLocaleString(undefined, { maximumFractionDigits: 6 })
+      : String(value);
+  return (
+    <section id="detail" className="detail run-workspace" data-tab={tab}>
+      <div className="detail-heading">
+        <div>
+          <div className="eyebrow">
+            INDIVIDUAL RUN · {condition?.label || run.arm}
+          </div>
+          <h1 id="run-title">
+            {run.config_json?.display_name || run.name || "Recorded run"}
+          </h1>
+          <code id="run-identity" hidden>
+            {run.id}
+          </code>
+        </div>
+        <button
+          id="close-detail"
+          onClick={() => navigate(listPage(q.state.page))}
+        >
+          Back to runs
+        </button>
+      </div>
+      <p id="run-description">
+        {run.config_json?.description ||
+          run.metadata_json?.description ||
+          condition?.description ||
+          data.presentation?.question ||
+          "Inspect outcomes and the evidence behind them."}
+      </p>
+      <div id="run-facts" className="facts">
+        {[
+          ["Status", run.status],
+          ["Seed", run.continuation_seed],
+          ["Planned end time", q.seconds(run.horizon)],
+          [
+            "Elapsed run time",
+            run.elapsed_seconds == null
+              ? "Not recorded"
+              : q.formatTimeNumber(run.elapsed_seconds) + " s",
+          ],
+        ].map(([label, value]) => (
+          <div key={label} className="fact">
+            <small>{label}</small>
+            <span>{value}</span>
+          </div>
+        ))}
+      </div>
+      <nav
+        id="run-tabs"
+        className="workspace-tabs story-tabs"
+        aria-label="Run detail views"
+      >
+        {[
+          [0, "Overview"],
+          [1, "Timeline & decisions"],
+          [3, "Charts"],
+          [4, outcomeLabel],
+          [2, "Technical evidence"],
+        ].map(([index, label]) => (
+          <button
+            key={index}
+            className={tab === index ? "active" : ""}
+            aria-pressed={tab === index}
+            onClick={() => change(Number(index))}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div ref={branch} />
+      <div ref={filters} className="shared-filters" />
+      <p className="scope-note">
+        Time and participant filters apply to activity and participant
+        summaries. Charts use the time window and their declared series scope.
+        Full-run results and technical evidence remain unchanged.
+      </p>
+
+      {error && (
+        <p role="alert">
+          Could not load this view: {error}{" "}
+          <button onClick={() => setRetry((n) => n + 1)}>Retry view</button>
+        </p>
+      )}
+      <section id="run-overview" hidden={tab !== 0}>
+        <h2>What this run tells us</h2>
+        <p>
+          {run.status === "completed"
+            ? "This run completed. Results describe this execution; use experiment Results for supported comparisons."
+            : `This run is ${run.status}. Evidence may be partial.`}
+        </p>
+        {data.execution_modes?.length > 0 && (
+          <p>Recorded execution: {data.execution_modes.join(", ")}</p>
+        )}
+        {data.execution_modes?.some((mode: string) => mode !== "live") && (
+          <p className="muted">{data.execution_note}</p>
+        )}
+        <div className="run-outcomes">
+          {(data.outcomes?.[run.id] || []).map(
+            (outcome: RecordData, index: number) => (
+              <section className="run-outcome" key={index}>
+                <h3>{outcome.label}</h3>
+                <strong>
+                  {outcome.value == null
+                    ? "Unavailable"
+                    : format(outcome.value) + " " + outcome.units}
+                </strong>
+                <p>
+                  {outcome.value == null ? outcome.reason : outcome.description}
+                </p>
+                <small>{outcome.scope}</small>
+                {(outcome.artifact_id || outcome.metric_id) && (
+                  <small>
+                    Source: recorded evidence · inspect under Technical evidence
+                  </small>
+                )}
+              </section>
+            ),
+          )}
+        </div>
+        <div ref={overview} className="scale-overview" />
+        <details
+          className="state-changes"
+          onToggle={(e) => {
+            if (e.currentTarget.open)
+              controller.current.states().catch(q.failure);
+          }}
+        >
+          <summary>Account and world-state changes</summary>
+          <div ref={states} />
+        </details>
+      </section>
+      <section id="inspection-mount" hidden={tab !== 1}>
+        <div ref={activity} className="run-activity" />
+        <details
+          onToggle={(e) => {
+            if (e.currentTarget.open)
+              controller.current.advanced().catch(q.failure);
+          }}
+        >
+          <summary>Advanced timeline inspection</summary>
+          <div ref={advanced} />
+        </details>
+      </section>
+      <section className="extra-run-pane" hidden={tab !== 3}>
+        <p className="muted">
+          Charts follow the shared time window. Event filters do not recompute
+          recorded measurements.
+        </p>
+        <div ref={charts} className="run-charts" />
+      </section>
+      <section className="extra-run-pane" hidden={tab !== 4}>
+        <div ref={outcomes} />
+      </section>
+      <section id="run-technical" hidden={tab !== 2}>
+        <div id="run-provenance" />
+        <div className="detail-grid">
+          <section>
+            <h2>Metrics</h2>
+            <div id="metrics" />
+            <button
+              id="more-metrics"
+              hidden
+              onClick={() => q.moreEvidence("metrics").catch(q.failure)}
+            >
+              Next metric page
+            </button>
+            <button
+              id="first-metrics"
+              onClick={() => q.moreEvidence("metrics", true).catch(q.failure)}
+            >
+              First metric page
+            </button>
+          </section>
+          <section>
+            <h2>Recorded files</h2>
+            <p className="muted">
+              Model inputs and responses are also available from selected
+              decisions.
+            </p>
+            <div id="artifacts" />
+            <button
+              id="more-artifacts"
+              hidden
+              onClick={() => q.moreEvidence("artifacts").catch(q.failure)}
+            >
+              Next file page
+            </button>
+            <button
+              id="first-artifacts"
+              onClick={() => q.moreEvidence("artifacts", true).catch(q.failure)}
+            >
+              First file page
+            </button>
+            <h2>Where this run came from</h2>
+            <div id="lineage" />
+          </section>
+        </div>
+      </section>
+    </section>
+  );
+}

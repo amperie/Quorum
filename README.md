@@ -38,6 +38,52 @@ Packs are extensible software, not just saved settings. An existing pack can off
 
 The pack defines the meaning of the experiment. The engine applies its rules and records the evidence. The explorer reads those records using the pack's presentation definitions. Storage can be local files or PostgreSQL with MinIO for artifacts.
 
+## Build and manage the UI
+
+The browser workspace uses React, TypeScript and Vite. FastAPI serves compiled
+assets; running Quorum does **not** require a separate Node server. Compiled
+assets are included in the repository and Python package.
+
+Frontend development requires Node.js 22.12+ and npm. From a source checkout:
+
+```shell
+uv sync --extra web
+uv run quorum ui install       # locked dependencies, typecheck, production build
+uv run quorum ui build         # rebuild after frontend source changes
+uv run quorum ui check         # TypeScript, lint and frontend unit tests
+uv run quorum ui start         # serve compiled UI using deployment YAML/.env
+uv run quorum ui status
+uv run quorum ui stop
+```
+
+`./setup.sh` also installs and compiles the frontend. On Windows the same commands
+work, or use `.venv/Scripts/python.exe -m quorum ui install`. No global npm
+packages are installed. `quorum ui install --root PATH` builds a specified source
+checkout. See `quorum ui --help` and `quorum ui build --help`.
+
+For live frontend development, run `quorum ui serve` in one terminal and
+`quorum ui dev` in another. The Vite proxy expects the API at port **8765**;
+adjust `frontend/vite.config.ts` if your deployment uses another port. Authenticate
+through the Vite URL. Production builds stay under `src/quorum/web/static/dist`.
+Commit rebuilt assets with frontend changes so source installs and wheels work
+without a JavaScript toolchain. Dependency changes require updating
+`frontend/package-lock.json` and rerunning `quorum ui install`.
+
+For a quick browser acceptance pass, install Chromium with
+`uv run playwright install chromium`, then run
+`uv run pytest tests/test_workspace_browser.py -k file -q`.
+This uses disposable local data and covers navigation, filtering, comparisons,
+mobile layout, and recovery. See [the design and validation record](docs/ui-redesign.md)
+for the migration's parity audit.
+
+The workspace starts with **Experiments**. Each experiment has **Results**,
+**Runs**, and **Conditions**. Results separates all-run summaries from one
+repetition; Conditions explains arms and provides the repetition matrix. Runs
+has one searchable, groupable table. Opening a run or comparison replaces the
+workspace instead of adding another table below it. Run filters persist across
+analysis tabs; chart series retain their declared scope, and technical evidence
+is not recomputed by activity filters.
+
 ## Start with an example
 
 Follow the [setup guide](docs/linux-setup.md) for a Linux deployment, or the [configuration guide](docs/config-reference.md) and [storage guide](docs/storage-usage.md) for an existing installation. Start with a scripted example to learn the workflow without model-provider calls.

@@ -1,7 +1,7 @@
 "use strict";
-(() => {
-  const {node, api, query, state, seconds} = window.quorum;
-  window.mountExperimentCharts = async (root, id, current) => {
+export default function register(q, panels) {
+  const {node, api, query, state, seconds} = q;
+  panels.mountExperimentCharts = async (root, id, current) => {
     root.append(node("h3", "Charts across runs"));
     const status = node("p", "Loading recorded metrics…"), choice = node("select"), plot = node("div"), legend = node("div", undefined, "activity-controls");
     choice.setAttribute("aria-label", "Experiment metric");
@@ -62,7 +62,7 @@
         mark("text",{x:90,y:20,"font-size":13},units);
         mark("text",{x:90,y:250,"font-size":13},seconds(String(loT),String(hiT)));
         mark("text",{x:750,y:250,"text-anchor":"end","font-size":13},seconds(String(hiT),String(hiT)));
-        const tooltip = window.quorum.chartTooltip(box);
+        const tooltip = q.chartTooltip(box);
         for (const s of values) {
           let segment=[];
           const flush=()=>{if(segment.length>1)mark("polyline",{points:segment.map(p=>`${x(p)},${y(p)}`).join(" "),fill:"none",stroke:s.color,"stroke-width":2,"data-run-id":s.run_id});segment=[];};
@@ -79,4 +79,4 @@
     choice.onchange=load;
     if (catalog.metrics.length) await load();
   };
-})();
+}

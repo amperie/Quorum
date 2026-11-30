@@ -71,6 +71,7 @@ def test_invalid_range_during_pending_filter_does_not_lock_views(browser_app):
     page, manifest, errors = browser_app
     login(page)
     page.evaluate("id => window.quorum.openRun(id)", manifest["runs"][0]["run_id"])
+    expect(page.get_by_role("button", name="Details for A", exact=True)).to_be_visible()
     pending = []
     page.route("**/run-overview", lambda route: pending.append(route))
     page.get_by_role("button", name="Apply overview range", exact=True).click()

@@ -1,10 +1,10 @@
 "use strict";
-(() => {
-  const {node, post, query, api, state, failure, seconds, timeValue, timeMicros} = window.quorum;
+export default function register(q, panels) {
+  const {node, post, query, api, state, failure, seconds, timeValue, timeMicros} = q;
   const button=(text,fn)=>{const b=node("button",text);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(failure);return b;};
   const field=(text,input)=>{const label=node("label",text);input.setAttribute("aria-label",text);label.append(input);return label;};
   const select=(label)=>{const s=node("select");s.append(new Option(label,""));return s;};
-  window.mountOverview = async (root,run,view,epoch,onSelection,onEvent,filterRoot=root) => {
+  panels.mountOverview = async (root,run,view,epoch,onSelection,onEvent,filterRoot=root) => {
     const current=()=>state.detailEpoch===epoch&&state.view===view;
     let generation=0,data=null,page=0,applied=null,sortKey="id",sortDirection=1;
     const history=[];
@@ -18,9 +18,12 @@
     const scope=node("strong", "Full run", "range-scope"), controls=node("div",undefined,"activity-controls"),status=node("p","Loading overview…","muted"),histogram=node("div",undefined,"overview-bins"),groups=node("div",undefined,"run-outcomes"),agents=node("div"),signals=node("details"),note=node("p",undefined,"muted");
     histogram.setAttribute("aria-label","Aggregated event timeline");
     controls.append(field("Overview from · seconds",from),field("Overview through · seconds",to),button("Apply overview range",()=>load()),button("Full run",()=>{from.value="0";to.value=timeValue(run.horizon);return load();}));
-    const filters=node("div",undefined,"activity-controls");filters.append(field("Group agents",group),field("Agent cohort",cohort),field("Selected agent",agent),field("Subject",symbol),field("Information space",space),field("Show routine events",routine));
+    const filters=node("div",undefined,"activity-controls");filters.append(field("Group agents",group),field("Agent cohort",cohort),field("Selected agent",agent),field("Subject",symbol),field("Information space",space));
+    const participantFilters=node("details",undefined,"participant-filters"),filterSummary=node("summary","Participant filters · all agents");
+    participantFilters.append(filterSummary,filters);participantFilters.open=Boolean(saved.participant||saved.cohort||saved.symbol||saved.space);
+    controls.append(field("Show routine events",routine));
     root.replaceChildren(field("Search agents",search),agents,signals,note);
-    filterRoot.replaceChildren(node("h3","Explore this run"),scope,controls,filters,status,bubbles,histogram);
+    filterRoot.replaceChildren(scope,controls,participantFilters,status,bubbles,histogram);
     root.prepend(groups);
     if(filterRoot===root)root.append(field("Search agents",search),agents,signals,note);
     controls.append(button("Zoom out",()=>{if(!applied)return;const low=BigInt(applied.start_us),high=BigInt(applied.end_us),width=high-low+2n,horizon=BigInt(run.horizon);from.value=timeValue(low>horizon?0n:low>width/2n?low-width/2n:0n);to.value=timeValue(high+width/2n<horizon?high+width/2n:horizon);return load();}),button("Previous range",()=>{const previous=history.pop();if(!previous)return;from.value=timeValue(previous.start_us);to.value=timeValue(previous.end_us);return load(false);}));
@@ -32,7 +35,7 @@
       dialog.append(button("Close agent details",()=>dialog.close()),title,node("p",a.description||"No description recorded for this agent."),facts,
         node("p","Author-supplied context from this recorded run. Descriptions do not establish what an agent actually observed or did.","muted"));
       const config=(run.config_json?.actors||[]).find(config=>config.actor_id===a.id);
-      if(config)dialog.append(window.quorum.evidenceDetails("Recorded agent configuration",config));
+      if(config)dialog.append(q.evidenceDetails("Recorded agent configuration",config));
       else dialog.append(node("p","No agent configuration was recorded for this participant."));
       dialog.append(button("Filter activity to this agent",()=>{dialog.close();agent.value=a.id;return load();}));
       dialog.onclose=()=>dialog.remove();root.append(dialog);dialog.showModal();
@@ -60,12 +63,13 @@
       const response=await post("/run-overview",{run_id:run.id,view,start_us:String(start),end_us:String(end),bins:40,group_by:group.value||"policy",...chosen});
       if(!current()||request!==generation)return;data=response.data;root.dataset.analysisLabel=data.presentation?.analysis_label||"Outcomes";
       populate(agent,data.agents.map(a=>a.id),chosen.participant);populate(cohort,data.cohorts.map(c=>c.name),chosen.cohort);populate(symbol,data.symbols,chosen.symbol);populate(space,data.spaces,chosen.space);
+      filterSummary.textContent="Participant filters · "+[chosen.participant||chosen.cohort||"all agents",chosen.symbol,chosen.space].filter(Boolean).join(" · ");
       bubbles.replaceChildren();for(const [name,count] of [["",Object.values(data.category_counts).reduce((a,b)=>a+b,0)],...Object.entries(data.category_counts)]){const b=button(`${name||"All events"} · ${count}`,()=>{category=name;return load();});b.setAttribute("aria-pressed",String(category===name));bubbles.append(b);}
       scope.textContent=start===0n&&end===BigInt(run.horizon)?`Full run · 0–${timeValue(run.horizon)} seconds`:`Selected window · ${timeValue(start)}–${timeValue(end)} seconds · full run ends at ${timeValue(run.horizon)} seconds`;
       symbol.parentElement.firstChild.textContent=data.presentation?.dimension_label||"Subject";
       symbol.setAttribute("aria-label",data.presentation?.dimension_label||"Subject");
-      status.textContent=`${data.total} events · ${seconds(start,run.horizon)}–${seconds(end,run.horizon)} · ${data.attention_count} attention records. Select a band to zoom; charts and activity follow the range. Event filters apply to overview, timeline and outcomes; summary outcomes and technical files retain their recorded scope.`;
-      histogram.replaceChildren();const histogramTooltip=window.quorum.chartTooltip(histogram);const max=Math.max(1,...data.bins.map(b=>b.count));
+      status.textContent=`${data.total} events · ${data.attention_count} attention records. Select a band to zoom; activity and charts follow the time window.`;
+      histogram.replaceChildren();const histogramTooltip=q.chartTooltip(histogram);const max=Math.max(1,...data.bins.map(b=>b.count));
       for(const band of data.bins){const title=`${seconds(band.start_us,run.horizon)} to ${seconds(band.end_us,run.horizon)}: ${band.count} events, ${band.attention} attention records`,b=button("",()=>{from.value=timeValue(band.start_us);to.value=timeValue(band.end_us);return load();}),bar=node("progress");bar.max=max;bar.value=band.count;b.setAttribute("aria-label",title);histogramTooltip(b,[`Series: ${category||"All events"}`,`X · Time: ${seconds(band.start_us,run.horizon)} – ${seconds(band.end_us,run.horizon)}`,`Y · Count: ${band.count} events`,`Attention records: ${band.attention}`,"Select to zoom into this interval."]);b.append(bar,node("small",band.count),node("span",band.attention?"!":""));histogram.append(b);}
       groups.replaceChildren();for(const c of data.cohorts)groups.append(button(`${c.name} · ${c.agents} agents · ${c.events} involvements · range ${c.min_events}–${c.max_events}`,()=>{cohort.value=c.name;agent.value="";return load();}));
       drawAgents();signals.replaceChildren(node("summary",`Needs inspection · ${data.attention_count} records`));
@@ -74,7 +78,7 @@
       const selection={start_us:String(start),end_us:String(end),group_by:group.value||"policy",...chosen};
       if(remember&&applied&&(applied.start_us!==selection.start_us||applied.end_us!==selection.end_us))history.push(applied);
       applied=selection;
-      window.quorum.savePage({overview:{run:run.id,...selection}});
+      q.savePage({overview:{run:run.id,...selection}});
       await onSelection(selection);
       }finally{if(current()&&request===generation)filterRoot.dispatchEvent(new CustomEvent("quorum:filtering",{detail:false}));}
     }
@@ -83,7 +87,7 @@
     await load();
     return {jump:async time=>{const start=BigInt(time),interval=BigInt(run.config_json?.engine?.decision_interval_us||1000000),end=start+interval-1n,horizon=BigInt(run.horizon);from.value=timeValue(start);to.value=timeValue(end<horizon?end:horizon);await load();}};
   };
-  window.mountExperimentOverview = async (root,id,current) => {
+  panels.mountExperimentOverview = async (root,id,current) => {
     root.replaceChildren(node("p","Summarizing arms across recorded seeds…","muted"));
     const data=(await api(`/experiments/${id}/overview`)).data;if(!current())return;
     const metric=select("Choose a metric"),body=node("div"),chart=node("div");
@@ -95,7 +99,7 @@
       for(const label of ["Arm","Runs / statuses","Missing seeds","Usable / excluded","Mean","SD","Min–max","Inspect"])head.append(node("th",label));table.append(head);body.replaceChildren(table);body.className="table-wrap";chart.replaceChildren();
       const selected=data.arms.map(a=>({arm:a.arm,...a.metrics[metric.value]})).filter(v=>v.n);
       if(selected.length){
-        const tooltip=window.quorum.chartTooltip(chart);
+        const tooltip=q.chartTooltip(chart);
         const min=Math.min(...selected.map(v=>v.min)),max=Math.max(...selected.map(v=>v.max)),svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox",`0 0 800 ${selected.length*45+35}`);svg.setAttribute("role","group");svg.setAttribute("aria-label","Outcome ranges by arm; line shows minimum to maximum, dot shows mean. Not a confidence interval.");
         const mark=(tag,attrs,text)=>{const e=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text)e.textContent=text;svg.append(e);return e;};
         const x=v=>220+(v-min)/(max-min||1)*520;
@@ -105,11 +109,11 @@
         mark("text",{x:220,y:selected.length*45+20},`${fmt(min)}–${fmt(max)} ${m?.units||""}`);chart.append(svg,node("p","Line: observed minimum–maximum. Dot: mean. This is variation across runs, not a confidence interval.","muted"));
       }
       for(const a of data.arms){const v=a.metrics[metric.value],row=node("tr"),links=node("td");
-        for(const [title,run] of v?[["Representative",v.representative],["Lowest",v.lowest],["Highest",v.highest]]:a.examples.map(e=>[e.status,e.id]))if(run)links.append(button(title,()=>window.quorum.openRun(run)));
+        for(const [title,run] of v?[["Representative",v.representative],["Lowest",v.lowest],["Highest",v.highest]]:a.examples.map(e=>[e.status,e.id]))if(run)links.append(button(title,()=>q.openRun(run)));
         row.append(node("td",a.arm||"Default"),node("td",`${a.runs} · ${Object.entries(a.statuses).map(([k,v])=>`${v} ${k}`).join(", ")}`),node("td",a.missing_seeds),node("td",v?`${v.n} / ${v.missing_or_duplicate}`:"Unavailable"),node("td",fmt(v?.mean)),node("td",fmt(v?.sd)),node("td",v?`${fmt(v.min)}–${fmt(v.max)}`:"Unavailable"),links);table.append(row);
       }
       for(const pair of data.pairs.filter(p=>p.metric===metric.value))body.append(node("p",`${pair.treatment} minus ${pair.baseline}: ${pair.n} matched seeds; mean difference ${fmt(pair.mean_difference)}, range ${fmt(pair.min_difference)}–${fmt(pair.max_difference)} ${m?.units||""}. Descriptive, not a causal claim.`));
     }
     metric.onchange=draw;if(data.metrics.length)metric.value=data.metrics[0].key;draw();
   };
-})();
+}

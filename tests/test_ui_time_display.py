@@ -1,22 +1,27 @@
 """Display rounding must not alter stored values or timestamp selection."""
-import re
+import subprocess
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
 
+@pytest.fixture(scope='session')
+def renderer_bundle():
+    import shutil
+    subprocess.run([shutil.which('npm'), 'run', 'test:browser-assets'], cwd='frontend', check=True)
+    return Path('data/ui-tests/harness.js').read_text(encoding='utf-8')
+
+
 @pytest.fixture
-def page():
-    assets = Path('src/quorum/web/static')
-    html = re.sub(r'<script\b[^>]*>.*?</script>', '', (assets/'index.html').read_text(encoding='utf-8'))
+def page(renderer_bundle):
+    html = Path('tests/fixtures/evidence.html').read_text(encoding='utf-8')
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page()
         page.set_content(html)
-        page.add_style_tag(content=(assets/'app.css').read_text(encoding='utf-8'))
-        for name in ('app.js', 'inspection.js'):
-            page.add_script_tag(content=(assets/name).read_text(encoding='utf-8'))
+        page.add_style_tag(content=Path('frontend/src/evidence.css').read_text(encoding='utf-8'))
+        page.add_script_tag(content=renderer_bundle)
         yield page
         browser.close()
 

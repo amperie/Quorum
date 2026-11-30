@@ -1,13 +1,12 @@
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
 
 from tests.test_ui_time_display import page as page
+from tests.test_ui_time_display import renderer_bundle as renderer_bundle
 
 
 def test_chart_hover_focus_missing_values_and_exact_selection(page):
-    page.add_style_tag(content=Path('src/quorum/web/static/app.css').read_text(encoding='utf-8'))
     page.evaluate('''async () => {
       const q=window.quorum,view={run_ids:['test']};q.state.view=view;q.state.detailEpoch=1;
       q.state.context={limits:{max_points:500,max_page_size:100}};window.requests=[];
@@ -70,7 +69,6 @@ def test_market_efficiency_badge_uses_unique_final_whole_run_metric(page, value,
 
 
 def test_experiment_outcome_tooltip_names_both_axes_and_sample_size(page):
-    page.add_script_tag(content=Path('src/quorum/web/static/overview.js').read_text(encoding='utf-8'))
     page.evaluate('''async () => {
       window.fetch=async()=>({ok:true,json:async()=>({data:{runs:3,seeds:3,note:'Recorded outcomes.',pairs:[],
         metrics:[{key:'efficiency',label:'Efficiency',units:'%',scope:'Full run'}],

@@ -1,8 +1,8 @@
 "use strict";
-(() => {
+export default function register(q, panels) {
   const runColors = new Map();
-  const {state, $, node, api, post, query, failure, limit, timeValue, timeMicros, formatTimeNumber, timeText} = window.quorum;
-  window.quorum.eventLabels = {"core.publish":"Information published", "core.delivered":"Information delivered", "core.delivery_skipped":"Delivery skipped", "core.decided":"Agent decision", "core.held":"Hold outcome", "core.observed":"Observer decision"};
+  const {state, $, node, api, post, query, failure, limit, timeValue, timeMicros, formatTimeNumber, timeText} = q;
+  q.eventLabels = {"core.publish":"Information published", "core.delivered":"Information delivered", "core.delivery_skipped":"Delivery skipped", "core.decided":"Agent decision", "core.held":"Hold outcome", "core.observed":"Observer decision"};
   // Never stringify a whole snapshot: render only an opened collection's current page.
   function details(title, value, depth = 0) {
     const box = node("details"), content = node("div", undefined, "json-tree");
@@ -41,7 +41,7 @@
   function eventSummary(event, horizon = event.sim_time_us) {
     const box = node("section", undefined, "event-summary"), summary = event.presentation;
     box.append(node("h3", "Recorded event · " + (summary?.title || event.type)),
-      node("p", `${window.quorum.seconds(event.sim_time_us, horizon)}${event.actor_id ? " · " + event.actor_id : ""}`, "muted"));
+      node("p", `${q.seconds(event.sim_time_us, horizon)}${event.actor_id ? " · " + event.actor_id : ""}`, "muted"));
     if (summary) {
       const render = (summary, parent) => {
       const facts = node("dl", undefined, "event-facts");
@@ -63,7 +63,7 @@
     if(event.type!=="Agent observations")box.append(details("Raw recorded event · technical details", raw));
     return box;
   }
-  window.quorum.eventSummary = eventSummary;
+  q.eventSummary = eventSummary;
   function input(name, value = "") { const control = node("input"); control.setAttribute("aria-label", name); control.value = value; return control; }
   function button(text, action) { const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(action).catch(failure); return b; }
   function select(name, options) { const s = node("select"); s.setAttribute("aria-label", name); for (const [value, text] of options) { const o = node("option", text); o.value = value; s.append(o); } return s; }
@@ -71,7 +71,7 @@
   async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}, onChartTime = null, fixedSeries = null) {
     const current = () => state.detailEpoch === epoch && state.view === view;
     let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, chartNavigation = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
-    const formatTime = value => window.quorum.seconds(value, horizon);
+    const formatTime = value => q.seconds(value, horizon);
     const horizon = time, clock = input("Selected simulation time in seconds", timeValue(time)); clock.inputMode = "decimal";
     const scrub = input("Simulation time scrubber"); scrub.type = "range"; scrub.min = "0"; scrub.max = "1000"; scrub.value = "1000";
     const perspective = select("Recorded perspective", [["researcher", "Researcher-only world state"], ["agent", "Recorded agent view"], ["monitor", "Recorded monitor view"]]);
@@ -100,6 +100,7 @@
     chartBox.append(node("h3", onChartTime?"Run charts":"Recorded series"), showCharts, seriesSelect, chartRange, chartInfo, chart);
     if(runs.length>1)chartBox.insertBefore(legend,chart);
     if(fixedSeries){
+      seriesSelect.setAttribute("aria-label",fixedSeries[1]+" featured series");
       chartBox.querySelector("h3").textContent=fixedSeries[1];
       const option=node("option",fixedSeries[1]);option.value=fixedSeries[0];seriesSelect.append(option);seriesSelect.value=fixedSeries[0];
       showCharts.hidden=true;
@@ -138,7 +139,7 @@
           hiddenCount.textContent = hidden ? `${hidden} routine events hidden on this page. Show routine events to inspect them.` : "";
           for (const event of result.data) {
             if (event.presentation?.routine && !routine.checked && !type.value) continue;
-            const names = {...window.quorum.eventLabels, ...eventLabels};
+            const names = {...q.eventLabels, ...eventLabels};
             const b = button(`${formatTime(event.sim_time_us)} · ${event.presentation?.title || names[event.type] || event.type}${event.actor_id ? " · " + event.actor_id : ""}${event.inherited ? " · inherited" : ""}`, async () => {
               const chosen = ++selectionEpoch; ++inspectionEpoch;
               clock.value = timeValue(event.sim_time_us); phase = event.phase; through = {[event.source_run_id]: event.commit_seq};
@@ -257,7 +258,7 @@
       }
       axisText(available[0].definition.units,90,16);
       axisText(formatTime(minT),90,244);axisText(formatTime(maxT),770,244,"end");
-      const tooltip=window.quorum.chartTooltip(chart);
+      const tooltip=q.chartTooltip(chart);
       results.forEach((response, index) => {
         const result = response.data, color = colors[index];
         if (result.availability !== "available") return;
@@ -300,7 +301,7 @@
               if(measured.missing_reason)chartInfo.append(node("span",measured.missing_reason));
               if(measured.event_id)chartInfo.append(button("Open recorded round",async()=>{
                 const evidence=await api(`/runs/${measured.source_run_id}/events/${measured.event_id}?${query({view})}`);
-                if(current())await window.quorum.openRun(runs[index].id,view,{...evidence.data,source_run_id:measured.source_run_id});
+                if(current())await q.openRun(runs[index].id,view,{...evidence.data,source_run_id:measured.source_run_id});
               }));
             }
             clock.value = timeValue(point.time_us);
@@ -336,7 +337,7 @@
       if(onChartTime&&!fixedSeries){
         mount.querySelectorAll(".featured-chart").forEach(child=>child.remove());
         const featured=(descriptors[0].data.featured_series||[]).filter(key=>keys.has(key));
-        for(const key of featured.length?featured:[...keys.keys()].slice(0,2)){
+        for(const key of featured){
           const entry=[key,keys.get(key)];
           if(!keys.has(entry[0]))continue;
           const child=node("div",undefined,"featured-chart");mount.append(child);
@@ -352,24 +353,24 @@
       await inspect(Boolean(event));
     };
   }
-  window.mountInspection = (run, view, epoch, initialInspect = true, eventLabels = {}, target = $("inspection-mount")) => mount(target, [run], view, epoch, initialInspect, eventLabels);
-  window.mountRunCharts = (root,run,view,epoch,onTime) => mount(root,[run],view,epoch,false,{},onTime);
-  window.mountComparisonInspection = (root,runs,view,epoch) => mount(root,runs,view,epoch,false);
+  panels.mountInspection = (run, view, epoch, initialInspect = true, eventLabels = {}, target = $("inspection-mount")) => mount(target, [run], view, epoch, initialInspect, eventLabels);
+  panels.mountRunCharts = (root,run,view,epoch,onTime) => mount(root,[run],view,epoch,false,{},onTime);
+  panels.mountComparisonInspection = (root,runs,view,epoch) => mount(root,runs,view,epoch,false);
   const mountFeaturedChart = (root,runs,view,epoch,onTime,series) => mount(root,runs,view,epoch,false,{},onTime,series);
-  window.quorum.evidenceDetails = details;
-  window.compareRuns = async ids => {
-    if(ids.length>2 && window.compareBranchRuns)return window.compareBranchRuns(ids);
+  q.evidenceDetails = details;
+  panels.compareRuns = async ids => {
+    if(ids.length>2 && panels.compareBranchRuns)return panels.compareBranchRuns(ids);
     window.dispatchEvent(new Event("quorum:comparing"));
-    window.quorum.savePage({run:null,event:null,comparison:ids});
-    const epoch = ++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;
-    window.quorum.notice("Loading pinned comparison…");
+    q.savePage({run:null,event:null,comparison:ids});
+    const epoch = ++state.detailEpoch; state.view = null; $("comparison").hidden = true;
+    q.notice("Loading pinned comparison…");
     const captured = await post("/read-views", {run_ids: ids}); if (epoch !== state.detailEpoch) return;
     const view = captured.data;
     const result = await post("/comparisons/diff", {baseline_id: ids[0], treatment_id: ids[1], view}); if (epoch !== state.detailEpoch) return;
-    if(result.data.interventions?.some(Boolean)&&window.compareBranchRuns)return window.compareBranchRuns(ids);
+    if(result.data.interventions?.some(Boolean)&&panels.compareBranchRuns)return panels.compareBranchRuns(ids);
     state.view = view;
     const data = result.data, box = $("comparison"), content = node("div"), table = node("table"), body = node("tbody");
-    box.replaceChildren(node("h2", "Compare recorded runs"), node("p", `Baseline: ${data.baseline.name} → Treatment: ${data.treatment.name}`), button("Swap baseline", () => window.compareRuns([...ids].reverse())), button("Close comparison", () => {++state.detailEpoch; state.view = null; box.hidden = true;window.quorum.savePage({comparison:null});}));
+    box.replaceChildren(node("h2", "Compare recorded runs"), node("p", `Baseline: ${data.baseline.name} → Treatment: ${data.treatment.name}`), button("Swap baseline", () => q.compareRuns([...ids].reverse())), button("Close comparison", () => q.closeComparison()));
     if (data.warnings.length) box.append(node("p", data.warnings.join(" · ") + ". Numeric differences are suppressed.", "missing"));
     const header = node("tr"); for (const title of ["Full-run metric", "Baseline", "Treatment", "Treatment − baseline"]) header.append(node("th", title)); table.append(header, body);
     const value = m => !m || m.missing_reason ? "Unavailable" : typeof m.value_json === "object" ? "Structured result" : m.value_json;
@@ -380,16 +381,13 @@
     const overview = node("div", undefined, "run-outcomes");
     for (const [key,title] of [["first_divergence","Events"],["first_observation_difference","Recorded observations"],["first_action_difference","Proposed actions"],["first_state_difference","Recorded snapshots"]]) {
       const found=data[key], card=node("section",undefined,"run-outcome");
-      card.append(node("h3",title),node("strong",found ? "Difference found" : "No difference found"),node("p",found?.sim_time_us != null ? "First recorded difference at " + window.quorum.seconds(found.sim_time_us) : "Within the available recorded evidence.","muted")); overview.append(card);
+      card.append(node("h3",title),node("strong",found ? "Difference found" : "No difference found"),node("p",found?.sim_time_us != null ? "First recorded difference at " + q.seconds(found.sim_time_us) : "Within the available recorded evidence.","muted")); overview.append(card);
     }
     box.append(node("p","This compares recorded evidence. A difference alone does not establish a treatment effect; use the scenario's experiment summary for supported outcome comparisons.","muted"),overview,audit,content);
     box.hidden = false;
-    window.quorum.notice();
+    q.notice();
     const jump = await mount(content, [data.baseline, data.treatment], view, epoch, false);
     if (epoch === state.detailEpoch && jump && data.first_divergence) box.insertBefore(button("Jump to first event difference", () => jump(data.first_divergence.sim_time_us)), content);
   };
-  window.quorum.selection();
-  const advanced = node("details"), advancedFields = node("div", undefined, "timeline-filters"); advanced.append(node("summary", "Additional exact filters"), advancedFields);
-  for (const [key, title] of [["arm", "Arm"], ["split", "Split"], ["campaign_kind", "Campaign kind"], ["template_id", "Template ID"], ["config_hash", "Configuration hash"]]) {const control = input(title); control.id = "filter-" + key; advancedFields.append(label(title, control));}
-  $("filters").append(advanced);
-})();
+
+}
