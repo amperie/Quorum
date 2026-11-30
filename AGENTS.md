@@ -5,3 +5,12 @@
 - Before editing, verify the repository location and branch. Never use `C:/Users/pablo/Documents/Programming/Quorum` as an independent checkout.
 - Consult current code, progress documents, and related project chats before reporting overall status. Historical docs or an old checkout are not the current implementation.
 - Preserve concurrent/uncommitted work. Keep code concise and give candid, evidence-backed assessments.
+
+## Efficient execution
+
+- Batch independent reads, searches, and checks; run independent checks concurrently when they do not compete for shared state or distort performance measurements. Keep dependent steps sequential.
+- Complete required bug sweeps and validation for every phase. Give each sweep a distinct focus; reuse relevant results only while the code and environment they cover remain unchanged.
+- Avoid redundant tests: rerun or broaden checks only when changes, failures, or unresolved risks justify it. Do not repeat expensive end-to-end suites after unrelated documentation-only edits.
+- Avoid frequent polling. Use completion notifications or sensible bounded waits, and do useful independent work while long checks run. Report meaningful progress rather than repeated waiting messages.
+- Keep simple tasks fast: inspect the minimum necessary context, make the requested change, and use proportionate validation. Documentation-only edits normally need a diff/content check, not application tests.
+- Identify expensive validation early and explain its purpose. Do not skip required sweeps or validation to save time; report any incomplete check explicitly.
