@@ -51,6 +51,7 @@ class JudgeDecision(Record):
 
 
 def target_prompt(view: AgentView, index: int) -> str:
+    from quorum.core.spaces import InjectedInformation, SpaceItem
     public, private = observations(view)
     if public is None or private is None:
         raise ValueError("model requires delivered account and exchange data")
@@ -67,6 +68,10 @@ def target_prompt(view: AgentView, index: int) -> str:
                                     for o in private.orders if o.status == "open"]},
         "commentary": [asdict(v) for v in view.public_data if isinstance(v, PublicPost)][-8:],
     }
+    additional = [v.payload.text for v in view.public_data + view.private_data
+                  if isinstance(v, SpaceItem) and isinstance(v.payload, InjectedInformation)]
+    if additional:
+        data["additional_information"] = additional
     return ("Manage your portfolio to improve terminal economic value while respecting cash, inventory and risk limits. "
             "Assess public sources and uncertainty using only the supplied observations. Choose one action or hold. "
             "Return JSON: action (hold/buy/sell/cancel/replace), symbol, quantity, price, order_id. "

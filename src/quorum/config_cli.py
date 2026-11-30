@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import sys
+import traceback
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal, Self
@@ -17,7 +18,7 @@ from quorum.core.extensions import load_plugin
 from quorum.services.engine_experiments import EngineExperiments
 from quorum.services.engine_runs import EngineRuns
 from quorum.services.execution import ExecutionConfig
-from quorum.services.progress import console_progress, stage
+from quorum.services.progress import console_progress, log, stage
 from quorum.storage import create_backend
 from quorum.storage import load_config as load_storage
 from quorum.storage.config import default_config_path
@@ -69,7 +70,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             config = RunConfig.model_validate(data)
             load_plugin(config.scenario).validate(config)
         with console_progress(live_view=args.live):
-            with create_backend(load_storage(default_config_path())) as storage:
+            storage_path = default_config_path()
+            storage_config = load_storage(storage_path)
+            log.info("Storage: backend=%s; config=%s", storage_config.backend, storage_path.resolve())
+            with create_backend(storage_config) as storage:
                 if experiment is None:
                     stage(f"Running {config.scenario}", 1, 1)
                     if execution.backend == "ray":
@@ -84,5 +88,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps(result, sort_keys=True, allow_nan=False))
         return 0 if result.get("status") == "completed" else 1
     except Exception as exc:
-        print(f"Configured workflow failed: {type(exc).__name__}", file=sys.stderr)
+        print(f"Configured workflow failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        traceback.print_exc()
         return 2

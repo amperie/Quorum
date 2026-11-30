@@ -287,7 +287,7 @@ def test_non_e1_experiment_has_no_fabricated_summary(browser_app):
     page.locator("#runs button[data-experiment-id]").first.click()
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     expect(page.locator("#story")).not_to_contain_text("cents higher")
-    page.get_by_role("button", name="All runs", exact=False).click()
+    page.get_by_role("button", name="All runs", exact=True).click()
     expect(page.locator("#story")).to_be_hidden()
     assert errors == []
 

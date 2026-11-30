@@ -38,17 +38,21 @@ class EngineRuns:
     def __init__(self, storage: StorageBackend):
         self.storage = storage
 
-    def execute(self, config: RunConfig, *, run_id=None, experiment_id=None, episode_id=None, arm="default"):
+    def execute(self, config: RunConfig, *, run_id=None, experiment_id=None, episode_id=None, arm="default", branch=None, should_stop=None):
         # A new service instance scopes counters to this execution.
         if not isinstance(self.storage, TimedStorage):
             return EngineRuns(cast(StorageBackend, TimedStorage(self.storage))).execute(
-                config, run_id=run_id, experiment_id=experiment_id, episode_id=episode_id, arm=arm)
+                config, run_id=run_id, experiment_id=experiment_id, episode_id=episode_id, arm=arm, branch=branch, should_stop=should_stop)
         started = perf_counter()
         log.info("Execution: preparing engine and recording")
         if (experiment_id is None) != (episode_id is None):
             raise ValueError("Provide both experiment and episode identities")
         inputs = scientific_config(config)
-        engine = build_engine(RunConfig.model_validate(inputs))
+        if branch:
+            from quorum.services.branching import prepare_branch
+            engine = prepare_branch(self.storage, branch, config)
+        else:
+            engine = build_engine(RunConfig.model_validate(inputs))
         run_id = run_id or uid()
         UUID(run_id)
         fingerprint = code_fingerprint()
@@ -62,19 +66,25 @@ class EngineRuns:
         run = Run(id=run_id, name=config.display_name or config.run_id,
                   experiment_id=experiment_id, episode_id=episode_id,
                   arm=arm, config_json=inputs, code_fingerprint=fingerprint, horizon=config.engine.end_time_us,
-                  continuation_seed=str(config.engine.seed), dependency_versions_json=environment_metadata())
-        self.storage.create_run(run, key=run.id)
+                  continuation_seed=str(config.engine.seed), dependency_versions_json=environment_metadata(),
+                  capabilities_json={"checkpoint": load_plugin(config.scenario).replay_checkpoints})
+        if branch:
+            self.storage.create_child_run(run, branch["checkpoint_id"], branch, key=run.id)
+        else:
+            self.storage.create_run(run, key=run.id)
         try:
             with self.storage.recording_session(run.id) as writer:
-                recorder = BackendRecorder(writer, run.id, engine)
+                recorder = BackendRecorder(writer, run.id, engine, continuation=bool(branch))
                 manifest = {"schema_version": 1, "inputs": inputs, "config_hash": digest(inputs),
                             "code_hash": fingerprint, "environment": environment_metadata(),
                             "implementation": engine.implementation, "initial_hash": recorder.initial_hash,
                             "run_id": engine.scheduler.namespace, "episode_id": engine.episode_id}
+                if branch:
+                    manifest["branch"] = branch
                 manifest_id = recorder.artifact("manifest.initial.json", canonical(manifest))
                 simulation_started = perf_counter()
                 log.info("Simulation: starting")
-                result = engine.run()
+                result = engine.run(should_stop)
                 log.info("Simulation: %s; writing final artifacts", result.status)
                 simulation_seconds = perf_counter() - simulation_started
                 if not recorder.failed:

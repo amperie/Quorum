@@ -4,6 +4,8 @@ import hmac
 import json
 import secrets
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from uuid import uuid4
@@ -16,6 +18,7 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from quorum.services.branch_jobs import BranchJobs, BranchSummary, LaunchBranches
 from quorum.services.deletion import RunDeletion, delete_runs
 from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import DiffRequest, InspectionRequest, InspectionService
@@ -70,7 +73,14 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
                max_request_bytes: int = 65536, allowed_hosts: list[str] | None = None) -> FastAPI:
     if len(token) < 32:
         raise ValueError("Configure a random explorer token of at least 32 characters")
-    app = FastAPI(title="Quorum Explorer", version="1", docs_url=None, redoc_url=None)
+    branch_jobs = BranchJobs(service.storage)
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            branch_jobs.close()
+    app = FastAPI(title="Quorum Explorer", version="1", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts if allowed_hosts is not None
                        else ["localhost", "127.0.0.1", "[::1]"])
     app.add_middleware(BodyLimit, limit=max_request_bytes)
@@ -152,6 +162,26 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         response.delete_cookie("quorum_session", path="/api/v1")
         return response
     inspector = InspectionService(service)
+
+    @api.get("/runs/{run_id}/branch-options")
+    def branch_options(run_id: str) -> Response:
+        return respond({"data": branch_jobs.options(run_id), "meta": service.metadata()})
+
+    @api.post("/branches")
+    def launch_branches(request: LaunchBranches) -> Response:
+        return respond({"data": branch_jobs.launch(request), "meta": service.metadata()})
+
+    @api.post("/branch-summary")
+    def branch_summary(request: BranchSummary) -> Response:
+        return respond({"data": branch_jobs.summary(request), "meta": service.metadata()})
+
+    @api.get("/branches/{key}")
+    def branch_status(key: str) -> Response:
+        return respond({"data": branch_jobs.status(key), "meta": service.metadata()})
+
+    @api.post("/branches/{key}/cancel/{run_id}")
+    def cancel_branch(key: str, run_id: str) -> Response:
+        return respond({"data": branch_jobs.cancel(key, run_id), "meta": service.metadata()})
 
     @api.post("/run-activity", response_model=Envelope)
     def run_activity(request: OverviewRequest) -> Response:
@@ -288,7 +318,7 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return FileResponse(assets / "index.html", media_type="text/html")
 
     @app.get("/assets/{name}", include_in_schema=False)
-    def asset(name: Literal["app.js", "navigation.js", "inspection.js", "activity.js", "overview.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
+    def asset(name: Literal["app.js", "navigation.js", "inspection.js", "activity.js", "overview.js", "story.js", "story-timeline.js", "run-detail.js", "branching.js", "app.css"]) -> FileResponse:
         return FileResponse(assets / name, media_type="text/javascript" if name.endswith(".js") else "text/css")
 
     return app

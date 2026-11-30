@@ -128,6 +128,11 @@ class SpaceWrite(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class InjectedInformation(Record):
+    text: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class SourceItem(Record):
     source_id: str
     space_id: str

@@ -30,7 +30,7 @@ Packs are extensible software, not just saved settings. An existing pack can off
 
 **Observations, decisions and outcomes.** What an agent received, what it proposed, and what the environment accepted are distinct records. In a market, submitting an order does not mean a trade occurred. Inspect those steps separately when explaining behavior.
 
-**Recording and replay.** Quorum preserves configuration, events, state and model evidence. Compatible recordings can be replayed using saved model responses, without new provider calls. Exact replay requires matching code and runtime; resuming execution from a checkpoint is a separate capability and is not implemented.
+**Recording, replay and branching.** Quorum preserves configuration, events, state and model evidence. Compatible recordings can be replayed using saved model responses, without new provider calls. Exact replay requires matching code and runtime. [Run branching](docs/run-branching.md) reconstructs decision-boundary checkpoints by verified replay, then executes independent continuations with explicit interventions, matched seeds and multi-run comparisons.
 
 ## How it fits together
 

@@ -168,8 +168,9 @@ inferred. Other scenarios retain generic evidence and timeline views.
 Episode discovery is independent of the run-table filters. The experiment panel
 supports up to 20 selected runs, subject to the read-view ancestor limit; larger
 episodes require individual run inspection. Refresh to acquire a new consistent
-view when records change. This is recorded-history inspection, not a live stream
-or a control for creating/resuming branches.
+view when records change. This is recorded-history inspection, not a live stream.
+Use **Branch this run** on a compatible run for the separate, explicit
+[branch launch workflow](run-branching.md).
 
 Filter runs globally, open one run, or select the baseline first and treatment second and choose **Compare selected**. Swap the baseline explicitly if needed. Full-run metric differences are descriptive; incompatible versions, horizons or provenance suppress numeric differences.
 
@@ -195,7 +196,11 @@ Charts use registered, source-backed series: bound metric-series v1 artifacts an
 
 Refresh after a read-view conflict; the explorer does not combine panels from different store revisions. Large comparisons reject work beyond `storage.query.max_event_range`; inspect a narrower API time range instead of interpreting a partial first-divergence result. Large downloads obey the configured byte budget. File and remote reads prioritize consistency and can take several seconds; no large-store performance claim is made.
 
-Checkpoint metadata and lineage can be inspected. Executable forks/resume, saved statistical analyses and data lifecycle mutations remain deferred. Missing memory, unknown cost and absent recordings are never invented.
+Checkpoint metadata and lineage can be inspected, and compatible recorded runs
+can create independent continuations. Comparisons support multiple run series,
+fork markers and visibility controls. Matched continuation summaries are
+descriptive; saved statistical analyses remain deferred. Missing memory, unknown
+cost and absent recordings are never invented.
 
 The default run list uses pack-defined condition names when available. The planned
 end time is a simulation endpoint, not necessarily elapsed duration. Exact run IDs

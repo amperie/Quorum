@@ -60,7 +60,7 @@ function api(path, options = {}) {
   const shared = !options.signal && (!options.method || options.method === "GET" || ["/read-views", "/experiment-summary", "/inspection", "/comparisons/diff"].includes(path));
   const key = JSON.stringify([path, options.method || "GET", options.body, headers, Boolean(options.binary)]);
   if (shared && inFlight.has(key)) return inFlight.get(key);
-  const pending = request().finally(() => {if (shared) inFlight.delete(key);});
+  const pending = request().finally(() => {if (shared && inFlight.get(key) === pending) inFlight.delete(key);});
   if (shared) inFlight.set(key, pending);
   return pending;
   async function request() {
@@ -73,7 +73,7 @@ function api(path, options = {}) {
 }
 const limit = () => Math.min(100, state.context.limits.max_page_size);
 const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(body)});
-function selection() { $("delete-selected").disabled = !state.selected.size; const all = $("select-all-runs"); all.checked = state.runs.length > 0 && state.selected.size === state.runs.length; all.indeterminate = state.selected.size > 0 && !all.checked; $("selection-count").textContent = state.selected.size; $("compare").disabled = state.selected.size !== 2 || !window.compareRuns; }
+function selection() { $("delete-selected").disabled = !state.selected.size; const all = $("select-all-runs"); all.checked = state.runs.length > 0 && state.selected.size === state.runs.length; all.indeterminate = state.selected.size > 0 && !all.checked; $("selection-count").textContent = state.selected.size; $("compare").disabled = (state.selected.size < 2 || state.selected.size > 20) || !window.compareRuns; }
 async function loadRuns(append = false) {
   const epoch = ++state.listEpoch;
   if (!append) {
@@ -160,7 +160,7 @@ async function connect(signIn=false){
   else await loadRuns();
   savePage(page);
   if(typeof page.run==="string")await openRun(page.run);
-  else if(Array.isArray(page.comparison)&&page.comparison.length===2)await window.compareRuns(page.comparison);
+  else if(Array.isArray(page.comparison)&&page.comparison.length>=2&&page.comparison.length<=20)await window.compareRuns(page.comparison);
 }
 $("login-form").onsubmit = async event => {event.preventDefault(); $("login-error").textContent = ""; state.token = $("token").value; try {await connect(true);} catch(error) {state.token="";if ($("workspace").hidden) $("login-error").textContent = error.message; else failure(error);} };
 $("filters").onsubmit = event => {event.preventDefault(); if (state.experiment && $("filter-arm")) state.arm = $("filter-arm").value.trim(); savePage({arm:state.arm}); loadRuns().catch(failure);};
@@ -175,7 +175,10 @@ $("all-runs").onclick = async () => {
   $("scope-label").textContent = "Browse recorded runs across your experiments. Select a study to explore its results.";
   try {await loadRuns(); $("filters").scrollIntoView({block:"start"});} catch(error) {failure(error);}
 };
-$("refresh").onclick = () => connect().catch(failure);
+$("refresh").onclick = async () => {
+  $("refresh").disabled = true; inFlight.clear();
+  try {await connect();} catch(error) {failure(error);} finally {$("refresh").disabled = false;}
+};
 $("logout").onclick = async () => {try{await api("/session",{method:"DELETE"});state.token="";location.reload();}catch(error){failure(error);}};
 $("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;savePage({run:null,event:null});window.dispatchEvent(new Event("quorum:run-closed"));};
 $("compare").onclick = () => window.compareRuns?.([...state.selected]).catch(failure);

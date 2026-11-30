@@ -35,6 +35,14 @@ class SQLTable(MutableMapping):
         self.deleted.discard(key)
         self.loaded[key] = value
 
+    def prefetch(self, keys):
+        from psycopg import sql
+        missing = [key for key in keys if key not in self.loaded and key not in self.deleted]
+        if missing:
+            for identity, row in self.conn.execute(sql.SQL("SELECT id,data FROM {} WHERE id=ANY(%s::uuid[])").format(self.name), (missing,)):
+                key = str(identity)
+                self.original[key], self.loaded[key] = row, deepcopy(row)
+
     def __delitem__(self, key):
         self[key]
         self.loaded.pop(key, None)

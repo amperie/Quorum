@@ -18,12 +18,14 @@ from .models import (
     digest,
     validate_artifact_bytes,
 )
+from .references import RecordPool
 
 
 def records(stream):
     """Yield verified frames; a torn final line is an explicitly incomplete tail."""
     previous = None
     sealed = False
+    pool = RecordPool()
     for line in stream:
         if sealed:
             raise IntegrityError("Data follows raw recording seal")
@@ -37,8 +39,16 @@ def records(stream):
             if body["previous"] != previous or digest(body) != frame["hash"]:
                 raise IntegrityError("Raw recording checksum or chain mismatch")
             previous = frame["hash"]
-            sealed = body["record"].get("type") == "seal"
-            yield body["record"]
+            record = body["record"]
+            if record.get("format") == "quorum.record-frame.v1":
+                if set(record) != {"format", "records", "value"}:
+                    raise IntegrityError("Invalid reference frame")
+                pool.add(record["records"])
+                record = pool.decode(record["value"])
+            if not isinstance(record, dict):
+                raise IntegrityError("Invalid logical raw record")
+            sealed = record.get("type") == "seal"
+            yield record
         except (ValueError, KeyError, TypeError) as exc:
             raise IntegrityError("Malformed raw recording") from exc
 
@@ -56,6 +66,7 @@ class RawRunWriter:
         self.artifact_names, self.call_keys = set(), set()
         self.event_ids = set()
         self.event_order = (0, 0)
+        self.pool = RecordPool()
         if run["status"] != "queued" or run["last_commit_seq"]:
             raise Conflict("Raw recording requires an empty queued run")
         self._append({"type": "header", "format": 1, "run": run})
@@ -63,8 +74,11 @@ class RawRunWriter:
     def _append(self, record):
         if self.failed or self.stream.closed:
             raise Unavailable("Raw writer is closed or failed")
-        body = {"previous": self.previous, "record": record}
+        value = self.pool.encode(record)
+        body = {"previous": self.previous, "record": {"format": "quorum.record-frame.v1",
+                "records": self.pool.added, "value": value}}
         encoded = canonical(body)
+        self.pool.added.clear()
         checksum = sha256(encoded).hexdigest()
         content = b'{"body":' + encoded + b',"hash":"' + checksum.encode("ascii") + b'"}\n'
         try:

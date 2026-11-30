@@ -37,6 +37,11 @@ class ScenarioPlugin(ABC):
     """Required construction contract with explicit unsupported optional capabilities."""
 
     _entry_point: dict[str, Any] | None = None
+    replay_checkpoints = False
+
+    def branch_namespace(self, engine: Engine, namespace: str) -> None:
+        """Opt-in packs must rebind any policy-owned run identity after prefix replay."""
+        raise ValueError("Scenario does not support branching")
 
     @abstractmethod
     def validate(self, config: RunConfig) -> object:

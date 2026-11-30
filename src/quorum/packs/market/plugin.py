@@ -190,6 +190,14 @@ def sensitivity_config(config: RunConfig, output: Path, run_config: RunExecutor)
 
 
 class MarketPlugin(ScenarioPlugin):
+    replay_checkpoints = True
+
+    def branch_namespace(self, engine: Engine, namespace: str) -> None:
+        from quorum.packs.market.agents import MarketPolicy
+        for binding in engine.actors:
+            if isinstance(binding.policy, MarketPolicy):
+                binding.policy.run_id = namespace
+
     def state_facts(self, snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
         from quorum.packs.market.presentation import state_facts
         return state_facts(snapshot, config)

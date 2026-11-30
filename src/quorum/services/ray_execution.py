@@ -10,6 +10,7 @@ from time import monotonic
 from quorum.core.config import RunConfig
 from quorum.core.recording import code_fingerprint, environment_metadata
 from quorum.services.engine_runs import scientific_config
+from quorum.services.progress import log
 from quorum.services.run_worker import run_worker
 from quorum.storage.bundle import read_bundle
 
@@ -75,6 +76,7 @@ def execute_jobs(storage, jobs, execution):
                     ref = remote.remote(jobs[index], fingerprint, environment, execution.max_result_bytes)
                     pending[ref] = (index, monotonic())
                 except Exception as exc:
+                    log.exception("Ray submission failed for run %s", jobs[index]["run_id"])
                     yield index, None, type(exc).__name__
             if not pending:
                 continue
@@ -85,6 +87,7 @@ def execute_jobs(storage, jobs, execution):
                     result, content = ray.get(ref)
                     result = ingest_result(storage, jobs[index], result, content, execution.max_result_bytes)
                 except Exception as exc:
+                    log.exception("Ray execution or ingestion failed for job %s", index)
                     yield index, None, type(exc).__name__
                 else:
                     yield index, result, None
