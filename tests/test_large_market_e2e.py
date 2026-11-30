@@ -75,7 +75,7 @@ def check_browser(explorer, run_id):
             page.goto(f"http://127.0.0.1:{port}")
             page.get_by_label("Explorer access token").fill(token)
             page.get_by_role("button", name="Connect to workspace").click()
-            page.get_by_role("button", name="market-scale-10x100", exact=True).click()
+            page.locator('#runs button[data-run-name="market-scale-10x100"]').click()
             expect(page.get_by_role("heading", name="Explore this run")).to_be_visible(timeout=60000)
             expect(page.locator(".overview-bins button")).to_have_count(40, timeout=60000)
             page.get_by_role("button", name="Details for trader_1", exact=True).click()

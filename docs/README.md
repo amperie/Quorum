@@ -2,7 +2,7 @@
 
 Storage: [design](storage-design.md), [raw recording and deferred ingestion](raw-recording.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
 
-UI: [current usage](ui-usage.md), [pack presentation contract](scenario-presentation.md), [design iterations and latest validation](ui-design-review.md), and [target design specification](ui.md). Outcome cards and summaries are pack-owned; generic inspection, charts and comparisons are read-only. Saved statistical analyses and executable forks remain deferred. The design API catalog includes proposals, not only implemented routes.
+UI: [current usage](ui-usage.md), [run branching](run-branching.md), [pack presentation contract](scenario-presentation.md), [design iterations and latest validation](ui-design-review.md), and [target design specification](ui.md). Outcome cards and summaries are pack-owned; inspection and comparisons read recorded evidence, while explicit branch launches create independent continuations. The design API catalog includes proposals, not only implemented routes.
 
 ## Current status
 

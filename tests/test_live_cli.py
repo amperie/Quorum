@@ -30,6 +30,10 @@ def test_live_command_loads_env_and_runs_full_study_with_deployment(tmp_path, mo
     # A bad fallback makes selecting config.yaml observable.
     (tmp_path / "config.yaml").write_text("invalid: [")
     (tmp_path / ".env").write_text("AWS_PROFILE=server-profile\nOPENROUTER_API_KEY='literal${SECRET}'\n")
+    # Register undo even when these keys were originally absent: dotenv writes
+    # directly to the environment rather than through monkeypatch.
+    monkeypatch.setenv("AWS_PROFILE", "")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
     monkeypatch.delenv("AWS_PROFILE", raising=False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.chdir(tmp_path)

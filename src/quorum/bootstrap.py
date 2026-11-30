@@ -31,6 +31,7 @@ def core_registry() -> Registry:
     registry.event("core.decided", agents.DecisionBatch)
     registry.event("core.round_metrics", metrics.RoundMetrics)
     registry.event("core.agent_issue", agents.AgentIssue)
+    registry.event("core.decision_override", agents.DecisionOverride)
     registry.event("core.publish", delivery.DeliveryEnvelope)
     registry.event("core.delivered", delivery.DeliveryOutcome)
     registry.event("core.delivery_skipped", delivery.DeliveryOutcome)

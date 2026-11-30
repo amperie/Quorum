@@ -1,6 +1,6 @@
 """Market pack adapter; execution remains owned by the generic engine."""
 from dataclasses import fields, replace
-from typing import cast
+from typing import Any, cast
 
 from quorum.core.contracts import (
     AgentView,
@@ -88,7 +88,7 @@ def setup(config: MarketConfig, interval_us: int, actor_ids: tuple[str, ...] = (
             private_sources=tuple(sorted(config.information_space_feeds.private_sources.items())))
     if config.private_values:
         setup_type = types.CyclePrivateValueSetup if config.trading_cycle_us else types.PrivateValueSetup
-        cycle = {"trading_cycle_us": config.trading_cycle_us} if config.trading_cycle_us else {}
+        cycle: dict[str, Any] = {"trading_cycle_us": config.trading_cycle_us} if config.trading_cycle_us else {}
         return setup_type(**cycle, **{f.name: getattr(base, f.name) for f in fields(base)},
             private_values=tuple(types.PrivateValueSchedule(account_id=v.account_id, symbol=v.symbol,
                 side=v.side, values_minor=tuple(v.values_minor)) for v in config.private_values))

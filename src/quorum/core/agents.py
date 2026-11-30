@@ -89,6 +89,13 @@ class AgentIssue(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class DecisionOverride(Record):
+    actor_id: str
+    decision_index: int
+    proposals: tuple[Proposal, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
 class DecisionBatch(Record):
     views: tuple[AgentView, ...]
     actor_order: tuple[str, ...]
@@ -99,7 +106,7 @@ class DecisionBatch(Record):
 def decide_all(bindings: tuple[ActorBinding, ...], views: tuple[AgentView, ...],
                config: EngineConfig, registry: Registry, context: TurnContext,
                models: ModelGateway | None = None, episode_id: str = "episode",
-               run_id: str = "run") -> DecisionBatch:
+               run_id: str = "run", overrides: dict[str, tuple[Proposal, ...]] | None = None) -> DecisionBatch:
     by_id = {binding.actor_id: binding for binding in bindings}
     if (len(by_id) != len(bindings) or len(views) != len(bindings)
             or {v.actor_id for v in views} != set(by_id)):
@@ -111,6 +118,8 @@ def decide_all(bindings: tuple[ActorBinding, ...], views: tuple[AgentView, ...],
         raise ValueError("view timestamp mismatch")
     view_map = {view.actor_id: view for view in views}
     def decide(actor_id: str, client: ModelClient | None) -> list[Proposal]:
+        if overrides and actor_id in overrides:
+            return list(overrides[actor_id])
         actor_context = ActorContext(
             time_us=context.time_us, decision_index=context.decision_index,
             rng=stream(config.seed, episode_id, "policy", actor_id, context.decision_index),
@@ -124,7 +133,9 @@ def decide_all(bindings: tuple[ActorBinding, ...], views: tuple[AgentView, ...],
         from quorum.core.agent_concurrency import run_policies
         parallel = dict(zip(order, run_policies([partial(decide, actor) for actor in order], models), strict=True))
     requests = []
-    events = []
+    events = [DomainEvent(kind="core.decision_override", payload=DecisionOverride(
+        actor_id=actor_id, decision_index=context.decision_index, proposals=proposals))
+        for actor_id, proposals in (overrides or {}).items()]
     for actor_id in order:
         binding = by_id[actor_id]
         def issue(reason: str, index: int | None = None) -> None:

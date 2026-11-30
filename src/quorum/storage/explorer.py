@@ -200,7 +200,10 @@ class ExplorerReads:
                     item = {k: v for k, v in item.items() if k not in {"blob_id", "sha256"}}
                 rows.append(item)
             rows.sort(key=lambda r: (r.get("sim_time_us", 0), r.get("phase", 0), r.get("seq", r.get("decision_index", 0)), r["id"]), reverse=query.descending)
-            return self._read_page(state, query, rows)
+            page = self._read_page(state, query, rows)
+            from .references import unpack_rows
+            page.items = unpack_rows(state, TABLE.get(query.kind, query.kind), page.items)
+            return page
 
     def query_lineage(self, query):
         self._researcher()

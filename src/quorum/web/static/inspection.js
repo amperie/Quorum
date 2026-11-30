@@ -1,5 +1,6 @@
 "use strict";
 (() => {
+  const runColors = new Map();
   const {state, $, node, api, post, query, failure, limit, timeValue, timeMicros, formatTimeNumber, timeText} = window.quorum;
   window.quorum.eventLabels = {"core.publish":"Information published", "core.delivered":"Information delivered", "core.delivery_skipped":"Delivery skipped", "core.decided":"Agent decision", "core.held":"Hold outcome", "core.observed":"Observer decision"};
   // Never stringify a whole snapshot: render only an opened collection's current page.
@@ -82,6 +83,11 @@
     chartInfo.classList.add("metric-explanation");
     const chartFrom=input("Chart from · seconds","0"),chartThrough=input("Chart through · seconds",timeValue(horizon));
     const seriesSelect = select("Chart series", [["", "Choose a recorded series"]]);
+    const hiddenRuns = new Set(), legend = node("div", undefined, "activity-controls");
+    const colors = runs.map(run=>{if(!runColors.has(run.id)){const i=runColors.size;runColors.set(run.id,i===0?"#254edb":i===1?"#b85b21":`hsl(${(i*137.5)%360} 65% 38%)`);}return runColors.get(run.id);});
+    runs.forEach((run,index)=>{const toggle=node("input");toggle.type="checkbox";toggle.checked=true;
+      toggle.onchange=()=>{if(toggle.checked)hiddenRuns.delete(run.id);else hiddenRuns.add(run.id);draw().catch(failure);};
+      const item=label(`${index+1}. ${run.name || run.id}`,toggle);item.style.color=colors[index];legend.append(item);});
     const showCharts = button("Show recorded charts", async () => {
       showCharts.disabled = true;
       try {await loadSeries(); if (current()) showCharts.hidden = true;}
@@ -92,6 +98,7 @@
     chartRange.append(label("Chart from · seconds",chartFrom),label("Chart through · seconds",chartThrough),button("Apply chart range",()=>draw()));
     chartRange.hidden=Boolean(onChartTime);
     chartBox.append(node("h3", onChartTime?"Run charts":"Recorded series"), showCharts, seriesSelect, chartRange, chartInfo, chart);
+    if(runs.length>1)chartBox.insertBefore(legend,chart);
     if(fixedSeries){
       chartBox.querySelector("h3").textContent=fixedSeries[1];
       const option=node("option",fixedSeries[1]);option.value=fixedSeries[0];seriesSelect.append(option);seriesSelect.value=fixedSeries[0];
@@ -124,6 +131,7 @@
           const result = await api(`/runs/${run.id}/timeline?${query({view, filters: chosen, limit: Math.min(50,limit()), cursor: append ? cursor : null})}`);
           if (!current() || generation !== timelineEpoch) return;
           events.replaceChildren();
+          const inherited=node("details"),inheritedList=node("div");inherited.append(node("summary","Shared history before the fork"),inheritedList);
           cursor = result.page.next_cursor;
           first.disabled = !append;
           const hidden = result.data.filter(e => e.presentation?.routine && !routine.checked && !type.value).length;
@@ -139,8 +147,10 @@
               eventDetail.replaceChildren(eventSummary(selected.data, horizon));
               await inspect(true);
             });
-            b.dataset.time = event.sim_time_us; b.dataset.phase = event.phase; b.dataset.commit = event.commit_seq; b.dataset.source = event.source_run_id; events.append(b);
+            b.dataset.time = event.sim_time_us; b.dataset.phase = event.phase; b.dataset.commit = event.commit_seq; b.dataset.source = event.source_run_id;
+            (event.inherited?inheritedList:events).append(b);
           }
+          if(inheritedList.children.length)events.prepend(inherited);
           if (!events.children.length) events.append(node("p", hidden ? "Only routine events on this page. Show them or continue to the next page." : cursor ? "No events in this inherited segment; continue to the next segment." : "No matching recorded events.", "muted"));
           more.hidden = !cursor;
         } finally { if (generation === timelineEpoch) more.disabled = false; }
@@ -160,7 +170,7 @@
           checkpointCursor = response.page.next_cursor; checkpointMore.hidden = !checkpointCursor;
         } finally {checkpointMore.disabled = false;}
       }
-      const checkpointBox = node("details"); checkpointBox.append(node("summary", "Recorded checkpoints"), checkpoints, checkpointMore, node("p", "Checkpoint restoration is not implemented.", "muted"));
+      const checkpointBox = node("details"); checkpointBox.append(node("summary", "Recorded checkpoints"), checkpoints, checkpointMore, node("p", "Supported runs can create continuations from the Branch this run controls.", "muted"));
       let checkpointsLoaded = false;
       checkpointBox.ontoggle = () => {if (checkpointBox.open && !checkpointsLoaded) {checkpointsLoaded = true; loadCheckpoints().catch(error => {checkpointsLoaded = false; failure(error);});}};
       status.textContent = "Select an event or choose Inspect time to load recorded state and model calls.";
@@ -221,6 +231,7 @@
       if(end<start)throw new Error("Chart end time must follow start time.");
       const key = seriesSelect.value, results = await Promise.all(runs.map(r => api(`/runs/${r.id}/metric-series?${query({view, metric_key: key,start_us:String(start),end_us:String(end), points: Math.min(500, state.context.limits.max_points)})}`)));
       if (!current() || generation !== chartEpoch) return;
+      results.forEach((r,i)=>{if(hiddenRuns.has(runs[i].id))r.data={...r.data,availability:"hidden",points:[]};});
       for (const {data} of results) {
         const divisor = data.definition?.display_divisor || 1;
         if (data.definition) data.definition = {...data.definition, units: data.definition.display_units || data.definition.units};
@@ -229,7 +240,7 @@
       }
       const available = results.map(r => r.data).filter(r => r.availability === "available" && r.points.length);
       if (!available.length) {chartInfo.textContent = results.some(r => r.data.availability === "available") ? "No recorded points in this time range. Expand the chart range to see other activity." : "Recorded series unavailable."; return;}
-      if (available.some(r => r.definition.units !== available[0].definition.units || r.definition.version !== available[0].definition.version || r.definition.description !== available[0].definition.description || r.definition.code_hash !== available[0].definition.code_hash)) {chartInfo.textContent = "Series definitions are incompatible; overlay unavailable."; return;}
+      if (available.some(r => r.definition.participant !== available[0].definition.participant || r.definition.units !== available[0].definition.units || r.definition.version !== available[0].definition.version || r.definition.description !== available[0].definition.description || r.definition.code_hash !== available[0].definition.code_hash)) {chartInfo.textContent = "Series definitions are incompatible; overlay unavailable."; return;}
       const all = available.flatMap(r => r.points), minT = all.reduce((n, p) => BigInt(p.time_us) < n ? BigInt(p.time_us) : n, BigInt(all[0].time_us)), maxT = all.reduce((n, p) => BigInt(p.time_us) > n ? BigInt(p.time_us) : n, minT);
       const ys = all.flatMap(p => [p.value,p.expected_low,p.expected_high].filter(v=>v!=null).map(Number));
       const minY = ys.length?Math.min(...ys):0, maxY = ys.length?Math.max(...ys):1, rangeT = maxT - minT || 1n;
@@ -248,7 +259,7 @@
       axisText(formatTime(minT),90,244);axisText(formatTime(maxT),770,244,"end");
       const tooltip=window.quorum.chartTooltip(chart);
       results.forEach((response, index) => {
-        const result = response.data, color = index ? "#b85b21" : "#254edb";
+        const result = response.data, color = colors[index];
         if (result.availability !== "available") return;
         const value=v=>v==null?"Missing measurement":`${result.definition.units==="seconds"?formatTimeNumber(v):Number(v).toLocaleString("en-US",{maximumFractionDigits:2})} ${result.definition.units}`;
         const pointInfo=p=>[
@@ -298,9 +309,15 @@
           dot.onclick = () => pick().catch(failure); dot.onkeydown = event => {if (["Enter", " "].includes(event.key)) {event.preventDefault(); pick().catch(failure);}}; svg.append(dot);
         }
       });
+      for(const fork of new Set(runs.map(r=>r.fork_time_us).filter(v=>v!=null))){
+        if(BigInt(fork)<minT||BigInt(fork)>maxT)continue;
+        const mark=document.createElementNS(svg.namespaceURI,"line"),position=x({time_us:fork});
+        for(const [key,value] of Object.entries({x1:position,x2:position,y1:25,y2:215,stroke:"#526174","stroke-dasharray":"5 4"}))mark.setAttribute(key,value);
+        mark.setAttribute("aria-label","Fork point");svg.append(mark);axisText("Fork",position+4,27);
+      }
       const plot=node("div",undefined,"chart-plot");plot.tabIndex=0;plot.setAttribute("aria-label","Recorded chart; scroll horizontally on narrow screens");plot.append(svg);
       const rangeValue=value=>available[0].definition.units==="seconds"?formatTimeNumber(value):String(value);
-      chart.append(plot, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${rangeValue(minY)}–${rangeValue(maxY)} ${available[0].definition.units} · ${runs.length > 1 ? "Blue: baseline; orange: treatment." : "Recorded series."} Select a point for its recorded value and explanation. Displayed times are rounded; stored timestamps retain full precision. Shading: pack-defined expected range. Red: outside range. Gray markers below the plot: missing measurements, not zero.`, "muted"));
+      chart.append(plot, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${rangeValue(minY)}–${rangeValue(maxY)} ${available[0].definition.units} · ${runs.length > 1 ? "Colors follow the run legend." : "Recorded series."} Select a point for its recorded value and explanation. Displayed times are rounded; stored timestamps retain full precision. Shading: pack-defined expected range. Red: outside range. Gray markers below the plot: missing measurements, not zero.`, "muted"));
       markChart();
       if(!keepExplanation)chartInfo.textContent = (fixedSeries ? available[0].definition.description + " " : "") + available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");
     }
@@ -337,9 +354,11 @@
   }
   window.mountInspection = (run, view, epoch, initialInspect = true, eventLabels = {}, target = $("inspection-mount")) => mount(target, [run], view, epoch, initialInspect, eventLabels);
   window.mountRunCharts = (root,run,view,epoch,onTime) => mount(root,[run],view,epoch,false,{},onTime);
+  window.mountComparisonInspection = (root,runs,view,epoch) => mount(root,runs,view,epoch,false);
   const mountFeaturedChart = (root,runs,view,epoch,onTime,series) => mount(root,runs,view,epoch,false,{},onTime,series);
   window.quorum.evidenceDetails = details;
   window.compareRuns = async ids => {
+    if(ids.length>2 && window.compareBranchRuns)return window.compareBranchRuns(ids);
     window.dispatchEvent(new Event("quorum:comparing"));
     window.quorum.savePage({run:null,event:null,comparison:ids});
     const epoch = ++state.detailEpoch; state.view = null; $("detail").hidden = true; $("comparison").hidden = true;
@@ -347,6 +366,7 @@
     const captured = await post("/read-views", {run_ids: ids}); if (epoch !== state.detailEpoch) return;
     const view = captured.data;
     const result = await post("/comparisons/diff", {baseline_id: ids[0], treatment_id: ids[1], view}); if (epoch !== state.detailEpoch) return;
+    if(result.data.interventions?.some(Boolean)&&window.compareBranchRuns)return window.compareBranchRuns(ids);
     state.view = view;
     const data = result.data, box = $("comparison"), content = node("div"), table = node("table"), body = node("tbody");
     box.replaceChildren(node("h2", "Compare recorded runs"), node("p", `Baseline: ${data.baseline.name} → Treatment: ${data.treatment.name}`), button("Swap baseline", () => window.compareRuns([...ids].reverse())), button("Close comparison", () => {++state.detailEpoch; state.view = null; box.hidden = true;window.quorum.savePage({comparison:null});}));

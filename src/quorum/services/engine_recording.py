@@ -20,10 +20,10 @@ from quorum.storage.models import (
 
 
 class BackendRecorder:
-    def __init__(self, storage: StorageBackend, run_id: str, engine: Engine):
-        if engine.commits or engine.sink is not None or engine._result is not None:
+    def __init__(self, storage: StorageBackend, run_id: str, engine: Engine, *, continuation=False):
+        if (engine.commits and not continuation) or engine.sink is not None or engine._result is not None:
             raise ValueError("Recording requires a fresh engine")
-        if engine.models is not None and (engine.models.records or engine.models.record_sink is not None):
+        if engine.models is not None and ((engine.models.records and not continuation) or engine.models.record_sink is not None):
             raise ValueError("Recording requires a fresh gateway")
         self.storage, self.run_id, self.engine = storage, run_id, engine
         self.codec = engine.registry.codec
@@ -35,9 +35,10 @@ class BackendRecorder:
         self.failed = False
         self.pending_calls: list[str] = []
         self.model_records: dict[str, object] = {}
+        self.commit_offset = len(engine.commits)
         self.initial_hash = self.codec.digest(engine.snapshot())
         self._commit({"engine_schema": 1, "engine_initial": self.codec.encode(engine.snapshot())},
-                     self.initial_hash, engine.config.start_time_us, 0, [])
+                     self.initial_hash, engine.scheduler.time_us, int(engine.scheduler.phase), [])
         engine.sink = self
         if engine.models is not None:
             engine.models.record_sink = self.record_model
@@ -86,7 +87,7 @@ class BackendRecorder:
     def append(self, commit: Commit) -> None:
         if self.failed:
             raise Unavailable("Recorder stopped after a recording failure")
-        if commit.sequence != self.sequence - 1:
+        if commit.sequence != self.commit_offset + self.sequence - 1:
             raise ValueError("Engine commit is not the next boundary")
         encoded = self.codec.encode(commit)
         assert isinstance(encoded, dict)

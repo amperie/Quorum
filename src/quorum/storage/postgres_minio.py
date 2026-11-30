@@ -8,11 +8,13 @@ from pathlib import Path
 
 from quorum.services.logging import timed_operation
 
+from .blob_codec import decode as decode_blob
 from .common import TABLES, TransactionalBackend, empty_state, require
 from .errors import Conflict, IntegrityError, InvalidQuery, NotFound, Unavailable
 from .models import EventQuery, Page, RunQuery, canonical, digest
 from .postgres_explorer import PostgresExplorerReads
 from .raw_store import RawRecordingStore
+from .references import unpack_rows
 from .sql_table import SQLTable
 
 
@@ -183,7 +185,8 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
                     raise
             with timed_operation("MinIO put_object"):
                 result = self._client.put_object(Bucket=config.bucket, Key=self._key(blob), Body=content,
-                Metadata={"sha256": blob["sha256"]}, IfNoneMatch="*")
+                    Metadata={"sha256": blob["sha256"], "quorum-encoding": blob.get("encoding", "identity"),
+                              "logical-size": str(blob["size_bytes"])}, IfNoneMatch="*")
             return result.get("VersionId")
         except (BotoCoreError, ClientError) as exc:
             raise Unavailable("Object publication unavailable; raw evidence retained") from exc
@@ -198,7 +201,10 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             with timed_operation("MinIO get_object"):
                 result = self._client.get_object(**args)
             try:
-                return result["Body"].read()
+                expected = blob.get("stored_size_bytes", blob["size_bytes"])
+                if result.get("ContentLength", expected) != expected:
+                    raise IntegrityError("Stored artifact size differs")
+                return decode_blob(blob, result["Body"].read(expected + 1))
             finally:
                 result["Body"].close()
         except (BotoCoreError, ClientError) as exc:
@@ -271,8 +277,8 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
                     offset = cursor[3]
                     if type(offset) is not int or offset < 0:
                         raise ValueError()
-                except (ValueError, TypeError, IndexError):
-                    raise InvalidQuery("Invalid cursor") from None
+                except (ValueError, TypeError, IndexError) as exc:
+                    raise InvalidQuery("Invalid cursor") from exc
             conditions, values = [sql.SQL("r.status <> 'deleting'")], []
             for name, value in query.filters.items():
                 conditions.append(sql.SQL("{} = %s").format(sql.Identifier(*columns[name])))
@@ -316,4 +322,5 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
                 conditions.append(sql.SQL("({})").format(sql.SQL(" OR ").join(acl)))
             rows = conn.execute(sql.SQL("SELECT data FROM events WHERE {} ORDER BY seq LIMIT %s").format(
                 sql.SQL(" AND ").join(conditions)), (*values, query.limit))
-            return Page(items=[r[0] for r in rows], high_water=high)
+            state = {"record_payloads": SQLTable(conn, "record_payloads")}
+            return Page(items=unpack_rows(state, "events", [r[0] for r in rows]), high_water=high)

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import portalocker
 
+from .blob_codec import decode as decode_blob
 from .common import TABLES, TransactionalBackend, empty_state, require
 from .errors import Conflict, IntegrityError, NotFound, Unavailable
 from .models import canonical, uid
@@ -188,6 +189,7 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
                     raise IntegrityError("Snapshot checksum mismatch")
                 self._snapshot, self._snapshot_bytes = envelope["body"], raw_snapshot
             state = {k: v.copy() for k, v in self._snapshot["state"].items()}
+            state.setdefault("record_payloads", {})
             previous = self._snapshot["last_hash"]
             self._journal_count = 0
             self._journal_bytes = 0
@@ -283,7 +285,10 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
 
     def _read_blob(self, blob):
         try:
-            return self._blob_path(blob).read_bytes()
+            path = self._blob_path(blob)
+            if path.stat().st_size != blob.get("stored_size_bytes", blob["size_bytes"]):
+                raise IntegrityError("Stored artifact size differs")
+            return decode_blob(blob, path.read_bytes())
         except FileNotFoundError:
             raise IntegrityError("Artifact bytes are missing") from None
 

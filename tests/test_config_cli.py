@@ -111,6 +111,51 @@ def test_q_has_no_domain_imports_and_study_hook_is_optional():
     assert "run_study" not in ScenarioPlugin.__abstractmethods__
 
 
+def test_q_reports_selected_postgres_backend_and_chained_failure(configured, monkeypatch, capsys):
+    from quorum.storage.errors import Unavailable
+
+    deployed = configured / "data/deployment.yaml"
+    deployed.parent.mkdir()
+    settings = yaml.safe_load((configured / "config.yaml").read_text())
+    settings["storage"]["backend"] = "postgres_minio"
+    deployed.write_text(yaml.safe_dump(settings))
+
+    def fail(config):
+        assert config.backend == "postgres_minio"
+        try:
+            raise RuntimeError("database statement timed out")
+        except RuntimeError as exc:
+            raise Unavailable("PostgreSQL transaction failed") from exc
+
+    monkeypatch.setattr(config_cli, "create_backend", fail)
+    assert config_cli.main(["profiles/toy.yaml"]) == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert "backend=postgres_minio" in output.err
+    assert str(deployed) in output.err
+    assert "Traceback (most recent call last)" in output.err
+    assert "RuntimeError: database statement timed out" in output.err
+    assert "Unavailable: PostgreSQL transaction failed" in output.err
+
+
+def test_q_logs_individual_run_failure(configured, monkeypatch, capsys):
+    from quorum.storage.errors import Unavailable
+
+    path = configured / "profiles/experiment.yaml"
+    path.write_text("workflow: experiment\nbase_config: toy.yaml\nseeds: [42]\n")
+
+    def fail(*args, **kwargs):
+        raise Unavailable("Object publication unavailable")
+
+    monkeypatch.setattr(config_cli.EngineRuns, "execute", fail)
+    assert config_cli.main([str(path)]) == 1
+    output = capsys.readouterr()
+    assert "seed=42" in output.err
+    assert "Traceback (most recent call last)" in output.err
+    assert "Unavailable: Object publication unavailable" in output.err
+    assert json.loads(output.out)["status"] == "failed"
+
+
 @pytest.mark.parametrize("argv", [[], ["-h"], ["--help"]])
 def test_q_help_without_config_or_storage(monkeypatch, capsys, argv):
     monkeypatch.setattr(config_cli, "create_backend", lambda _: pytest.fail("Help opened storage"))

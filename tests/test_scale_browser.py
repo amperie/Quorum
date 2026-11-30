@@ -32,7 +32,7 @@ def test_overview_zoom_cohort_search_and_time_precision(browser_app):
 def test_experiment_overview_and_mobile_layout(browser_app):
     page, manifest, errors = browser_app
     login(page)
-    page.locator("#experiments button").first.click()
+    page.locator("#runs button[data-experiment-id]").first.click()
     expect(page.get_by_role("heading", name="Across all recorded repetitions")).to_be_visible()
     expect(page.locator("#story")).to_contain_text("2 runs · 1 seeds · 2 arms")
     expect(page.get_by_label("Episode for explanation")).to_be_hidden()

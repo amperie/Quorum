@@ -1,7 +1,9 @@
 """Recorded metric overlays across an experiment; no simulation or aggregation."""
 import json
 import math
+from typing import Any
 
+from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import InspectionService
 from quorum.storage.errors import Conflict, InvalidQuery
 from quorum.storage.models import Owner, digest
@@ -9,10 +11,10 @@ from quorum.storage.queries import DiscoveryQuery, ViewRequest
 
 
 class ExperimentCharts:
-    def __init__(self, explorer):
+    def __init__(self, explorer: ExplorerService) -> None:
         self.explorer, self.store = explorer, explorer.storage
 
-    def read(self, experiment_id, metric_key=None, points=200):
+    def read(self, experiment_id: str, metric_key: str | None = None, points: int = 200) -> dict[str, Any]:
         revision = self.store.get_public_context()["revision"]
         self.store.get_experiment(experiment_id)
         query = DiscoveryQuery(filters={"experiment_id": experiment_id}, limit=100)

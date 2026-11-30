@@ -5,6 +5,7 @@ from .errors import InvalidQuery
 from .explorer import FILTERS, TABLE
 from .models import Page, canonical
 from .queries import EvidenceQuery
+from .references import unpack_rows
 
 
 class PostgresExplorerReads:
@@ -76,4 +77,4 @@ class PostgresExplorerReads:
                     item = {key: value for key, value in item.items() if key not in {"blob_id", "sha256"}}
                 items.append(item)
             cursor = base64.urlsafe_b64encode(canonical([*prefix, offset + query.limit])).decode() if len(rows) > query.limit else None
-            return Page(items=items, next_cursor=cursor)
+            return Page(items=unpack_rows(state, TABLE.get(query.kind, query.kind), items), next_cursor=cursor)

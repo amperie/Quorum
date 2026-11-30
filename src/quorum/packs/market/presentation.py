@@ -183,19 +183,22 @@ def series_points(snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | 
         from quorum.bootstrap import core_registry
         from quorum.packs.market import scenario
         from quorum.packs.market.efficiency import measure
-        from quorum.packs.market.types import CyclePrivateValueSetup
+        from quorum.packs.market.types import CyclePrivateValueSetup, MarketState
 
         registry = core_registry()
         scenario.register(registry)
         state = registry.codec.decode(domain)
-        if not isinstance(state.setup, CyclePrivateValueSetup):
+        if not isinstance(state, MarketState) or not isinstance(state.setup, CyclePrivateValueSetup):
             return None
         start, duration = state.setup.start_time_us, state.setup.trading_cycle_us
         # Snapshots record the last processed timestamp, inclusive, not the run horizon.
         through = snapshot["fields"]["scheduler"]["fields"]["time_us"] + 1
         count = max(0, (through - start + duration - 1) // duration)
         gains = [0] * count
-        for trade in measure(state)["trades"]:
+        measured = measure(state)
+        if measured is None:
+            return None
+        for trade in measured["trades"]:
             index = (trade["time_us"] - start) // duration
             if not 0 <= index < count:
                 raise ValueError("Trade lies outside the recorded cycle horizon")
