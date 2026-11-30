@@ -86,3 +86,24 @@ def test_invalid_range_during_pending_filter_does_not_lock_views(browser_app):
     page.get_by_role("button", name="Details for A", exact=True).click()
     expect(page.get_by_role("dialog")).to_be_visible()
     assert errors == []
+
+
+def test_timeline_details_stay_below_tabs_while_scrolling(browser_app):
+    page, manifest, errors = browser_app
+    login(page)
+    page.set_viewport_size({"width": 1440, "height": 800})
+    page.evaluate("id => window.quorum.openRun(id)", manifest["runs"][0]["run_id"])
+    page.get_by_role("button", name="Timeline & decisions", exact=True).click()
+    page.locator(".run-activity .activity-card > button").first.click()
+    panel = page.locator(".run-activity .activity-panel")
+    expect(panel).to_be_visible()
+    page.evaluate("window.scrollBy(0, 600)")
+    page.wait_for_function("""() => {
+      const panel = document.querySelector('.run-activity .activity-panel').getBoundingClientRect();
+      const tabs = document.querySelector('#run-tabs').getBoundingClientRect();
+      return panel.top >= tabs.bottom && panel.bottom <= innerHeight;
+    }""")
+    assert panel.evaluate("el => getComputedStyle(el).position") == "sticky"
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert panel.evaluate("el => getComputedStyle(el).position") == "static"
+    assert errors == []

@@ -78,8 +78,26 @@ class TimelineService:
         response = self.inspector.envelope(selected, query.view)
         response["page"] = {"next_cursor": base64.urlsafe_b64encode(json.dumps([fingerprint, stop]).encode()).decode() if stop < count else None,
                             "total_matches": count, "total_events": total,
-                            "facets": {key: sorted(values) for key, values in facets.items()}}
+                            "facets": {key: sorted(values) for key, values in facets.items()},
+                            "snapshots": self.snapshots(query.run_id, query.view)}
         return response
+
+    def snapshots(self, run_id: str, view: ReadView) -> list[dict[str, Any]]:
+        """Full-world recording boundaries, including inherited history; no artifact reads."""
+        result = []
+        for source, cutoff in self.inspector.segments(run_id, view):
+            commits = self.store.query_evidence(EvidenceQuery(kind="commits", run_id=source,
+                view=view, through_commit_seq=cutoff, limit=1)).items
+            if commits and "engine_initial" in commits[0]["record_json"]:
+                first = commits[0]
+                result.append({"run_id": source, "commit_seq": first["seq"],
+                    "sim_time_us": first["sim_time_us"], "phase": None, "label": "Initial world snapshot"})
+            for kind in ("engine_snapshot", "json"):
+                for row in self.inspector.rows("state", source, view, through_commit_seq=cutoff, filters={"kind": kind}):
+                    if not row["base_state_id"] and not row["subject_id"]:
+                        result.append({"run_id": source, "commit_seq": row["commit_seq"],
+                            "sim_time_us": row["sim_time_us"], "phase": None, "label": "Recorded world snapshot"})
+        return sorted(result, key=lambda row: row["sim_time_us"])
 
     def interaction(self, run_id: str, event_id: str, view: ReadView) -> dict[str, Any]:
         selected = self.explorer.exact("events", run_id, event_id, view)["data"]

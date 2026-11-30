@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, panels, q, query } from "./runtime";
 import type { PageState, RecordData, Run } from "./types";
 import { listPage } from "./navigation";
+import { formatOutcome } from "./format";
 
 export function RunView({
   run,
@@ -20,6 +21,21 @@ export function RunView({
   const [outcomeLabel, setOutcomeLabel] = useState("Outcomes");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = tabs.current!;
+    const update = () =>
+      element
+        .closest<HTMLElement>(".run-workspace")!
+        .style.setProperty(
+          "--run-tabs-height",
+          `${element.getBoundingClientRect().height}px`,
+        );
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    update();
+    return () => observer.disconnect();
+  }, []);
   const filters = useRef<HTMLDivElement>(null),
     overview = useRef<HTMLDivElement>(null),
     activity = useRef<HTMLDivElement>(null),
@@ -243,14 +259,11 @@ export function RunView({
     };
   }, [tab, retry, run.id, view]);
   const change = (index: number) => {
+    if (q.state.view) q.notice("");
     q.savePage({ tab: index });
     setTab(index);
     if (index === tab) setRetry((n) => n + 1);
   };
-  const format = (value: unknown) =>
-    typeof value === "number"
-      ? value.toLocaleString(undefined, { maximumFractionDigits: 6 })
-      : String(value);
   return (
     <section id="detail" className="detail run-workspace" data-tab={tab}>
       <div className="detail-heading">
@@ -298,6 +311,7 @@ export function RunView({
         ))}
       </div>
       <nav
+        ref={tabs}
         id="run-tabs"
         className="workspace-tabs story-tabs"
         aria-label="Run detail views"
@@ -351,11 +365,7 @@ export function RunView({
             (outcome: RecordData, index: number) => (
               <section className="run-outcome" key={index}>
                 <h3>{outcome.label}</h3>
-                <strong>
-                  {outcome.value == null
-                    ? "Unavailable"
-                    : format(outcome.value) + " " + outcome.units}
-                </strong>
+                <strong>{formatOutcome(outcome, run)}</strong>
                 <p>
                   {outcome.value == null ? outcome.reason : outcome.description}
                 </p>

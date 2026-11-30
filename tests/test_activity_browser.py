@@ -43,7 +43,7 @@ def test_round_metric_chart_shows_bands_and_opens_recorded_explanation(browser_a
     panel = page.locator(".activity-panel")
     expect(panel).to_contain_text("measurements")
     expect(panel).to_contain_text("Before this round's proposed actions execute")
-    expect(panel.get_by_role("button", name="What ai_buyer knew", exact=True)).to_be_visible()
+    expect(panel.get_by_role("button", name="Recorded observations for ai_buyer", exact=True)).to_be_visible()
     assert errors == []
 
 
@@ -77,6 +77,11 @@ def test_vertical_timeline_groups_trade_and_drills_into_model(browser_app, explo
     page.get_by_role("button", name="Timeline & decisions", exact=True).click()
     feed = page.locator(".activity-feed")
     expect(feed).to_be_visible()
+    markers = page.get_by_role("region", name="Recorded world snapshots")
+    expect(markers).to_contain_text("2 recorded world snapshots")
+    expect(markers.get_by_role("button")).to_have_count(2)
+    markers.get_by_role("button").last.click()
+    expect(page.get_by_role("complementary", name="Interaction detail")).to_contain_text("State after the selected committed transition")
     page.locator(".category-bubbles button").filter(has_text="Trade").click()
     trade = feed.get_by_role("button", name="ai_buyer bought 1 ACME", exact=False)
     expect(trade).to_be_visible()
@@ -84,14 +89,19 @@ def test_vertical_timeline_groups_trade_and_drills_into_model(browser_app, explo
     panel = page.get_by_role("complementary", name="Interaction detail")
     expect(panel).to_contain_text("$100.00 USD")
     expect(panel.get_by_text("Action accepted", exact=True)).to_be_visible()
-    panel.get_by_role("button", name="What ai_buyer knew").click()
+    panel.get_by_role("button", name="Recorded observations for ai_buyer").click()
+    panel.get_by_text("Show earlier recorded observations", exact=True).click()
     expect(panel).to_contain_text("best ask $100.00 USD")
     expect(panel.get_by_role("heading", name="Information access", exact=True)).to_be_visible()
     expect(panel.get_by_role("heading", name="Own orders in the recorded account snapshot", exact=True)).to_be_visible()
-    panel.get_by_role("button", name="World at this event", exact=True).click()
+    panel.get_by_role("button", name="Recorded world snapshot", exact=True).click()
+    expect(panel).to_contain_text("Exact state for this event is unavailable")
+    expect(panel.get_by_text("seller · Cash", exact=False)).not_to_be_visible()
+    panel.get_by_text("Show earlier snapshot (not state at this event)", exact=True).click()
     expect(panel).to_contain_text("Researcher-only snapshot recorded at")
     expect(panel).to_contain_text("seller · Cash")
-    panel.get_by_role("button", name="Information spaces at this event", exact=True).click()
+    panel.get_by_role("button", name="Recorded information-space snapshot", exact=True).click()
+    panel.get_by_text("Show earlier snapshot (not state at this event)", exact=True).click()
     expect(panel).to_contain_text("This run has no named information spaces configured")
     panel.get_by_role("button", name="Previous recorded decision").click()
     expect(panel).to_contain_text("Recorded model decisions")
@@ -160,7 +170,7 @@ def test_delivery_explains_content_and_links_recorded_knowledge(browser_app, exp
     expect(panel).to_contain_text("ACME")
     assert panel.locator(".publication-context[open]").count() == 0
     assert panel.locator(".publication-context details[open]").count() == 0
-    panel.get_by_role("button", name="What buyer knew", exact=True).click()
+    panel.get_by_role("button", name="Recorded observations for buyer", exact=True).click()
     expect(panel).to_contain_text("No recorded agent view is available at this boundary")
     expect(panel).not_to_contain_text("No compact observation projection is available for this pack")
     expect(panel.get_by_text("Full recorded agent observations", exact=True)).to_have_count(0)
@@ -189,7 +199,7 @@ def test_receipt_delivery_surfaces_action_without_opening_objects(browser_app, e
     expect(page.locator("#run-overview")).to_be_visible()
     page.get_by_role("button", name="Overview", exact=True).click()
     page.locator(".state-changes > summary").click()
-    expect(page.locator(".state-changes th").last).to_have_text("Last recorded change")
+    expect(page.locator(".state-changes th").last).to_have_text("Change last observed in snapshot")
     assert errors == []
 
 
@@ -213,10 +223,10 @@ def test_failed_range_and_agent_reads_can_retry(browser_app, explorer_store):
     panel = page.locator(".activity-panel")
     page.route("**/inspection", lambda route: route.fulfill(status=500,
         content_type="application/json", body='{"error":{"message":"Temporary failure"}}'))
-    panel.get_by_role("button", name="What buyer knew", exact=True).click()
+    panel.get_by_role("button", name="Recorded observations for buyer", exact=True).click()
     expect(panel).to_contain_text("Could not load agent observations")
     page.unroute("**/inspection")
-    panel.get_by_role("button", name="What buyer knew", exact=True).click()
+    panel.get_by_role("button", name="Recorded observations for buyer", exact=True).click()
     expect(panel).to_contain_text("What buyer observed")
     assert errors == []
 

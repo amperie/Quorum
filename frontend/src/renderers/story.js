@@ -1,4 +1,5 @@
 "use strict";
+import { formatOutcome } from "../format";
 export default function register(q, panels) {
   const {state, $, node, api, post, query, failure, limit} = q;
   let epoch = 0, loadedKey = null, activeExperiment = null;
@@ -103,7 +104,7 @@ export default function register(q, panels) {
       for (const run of runs) {
         const condition = data.presentation?.conditions.find(c => c.key === run.arm);
         const box = card(condition?.label || run.name || "Recorded run", condition?.description || `Recorded status: ${run.status}`);
-        for (const outcome of data.outcomes?.[run.id] || []) box.append(node("p", `${outcome.label}: ${outcome.value === null ? "Unavailable" : number(outcome.value) + " " + outcome.units} · ${outcome.scope}`));
+        for (const outcome of data.outcomes?.[run.id] || []) box.append(node("p", `${outcome.label}: ${formatOutcome(outcome, run)} · ${outcome.scope}`));
         box.append(action("Inspect run", () => q.openRun(run.id, view)));
         results.append(box);
       }

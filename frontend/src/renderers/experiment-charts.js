@@ -3,12 +3,23 @@ export default function register(q, panels) {
   const {node, api, query, state, seconds} = q;
   panels.mountExperimentCharts = async (root, id, current) => {
     root.append(node("h3", "Charts across runs"));
-    const status = node("p", "Loading recorded metrics…"), choice = node("select"), plot = node("div"), legend = node("div", undefined, "activity-controls");
+    root.classList.add("experiment-chart");
+    const status = node("p", "Loading recorded metrics…", "muted"), choice = node("select"), plot = node("div",undefined,"experiment-chart-plot"), legend = node("aside", undefined, "run-legend");
     choice.setAttribute("aria-label", "Experiment metric");
     const label = node("label", "Metric"); label.append(choice);
-    root.append(status, label, legend, plot);
+    const layout=node("div",undefined,"experiment-chart-layout"), toolbar=node("div",undefined,"experiment-chart-toolbar");
+    toolbar.append(label,status);layout.append(plot,legend);root.append(toolbar,layout);
+    const legendTitle=node("strong","Runs"), search=node("input"), list=node("div",undefined,"run-legend-list"), actions=node("div",undefined,"run-legend-actions");
+    search.type="search";search.placeholder="Find a run…";search.setAttribute("aria-label","Find chart runs");
+    const checks=new Map(),colors=new Map();
+    legend.setAttribute("aria-label","Chart run visibility");legend.append(legendTitle,search,actions,list);
     let generation = 0, data = null;
     const hidden = new Set();
+    for(const [title,show] of [["Show all",true],["Hide all",false]]){
+      const action=node("button",title);action.type="button";action.onclick=()=>{if(!data)return;data.series.forEach(s=>show?hidden.delete(s.run_id):hidden.add(s.run_id));draw();};actions.append(action);
+    }
+    const filter=()=>{const term=search.value.trim().toLowerCase();for(const item of list.children)item.hidden=!item.dataset.search.includes(term);};
+    search.oninput=filter;
     const catalog = (await api(`/experiments/${id}/charts`)).data;
     if (!current()) return;
     if (catalog.execution?.status === "failed") {
@@ -22,30 +33,40 @@ export default function register(q, panels) {
     choice.disabled = !catalog.metrics.length;
     async function load() {
       const request = ++generation;
-      status.textContent = "Loading metric across all runs…"; plot.replaceChildren(); legend.replaceChildren();
+      status.textContent = "Loading metric across all runs…"; plot.replaceChildren(); list.replaceChildren();checks.clear();
       try {
         const response = await api(`/experiments/${id}/charts?${query({metric_key: choice.value, points: Math.min(200, state.context.limits.max_points)})}`);
         if (!current() || request !== generation) return;
-        data = response.data; hidden.clear();
-        data.series.forEach((s, i) => {
-          const check = node("input"); check.type = "checkbox"; check.checked = true;
-          const item = node("label", `${s.name} · seed ${s.seed} · ${s.arm} · ${s.run_id.slice(0,8)} · ${s.status}`);
-          item.style.color = `hsl(${i * 137.508 % 360} 65% 36%)`; item.prepend(check); legend.append(item);
+        data = response.data;
+        data.series.forEach(s => {
+          if(!colors.has(s.run_id))colors.set(s.run_id,`hsl(${colors.size * 137.508 % 360} 65% 36%)`);
+          const identity=`${s.name} · seed ${s.seed} · ${s.arm} · ${s.run_id} · ${s.status}`;
+          const check = node("input"); check.type = "checkbox";check.setAttribute("aria-label",`Show ${identity}`);checks.set(s.run_id,check);
+          const item = node("label"), swatch=node("span",undefined,"run-swatch"),text=node("span",s.name);
+          swatch.style.background=colors.get(s.run_id);swatch.setAttribute("aria-hidden","true");
+          item.title=identity;item.dataset.search=identity.toLowerCase();
+          if(s.status!=="completed")text.append(node("small",s.status));
+          item.append(check,swatch,text);list.append(item);
           check.onchange = () => {check.checked ? hidden.delete(s.run_id) : hidden.add(s.run_id); draw();};
         });
+        filter();
         draw();
       } catch (error) {if (current() && request === generation) status.textContent = `Could not load charts: ${error.message}`;}
     }
     function draw() {
       plot.replaceChildren();
       const groups = new Map(), missing = [];
-      data.series.forEach((s, i) => {
+      data.series.forEach(s => {
+        checks.get(s.run_id).checked=!hidden.has(s.run_id);
         if (hidden.has(s.run_id)) return;
         if (s.availability !== "available" || !s.points.length) {missing.push(`${s.name}: ${s.reason || "No recorded points"}`); return;}
         if (!groups.has(s.group)) groups.set(s.group, []);
-        groups.get(s.group).push({...s, color:`hsl(${i * 137.508 % 360} 65% 36%)`});
+        groups.get(s.group).push({...s, color:colors.get(s.run_id)});
       });
-      status.textContent = `${data.series.length - hidden.size} runs selected · ${groups.size} compatible metric groups. Different definitions/scopes are plotted separately. Missing values are gaps, not zeros.`;
+      const count=data.series.filter(s=>!hidden.has(s.run_id)).length;
+      legendTitle.textContent=`Runs · ${count} of ${data.series.length} shown`;
+      status.textContent = groups.size>1?`${groups.size} plots · incompatible definitions shown separately. Missing values are gaps, not zeros.`:"Missing values are gaps, not zeros.";
+      if(!count)plot.append(node("p","No runs selected. Choose a run or Show all to display the chart.","empty"));
       for (const values of groups.values()) {
         const box = node("section"), definition = values[0].definition, units = definition.display_units || definition.units, divisor = definition.display_divisor || 1;
         const pts = values.flatMap(s => s.points), numeric = pts.filter(p => p.value != null && Number.isFinite(Number(p.value)/divisor));

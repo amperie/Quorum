@@ -64,7 +64,9 @@ function api(path, options = {}) {
   return pending.then(value=>structuredClone(value));
   async function request() {
   const response = await fetch("/api/v1" + path, {...options, headers});
-  if (!response.ok) { const body = await response.json().catch(() => ({})); const error = new Error(body.error?.message || `Request failed (${response.status})`); error.status = response.status;
+  if (!response.ok) { const body = await response.json().catch(() => ({}));
+    const endpoint=path.split("?")[0].replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,":id");
+    const error = new Error((body.error?.message || `Request failed (${response.status})`)+(response.status===413?` (${options.method||"GET"} ${endpoint})`:"")); error.status = response.status;
     error.stale=detailEpoch!==state.detailEpoch || listEpoch!==state.listEpoch;
     if(response.status===401&&!error.stale){++state.detailEpoch;state.token="";window.dispatchEvent(new Event("quorum:unauthorized"));}
     throw error; }

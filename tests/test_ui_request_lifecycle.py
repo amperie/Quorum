@@ -36,3 +36,12 @@ def test_new_selection_does_not_reuse_old_pending_read(page):
       await Promise.all([first,second]);return calls;
     }''')
     assert result == 2
+
+
+def test_oversized_response_identifies_endpoint_without_query_data(page):
+    result = page.evaluate('''async () => {
+      window.fetch=async()=>({ok:false,status:413,json:async()=>({error:{message:'Response exceeds byte budget; narrow the query'}})});
+      try { await window.quorum.api('/runs/12345678-1234-1234-1234-123456789abc/metrics?view=private'); }
+      catch(error) { return error.message; }
+    }''')
+    assert result == 'Response exceeds byte budget; narrow the query (GET /runs/:id/metrics)'

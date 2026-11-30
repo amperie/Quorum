@@ -10,7 +10,7 @@ export default function register(q, panels) {
     const data=response.data, actor=select("All participants"), unchanged=node("input"), body=node("tbody"), table=node("table"), header=node("tr");
     unchanged.type="checkbox";
     for(const name of new Set(data.facts.map(f=>f.subject).filter(Boolean)))actor.append(new Option(name,name));
-    for(const title of ["Participant","Fact","Initial","Latest recorded","Last recorded change"])header.append(node("th",title));
+    for(const title of ["Participant","Fact","Initial","Latest recorded","Change last observed in snapshot"])header.append(node("th",title));
     const head=node("thead");head.append(header);table.append(head,body);
     const draw=()=>{body.replaceChildren();for(const fact of data.facts){if(actor.value&&fact.subject!==actor.value||!unchanged.checked&&!fact.changed&&fact.before!=null&&fact.after!=null)continue;
       const row=node("tr");row.append(node("td",fact.subject||"World"),node("td",fact.label),node("td",fact.before??"Unavailable"),node("td",fact.after??"Unavailable"),node("td",fact.changed_at_us==null?"Not recorded":seconds(fact.changed_at_us,run.horizon)));body.append(row);}
@@ -33,13 +33,15 @@ export default function register(q, panels) {
     for(const a of run.config_json?.actors||[]) actor.append(new Option(a.actor_id,a.actor_id));
     const status=node("p","Loading recorded activity…","muted"), feed=node(analysisOnly?"div":"ol",undefined,"activity-feed"), panel=node("aside",undefined,"activity-panel");
     const overview=node("div",undefined,"activity-overview");overview.setAttribute("aria-label","Loaded activity overview");
+    const snapshots=node("section",undefined,"snapshot-markers");snapshots.setAttribute("aria-label","Recorded world snapshots");
     overview.hidden=true;
     panel.setAttribute("aria-label","Interaction detail");panel.hidden=true;
     const layout=node("div",undefined,"activity-layout"), column=node("div"), more=button("Next activity page",()=>load(true));
     column.append(feed,more,button("First activity page",()=>load(false)));layout.append(column,panel);
     controls.append(field("Participant activity",actor),field("Event category",category),field("Timeline information space",space),field("Timeline routine events",routine),
       field("From · seconds",from),field("Through · seconds",to),button("Apply time range",()=>load(false)),field("Jump to · seconds",jump),button("Jump to time",async()=>{from.value=jump.value;await load(false);}));
-    root.replaceChildren(node("h3",analysisOnly?"Recorded outcomes over time":"Run timeline"),node("p","Read from top to bottom. Select an interaction to inspect its recorded actions and evidence. Participant filters show involvement, not everything that participant knew.","muted"),controls,status,overview,layout);
+    root.replaceChildren(node("h3",analysisOnly?"Recorded outcomes over time":"Run timeline"),node("p","Read from top to bottom. Select an interaction to inspect its recorded actions and evidence. Participant filters show involvement, not everything that participant knew.","muted"),controls,snapshots,status,overview,layout);
+    snapshots.hidden=analysisOnly;
     if(initialSelection)controls.hidden=true;
     function addOption(control,value){if(value&&![...control.options].some(o=>o.value===value))control.append(new Option(value,value));}
     function draw(){
@@ -85,6 +87,15 @@ export default function register(q, panels) {
         if(!append){++picked;panel.hidden=true;q.savePage({event:null});cursor=null;loaded=false;}
         appliedRange=[low,high];
         appliedFilters=filters;totalMatches=response.page.total_matches;totalEvents=response.page.total_events;
+        const markers=response.page.snapshots||[];
+        snapshots.replaceChildren(node("strong",`${markers.length} recorded world snapshots · full run`),node("p","Snapshot times are independent of activity filters. Agent observations are separate; state between snapshots is not reconstructed.","muted"));
+        const markersList=node("div",undefined,"activity-links");snapshots.append(markersList);
+        for(const marker of markers)markersList.append(button(`${marker.label} · ${format(marker.sim_time_us)} · commit ${marker.commit_seq}${marker.run_id!==run.id?" · ancestor":""}`,async()=>{
+          const selection=++picked,content=node("section");panel.hidden=false;
+          panel.replaceChildren(button("Close detail",()=>{++picked;panel.hidden=true;}),content);
+          await inspectWorld(marker,content,selection);
+          if(current()&&selection===picked)panel.scrollIntoView({block:"nearest"});
+        }));
         for(const [key,control] of [["participant",actor],["category",category],["space",space]]){
           const chosen=control.value;while(control.options.length>1)control.remove(1);
           for(const value of response.page.facets[key])addOption(control,value);addOption(control,chosen);control.value=chosen;
@@ -134,9 +145,9 @@ export default function register(q, panels) {
         if(data.publication_note)panel.append(node("p",data.publication_note,"muted"));
         const participants=new Set([...(data.event.presentation?.participants||[]),...(data.publication?.presentation?.participants||[]),...(data.command.actor_id?[data.command.actor_id]:[])]);
         const observation=node("section");
-        navigation.append(button("World at this event",()=>inspectWorld(event,observation,selection)),
-          button("Information spaces at this event",()=>inspectWorld(event,observation,selection,true)));
-        for(const participant of participants)navigation.append(button(`What ${participant} knew`,()=>inspectAgent(event,participant,observation,selection)));
+        navigation.append(button("Recorded world snapshot",()=>inspectWorld(event,observation,selection)),
+          button("Recorded information-space snapshot",()=>inspectWorld(event,observation,selection,true)));
+        for(const participant of participants)navigation.append(button(`Recorded observations for ${participant}`,()=>inspectAgent(event,participant,observation,selection)));
         panel.append(navigation,observation);
         if(data.models.length){
           panel.append(node("h4","Recorded model decisions"));
@@ -163,8 +174,13 @@ export default function register(q, panels) {
       try{response=await post("/inspection",{run_ids:[source],view,time_us:event.sim_time_us,phase:event.phase,through_commits:{[source]:event.commit_seq},perspective:"agent",subject_id:participant});}
       catch(error){if(current()&&selection===picked&&requested===observationSelection)target.replaceChildren(node("p",`Could not load agent observations: ${error.message}. Select the participant to retry.`));throw error;}
       if(!current()||selection!==picked||requested!==observationSelection)return;
-      const row=response.data[0];target.replaceChildren(node("h4",`What ${participant} knew`));
-      target.append(node("p",row.observation?`Recorded at ${format(row.observation.sim_time_us)}; may precede this interaction.`:row.reason,"muted"));
+      const row=response.data[0];target.replaceChildren(node("h4",`Recorded observations for ${participant}`));
+      const exact=row.observation && row.observation.run_id===source && String(row.observation.commit_seq ?? row.observation.seq)===String(event.commit_seq);
+      target.append(node("p",row.observation?`Recorded input at ${format(row.observation.sim_time_us)} · commit ${row.observation.commit_seq ?? row.observation.seq}. Selected interaction: ${format(event.sim_time_us)} · commit ${event.commit_seq}. This is recorded input, not a complete account of the participant's knowledge.`:row.reason,"muted"));
+      if(row.observation&&!exact){
+        target.append(node("p","No agent input was recorded for this selected transition. The earlier observation does not include subsequent deliveries or changes.","missing"));
+        const older=node("details");older.append(node("summary","Show earlier recorded observations"));target.append(older);target=older;
+      }
       if(row.presentation)target.append(q.eventSummary({type:"Agent observations",sim_time_us:row.observation.sim_time_us,presentation:row.presentation},horizon));
       else target.append(node("p",row.state==null?"No recorded agent view is available at this boundary. A delivery record alone does not reconstruct the agent's full view.":"No compact observation projection is available for this pack."));
       if(row.changes){target.append(node("h4","Changes in comparable recorded facts"),node("p",row.changes_note,"muted"));
@@ -180,8 +196,13 @@ export default function register(q, panels) {
       catch(error){if(current()&&selection===picked&&requested===observationSelection)target.replaceChildren(node("p",`Could not load world evidence: ${error.message}. Select the link to retry.`));throw error;}
       if(!current()||selection!==picked||requested!==observationSelection)return;
       const row=response.data[0];
-      target.replaceChildren(node("h4",showSpaces?"Information spaces at this event":"World at this event"));
-      target.append(node("p",row.observation?`Researcher-only snapshot recorded at ${format(row.observation.sim_time_us)}. Selected event: ${format(event.sim_time_us)}. This snapshot may precede the event; it is not reconstructed state.`:row.reason,"muted"));
+      target.replaceChildren(node("h4",showSpaces?"Recorded information-space snapshot":"Recorded world snapshot"));
+      const exact=row.observation && String(row.observation.commit_seq ?? row.observation.seq)===String(event.commit_seq) && row.observation.run_id===source;
+      if(row.observation && !exact){
+        target.append(node("p",`Exact state for this event is unavailable. The latest recorded snapshot is from ${format(row.observation.sim_time_us)}; the selected event is at ${format(event.sim_time_us)}. Trades and other changes after that snapshot are not reflected.`,"missing"));
+        const older=node("details");older.append(node("summary","Show earlier snapshot (not state at this event)"));target.append(older);target=older;
+      }
+      target.append(node("p",row.observation?`Researcher-only snapshot recorded at ${format(row.observation.sim_time_us)}. ${exact?"State after the selected committed transition; events within that transition share this boundary.":"Historical state only; no replay reconstruction was performed."}`:row.reason,"muted"));
       if(row.state==null)return;
       if(!showSpaces){
         for(const fact of row.facts||[])target.append(node("p",`${fact.subject||"World"} · ${fact.label}: ${fact.value}`));

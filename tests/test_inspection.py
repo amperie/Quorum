@@ -40,7 +40,14 @@ def test_inherited_timeline_pages_clip_parent_suffix(explorer_store):
     child = Run(experiment_id=experiment.id, episode_id=episode.id)
     store.create_child_run(child, checkpoint.id, {}, key="child")
     commit(store, parent, 2)
+    snapshot = artifact(store, parent, "world.json", b'{"balance":5}')
+    for seq in (1, 2):
+        store.record_state(StateRecord(run_id=parent.id, commit_seq=seq, sim_time_us=seq,
+            kind="json", artifact_id=snapshot.id), key=f"world-{seq}")
     inspector, view = service(store, [child.id])
+    from quorum.services.timeline import TimelineService
+    markers = TimelineService(inspector).snapshots(child.id, view)
+    assert len(markers) == 1 and markers[0]["run_id"] == parent.id and markers[0]["commit_seq"] == 1
     query = EvidenceQuery(kind="events", run_id=child.id, view=view, limit=1)
     first = inspector.timeline(query)
     assert len(first["data"]) == 1 and first["data"][0]["inherited"]
@@ -108,6 +115,26 @@ def test_agent_view_prefers_later_commit_at_same_time(explorer_store):
         time_us=1, perspective="agent", subject_id="A"))["data"][0]
     assert row["state"] == new
     assert row["observation"]["commit_seq"] == 2
+
+
+def test_world_snapshot_is_not_replaced_by_agent_observations(explorer_store):
+    store = explorer_store
+    _, _, run = seed(store)
+    commit(store, run)
+    commit(store, run, 2)
+    world = artifact(store, run, "world.json", b'{"balance":5}')
+    agent = artifact(store, run, "agent.json", b'{"balance":99}')
+    store.record_state(StateRecord(run_id=run.id, commit_seq=1, sim_time_us=1,
+        kind="json", artifact_id=world.id), key="world")
+    store.record_state(StateRecord(run_id=run.id, commit_seq=2, sim_time_us=2,
+        kind="agent_view", subject_id="A", artifact_id=agent.id), key="agent")
+    inspector, view = service(store, [run.id])
+    row = inspector.inspect(InspectionRequest(run_ids=[run.id], view=view, time_us=2))["data"][0]
+    assert row["state"] == {"balance": 5}
+    assert row["observation"]["commit_seq"] == 1
+    from quorum.services.timeline import TimelineService
+    markers = TimelineService(inspector).snapshots(run.id, view)
+    assert len(markers) == 1 and markers[0]["commit_seq"] == 1
 
 
 def test_bound_series_exact_values_and_sampling(explorer_store):

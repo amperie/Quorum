@@ -156,7 +156,8 @@ class InspectionService:
                     initial_commit = next((c for c in reversed(commits) if "engine_initial" in c["record_json"]), None)
                     initial = initial_commit["record_json"]["engine_initial"] if initial_commit else None
                     states = self.rows("state", source, request.view, end_us=request.time_us, through_commit_seq=seq)
-                    states = [s for s in states if request.phase is None or s["sim_time_us"] < request.time_us or s["phase"] <= request.phase]
+                    states = [s for s in states if s["kind"] in {"engine_snapshot", "json"} and not s["subject_id"]
+                              and (request.phase is None or s["sim_time_us"] < request.time_us or s["phase"] <= request.phase)]
                     if states:
                         row = states[-1]
                         item["observation"] = row

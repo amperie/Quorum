@@ -193,9 +193,11 @@ export default function register(q, panels) {
       result.data.forEach((row, index) => {
         const lane = lanes[index], observed = row.observation;
         lane.status.textContent = `${row.perspective === "researcher" ? "Researcher-only evidence" : "Recorded " + row.perspective + " input"} · ${row.boundary ? "commit " + row.boundary.seq : "no committed boundary"} · ${observed ? "observed at " + formatTime(observed.sim_time_us) : "observation unavailable"}`;
-        lane.snapshot.replaceChildren(row.availability === "available" ? details("Recorded state / view", row.state) : node("p", row.reason, "missing"));
-        lane.models.replaceChildren(node("h3", "Model calls at this boundary"));
-        if (!row.models.length) lane.models.append(node("p", "No model calls bound to this boundary and perspective.", "muted"));
+        const exact=observed&&row.boundary&&observed.run_id===row.boundary.run_id&&String(observed.commit_seq??observed.seq)===String(row.boundary.seq);
+        lane.snapshot.replaceChildren(row.availability === "available" ? details(exact?"Recorded state / view at selected commit":"Earlier recorded state / view", row.state) : node("p", row.reason, "missing"));
+        if(observed&&!exact)lane.snapshot.prepend(node("p",`Exact state/input for the selected commit is unavailable. Showing older evidence from commit ${observed.commit_seq??observed.seq}; later changes are not reflected.`,"missing"));
+        lane.models.replaceChildren(node("h3", "Recorded model calls through selected boundary"));
+        if (!row.models.length) lane.models.append(node("p", "No model calls available for this boundary and perspective.", "muted"));
         for (const call of row.models) {
           const d = details(`${call.actor_id} · ${call.purpose} · ${call.status} · attempt ${call.attempt}`, call);
           for (const [field, title] of [["request_artifact_id", "Read recorded prompt"], ["response_artifact_id", "Read recorded response"]]) {
