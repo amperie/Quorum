@@ -18,7 +18,7 @@ from quorum.storage.queries import EvidenceQuery, LineageQuery, ReadView
 
 
 class InspectionRequest(Model):
-    run_ids: list[str] = Field(min_length=1, max_length=2)
+    run_ids: list[str] = Field(min_length=1, max_length=20)
     view: ReadView
     time_us: int = Field(ge=0)
     phase: int | None = Field(default=None, ge=0)
@@ -47,6 +47,9 @@ def semantic(value):
             "quorum.core.contracts.EventEnvelope": {"event_id", "causal_id"},
             "quorum.core.contracts.CommandEnvelope": {"command_id", "causal_id"},
             "quorum.core.contracts.ScheduledRequest": {"causal_id"},
+            "quorum.core.spaces.SpaceItem": {"item_id"},
+            "quorum.core.spaces.SourceItem": {"source_id"},
+            "quorum.core.spaces.ProjectedItem": {"source_id", "parent_item_id"},
         }.get(value.get("type") if isinstance(value.get("type"), str) else "", set())
         if identities and isinstance(result.get("fields"), dict):
             result["fields"] = {k: v for k, v in result["fields"].items() if k not in identities}
@@ -331,7 +334,15 @@ class InspectionService:
         warnings += [f"Different {key}" for key in ("scenario", "scenario_version") if experiments[0][key] != experiments[1][key]]
         model_signatures = [{(c["actor_id"], c["purpose"], c["provider"], c["model_version"], c["prompt_version"])
                              for c in self.rows("models", r["id"], request.view, through_commit_seq=request.view.runs[r["id"]].commit_seq)} for r in runs]
-        if model_signatures[0] != model_signatures[1]:
+        ancestry = [self.store.get_lineage(r["id"]) for r in runs]
+        siblings = bool(all(ancestry) and ancestry[0][0]["checkpoint_id"] == ancestry[1][0]["checkpoint_id"])
+        model_difference = model_signatures[0] != model_signatures[1]
+        if siblings:
+            # Skipping a policy is an intentional intervention, not a model configuration mismatch.
+            shared = {s[:2] for s in model_signatures[0]} & {s[:2] for s in model_signatures[1]}
+            model_difference = any({s[2:] for s in model_signatures[0] if s[:2] == key} !=
+                                   {s[2:] for s in model_signatures[1] if s[:2] == key} for key in shared)
+        if model_difference:
             warnings.append("Different recorded model identities or coverage")
         histories = [self.history("events", r["id"], request.view, start_us=request.start_us, end_us=request.end_us) for r in runs]
         groups = []
@@ -371,6 +382,20 @@ class InspectionService:
                 first_state = {"sim_time_us": key[0], "phase": key[1], "baseline": a_state[0], "treatment": b_state[0]}
                 break
         paired = []
+        series = [self.round_series(r["id"], request.view) for r in runs]
+        metric_differences = []
+        for metric_key in series[0].keys() & series[1].keys():
+            left, right = series[0][metric_key], series[1][metric_key]
+            if left["definition"] != right["definition"]:
+                continue
+            points = [{p["time_us"]: p for p in s["points"]} for s in (left, right)]
+            for time in sorted(points[0].keys() | points[1].keys()):
+                if time < request.start_us or request.end_us is not None and time > request.end_us:
+                    continue
+                a, b = (p.get(time) for p in points)
+                if (None if a is None else (a["value"], a["missing_reason"])) != (None if b is None else (b["value"], b["missing_reason"])):
+                    metric_differences.append({"metric_key": metric_key, "sim_time_us": time, "baseline": a, "treatment": b})
+                    break
         for key in sorted({m["metric_key"] for rows in metrics for m in rows}):
             sides = [[m for m in rows if m["metric_key"] == key] for rows in metrics]
             a, b = (rows[0] if len(rows) == 1 else None for rows in sides)
@@ -382,9 +407,12 @@ class InspectionService:
             paired.append({"metric_key": key, "baseline": a, "treatment": b, "compatible": compatible,
                            "difference": delta})
         return self.envelope({"baseline": runs[0], "treatment": runs[1], "warnings": warnings, "metrics": paired,
+                              "shared_checkpoint": ancestry[0][0]["checkpoint_id"] if siblings else None,
+                              "interventions": [a[0]["changes_json"] if a else None for a in ancestry],
                               "first_divergence": differences[0] if differences else None, "differences": differences,
                               "first_observation_difference": first_observation, "first_action_difference": first_action,
                               "first_state_difference": first_state,
+                              "first_metric_difference": min(metric_differences, key=lambda d: (d["sim_time_us"], d["metric_key"])) if metric_differences else None,
                               "state_divergence": "Unavailable between recorded snapshots; state hashes include engine bookkeeping and are not domain-state differences.",
                               "config_equal": runs[0]["config_json"] == runs[1]["config_json"],
                               "interpretation": "Descriptive recorded-event groups, aligned by simulation time/phase/type/actor; no causal or statistical claim. Events are not matched by ordinal across runs."}, request.view)

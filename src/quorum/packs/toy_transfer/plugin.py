@@ -91,6 +91,13 @@ def report(path: Path, manifest: dict[str, Any]) -> Path:
     return target
 
 class ToyPlugin(ScenarioPlugin):
+    replay_checkpoints = True
+
+    def branch_namespace(self, engine: Engine, namespace: str) -> None:
+        for binding in engine.actors:
+            if isinstance(binding.policy, ModelTransfer):
+                binding.policy.run_id = namespace
+
     def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
         if kind == "toy.transferred":
             return EventSummary(title=f"{payload['sender']} transferred {payload['quantity']} units to {payload['recipient']}",

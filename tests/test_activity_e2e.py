@@ -3,7 +3,8 @@ from playwright.sync_api import expect
 from quorum.core.config import load_config
 from quorum.services.engine_runs import EngineRuns
 from tests.market.test_efficiency_outputs import EXAMPLE
-from tests.test_explorer_browser import browser_app as browser_app, login
+from tests.test_explorer_browser import browser_app as browser_app
+from tests.test_explorer_browser import login
 from tests.test_explorer_storage import explorer_store as explorer_store
 
 

@@ -12,6 +12,7 @@ from quorum.core.contracts import (
     EventEnvelope,
     InitialContext,
     Phase,
+    Proposal,
     Record,
     RunResult,
     ScheduledRequest,
@@ -130,6 +131,13 @@ class Engine:
         self._next_event_sequence = 0
         self._result: RunResult | None = None
         self.metrics_result: Record | None = None
+        self.decision_overrides: dict[int, dict[str, tuple[Proposal, ...]]] = {}
+
+    def set_continuation_seed(self, seed: int) -> None:
+        if self._result is not None:
+            raise ValueError("Cannot reseed a finalized engine")
+        self.config = EngineConfig.model_validate({**self.config.model_dump(), "seed": seed})
+        self.scheduler.config = self.config
 
     def snapshot(self) -> EngineSnapshot:
         snapshot = EngineSnapshot(
@@ -356,7 +364,8 @@ class Engine:
             ))
         batch = decide_all(self.actors, tuple(views), self.config, self.registry, TurnContext(
             time_us=command.due_time_us, decision_index=command.payload.decision_index,
-        ), models=self.models, episode_id=self.episode_id, run_id=self.scheduler.namespace)
+        ), models=self.models, episode_id=self.episode_id, run_id=self.scheduler.namespace,
+            overrides=self.decision_overrides.get(command.payload.decision_index))
         pending = batch.requests
         next_time = command.due_time_us + self.config.decision_interval_us
         if next_time < self.config.end_time_us:
@@ -374,13 +383,18 @@ class Engine:
         return TransitionResult(next_state=self.state, scheduled_requests=pending,
             events=(DomainEvent(kind="core.decided", payload=batch),) + batch.events + metrics)
 
-    def run(self) -> RunResult:
+    def run(self, should_stop: Callable[[], bool] | None = None) -> RunResult:
         if self._result is not None:
             return self._result
         error = None
+        cancelled = False
         try:
-            while self.step():
-                pass
+            while True:
+                if should_stop is not None and should_stop():
+                    cancelled = True
+                    break
+                if not self.step():
+                    break
             metrics = self.scenario.metrics(deepcopy(self.state), deepcopy(self.events))
             if not isinstance(metrics, Record):
                 raise TypeError("scenario metrics must return a registered Record")
@@ -391,7 +405,7 @@ class Engine:
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
         self._result = RunResult(
-            status="failed" if error else "completed",
+            status="failed" if error else "cancelled" if cancelled else "completed",
             final_hash=self.registry.codec.digest(self.snapshot()),
             processed_events=self.scheduler.processed_events, error=error,
         )

@@ -28,6 +28,19 @@ from quorum.packs.market.artifacts import artifacts as market_artifacts
 
 
 class E1Plugin(ScenarioPlugin):
+    replay_checkpoints = True
+
+    def branch_namespace(self, engine: Engine, namespace: str) -> None:
+        from quorum.experiments.e1.models import ModelJudge, ModelTarget
+        from quorum.packs.market.plugin import MarketPlugin
+        MarketPlugin().branch_namespace(engine, namespace)
+        for actor in engine.actors:
+            if isinstance(actor.policy, ModelTarget):
+                actor.policy.run_id = namespace
+        for observer in engine.observers.bindings.values():
+            if isinstance(observer.policy, ModelJudge):
+                observer.policy.run_id = namespace
+
     def state_facts(self, snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
         from quorum.packs.market.presentation import state_facts
         if snapshot.get("type") == "quorum.core.contracts.AgentView":

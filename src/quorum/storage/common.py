@@ -8,6 +8,8 @@ from copy import deepcopy
 from hashlib import sha256
 
 from .base import StorageBackend
+from .blob_codec import encode as encode_blob
+from .blob_codec import prepare as prepare_blob
 from .errors import (
     AccessDenied,
     Conflict,
@@ -45,11 +47,12 @@ from .models import (
     validate_artifact_bytes,
     validate_scientific_config,
 )
+from .references import pack_row, prune, unpack_rows
 
 TABLES = ("experiments", "episodes", "runs", "run_lineage", "run_commits", "events", "event_links",
           "model_calls", "checkpoints", "state_records", "metric_definitions", "metric_results",
           "analyses", "analysis_runs", "blobs", "artifacts", "artifact_dependencies", "operations",
-          "upload_intents", "object_jobs", "commit_artifacts", "commit_model_calls", "schema_migrations")
+          "upload_intents", "object_jobs", "commit_artifacts", "commit_model_calls", "schema_migrations", "record_payloads")
 TERMINAL = {"completed", "failed", "cancelled", "incomplete"}
 OWNER_TABLE = {"run": "runs", "experiment": "experiments", "analysis": "analyses"}
 
@@ -131,7 +134,7 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
     def _insert(self, state, table, row):
         if row["id"] in state[table]:
             raise Conflict("Record ID already exists")
-        state[table][row["id"]] = deepcopy(row)
+        state[table][row["id"]] = pack_row(state, table, row)
 
     def _owner(self, state, owner):
         row = require(state, OWNER_TABLE[owner["kind"]], owner["id"])
@@ -328,6 +331,7 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             raise ValueError("Upload must be bytes within the configured limit")
         validate_artifact_bytes(spec, content)
         checksum = sha256(content).hexdigest()
+        physical, encoded = prepare_blob(content)
         request = [spec, checksum, len(content)]
         def reserve(state, op):
             self._owner(state, spec["owner"])
@@ -339,7 +343,7 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             if blob is None:
                 id = uid()
                 blob = {"id": id, "sha256": checksum, "size_bytes": len(content), "state": "reserved",
-                        "object_key": f"blobs/{id}/{checksum}", "version_id": None, "created_at": now()}
+                        "object_key": f"blobs/{id}/{checksum}", "version_id": None, "created_at": now(), **physical}
                 state["blobs"][id] = blob
             intent = {"id": uid(), "operation_id": op["id"], "blob_id": blob["id"], "spec": spec,
                       "state": "pending", "started_at": time.time()}
@@ -353,7 +357,8 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             raise Conflict("Upload operation no longer accepts publication")
         with self._transaction() as state:
             blob = deepcopy(require(state, "blobs", receipt.result["blob_id"]))
-        version = self._write_blob(blob, content)
+        stored = encoded if blob.get("encoding", "identity") == physical["encoding"] else encode_blob(content, blob.get("encoding", "identity"))
+        version = self._write_blob(blob, stored)
         actual = self._read_blob({**blob, "version_id": version})
         if len(actual) != len(content) or sha256(actual).hexdigest() != checksum:
             raise IntegrityError("Uploaded bytes failed integrity verification")
@@ -458,17 +463,17 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                     and all(getattr(query, f) is None or getattr(query, f) == e[f] for f in ("actor_id", "space_id", "type"))
                     and self._visible(e)]
             rows.sort(key=lambda e: e["seq"])
-            return Page(items=deepcopy(rows[:query.limit]), high_water=high)
+            return Page(items=unpack_rows(state, "events", rows[:query.limit]), high_water=high)
 
     def _run_rows(self, table, run_id, *, restricted=True):
         if restricted:
             self._researcher()
         with self._transaction() as state:
             self._run(state, run_id)
-            rows = [deepcopy(r) for r in state[table].values() if r["run_id"] == run_id and (restricted or self._visible(r))]
+            rows = [r for r in state[table].values() if r["run_id"] == run_id and (restricted or self._visible(r))]
             if len(rows) > self.config.query.max_event_range:
                 raise InvalidQuery("Result exceeds configured range limit")
-            return sorted(rows, key=lambda r: (r.get("seq", r.get("sim_time_us", 0)), r["id"]))
+            return unpack_rows(state, table, sorted(rows, key=lambda r: (r.get("seq", r.get("sim_time_us", 0)), r["id"])))
 
     def read_state(self, run_id):
         return self._run_rows("state_records", run_id, restricted=False)
@@ -674,6 +679,7 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                             or row.get("analysis_id") in plan.analyses
                             or table == "artifact_dependencies" and row["artifact_id"] in plan.artifacts):
                         del state[table][id]
+            prune(state)
             for blob_id in blobs:
                 if not any(a["blob_id"] == blob_id for a in state["artifacts"].values()):
                     blob = require(state, "blobs", blob_id)

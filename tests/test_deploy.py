@@ -138,6 +138,7 @@ def test_install_rerun_upgrade_and_replay(request, tmp_path):
                 conn.execute("DELETE FROM quorum.schema_migrations")
     catalog_path = root / "db/migrations/catalog.yaml"
     catalog = yaml.safe_load(catalog_path.read_text())
+    original_count = len(catalog["migrations"])
     catalog["migrations"].append({"id": "0003_setup_probe", "file": "0003_setup_probe.sql"})
     catalog_path.write_text(yaml.safe_dump(catalog))
     new_sql = root / "db/migrations/0003_setup_probe.sql"
@@ -154,4 +155,4 @@ def test_install_rerun_upgrade_and_replay(request, tmp_path):
     with pytest.raises(ValueError, match="[Cc]hecksum|[Cc]hanged"):
         deploy.setup(root, values, migrate_only=True, no_service=True)
     # All remote resources belong to the disposable service harness.
-    assert len(migrate.load_catalog(root / "db/migrations")) == 3
+    assert len(migrate.load_catalog(root / "db/migrations")) == original_count + 1

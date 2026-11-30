@@ -1,4 +1,5 @@
 """Scoped CLI logging; operational diagnostics never enter simulation evidence."""
+import argparse
 import logging
 from contextlib import contextmanager
 from pathlib import Path
@@ -7,7 +8,7 @@ from time import perf_counter
 FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 
-def add_logging_arguments(parser):
+def add_logging_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--log-level", type=str.upper,
                         choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"), default="INFO",
                         help="Diagnostic verbosity (default: INFO); DEBUG includes storage timings")

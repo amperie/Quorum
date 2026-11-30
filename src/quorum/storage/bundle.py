@@ -7,8 +7,10 @@ from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 from uuid import UUID
-from zipfile import ZIP_STORED, BadZipFile, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
+from .blob_codec import encode as encode_blob
+from .blob_codec import prepare as prepare_blob
 from .common import TABLES, require
 from .errors import Conflict, DependencyConflict, IntegrityError
 from .models import (
@@ -33,6 +35,7 @@ from .models import (
     validate_artifact_bytes,
     validate_scientific_config,
 )
+from .references import reachable, unpack_rows
 
 TRANSFER = tuple(t for t in TABLES if t not in {"schema_migrations", "upload_intents", "object_jobs"})
 MODELS = {"experiments": Experiment, "episodes": Episode, "runs": Run, "artifacts": Artifact,
@@ -41,6 +44,8 @@ MODELS = {"experiments": Experiment, "episodes": Episode, "runs": Run, "artifact
 
 
 def validate_graph(tables):
+    if isinstance(tables, dict) and set(tables) == set(TRANSFER) - {"record_payloads"}:
+        tables["record_payloads"] = {}  # Legacy bundles contain inline evidence.
     if not isinstance(tables, dict) or set(tables) != set(TRANSFER):
         raise IntegrityError("Bundle table set is incompatible")
     for table, rows in tables.items():
@@ -53,6 +58,10 @@ def validate_graph(tables):
                 model = MODELS[table]
                 fields = {f.alias or name for name, f in model.model_fields.items()}
                 model.model_validate({k: v for k, v in row.items() if k in fields})
+    if reachable(tables) != set(tables["record_payloads"]):
+        raise IntegrityError("Bundle contains unreferenced record payloads")
+    tables = {**tables, **{table: {row["id"]: row for row in unpack_rows(tables, table, list(tables[table].values()))}
+                          for table in ("run_commits", "events")}}
     for episode in tables["episodes"].values():
         require(tables, "experiments", episode["experiment_id"])
     for run in tables["runs"].values():
@@ -232,7 +241,7 @@ def export_bundle(backend, path):
         total = len(canonical(manifest))
         if total > backend.config.artifacts.max_bundle_bytes:
             raise ValueError("Bundle exceeds configured size limit")
-        with ZipFile(temporary, "x", compression=ZIP_STORED) as bundle:
+        with ZipFile(temporary, "x", compression=ZIP_DEFLATED, compresslevel=6) as bundle:
             bundle.writestr("manifest.json", canonical(manifest))
             seen = set()
             for blob in blobs.values():
@@ -298,6 +307,7 @@ def import_bundle(backend, path, key):
     backend._researcher()
     manifest, contents = read_bundle(backend, path)
     tables = manifest["tables"]
+    physical = {key: prepare_blob(content) for key, content in contents.items()}
     for op in tables["operations"].values():
         op["key"] = f"import:{manifest['source_store_id']}:{op['id']}"
     def reserve(state, op):
@@ -314,7 +324,7 @@ def import_bundle(backend, path, key):
             if blob is None:
                 id = uid()
                 blob = {**source, "id": id, "state": "reserved", "object_key": f"blobs/{id}/{source['sha256']}",
-                        "version_id": None, "created_at": now()}
+                        "version_id": None, "created_at": now(), **physical[source_id][0]}
                 state["blobs"][id] = blob
             mapping[source_id] = blob["id"]
             id = uid()
@@ -332,7 +342,10 @@ def import_bundle(backend, path, key):
     for source_id, blob_id in receipt.result["mapping"].items():
         with backend._transaction() as state:
             blob = deepcopy(require(state, "blobs", blob_id))
-        version = backend._write_blob(blob, contents[source_id])
+        metadata, encoded = physical[source_id]
+        if blob.get("encoding", "identity") != metadata["encoding"]:
+            encoded = encode_blob(contents[source_id], blob.get("encoding", "identity"))
+        version = backend._write_blob(blob, encoded)
         content = backend._read_blob({**blob, "version_id": version})
         if sha256(content).hexdigest() != blob["sha256"] or len(content) != blob["size_bytes"]:
             raise IntegrityError("Imported object failed verification")

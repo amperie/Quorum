@@ -9,6 +9,7 @@ from tests.test_timeline import recorded as recorded
 
 def test_activity_summary_covers_full_run_and_filters_before_binning(recorded):
     from fastapi.testclient import TestClient
+
     from quorum.web.app import create_app
     from tests.test_explorer_http import TOKEN
 

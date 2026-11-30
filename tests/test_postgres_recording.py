@@ -15,7 +15,9 @@ from tests.storage_contract import seed
 def test_remote_ui_reads_last_committed_run_during_ingestion(remote_backend, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
+
     from fastapi.testclient import TestClient
+
     from quorum.services.engine_runs import EngineRuns
     from quorum.services.explorer import ExplorerService
     from quorum.web.app import create_app

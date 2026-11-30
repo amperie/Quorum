@@ -29,7 +29,7 @@ class EngineReplay:
         started = perf_counter()
         log.info("Replay: loading and verifying stored evidence (no provider calls)")
         run = self.storage.get_run(run_id)
-        if run["status"] not in {"completed", "failed"}:
+        if run["status"] not in {"completed", "failed", "cancelled"}:
             raise IncompleteRunError(f"Run not finalized; last durable boundary {run['last_commit_seq']}")
         artifacts = {a.logical_name: a.id for a in self.storage.list_artifacts(Owner(kind="run", id=run_id))}
         def read(name):
@@ -52,6 +52,13 @@ class EngineReplay:
             raise IntegrityError("Runtime/dependency fingerprint differs")
         config = RunConfig.model_validate(manifest["inputs"])
         probe = build_engine(config, recorded=())
+        lineage = self.storage.get_lineage(run_id)
+        branch = lineage[0]["changes_json"] if lineage else None
+        if manifest.get("branch") != branch:
+            raise IntegrityError("Branch lineage differs from immutable recording")
+        if branch:
+            from quorum.services.branching import prepare_branch
+            probe = prepare_branch(self.storage, branch, config, recorded=())
         codec = probe.registry.codec
         if manifest.get("implementation") != probe.implementation:
             raise IntegrityError("Scenario extension implementation differs")
@@ -111,7 +118,8 @@ class EngineReplay:
             after = page.items[-1]["seq"]
         if actual_events != expected_events:
             raise IntegrityError("Event query projection differs")
-        engine = build_engine(config, recorded=tuple(models))
+        engine = (prepare_branch(self.storage, branch, config, recorded=tuple(models)) if branch
+                  else build_engine(config, recorded=tuple(models)))
         if engine.models is not None and engine.models.recorded is None:
             raise IntegrityError("Replay supplied a live gateway")
         if engine.models is None and models:
@@ -119,7 +127,7 @@ class EngineReplay:
         verifier = ReplayVerifier(decoded)
         engine.sink = verifier
         log.info("Replay: evidence loaded; replaying simulation")
-        result = engine.run()
+        result = engine.run((lambda: verifier.index == len(decoded)) if run["status"] == "cancelled" else None)
         log.info("Replay: simulation finished; checking final hashes and artifacts")
         if engine.models is not None:
             engine.models.assert_replay_consumed()
