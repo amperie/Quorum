@@ -27,7 +27,7 @@ def browser_app(explorer_store):
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     port = listener.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error", access_log=False))
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error", access_log=False, timeout_graceful_shutdown=3))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
     thread.start()
     deadline = time.monotonic() + 15
@@ -54,6 +54,7 @@ def browser_app(explorer_store):
 def login(page):
     page.get_by_label("Explorer access token").fill(TOKEN)
     page.get_by_role("button", name="Connect to workspace").click()
+    page.locator("#all-runs").click()
     expect(page.locator("#runs tr")).to_have_count(2)
 
 
@@ -155,7 +156,9 @@ def test_market_routine_events_can_be_restored(browser_app, explorer_store):
 
 
 def run_tab(page, title):
-    page.evaluate("title => [...document.querySelectorAll('#run-tabs button')].find(b => b.textContent === title).onclick()", title)
+    page.locator('#run-tabs').get_by_role('button', name=title, exact=True).click()
+    if title == 'Technical evidence':
+        expect(page.locator('#run-provenance')).to_contain_text('Run ID, configuration and provenance')
     if title == "Timeline & decisions":
         summary = page.get_by_text("Advanced timeline inspection", exact=True)
         expect(summary).to_be_visible()
@@ -171,6 +174,7 @@ def test_experiment_explanation_uses_actual_metrics_and_handles_stale_evidence(b
     experiment, runs = stored_story(explorer_store)
     page.get_by_role("button", name="Refresh", exact=True).click()
     page.locator(f'#runs button[data-experiment-id="{experiment.id}"]').first.click()
+    page.get_by_role("button", name="One repetition", exact=True).click()
     story = page.locator("#story")
     expect(story).to_be_visible()
     expect(story).to_contain_text("$0.06 higher")
@@ -188,7 +192,7 @@ def test_experiment_explanation_uses_actual_metrics_and_handles_stale_evidence(b
     explorer_store.create_experiment(Experiment(name="concurrent", scenario="toy"), key="story-change")
     story.get_by_role("button", name="Read source metrics").first.click()
     expect(page.locator("#notice")).to_contain_text("refresh")
-    expect(story).to_be_hidden()
+    expect(story).to_have_attribute("inert", "")
     assert errors == []
 
 
@@ -198,6 +202,7 @@ def test_summary_failure_stays_visible_and_can_retry(browser_app):
     page.route("**/experiment-summary", lambda route: route.fulfill(
         status=500, content_type="application/json", body='{"error":{"message":"Summary test failure"}}'))
     page.locator("#runs button[data-experiment-id]").first.click()
+    page.get_by_role("button", name="One repetition", exact=True).click()
     story = page.locator("#story")
     expect(story).to_contain_text("Experiment summary could not load")
     expect(story).to_contain_text("Summary test failure")
@@ -217,7 +222,7 @@ def test_run_details_explain_outcomes_and_defer_expensive_evidence(browser_app, 
     requests = []
     page.on("request", lambda request: requests.append(request.url))
     page.evaluate("id => window.quorum.openRun(id)", runs[0].id)
-    expect(page.locator("#run-title")).to_have_text("No rumor")
+    expect(page.locator(".detail-heading")).to_contain_text("No rumor")
     expect(page.locator("#run-facts")).to_contain_text("50.0 seconds")
     expect(page.locator("#run-overview")).to_contain_text("0.02 USD")
     expect(page.locator("#run-overview")).to_contain_text("34 samples")
@@ -229,7 +234,7 @@ def test_run_details_explain_outcomes_and_defer_expensive_evidence(browser_app, 
     page.screenshot(path="data/ui-evidence/run-overview.png", full_page=True)
     run_tab(page, "Timeline & decisions")
     expect(page.get_by_text("Follow the recorded sequence", exact=True)).to_be_visible()
-    assert len(requests) <= 6  # Opening advanced inspection adds one bounded page.
+    assert len(requests) <= 7  # Activity and advanced inspection load on demand.
     assert not any("/inspection" in url or "/views?" in url for url in requests)
     expect(page.locator("#inspection-mount")).to_contain_text("Select an event")
     run_tab(page, "Technical evidence")
@@ -251,8 +256,9 @@ def test_scope_navigation_closes_previous_run(browser_app):
     page.evaluate("() => window.quorum.openRun(window.quorum.state.runs[0].id)")
     expect(page.locator("#detail")).to_be_visible()
     assert page.locator("#detail").evaluate("e => e.getBoundingClientRect().top < window.innerHeight")
-    page.locator("#runs button[data-experiment-id]").first.click()
+    page.locator('#breadcrumbs button').nth(1).click()
     expect(page.locator("#detail")).to_be_hidden()
+    page.get_by_role("button", name="One repetition", exact=True).click()
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     assert errors == []
 
@@ -265,11 +271,13 @@ def test_identical_reads_share_work_and_run_filters_keep_pinned_summary(browser_
     page.evaluate("() => Promise.all([window.quorum.api('/context'), window.quorum.api('/context')])")
     assert sum(url.endswith("/context") for url in requests) == 1
     page.locator("#runs button[data-experiment-id]").first.click()
+    page.get_by_role("button", name="One repetition", exact=True).click()
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     before = sum("/experiment-summary" in url for url in requests)
-    page.evaluate("() => loadRuns()")
+    page.get_by_role('button', name='Runs', exact=True).click()
+    expect(page.locator('#runs tr')).to_have_count(2)
     assert sum("/experiment-summary" in url for url in requests) == before
-    expect(page.locator("#story")).to_be_visible()
+    expect(page.locator("#story")).to_have_count(0)
     assert errors == []
 
 
@@ -299,6 +307,7 @@ def test_non_e1_experiment_has_no_fabricated_summary(browser_app):
     page, manifest, errors = browser_app
     login(page)
     page.locator("#runs button[data-experiment-id]").first.click()
+    page.get_by_role("button", name="One repetition", exact=True).click()
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     expect(page.locator("#story")).not_to_contain_text("cents higher")
     page.get_by_role("button", name="All runs", exact=True).click()
@@ -323,6 +332,7 @@ def test_experiment_timeline_uses_recorded_branches_and_event_boundaries(browser
     commit(explorer_store, parent, 2)
     page.get_by_role("button", name="Refresh", exact=True).click()
     page.locator(f'#runs button[data-experiment-id="{experiment.id}"]').first.click()
+    page.get_by_role("button", name="One repetition", exact=True).click()
     story = page.locator("#story")
     story.get_by_role("button", name="What happened", exact=True).click()
     expect(story.get_by_role("group", name="Recorded experiment event lanes")).to_be_visible()
@@ -340,6 +350,8 @@ def test_experiment_timeline_uses_recorded_branches_and_event_boundaries(browser
     expect(panel).not_to_contain_text("tick · #2")
     story.get_by_role("button", name="Inspect state / agent view at this event", exact=True).click()
     expect(page.locator(".activity-panel")).to_contain_text("Technical transition record")
+    page.go_back()
+    expect(story.get_by_role("group", name="Recorded experiment event lanes")).to_be_visible()
     page.get_by_label("Timeline start (seconds)").fill("2")
     page.get_by_label("Timeline end (seconds)").fill("1")
     story.get_by_role("button", name="Apply timeline window", exact=True).click()
@@ -403,6 +415,7 @@ def test_real_engine_browser_discovery_details_and_download(browser_app, request
     with page.expect_download() as download:
         page.locator("#artifacts .artifact-row").filter(has_text="result.json").get_by_role("button", name="Download").click()
     assert download.value.suggested_filename == "result.json"
+    page.get_by_role('button', name='Back to runs', exact=True).click()
     page.get_by_label("Run name", exact=True).fill("held")
     page.get_by_role("button", name="Apply filters").click()
     expect(page.locator("#runs tr")).to_have_count(1)
@@ -414,7 +427,8 @@ def test_real_engine_browser_discovery_details_and_download(browser_app, request
     page.get_by_role("button", name="Apply filters").click()
     expect(page.locator("#runs tr")).to_have_count(2)
     page.evaluate("""() => { const buttons = [...document.querySelectorAll('#runs button')]; buttons.find(b => b.dataset.runName === 'seed0-control').click(); buttons.find(b => b.dataset.runName === 'seed0-held').click(); }""")
-    expect(page.locator("#run-title")).to_have_text("Messages held")
+    expect(page.locator("#run-title")).to_have_text("seed0-held")
+    page.get_by_role('button', name='Back to runs', exact=True).click()
     page.locator('#runs button[data-run-name="seed0-control"]').click()
     expect(page.locator("#detail")).to_be_visible()
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
@@ -440,8 +454,9 @@ def test_browser_authentication_and_stale_view(browser_app, explorer_store):
     explorer_store.create_experiment(Experiment(name="Concurrent experiment", scenario="toy"), key="concurrent")
     page.locator("#artifacts button").first.click()
     expect(page.locator("#notice")).to_contain_text("refresh")
-    expect(page.locator("#detail")).to_be_hidden()
+    expect(page.locator("#detail")).to_have_attribute("inert", "")
     page.get_by_role("button", name="Refresh", exact=True).click()
+    page.get_by_role("button", name="Back to runs", exact=True).click()
     expect(page.locator("#runs tr")).to_have_count(2)
     original = explorer_store.get_run(manifest["runs"][0]["run_id"])
     hostile = '<img src=x onerror="window.injected=true">'
@@ -473,6 +488,7 @@ def test_synchronized_inspection_and_comparison(browser_app, request):
     page.get_by_role("button", name="Inspect time", exact=True).click()
     expect(page.locator(".inspection-lane")).to_contain_text("Recorded agent input")
     expect(page.get_by_text("Recorded state / view", exact=True)).to_be_visible()
+    page.get_by_role('button', name='Back to runs', exact=True).click()
     page.get_by_label("Select seed0-control", exact=True).check()
     page.get_by_label("Select seed0-held", exact=True).check()
     page.locator("#compare").click()
@@ -558,9 +574,11 @@ def test_exact_seconds_and_refresh_preserve_scope(browser_app):
     assert page.evaluate("() => window.quorum.timeValue(1)") == "0.000001"
     assert page.evaluate("() => {try {window.quorum.timeMicros('0.0000001'); return false;} catch {return true;}}")
     page.locator("#runs button[data-experiment-id]").first.click()
+    page.get_by_role("button", name="One repetition", exact=True).click()
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     page.get_by_role("button", name="Refresh", exact=True).click()
     assert page.evaluate("window.quorum.state.experiment")
+    page.get_by_role("button", name="One repetition", exact=True).click()
     expect(page.locator("#story")).to_contain_text("Automatic comparison unavailable")
     assert errors == []
 
@@ -607,6 +625,7 @@ def test_top_all_runs_clears_scope_and_refreshes_deleted_runs(browser_app):
     expect(page.locator('#runs tr')).to_have_count(2)
     page.locator('#runs button[data-experiment-id]').first.click()
     expect(page.locator('#story')).to_be_visible()
+    page.get_by_role('button', name='Runs', exact=True).click()
     page.locator('#search').fill('no matching run')
     page.get_by_role('button', name='Apply filters', exact=True).click()
     expect(page.locator('#runs tr')).to_have_count(0)
@@ -647,6 +666,7 @@ def test_experiment_arm_run_navigation_and_descriptions(browser_app, explorer_st
     expect(page.locator('#navigation')).to_contain_text('Compare two transfer conditions.')
     page.locator('#navigation').get_by_role('button', name='Transfer policy study', exact=True).click()
     expect(page.locator('#scope-label')).to_have_text('Compare two transfer conditions.')
+    page.get_by_role('button', name='Conditions', exact=True).click()
     expect(page.locator('.arm-cards')).to_contain_text('Use the reference policy.')
     expect(page.locator('.arm-cards')).to_contain_text('Test the alternative policy.')
     expect(page.locator('.hierarchy-matrix')).to_contain_text('seed 42')
@@ -654,15 +674,18 @@ def test_experiment_arm_run_navigation_and_descriptions(browser_app, explorer_st
     expect(page.get_by_role('button', name='Compare matching runs', exact=True)).to_be_enabled()
     Path('data/ui-evidence').mkdir(parents=True, exist_ok=True)
     page.screenshot(path='data/ui-evidence/experiment-hierarchy.png', full_page=True)
-    page.locator('.arm-cards').get_by_role('button', name='Alternative policy', exact=True).click()
+    page.get_by_role('button', name='Conditions', exact=True).click()
+    page.locator('.arm-cards').get_by_role('button', name='Browse Alternative policy runs', exact=True).click()
     expect(page.locator('#runs tr')).to_have_count(1)
     expect(page.locator('#breadcrumbs')).to_contain_text('Alternative policy')
     expect(page.locator('#filter-arm')).to_have_value('treatment')
-    page.locator('#filter-arm').evaluate("input => input.value = ''")
+    page.get_by_text('Additional exact filters', exact=True).click()
+    page.locator('#filter-arm').fill('')
     page.get_by_role('button', name='Apply filters', exact=True).click()
     expect(page.locator('#runs tr')).to_have_count(2)
     expect(page.locator('#breadcrumbs')).not_to_contain_text('Alternative policy')
-    page.locator('.arm-cards').get_by_role('button', name='Alternative policy', exact=True).click()
+    page.get_by_role('button', name='Conditions', exact=True).click()
+    page.locator('.arm-cards').get_by_role('button', name='Browse Alternative policy runs', exact=True).click()
     expect(page.locator('#runs tr')).to_have_count(1)
     page.locator('#runs button[data-run-name]').click()
     expect(page.locator('#run-hierarchy')).to_contain_text('Test the alternative policy.')
@@ -675,7 +698,7 @@ def test_experiment_arm_run_navigation_and_descriptions(browser_app, explorer_st
     expect(page.locator('#run-hierarchy')).to_contain_text('Use the reference policy.')
     page.locator('#breadcrumbs').get_by_role('button', name='Transfer policy study', exact=True).click()
     expect(page.locator('#detail')).not_to_be_visible()
-    expect(page.locator('#runs tr')).to_have_count(2)
+    page.get_by_role('button', name='Conditions', exact=True).click()
     page.get_by_role('button', name='Compare matching runs', exact=True).click()
     expect(page.locator('#comparison')).to_be_visible()
     page.set_viewport_size({'width': 390, 'height': 844})
@@ -685,11 +708,11 @@ def test_experiment_arm_run_navigation_and_descriptions(browser_app, explorer_st
     page.get_by_role('button', name='Delete selected', exact=True).click()
     expect(page.locator('#delete-confirm')).to_be_enabled()
     page.get_by_role('button', name='Delete permanently', exact=True).click()
-    expect(page.locator('#navigation')).to_contain_text('No current runs.')
+    expect(page.locator('#empty')).to_be_visible()
     expect(page.locator('.hierarchy-matrix')).to_have_count(0)
-    expect(page.locator('.arm-cards')).to_contain_text('0 current runs')
+    expect(page.locator('#runs tr')).to_have_count(0)
     page.reload()
-    expect(page.locator('#navigation')).to_contain_text('No current runs.')
+    expect(page.locator('#empty')).to_be_visible()
     expect(page.locator('#runs tr')).to_have_count(0)
     assert errors == []
 
@@ -711,6 +734,7 @@ def test_hierarchy_missing_and_duplicate_runs_are_not_paired(browser_app, explor
                   continuation_seed='7', config_json={'scenario': 'toy_transfer'})
         explorer_store.create_run(run, key=run.id)
     page.evaluate('id => window.openExperiment(id)', experiment.id)
+    page.get_by_role('button', name='Conditions', exact=True).click()
     expect(page.locator('.hierarchy-matrix')).to_contain_text('Attempt 0')
     expect(page.locator('.hierarchy-matrix')).to_contain_text('Attempt 1')
     expect(page.locator('.hierarchy-matrix')).to_contain_text('No recorded run')

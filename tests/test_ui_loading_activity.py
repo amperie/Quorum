@@ -1,26 +1,11 @@
-from pathlib import Path
 
 from playwright.sync_api import expect
 
 from tests.test_ui_time_display import page as page
-
-
-def test_startup_visible_while_context_waits_and_error_recovers(page):
-    page.evaluate('''() => {
-      window.fetch=()=>new Promise(resolve=>window.finishContext=resolve);
-      window.dispatchEvent(new Event('DOMContentLoaded'));
-    }''')
-    expect(page.locator('#startup')).to_be_visible()
-    expect(page.get_by_role('heading', name='Opening your workspace')).to_be_visible()
-    expect(page.locator('#workspace')).to_be_hidden()
-    page.evaluate("window.finishContext({ok:false,status:503,json:async()=>({error:{message:'Store unavailable'}})})")
-    expect(page.locator('#startup')).to_be_hidden()
-    expect(page.locator('#login')).to_be_visible()
-    expect(page.locator('#login-error')).to_have_text('Store unavailable')
+from tests.test_ui_time_display import renderer_bundle as renderer_bundle
 
 
 def test_full_window_activity_survives_pagination_and_zooms(page):
-    page.add_script_tag(content=Path('src/quorum/web/static/story-timeline.js').read_text(encoding='utf-8'))
     page.evaluate('''async () => {
       const q=window.quorum;q.state.context={limits:{max_page_size:100}};
       const event=(id,time)=>({id,source_run_id:'run',type:'trade',sim_time_us:time,seq:id});

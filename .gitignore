@@ -14,3 +14,6 @@ build/
 !.env.example
 runs/
 data/
+node_modules/
+!src/quorum/web/static/dist/
+!src/quorum/web/static/dist/**

@@ -1,22 +1,21 @@
 "use strict";
-(() => {
-  const {state,$,node,api,post,failure}=window.quorum;
+export default function register(q, panels) {
+  const {state,$,node,api,post,failure}=q;
   const button=(text,action)=>{const b=node("button",text);b.type="button";b.onclick=()=>Promise.resolve().then(action).catch(failure);return b;};
   const field=(root,title,type="text",value="")=>{const label=node("label",title),input=node("input");input.type=type;input.value=value;input.setAttribute("aria-label",title);label.append(input);root.append(label);return input;};
   const select=(root,title,values)=>{const label=node("label",title),input=node("select");input.setAttribute("aria-label",title);for(const value of values){const option=node("option",value);option.value=value;input.append(option);}label.append(input);root.append(label);return input;};
-  const original=window.mountRunDetail;
-  window.mountRunDetail=async(...args)=>{
-    await original(...args);
-    const [run,,epoch]=args;if(epoch!==state.detailEpoch)return;
-    document.querySelector("#branch-controls")?.remove();
-    const root=node("details");root.id="branch-controls";root.append(node("summary","Branch this run"));$("run-tabs").before(root);
+
+  panels.mountBranchControls=async(run,epoch,target)=>{
+
+    if(epoch!==state.detailEpoch)return;
+    const root=node("details");root.id="branch-controls";root.append(node("summary","Branch this run"));target.replaceChildren(root);
     let loaded=false;
     root.addEventListener("toggle",async()=>{
       if(!root.open||loaded)return;loaded=true;
       try{const options=(await api(`/runs/${run.id}/branch-options`)).data;if(epoch!==state.detailEpoch)return;
         if(!options.supported){root.append(node("p","This run does not support checkpoints."));return;}
         root.append(node("p","Create independent continuations before a round begins. All branches keep the original end time and inherit prior model usage. Shared history is preserved through ancestry."));
-        for(const edge of options.lineage){root.append(button("Open parent run",()=>window.quorum.openRun(edge.parent_run_id)));}
+        for(const edge of options.lineage){root.append(button("Open parent run",()=>q.openRun(edge.parent_run_id)));}
         const controls=node("div",undefined,"activity-controls");root.append(controls);
         const round=field(controls,"Fork before round (zero-based)","number","1");round.min=options.min_round;round.max=options.max_round;round.value=String(Math.max(options.min_round,Math.min(1,options.max_round)));
         const seed=field(controls,"Continuation seeds (comma-separated)","text",String(options.seed));
@@ -62,15 +61,15 @@
         });launch.disabled=true;
         root.append(button("Review branches",()=>{prepared=JSON.stringify(request());key=crypto.randomUUID();preview.textContent=`Seeds: ${seeds().join(", ")}\n`+alternatives.map(a=>{const b=a.read();return `${b.name}: ${b.interventions.length?b.interventions.map(i=>i.kind==="information"?`publish to ${i.target}: ${i.text}`:`override ${i.target} with ${i.action} ${JSON.stringify(i.payload)}`).join("; "):"unchanged baseline"}`;}).join("\n");launch.disabled=false;}),launch);
         async function poll(job){if(epoch!==state.detailEpoch)return;status.replaceChildren(node("p",job.done?"Branch job finished":"Branches are running. Cancellation takes effect between committed steps."));
-          for(const child of job.runs){const line=node("p",`${child.name}: ${child.status} `);if(["queued","running"].includes(child.status))line.append(button("Cancel",()=>post(`/branches/${job.key}/cancel/${child.run_id}`,{})));else line.append(button("Open",()=>window.quorum.openRun(child.run_id)));status.append(line);}
-          if(job.done){status.append(button("Compare branches",()=>window.compareBranchRuns(job.runs.map(r=>r.run_id))));return;}
+          for(const child of job.runs){const line=node("p",`${child.name}: ${child.status} `);if(["queued","running"].includes(child.status))line.append(button("Cancel",()=>post(`/branches/${job.key}/cancel/${child.run_id}`,{})));else line.append(button("Open",()=>q.openRun(child.run_id)));status.append(line);}
+          if(job.done){status.append(button("Compare branches",()=>q.compareRuns(job.runs.map(r=>r.run_id))));return;}
           setTimeout(()=>api(`/branches/${job.key}`).then(r=>poll(r.data)).catch(failure),1000);
         }
       }catch(error){loaded=false;failure(error);}
     });
   };
-  window.compareBranchRuns=async ids=>{
-    const epoch=++state.detailEpoch;window.quorum.savePage({run:null,comparison:ids});$("detail").hidden=true;
+  panels.compareBranchRuns=async ids=>{
+    const epoch=++state.detailEpoch;q.savePage({run:null,comparison:ids});
     const view=(await post("/read-views",{run_ids:ids})).data;
     const pairs=await Promise.all(ids.slice(1).map(id=>post("/comparisons/diff",{baseline_id:ids[0],treatment_id:id,view})));
     if(epoch!==state.detailEpoch)return;state.view=view;
@@ -78,27 +77,27 @@
     const lineage=[pairs[0].data.interventions[0],...pairs.map(p=>p.data.interventions[1])];
     runs.forEach((r,i)=>r.fork_time_us=lineage[i]?.fork_time_us);
     box.replaceChildren(node("h2","Compare branches"),node("p",`Baseline: ${runs[0].name}. Shared history is inherited; differences are descriptive, not proof of causation.`));box.hidden=false;
-    const baseline=select(box,"Baseline run",runs.map(r=>`${r.name} · seed ${r.continuation_seed}`));baseline.onchange=()=>{const chosen=runs[baseline.selectedIndex].id;window.compareBranchRuns([chosen,...ids.filter(id=>id!==chosen)]).catch(failure);};
+    const baseline=select(box,"Baseline run",runs.map(r=>`${r.name} · seed ${r.continuation_seed}`));baseline.onchange=()=>{const chosen=runs[baseline.selectedIndex].id;q.compareRuns([chosen,...ids.filter(id=>id!==chosen)]);};
     if(lineage.every(Boolean)){
       const summary=node("section"),metric=select(summary,"Paired outcome",pairs[0].data.metrics.filter(m=>typeof m.baseline?.value_json==="number").map(m=>m.metric_key)),output=node("div");
       summary.append(button("Summarize matched continuations",async()=>{
         const result=(await post("/branch-summary",{run_ids:ids,baseline_name:runs[0].name,metric_key:metric.value})).data;
         output.replaceChildren(node("p",result.interpretation));
-        for(const arm of result.arms)output.append(node("p",`${arm.name}: mean difference ${arm.mean_difference}; ${arm.continuation_pairs} matched futures from ${arm.checkpoint_count} checkpoints.`),window.quorum.evidenceDetails("Variation within each checkpoint",arm.within_checkpoint));
-        output.append(window.quorum.evidenceDetails("Excluded pairs",result.exclusions));
+        for(const arm of result.arms)output.append(node("p",`${arm.name}: mean difference ${arm.mean_difference}; ${arm.continuation_pairs} matched futures from ${arm.checkpoint_count} checkpoints.`),q.evidenceDetails("Variation within each checkpoint",arm.within_checkpoint));
+        output.append(q.evidenceDetails("Excluded pairs",result.exclusions));
       }),output);box.append(summary);
     }
     const jumps=[];
     for(const pair of pairs){const data=pair.data,section=node("section");section.append(node("h3",data.treatment.name));
-      section.append(window.quorum.evidenceDetails("Interventions and fork",data.interventions));
+      section.append(q.evidenceDetails("Interventions and fork",data.interventions));
       if(data.warnings.length)section.append(node("p",data.warnings.join(" · "),"missing"));
       for(const m of data.metrics)if(m.difference!=null)section.append(node("p",`${m.metric_key}: ${m.difference>=0?"+":""}${m.difference} from baseline`));
       for(const [key,title] of [["first_observation_difference","First observation difference"],["first_action_difference","First action difference"],["first_state_difference","First recorded state difference"],["first_metric_difference","First measurement difference"]]){
-        section.append(window.quorum.evidenceDetails(title,data[key]||"No difference found in recorded evidence"));
+        section.append(q.evidenceDetails(title,data[key]||"No difference found in recorded evidence"));
         if(data[key])jumps.push([section,title,data[key].sim_time_us]);}
       box.append(section);
     }
-    const charts=node("div");box.append(charts);const jump=await window.mountComparisonInspection(charts,runs,view,epoch);
+    const charts=node("div");box.append(charts);const jump=await panels.mountComparisonInspection(charts,runs,view,epoch);
     if(epoch===state.detailEpoch)for(const [section,title,time] of jumps)section.append(button(`Inspect: ${title.toLowerCase()}`,()=>jump(time)));
   };
-})();
+}

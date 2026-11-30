@@ -1,10 +1,10 @@
 "use strict";
-(() => {
-  const {node, api, post, query, state, failure, timeMicros, timeValue, seconds} = window.quorum;
+export default function register(q, panels) {
+  const {node, api, post, query, state, failure, timeMicros, timeValue, seconds} = q;
   const button = (text, fn) => {const b=node("button",text);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(failure);return b;};
   const field = (text, control) => {const label=node("label",text);control.setAttribute("aria-label",text);label.append(control);return label;};
   const select = text => {const s=node("select");s.append(new Option(text,""));return s;};
-  window.mountStateChanges = async (root,run,view,epoch) => {
+  panels.mountStateChanges = async (root,run,view,epoch) => {
     const response=await api(`/runs/${run.id}/state-summary?${query({view})}`);
     if(state.detailEpoch!==epoch||state.view!==view)return;
     const data=response.data, actor=select("All participants"), unchanged=node("input"), body=node("tbody"), table=node("table"), header=node("tr");
@@ -22,7 +22,7 @@
     if(data.initial_time_us!=null&&data.latest_time_us!=null)root.append(node("p",`${seconds(data.initial_time_us,run.horizon)} → ${seconds(data.latest_time_us,run.horizon)}`,"muted"));
     root.append(controls,wrap);draw();
   };
-  window.mountActivity = async (root, run, view, epoch, initialSelection = null, analysisOnly = false) => {
+  panels.mountActivity = async (root, run, view, epoch, initialSelection = null, analysisOnly = false) => {
     const current=()=>state.detailEpoch===epoch&&state.view===view;
     let generation=0, picked=0, observationSelection=0, cursor=null, loaded=false, busy=false, anchor=null, savedScroll=0, appliedRange=null, appliedFilters={}, totalMatches=0, totalEvents=0, linked=analysisOnly?{analysis:"true"}:{};
     const rows=new Map(), groups=new Map(), horizon=run.horizon, format=t=>seconds(t,horizon);
@@ -82,7 +82,7 @@
         const response=await api(`/runs/${run.id}/activity?${query({view,filters,start_us:String(low),end_us:String(high),limit:50,cursor:append?cursor:null})}`);
         if(!current()||request!==generation)return;
         rows.clear();groups.clear();feed.replaceChildren();
-        if(!append){++picked;panel.hidden=true;window.quorum.savePage({event:null});cursor=null;loaded=false;}
+        if(!append){++picked;panel.hidden=true;q.savePage({event:null});cursor=null;loaded=false;}
         appliedRange=[low,high];
         appliedFilters=filters;totalMatches=response.page.total_matches;totalEvents=response.page.total_events;
         for(const [key,control] of [["participant",actor],["category",category],["space",space]]){
@@ -109,25 +109,25 @@
       anchor?.setAttribute("aria-pressed","false");
       anchor=sourceButton||anchor;
       anchor?.setAttribute("aria-pressed","true");
-      const close=button("Close detail",()=>{++picked;panel.hidden=true;window.quorum.savePage({event:null});anchor?.setAttribute("aria-pressed","false");anchor?.focus({preventScroll:true});window.scrollTo({top:savedScroll});});
+      const close=button("Close detail",()=>{++picked;panel.hidden=true;q.savePage({event:null});anchor?.setAttribute("aria-pressed","false");anchor?.focus({preventScroll:true});window.scrollTo({top:savedScroll});});
       panel.hidden=false;panel.replaceChildren(close,node("p","Loading recorded interaction…"));
       panel.scrollTop=0;
       try{
         const response=await api(`/runs/${event.source_run_id||event.run_id}/interactions/${event.id}?${query({view})}`);
         if(!current()||selection!==picked)return;
         const data=response.data;
-        window.quorum.savePage({event:{id:event.id,run:event.source_run_id||event.run_id}});
-        panel.replaceChildren(close,window.quorum.eventSummary(data.event,horizon));
+        q.savePage({event:{id:event.id,run:event.source_run_id||event.run_id}});
+        panel.replaceChildren(close,q.eventSummary(data.event,horizon));
         if(data.publication){
           const context=node("details",undefined,"publication-context");
-          context.append(node("summary","Original publication and technical evidence"),node("p","Published earlier; the delivery outcome and message content are shown above.","muted"),window.quorum.eventSummary(data.publication,horizon));
+          context.append(node("summary","Original publication and technical evidence"),node("p","Published earlier; the delivery outcome and message content are shown above.","muted"),q.eventSummary(data.publication,horizon));
           panel.append(context);
         }
         panel.append(node("p",data.grouping_note,"muted"));
         if(Object.keys(data.outcome||{}).length)panel.append(node("p",data.outcome.accepted?"Action accepted":"Action rejected"),node("p",data.outcome.reason_code||""));
         const others=data.events.filter(e=>e.id!==data.event.id);
         if(others.length){const related=node("details");related.append(node("summary",`${others.length} other record${others.length===1?"":"s"} in this transition`));
-          for(const e of others)related.append(window.quorum.eventSummary(e,horizon));panel.append(related);}
+          for(const e of others)related.append(q.eventSummary(e,horizon));panel.append(related);}
         const navigation=node("div",undefined,"activity-links");
         if(data.previous_decision)navigation.append(button("Previous recorded decision",()=>choose(data.previous_decision,anchor)));
         if(data.publication)navigation.append(button("Original publication",()=>choose(data.publication,anchor)));
@@ -142,16 +142,16 @@
           panel.append(node("h4","Recorded model decisions"));
           for(const m of data.models){
             const box=node("section",undefined,"model-decision");box.append(node("h4",`${m.call.actor_id} · ${m.call.status}`));
-            if(m.presentation)box.append(window.quorum.eventSummary({type:"Model result",sim_time_us:event.sim_time_us,presentation:m.presentation},horizon));
+            if(m.presentation)box.append(q.eventSummary({type:"Model result",sim_time_us:event.sim_time_us,presentation:m.presentation},horizon));
             else if(Object.keys(m.output||{}).length)box.append(node("pre",JSON.stringify(m.output,null,2)));
             if(m.call.status!=="success")box.append(node("p","No successful model decision was recorded for this attempt.","missing"));
             for(const [title,text] of [["Instruction and observations sent to the model",m.prompt],["Response returned by the model",m.response]]){
               const block=node("details");block.append(node("summary",title),node("pre",String(text??"Unavailable")));box.append(block);
             }
-            box.append(window.quorum.evidenceDetails("Technical model record",m.call));panel.append(box);
+            box.append(q.evidenceDetails("Technical model record",m.call));panel.append(box);
           }
         }else panel.append(node("p","No model call is attached to this interaction."+(data.previous_decision?" Use the previous decision to inspect earlier model evidence.":""),"muted"));
-        panel.append(window.quorum.evidenceDetails("Technical transition record",data.raw_commit));
+        panel.append(q.evidenceDetails("Technical transition record",data.raw_commit));
         if(window.innerWidth<900)panel.scrollIntoView({block:"start"});
       }catch(error){if(current()&&selection===picked)panel.replaceChildren(close,node("p",`Could not load interaction: ${error.message}`));throw error;}
     }
@@ -165,12 +165,12 @@
       if(!current()||selection!==picked||requested!==observationSelection)return;
       const row=response.data[0];target.replaceChildren(node("h4",`What ${participant} knew`));
       target.append(node("p",row.observation?`Recorded at ${format(row.observation.sim_time_us)}; may precede this interaction.`:row.reason,"muted"));
-      if(row.presentation)target.append(window.quorum.eventSummary({type:"Agent observations",sim_time_us:row.observation.sim_time_us,presentation:row.presentation},horizon));
+      if(row.presentation)target.append(q.eventSummary({type:"Agent observations",sim_time_us:row.observation.sim_time_us,presentation:row.presentation},horizon));
       else target.append(node("p",row.state==null?"No recorded agent view is available at this boundary. A delivery record alone does not reconstruct the agent's full view.":"No compact observation projection is available for this pack."));
       if(row.changes){target.append(node("h4","Changes in comparable recorded facts"),node("p",row.changes_note,"muted"));
         for(const change of row.changes)target.append(node("p",`${change.label}: ${change.before} → ${change.after}`));
         if(!row.changes.length)target.append(node("p","No changed comparable facts were recorded."));}
-      if(row.state!=null)target.append(window.quorum.evidenceDetails("Full recorded agent observations",row.state));
+      if(row.state!=null)target.append(q.evidenceDetails("Full recorded agent observations",row.state));
     }
     async function inspectWorld(event,target,selection,showSpaces=false){
       const requested=++observationSelection, source=event.source_run_id||event.run_id;
@@ -191,10 +191,10 @@
       for(const space of row.spaces||[])links.append(button(`Space: ${space.name}`,()=>{
         content.replaceChildren(node("h4",space.name),node("p",`${space.kind} · Readers: ${space.readers.join(", ")||"none"} · Writers: ${space.writers.join(", ")||"none"}`));
         content.append(node("p",space.available?`${space.count} recorded projections. Showing up to 20 latest. Publication or scheduled availability does not prove delivery to an agent.`:"No information-space state was recorded in this snapshot; only configured access is shown."));
-        for(const message of space.messages)content.append(window.quorum.eventSummary({type:"Projected information",sim_time_us:message.available_at,presentation:message.presentation},horizon));
+        for(const message of space.messages)content.append(q.eventSummary({type:"Projected information",sim_time_us:message.available_at,presentation:message.presentation},horizon));
       }));
       if(!row.spaces?.length)target.append(node("p","This run has no named information spaces configured. Agent views show the recorded public and private delivery channels."));
-      target.append(links,content,window.quorum.evidenceDetails("Full recorded world snapshot",row.state));
+      target.append(links,content,q.evidenceDetails("Full recorded world snapshot",row.state));
     }
     actor.onchange=category.onchange=space.onchange=routine.onchange=()=>load(false).catch(failure);
     if(initialSelection){category.value="";addOption(category,initialSelection.category);category.value=initialSelection.category||"";addOption(space,initialSelection.space);space.value=initialSelection.space||"";routine.checked=initialSelection.routine!==false;from.value=timeValue(initialSelection.start_us);to.value=timeValue(initialSelection.end_us);addOption(actor,initialSelection.participant);actor.value=initialSelection.participant;linked={analysis:analysisOnly?"true":undefined,cohort:initialSelection.cohort,group_by:initialSelection.group_by,symbol:initialSelection.symbol};}
@@ -209,4 +209,4 @@
     }
     return {choose,refresh:()=>load(false),filter,jump:async time=>{from.value=jump.value=timeValue(time);await load(false);root.scrollIntoView({block:"start"});}};
   };
-})();
+}

@@ -1,11 +1,11 @@
 "use strict";
-(() => {
-  const {node, api, query, failure, limit, timeValue, timeMicros} = window.quorum;
+export default function register(q, panels) {
+  const {node, api, query, failure, limit, timeValue, timeMicros} = q;
   const color = type => type.startsWith("core.") ? "#087f77" : "#64798a";
   const action = (text, fn) => {const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(fn).catch(failure); return b;};
   const svgNode = (tag, attributes = {}) => {const el = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k,v] of Object.entries(attributes)) el.setAttribute(k,String(v)); return el;};
-  window.mountStoryTimeline = async (root, selected, view, current, conditions, eventLabels = {}) => {
-    const kinds = {...window.quorum.eventLabels, ...eventLabels};
+  panels.mountStoryTimeline = async (root, selected, view, current, conditions, eventLabels = {}) => {
+    const kinds = {...q.eventLabels, ...eventLabels};
     root.replaceChildren(node("p", "Loading recorded timeline…", "muted"));
     const labels = new Map(conditions.filter(c => c.run_id).map(c => [c.run_id,c.label]));
     const runs = [...selected];
@@ -25,7 +25,7 @@
       }
     }
     let start = 0n, end = runs.reduce((a,r) => BigInt(r.horizon) > a ? BigInt(r.horizon) : a, 1n), generation = 0, pick = 0;
-    const horizon = end, formatTime = value => window.quorum.seconds(value, horizon);
+    const horizon = end, formatTime = value => q.seconds(value, horizon);
     const controls = node("div", undefined, "timeline-filters"), startInput = node("input"), endInput = node("input"), filter = node("select"), chart = node("div", undefined, "story-timeline-chart"), lists = node("div"), detail = node("section", undefined, "story-card");
     for (const [name,input,value] of [["Timeline start (seconds)",startInput,start],["Timeline end (seconds)",endInput,end]]) {input.value=timeValue(value);input.inputMode="decimal";input.setAttribute("aria-label",name);const label=node("label",name);label.append(input);controls.append(label);}
     filter.setAttribute("aria-label", "Timeline event category");
@@ -45,9 +45,9 @@
       const chosen = ++pick;
       const response = await api(`/runs/${event.source_run_id}/events/${event.id}?${query({view})}`);
       if (!current() || chosen !== pick) return;
-      detail.replaceChildren(node("h3", kinds[event.type] || "Recorded event"), node("p", `${labels.get(lane.run.id) || lane.run.arm} · ${formatTime(event.sim_time_us)} · phase ${event.phase} · commit ${event.commit_seq}${event.inherited ? " · inherited from parent" : ""}`), node("p", "This is recorded sequence and outcome evidence. It does not infer the agent’s intent or causation.", "muted"), window.quorum.eventSummary(response.data, horizon), action("Inspect state / agent view at this event", async () => {
+      detail.replaceChildren(node("h3", kinds[event.type] || "Recorded event"), node("p", `${labels.get(lane.run.id) || lane.run.arm} · ${formatTime(event.sim_time_us)} · phase ${event.phase} · commit ${event.commit_seq}${event.inherited ? " · inherited from parent" : ""}`), node("p", "This is recorded sequence and outcome evidence. It does not infer the agent’s intent or causation.", "muted"), q.eventSummary(response.data, horizon), action("Inspect state / agent view at this event", async () => {
         if (!current()) return;
-        await window.quorum.openRun(lane.run.id, view, event);
+        await q.openRun(lane.run.id, view, event);
         if (current()) document.getElementById("detail").scrollIntoView({behavior:"smooth"});
       }));
     }
@@ -118,4 +118,4 @@
     }
     await refresh();
   };
-})();
+}

@@ -114,8 +114,17 @@ def manage(command: str, path: Path) -> dict[str, Any]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(argv) if argv is not None else sys.argv[1:]
+    if arguments and arguments[0] in {"install", "build", "check", "dev"}:
+        from quorum.web.build import main as build_main
+        return build_main(arguments)
     parser = argparse.ArgumentParser(prog="quorum ui", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    for name, help_text in (("install", "Install locked frontend dependencies and compile the UI"),
+                            ("build", "Compile React/TypeScript assets for the Python server"),
+                            ("check", "Run frontend types, lint and unit tests"),
+                            ("dev", "Run Vite with API proxy to localhost:8765")):
+        sub.add_parser(name, help=help_text)
     for name in ("start", "status", "stop", "serve", "init-token"):
         command = sub.add_parser(name)
         command.add_argument("--config", type=Path, default=default_config_path())

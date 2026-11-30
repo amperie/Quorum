@@ -1,12 +1,12 @@
 "use strict";
-(() => {
-  const {state, $, node, api, post, query, failure, limit} = window.quorum;
+export default function register(q, panels) {
+  const {state, $, node, api, post, query, failure, limit} = q;
   let epoch = 0, loadedKey = null, activeExperiment = null;
   const number = value => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString(undefined, {maximumFractionDigits: 6}) : typeof value === "string" && /^-?\d+$/.test(value) ? value : "Unavailable";
   const action = (text, fn) => {const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(fn).catch(failure); return b;};
   function card(title, text) {const box = node("section", undefined, "story-card"); box.append(node("h3", title), node("p", text)); return box;}
-  async function open(experimentId) {
-    const generation = ++epoch, current = () => generation === epoch && state.experiment === experimentId;
+  async function open(experimentId, mounted = () => true) {
+    const generation = ++epoch, current = () => mounted() && generation === epoch && state.experiment === experimentId;
     const root = $("story"); root.replaceChildren(); root.hidden = !experimentId;
     if (!experimentId) return;
     root.append(node("p", "Loading experiment explanation…", "muted"));
@@ -18,11 +18,22 @@
     const more = action("More episodes", () => episodes(true));
     heading.append(node("div", "RECORDED EXPERIMENT · " + experiment.name, "eyebrow"), node("h2", "Understand this experiment"));
     const label = node("label", "Choose repetition (seed)"); label.append(selector);
-    const overview=node("section");
+    const overview=node("section",undefined,"story-card");
     const charts=node("section",undefined,"story-card");
-    root.replaceChildren(heading,charts,overview,label,more,content);
-    window.mountExperimentCharts(charts,experimentId,current).catch(error=>{if(current())charts.append(node("p",`Could not load experiment charts: ${error.message}`));});
-    window.mountExperimentOverview(overview,experimentId,current).catch(error=>{if(current()){overview.replaceChildren(node("p",`Could not summarize this experiment: ${error.message}`));failure(error);}});
+    const resultTabs=node("nav",undefined,"workspace-tabs"),aggregate=node("div"),episode=node("div");
+    resultTabs.setAttribute("aria-label","Result scope");
+    aggregate.append(overview,charts);episode.append(label,more,content);
+    let episodesLoaded=false;
+    for(const [index,title] of ["Across runs","One repetition"].entries())resultTabs.append(action(title,async()=>{
+      aggregate.hidden=index!==0;episode.hidden=index!==1;
+      [...resultTabs.children].forEach((button,i)=>button.setAttribute("aria-pressed",String(i===index)));
+      q.savePage({resultScope:index});
+      if(index===1&&!episodesLoaded){episodesLoaded=true;try{await episodes();}catch(error){episodesLoaded=false;throw error;}}
+    }));
+    episode.hidden=true;resultTabs.firstChild.setAttribute("aria-pressed","true");
+    root.replaceChildren(heading,resultTabs,aggregate,episode);
+    panels.mountExperimentCharts(charts,experimentId,current).catch(error=>{if(current())charts.append(node("p",`Could not load experiment charts: ${error.message}`));});
+    panels.mountExperimentOverview(overview,experimentId,current).catch(error=>{if(current()){overview.replaceChildren(node("p",`Could not summarize this experiment: ${error.message}`));failure(error);}});
     async function episodes(append = false) {
       more.disabled = true;
       try {
@@ -47,7 +58,7 @@
         const response = await api(`/runs?${query({filters: {experiment_id: experimentId, episode_id: episodeId}, limit: Math.min(20, limit()), cursor: next})}`);
         if (!valid()) return;
         runs.push(...response.data); next = response.page.next_cursor;
-        if (runs.length > 20 || runs.length === 20 && next) {content.replaceChildren(node("p", "This episode exceeds the 20-run inspection limit. Use the run filters below to inspect a smaller selection.", "missing")); return;}
+        if (runs.length > 20 || runs.length === 20 && next) {content.replaceChildren(node("p", "This episode exceeds the 20-run inspection limit. Open Runs and filter to inspect a smaller selection.", "missing")); return;}
       } while (next);
       if (!runs.length) {content.replaceChildren(node("p", "No runs have been published for this episode yet.", "muted")); return;}
       progress.textContent = "Pinning a consistent view of the recorded runs…";
@@ -65,7 +76,7 @@
       }
     }
     selector.onchange = () => {const expected = selection + 1; explain().catch(error => {if (current() && expected === selection) failure(error);});};
-    await episodes();
+    if(state.page?.resultScope===1)resultTabs.children[1].click();
   }
   function render(root, data, runs, view, current) {
     root.replaceChildren();
@@ -73,12 +84,12 @@
     const panes = [results, timeline, evidence]; let timelineLoaded = false;
     const labels = ["Results explained", "What happened", "Evidence & technical details"];
     labels.forEach((label, index) => tabs.append(action(label, async () => {
-      window.quorum.savePage({storyTab:index});
+      q.savePage({storyTab:index});
       panes.forEach((p,i) => p.hidden = i !== index);
       [...tabs.children].forEach((b,i) => {b.classList.toggle("active",i === index); b.setAttribute("aria-pressed",String(i === index));});
       if (index === 1 && !timelineLoaded) {
         timelineLoaded = true;
-        try { if (window.mountStoryTimeline) await window.mountStoryTimeline(timeline, runs, view, current, data.conditions || runs.map(r => ({run_id:r.id,label:data.presentation?.conditions.find(c => c.key === r.arm)?.label || r.name})), data.presentation?.event_labels || {});
+        try { if (panels.mountStoryTimeline) await panels.mountStoryTimeline(timeline, runs, view, current, data.conditions || runs.map(r => ({run_id:r.id,label:data.presentation?.conditions.find(c => c.key === r.arm)?.label || r.name})), data.presentation?.event_labels || {});
         else timeline.append(node("p", "Open a run below to inspect its recorded event timeline."));
         } catch (error) {timelineLoaded = false; throw error;}
       }
@@ -93,12 +104,12 @@
         const condition = data.presentation?.conditions.find(c => c.key === run.arm);
         const box = card(condition?.label || run.name || "Recorded run", condition?.description || `Recorded status: ${run.status}`);
         for (const outcome of data.outcomes?.[run.id] || []) box.append(node("p", `${outcome.label}: ${outcome.value === null ? "Unavailable" : number(outcome.value) + " " + outcome.units} · ${outcome.scope}`));
-        box.append(action("Inspect run", () => window.quorum.openRun(run.id, view)));
+        box.append(action("Inspect run", () => q.openRun(run.id, view)));
         results.append(box);
       }
     }
     else {
-      results.append(node("p", data.question, "story-intro"), node("p", "This comparison uses the selected episode, independently of the run-table filters below.", "muted"));
+      results.append(node("p", data.question, "story-intro"), node("p", "This comparison uses the selected repetition. Run-browser filters do not change this summary.", "muted"));
       const headline = card("What these recorded results show", data.pairs[0]?.statement || "No supported comparison."); headline.classList.add("story-finding");
       headline.append(node("p", data.pairs[1]?.statement || ""), node("p", data.limitations[0], "muted")); results.append(headline);
       const deltas = node("div", undefined, "story-stats");
@@ -124,7 +135,7 @@
       for (const text of ["Condition", "What changes", "Evidence", "Inspect"]) head.append(node("th", text)); table.append(head, body);
       for (const condition of data.conditions) {
         const row = node("tr"), evidenceCell = node("td", condition.measurement_note || condition.reason), controls = node("td");
-        if (condition.run_id) controls.append(action("Open recorded run", () => window.quorum.openRun(condition.run_id, view)));
+        if (condition.run_id) controls.append(action("Open recorded run", () => q.openRun(condition.run_id, view)));
         row.append(node("td", condition.label), node("td", condition.description), evidenceCell, controls); body.append(row);
       }
       wrap.append(table); tableBox.append(wrap); results.append(tableBox);
@@ -132,7 +143,7 @@
     evidence.append(card("Recorded evidence, not an inferred narrative", "Interpretations are supplied by the scenario pack from this episode’s recorded data. Configuration, model calls, timing and source downloads remain available in each run."));
     for (const run of runs) {
       const c = data.conditions?.find(c => c.run_id === run.id), box = card(c?.label || run.arm, `${run.status} · seed ${run.continuation_seed} · ${run.id}`);
-      box.append(action("Inspect " + (c?.label || run.arm), () => window.quorum.openRun(run.id, view)));
+      box.append(action("Inspect " + (c?.label || run.arm), () => q.openRun(run.id, view)));
       if (c?.artifact_id) box.append(action("Read source metrics", async () => {
         const blob = await api(`/artifacts/${c.artifact_id}/content?${query({view})}`, {binary:true});
         if (!current()) return;
@@ -141,13 +152,6 @@
       evidence.append(box);
     }
   }
-  window.addEventListener("quorum:refresh", () => {loadedKey = null; ++epoch; $("story").hidden = true;});
-  window.addEventListener("quorum:runs-loading", () => {if (state.experiment !== activeExperiment) {++epoch; $("story").hidden = true;}});
-  window.addEventListener("quorum:runs-loaded", () => {
-    const key = JSON.stringify([state.context.store_id, state.experiment, state.listRevision]);
-    if (key === loadedKey && !$("story").hidden) return;
-    loadedKey = key; activeExperiment = state.experiment;
-    const expected = epoch + 1;
-    open(state.experiment).catch(error => {if (expected === epoch) {loadedKey = null; failure(error);}});
-  });
-})();
+
+  panels.openStory = open;
+}

@@ -10,9 +10,15 @@ See [creating a pack](creating-a-pack.md).
 Quorum uses the PostgreSQL and MinIO services already installed on the server.
 Run these scripts as the ordinary Linux account that will own the checkout and
 run Quorum. The scripts use `sudo` only for systemd operations and unit installation.
-Python 3 with `venv`, Git, systemd and sudo must be available. If `uv` is missing,
+Python 3 with `venv`, Node.js 22.12+ with npm, Git, systemd and sudo must be available. If `uv` is missing,
 setup installs it in `data/setup-tools`; uv installs the locked Python 3.12 environment.
 No Docker is needed on the deployment host.
+
+Setup runs `quorum ui install` to install locked frontend dependencies and compile
+React/TypeScript assets before starting the service. Later frontend-only changes
+can be compiled with `uv run quorum ui build`; use `uv run quorum ui check` for
+type, lint and unit checks. Packaged wheels already include the compiled UI and
+do not need Node.js to serve it. See `quorum ui --help` and the root README.
 
 ## First installation
 
