@@ -14,6 +14,17 @@ from quorum.storage import load_config
 from quorum.storage.common import TABLES
 
 
+def reset_tables(tables):
+    # SQL-only reverse references are not exposed through the logical storage API.
+    known = set(TABLES) | {'store_metadata', 'record_payload_links'}
+    required = {'runs', 'experiments', 'store_metadata', 'schema_migrations'}
+    unknown, missing = tables - known, required - tables
+    if unknown or missing:
+        raise ValueError(f'Unrecognized store schema: unexpected tables={sorted(unknown)}, '
+                         f'missing required tables={sorted(missing)}. Nothing erased.')
+    return sorted(tables - {'schema_migrations', 'store_metadata'})
+
+
 def migration_settings(path, secrets_path=None):
     settings = migrate.settings(path)
     source = Path(settings['secrets_file'])
@@ -95,13 +106,11 @@ def main():
                     conn.execute('SELECT pg_advisory_lock(hashtextextended(%s, 0))', (key,))
             tables = {row[0] for row in conn.execute(
                 'SELECT tablename FROM pg_tables WHERE schemaname=%s', (pg.schema_name,))}
-            if tables - set(TABLES) - {'store_metadata'} or not {'runs', 'experiments', 'store_metadata'} <= tables:
-                raise ValueError('Unexpected schema tables; refusing to erase an unrecognized store.')
+            targets = reset_tables(tables)
             store_id = str(conn.execute(sql.SQL('SELECT store_id FROM {} WHERE singleton').format(
                 sql.Identifier(pg.schema_name, 'store_metadata'))).fetchone()[0])
             if args.apply and args.confirm_store != store_id:
                 raise ValueError('Store UUID does not match --confirm-store; nothing erased.')
-            targets = sorted(tables - {'schema_migrations', 'store_metadata'})
             counts = {name: conn.execute(sql.SQL('SELECT count(*) FROM {}').format(
                 sql.Identifier(pg.schema_name, name))).fetchone()[0] for name in targets}
             print(json.dumps({'mode': 'ERASE' if args.apply else 'PREVIEW', 'host': pg.host,

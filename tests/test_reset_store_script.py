@@ -2,7 +2,25 @@ import boto3
 import pytest
 from botocore.stub import Stubber
 
-from scripts.reset_store import empty_objects, inventory, migration_settings
+from scripts.reset_store import empty_objects, inventory, migration_settings, reset_tables
+
+
+def test_reset_recognizes_all_migration_tables_and_preserves_ledger():
+    import re
+    from pathlib import Path
+    from db.migrate import load_catalog
+
+    tables = {'schema_migrations'}
+    for migration in load_catalog(Path('db/migrations')):
+        tables.update(re.findall(r'CREATE TABLE\s+(\w+)', migration.sql, re.IGNORECASE))
+    targets = reset_tables(tables)
+    assert 'record_payload_links' in targets
+    assert set(targets) == tables - {'schema_migrations', 'store_metadata'}
+    assert 'record_payload_links' not in reset_tables(tables - {'record_payload_links'})
+    with pytest.raises(ValueError, match='unrelated_data'):
+        reset_tables(tables | {'unrelated_data'})
+    with pytest.raises(ValueError, match='missing required tables'):
+        reset_tables(tables - {'store_metadata'})
 
 
 def test_deployment_uses_setup_secrets_without_changing_runtime_file(tmp_path, monkeypatch):
