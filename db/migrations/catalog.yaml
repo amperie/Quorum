@@ -6,3 +6,5 @@ migrations:
     file: 0002_storage_records.sql
   - id: 0003_record_payloads
     file: 0003_record_payloads.sql
+  - id: 0004_deletion_indexes
+    file: 0004_deletion_indexes.sql

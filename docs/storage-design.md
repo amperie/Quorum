@@ -270,6 +270,31 @@ The API returns an operation ID with `pending` while this runs. UI wording disti
 
 No guarantee covers manual DBA deletion, manually removed buckets, or administrators bypassing the backend. Application/UI code receives no credentials. Only backend services and backend maintenance workers have scoped database/object credentials; migrations use a separate privileged role. Enforce module boundaries in tests. Database deletion triggers must enqueue work, never perform network calls. Disable independent bucket expiration for managed live objects, because it bypasses PostgreSQL's reference graph.
 
+### Explorer implementation
+
+Deletion previews use indexed SQL selections for the selected owners, run lineage,
+saved analyses, and artifact references. Confirmation bulk-deletes selected logical
+records without loading entire event or commit tables. Migration
+`0004_deletion_indexes` adds these lookup indexes and a trigger-maintained
+`record_payload_links` table so shared record garbage collection stays in SQL.
+The migration backfills existing references once; its upgrade time depends on the
+amount of recorded evidence. Apply migrations before restarting the updated UI.
+
+The web server processes durable cleanup jobs in background batches, starting on
+application startup and waking on deletion confirmation. Confirmation returns the
+operation receipt without waiting for MinIO. Authenticated `GET /api/v1/deletions`
+lists pending deletions; `GET /api/v1/deletions/{operation_id}` reports object
+counts, retry counts, and completion. The UI polls this status and resumes pending
+progress after a reload. Transport and permission failures remain pending with
+automatic backoff; restarting the server resumes them. CLI callers can continue
+using `process_pending_operations()` explicitly.
+
+MinIO versions and delete markers are removed in batches for each exact immutable
+blob key, with partial errors treated as retryable failures. Prefix siblings and
+bytes shared with surviving artifacts are retained. Experiment/run prefixes can
+help browsing, but cannot replace relational dependency checks or shared-blob
+ownership: object-store folders are prefixes, not atomic deletion boundaries.
+
 ### 6.2 Reconciliation, retention, and backups
 
 - PostgreSQL drives routine reconciliation: pending intents, due jobs, expired leases, and ready blobs needing verification. Bucket enumeration is a secondary integrity audit, never the result catalogue.

@@ -4,6 +4,7 @@ from quorum.storage.errors import NotFound
 from quorum.storage.models import Analysis, ArtifactSpec, Episode, Experiment, Owner, Run
 from tests.test_explorer_storage import explorer_store as explorer_store
 from tests.test_run_deletion import deletion_api as deletion_api
+from tests.test_run_deletion import wait_cleanup
 
 
 def preview(client, ids):
@@ -27,8 +28,9 @@ def test_bulk_experiment_delete_includes_owned_evidence_and_empty_experiment(del
     assert plan['run_count'] == 2 and plan['artifact_count'] == 3 and not plan['blockers']
     assert store.get_experiment(empty.id)  # Preview does not mutate.
     result = client.post('/api/v1/experiments/delete', json=body)
-    assert result.status_code == 200 and result.json()['data']['state'] == 'succeeded'
-    assert client.post('/api/v1/experiments/delete', json=body).json()['data'] == result.json()['data']
+    assert result.status_code == 200
+    wait_cleanup(client, result.json()['data']['operation_id'])
+    wait_cleanup(client, client.post('/api/v1/experiments/delete', json=body).json()['data']['operation_id'])
     for id in body['experiment_ids']:
         with pytest.raises(NotFound):
             store.get_experiment(id)
@@ -80,7 +82,7 @@ def test_bulk_selection_resolves_internal_artifact_dependencies(deletion_api):
     assert client.post('/api/v1/experiments/delete', json=body).status_code == 409
     body, plan = preview(client, [runs[0].experiment_id, other.id])
     assert not plan['blockers']
-    assert client.post('/api/v1/experiments/delete', json=body).json()['data']['state'] == 'succeeded'
+    wait_cleanup(client, client.post('/api/v1/experiments/delete', json=body).json()['data']['operation_id'])
 
 
 def test_experiment_cleanup_retry_reuses_confirmed_selection(deletion_api, monkeypatch):
@@ -94,8 +96,10 @@ def test_experiment_cleanup_retry_reuses_confirmed_selection(deletion_api, monke
     monkeypatch.setattr(store, '_delete_blob', fail)
     result = client.post('/api/v1/experiments/delete', json=body).json()['data']
     assert result['state'] == 'pending'
+    wait_cleanup(client, result['operation_id'], retrying=True)
     monkeypatch.setattr(store, '_delete_blob', original)
     future = time.time() + 10000
     monkeypatch.setattr('quorum.storage.common.time.time', lambda: future)
     retry = client.post('/api/v1/experiments/delete', json=body).json()['data']
-    assert retry['state'] == 'succeeded' and retry['operation_id'] == result['operation_id']
+    assert retry['operation_id'] == result['operation_id']
+    wait_cleanup(client, retry['operation_id'])

@@ -15,6 +15,7 @@ from .models import EventQuery, Page, RunQuery, canonical, digest
 from .postgres_explorer import PostgresExplorerReads
 from .raw_store import RawRecordingStore
 from .references import unpack_rows
+from .selection import select
 from .sql_table import SQLTable
 
 
@@ -217,14 +218,17 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         try:
             with self._blob_guard(blob):
                 with self._transaction() as state:
-                    if any(a["blob_id"] == blob["id"] for a in state["artifacts"].values()):
+                    if select(state, "artifacts", {"blob_id": {blob["id"]}}, fields=("id",)):
                         raise IntegrityError("Cannot delete referenced object")
                 # Delete all versions of this private immutable key, including lost PUT replies.
                 paginator = self._client.get_paginator("list_object_versions")
                 for page in paginator.paginate(Bucket=config.bucket, Prefix=key):
-                    for item in page.get("Versions", []) + page.get("DeleteMarkers", []):
-                        if item["Key"] == key:
-                            self._client.delete_object(Bucket=config.bucket, Key=key, VersionId=item["VersionId"])
+                    objects = [{"Key": key, "VersionId": item["VersionId"]}
+                               for item in page.get("Versions", []) + page.get("DeleteMarkers", []) if item["Key"] == key]
+                    if objects:
+                        response = self._client.delete_objects(Bucket=config.bucket, Delete={"Objects": objects, "Quiet": True})
+                        if response.get("Errors"):
+                            raise Unavailable("Object versions remain after batch deletion")
                 if config.versioning == "disabled":
                     self._client.delete_object(Bucket=config.bucket, Key=key)
                 for page in paginator.paginate(Bucket=config.bucket, Prefix=key):
@@ -235,6 +239,20 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
 
     def capabilities(self):
         return {**super().capabilities(), "multi_host_writes": True}
+
+    def _prune_records(self, state):
+        # Flush only the removed roots. Triggers maintain the reference edges.
+        for name in ("events", "run_commits"):
+            state[name].flush_deletes()
+        table = state["record_payloads"]
+        while True:
+            rows = table.conn.execute("""DELETE FROM record_payloads WHERE id IN (
+                SELECT p.id FROM record_payloads p WHERE NOT EXISTS (
+                    SELECT 1 FROM record_payload_links l WHERE l.target_id=p.id) LIMIT 1000)
+                RETURNING id""").fetchall()
+            if not rows:
+                break
+            table.remove_ids(str(row[0]) for row in rows)
 
     @contextmanager
     def _query(self):

@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -31,6 +33,18 @@ def preview(client, runs):
     return {**body, "fingerprint": response.json()["data"]["fingerprint"]}, response.json()["data"]
 
 
+def wait_cleanup(client, operation_id, *, retrying=False):
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        response = client.get('/api/v1/deletions/' + operation_id)
+        assert response.status_code == 200, response.text
+        result = response.json()['data'][0]
+        if result['retrying_objects'] if retrying else result['state'] == 'succeeded':
+            return result
+        time.sleep(.05)
+    pytest.fail('Deletion cleanup did not reach the expected state')
+
+
 @pytest.mark.parametrize("count", [1, 2])
 def test_delete_cleanup_and_idempotent_retry(deletion_api, count):
     client, store, runs = deletion_api
@@ -38,8 +52,9 @@ def test_delete_cleanup_and_idempotent_retry(deletion_api, count):
     assert not plan["blockers"] and int(plan["artifact_count"]) == count
     assert store.get_run(runs[0].id)  # Preview does not mutate.
     response = client.post("/api/v1/runs/delete", json=body)
-    assert response.status_code == 200 and response.json()["data"]["state"] == "succeeded"
-    assert client.post("/api/v1/runs/delete", json=body).json()["data"] == response.json()["data"]
+    assert response.status_code == 200
+    wait_cleanup(client, response.json()["data"]["operation_id"])
+    assert client.post("/api/v1/runs/delete", json=body).json()["data"]["state"] == "succeeded"
     for run in runs[:count]:
         with pytest.raises(NotFound):
             store.get_run(run.id)
@@ -84,9 +99,11 @@ def test_pending_cleanup_can_retry_same_confirmation(deletion_api, monkeypatch):
     monkeypatch.setattr(store, "_delete_blob", unavailable)
     result = client.post("/api/v1/runs/delete", json=body)
     assert result.status_code == 200 and result.json()["data"]["state"] == "pending"
+    wait_cleanup(client, result.json()["data"]["operation_id"], retrying=True)
     monkeypatch.setattr(store, "_delete_blob", remove)
     future = time.time() + 10000
     monkeypatch.setattr("quorum.storage.common.time.time", lambda: future)
     retried = client.post("/api/v1/runs/delete", json=body)
-    assert retried.status_code == 200 and retried.json()["data"]["state"] == "succeeded"
+    assert retried.status_code == 200
+    wait_cleanup(client, retried.json()["data"]["operation_id"])
     assert retried.json()["data"]["operation_id"] == result.json()["data"]["operation_id"]

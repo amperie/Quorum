@@ -32,14 +32,11 @@ def delete_experiments(service: ExplorerService, request: ExperimentDeletion) ->
         else:
             if sorted(receipt.result.get("experiments", [])) != ids:
                 raise Conflict("Deletion selection changed")
-            store.process_pending_operations()
             return {"data": store.get_operation(key).model_dump(), "meta": service.metadata()}
     # Include all selected experiments together, but never silently follow children
     # into experiments that the user did not select.
     plan = store.plan_delete(experiment_ids=ids)
-    rows = [store.get_run(id) for id in plan.runs]
-    blockers = plan.blockers + [f"active:{r['id']}" for r in rows
-        if r["status"] in {"queued", "running", "deleting"} or r.get("recording_pending")]
+    blockers = plan.blockers + store.deletion_blockers(plan.runs)
     if not request.fingerprint:
         return {"data": {"experiment_ids": ids, "run_count": len(plan.runs),
                          "artifact_count": len(plan.artifacts), "blockers": blockers,
@@ -47,7 +44,6 @@ def delete_experiments(service: ExplorerService, request: ExperimentDeletion) ->
     if blockers or plan.fingerprint != request.fingerprint:
         raise Conflict("Deletion blocked or preview expired")
     store.delete(plan, key=key)
-    store.process_pending_operations()
     return {"data": store.get_operation(key).model_dump(), "meta": service.metadata()}
 
 
@@ -63,18 +59,14 @@ def delete_runs(service: ExplorerService, request: RunDeletion) -> dict[str, Any
         else:
             if sorted(receipt.result.get("runs", [])) != ids:
                 raise Conflict("Deletion selection changed")
-            store.process_pending_operations()
             return {"data": store.get_operation(key).model_dump(), "meta": service.metadata()}
     plan = store.plan_delete(run_ids=ids)
     # A status change also changes the store revision, invalidating this plan.
-    rows = [store.get_run(id) for id in ids]
-    active = [row["id"] for row in rows if row["status"] in {"queued", "running", "deleting"} or row.get("recording_pending")]
-    blockers = plan.blockers + [f"active:{id}" for id in active]
+    blockers = plan.blockers + store.deletion_blockers(ids)
     if not request.fingerprint:
         return {"data": {"run_ids": ids, "artifact_count": len(plan.artifacts),
                          "blockers": blockers, "fingerprint": plan.fingerprint}, "meta": service.metadata()}
     if blockers or plan.fingerprint != request.fingerprint:
         raise Conflict("Deletion blocked or preview expired")
     store.delete(plan, key=key)
-    store.process_pending_operations()
     return {"data": store.get_operation(key).model_dump(), "meta": service.metadata()}

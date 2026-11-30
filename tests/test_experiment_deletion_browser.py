@@ -40,7 +40,7 @@ def test_bulk_experiment_checkboxes_paging_cancel_delete_and_reload(browser_app,
     expect(dialog).to_have_count(0)
     expect(page.locator('#navigation .experiment-card')).to_have_count(1)
     expect(page.locator('#navigation')).to_contain_text('Keep this study')
-    expect(page.locator('#notice')).to_contain_text('Selected experiments and their runs deleted.')
+    expect(page.locator('#deletion-progress')).to_contain_text('Deletion complete.')
     for id in (original['id'], empty.id):
         with pytest.raises(NotFound):
             explorer_store.get_experiment(id)

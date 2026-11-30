@@ -1,0 +1,53 @@
+import boto3
+import pytest
+from botocore.stub import Stubber
+
+from scripts.reset_store import empty_objects, inventory
+
+
+def client():
+    return boto3.client('s3', region_name='us-east-1', endpoint_url='http://127.0.0.1:9000',
+                        aws_access_key_id='test', aws_secret_access_key='test')
+
+
+def test_reset_removes_versions_markers_unversioned_objects_and_uploads():
+    s3 = client()
+    scope = {'Bucket': 'test-bucket', 'Prefix': 'owned/', 'MaxKeys': 1000}
+    with Stubber(s3) as stub:
+        stub.add_response('list_object_versions', {'Versions': [{'Key': 'owned/a', 'VersionId': 'v1'}],
+            'DeleteMarkers': [{'Key': 'owned/a', 'VersionId': 'v2'}]}, scope)
+        stub.add_response('delete_objects', {}, {'Bucket': 'test-bucket', 'Delete': {'Quiet': True,
+            'Objects': [{'Key': 'owned/a', 'VersionId': 'v1'}, {'Key': 'owned/a', 'VersionId': 'v2'}]}})
+        stub.add_response('list_object_versions', {}, scope)
+        stub.add_response('list_objects_v2', {'Contents': [{'Key': 'owned/b'}]}, scope)
+        stub.add_response('delete_objects', {}, {'Bucket': 'test-bucket', 'Delete': {'Quiet': True,
+            'Objects': [{'Key': 'owned/b'}]}})
+        stub.add_response('list_objects_v2', {}, scope)
+        upload_scope = {'Bucket': 'test-bucket', 'Prefix': 'owned/', 'MaxUploads': 1000}
+        stub.add_response('list_multipart_uploads', {'Uploads': [{'Key': 'owned/c', 'UploadId': 'pending'}]}, upload_scope)
+        stub.add_response('abort_multipart_upload', {}, {'Bucket': 'test-bucket', 'Key': 'owned/c', 'UploadId': 'pending'})
+        stub.add_response('list_multipart_uploads', {}, upload_scope)
+        empty_objects(s3, 'test-bucket', 'owned/')
+        stub.assert_no_pending_responses()
+    s3.close()
+
+
+def test_reset_reports_object_deletion_failure():
+    s3 = client()
+    with Stubber(s3) as stub:
+        stub.add_response('list_object_versions', {'Versions': [{'Key': 'a', 'VersionId': 'v1'}]})
+        stub.add_response('delete_objects', {'Errors': [{'Key': 'a', 'Code': 'AccessDenied'}]})
+        with pytest.raises(RuntimeError, match='rejected'):
+            empty_objects(s3, 'test-bucket', '')
+        stub.assert_no_pending_responses()
+    s3.close()
+
+
+def test_preview_only_lists_objects():
+    s3 = client()
+    with Stubber(s3) as stub:
+        stub.add_response('list_object_versions', {'Versions': [{'Key': 'a', 'VersionId': 'v1'}]})
+        stub.add_response('list_multipart_uploads', {})
+        assert inventory(s3, 'test-bucket', '') == {'object_versions_and_delete_markers': 1, 'multipart_uploads': 0}
+        stub.assert_no_pending_responses()
+    s3.close()

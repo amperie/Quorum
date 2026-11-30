@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -25,6 +25,7 @@ from quorum.services.deletion import (
     delete_experiments,
     delete_runs,
 )
+from quorum.services.deletion_jobs import DeletionJobs
 from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import DiffRequest, InspectionRequest, InspectionService
 from quorum.services.overview import OverviewRequest, OverviewService
@@ -79,11 +80,14 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     if len(token) < 32:
         raise ValueError("Configure a random explorer token of at least 32 characters")
     branch_jobs = BranchJobs(service.storage)
+    deletion_jobs = DeletionJobs(service.storage)
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        deletion_jobs.start()
         try:
             yield
         finally:
+            deletion_jobs.close()
             branch_jobs.close()
     app = FastAPI(title="Quorum Explorer", version="1", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts if allowed_hosts is not None
@@ -209,11 +213,25 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
 
     @api.post("/runs/delete", response_model=Envelope)
     def remove_runs(request: RunDeletion) -> Response:
-        return respond(delete_runs(service, request))
+        result = delete_runs(service, request)
+        if request.fingerprint:
+            deletion_jobs.wake.set()
+        return respond(result)
 
     @api.post("/experiments/delete", response_model=Envelope)
     def remove_experiments(request: ExperimentDeletion) -> Response:
-        return respond(delete_experiments(service, request))
+        result = delete_experiments(service, request)
+        if request.fingerprint:
+            deletion_jobs.wake.set()
+        return respond(result)
+
+    @api.get("/deletions", response_model=Envelope)
+    def pending_deletions() -> Response:
+        return respond({**deletion_jobs.status(), "meta": service.metadata()})
+
+    @api.get("/deletions/{operation_id}", response_model=Envelope)
+    def deletion_status(operation_id: UUID) -> Response:
+        return respond({**deletion_jobs.status(str(operation_id)), "meta": service.metadata()})
 
     @api.post("/experiment-summary", response_model=Envelope)
     def experiment_summary(request: StoryRequest) -> Response:

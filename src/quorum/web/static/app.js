@@ -154,6 +154,7 @@ async function connect(signIn=false){
   if(signIn){await post("/session",{});state.token="";$("token").value="";}
   state.context=(await api("/context",{signal:AbortSignal.timeout(30000)})).data;
   $("startup").hidden=true;$("store-id").textContent=state.context.store_id;$("login").hidden=true;$("workspace").hidden=false;
+  watchDeletions();
   state.experiment=typeof page.experiment==="string"?page.experiment:"";
   for(const el of $("filters").querySelectorAll("input,select"))if(typeof page.filters?.[el.id]==="string")el.value=page.filters[el.id];
   state.arm=typeof page.arm==="string"?page.arm:"";
@@ -183,7 +184,7 @@ $("refresh").onclick = async () => {
 $("logout").onclick = async () => {try{await api("/session",{method:"DELETE"});state.token="";location.reload();}catch(error){failure(error);}};
 $("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;savePage({run:null,event:null});window.dispatchEvent(new Event("quorum:run-closed"));};
 $("compare").onclick = () => window.compareRuns?.([...state.selected]).catch(failure);
-window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage,formatTimeNumber,timeText,loadRuns,chartTooltip,runEfficiency,invalidateReads:()=>inFlight.clear()};
+window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage,formatTimeNumber,timeText,loadRuns,chartTooltip,runEfficiency,watchDeletions,invalidateReads:()=>inFlight.clear()};
 window.addEventListener("DOMContentLoaded",()=>{$("login").hidden=true;$("startup").hidden=false;connect().catch(error=>{if($("workspace").hidden){$("login").hidden=false;if(error.status!==401)$("login-error").textContent=error.message;}else failure(error);}).finally(()=>{$("startup").hidden=true;});});
 
 let deletion = null, deleting = false;
@@ -215,21 +216,50 @@ $("delete-confirm").onclick = async () => {
   $("delete-summary").textContent = "Deleting selected runs…";
   try {
     const result = (await post("/runs/delete", deletion)).data;
-    const submitted = deletion;
     deletion = null; $("delete-dialog").close(); inFlight.clear();
     ++state.detailEpoch; state.active = null; state.view = null;
     $("detail").hidden = true; $("comparison").hidden = true; $("story").hidden = true;
     window.dispatchEvent(new Event("quorum:refresh"));
     await loadRuns();
-    deletionStatus(result, submitted);
+    watchDeletions(result);
   } catch(error) {if (!deletion) failure(error); else {$("delete-summary").textContent = error.status === 409 ? "The data changed or deletion is blocked. Cancel and review a fresh preview." : error.message; $("delete-confirm").disabled = error.status === 409;}}
   finally {deleting = false; $("delete-cancel").disabled = false;}
 };
-function deletionStatus(result, submitted) {
-  notice(result.state === "succeeded" ? "Selected runs deleted." : "Deletion accepted; backend artifact cleanup is pending.");
-  if (result.state !== "succeeded") {
-    const retry = node("button", "Retry cleanup");
-    retry.onclick = async () => {retry.disabled = true; try {deletionStatus((await post("/runs/delete", submitted)).data, submitted);} catch(error) {notice(error.message); $("notice").append(retry);} finally {retry.disabled = false;}};
-    $("notice").append(node("p", "Operation " + result.operation_id), retry);
+const cleanupOperations = new Map();
+let cleanupTimer = null, cleanupReading = false;
+function renderCleanup() {
+  let root = $("deletion-progress");
+  if (!root) {root=node("section",undefined,"notice");root.id="deletion-progress";root.setAttribute("aria-label","Deletion progress");$("notice").after(root);}
+  root.hidden = !cleanupOperations.size;root.replaceChildren();
+  for(const item of cleanupOperations.values()){
+    const row=node("div"),done=item.state==="succeeded",total=item.total_objects??0,count=item.completed_objects??0;
+    row.dataset.operation=item.operation_id;
+    const status=node("p",done?"Deletion complete.":`Removed from the workspace. Cleaning stored objects: ${count} of ${total}.`);status.role="status";
+    const bar=node("progress");bar.max=Math.max(1,total);bar.value=done?bar.max:count;bar.setAttribute("aria-label","Stored objects removed");
+    row.append(status,bar);
+    if(item.retrying_objects)row.append(node("p",`${item.retrying_objects} object(s) waiting for automatic retry. Cleanup resumes after a server restart.`));
+    if(!done&&count===total)status.textContent="Removed from the workspace. Finalizing deletion…";
+    if(done){const dismiss=node("button","Dismiss");dismiss.onclick=()=>{cleanupOperations.delete(item.operation_id);renderCleanup();};row.append(dismiss);}
+    root.append(row);
   }
+}
+function watchDeletions(receipt=null){
+  if(receipt){cleanupOperations.set(receipt.operation_id,receipt);renderCleanup();}
+  if(cleanupReading||cleanupTimer)return;
+  void pollCleanup();
+}
+async function pollCleanup(){
+  cleanupTimer=null;if($("workspace").hidden)return;cleanupReading=true;let retryRead=false;
+  try{
+    const pending=(await api("/deletions",{cache:"no-store"})).data;
+    const ids=new Set(pending.map(item=>item.operation_id));
+    for(const item of pending)cleanupOperations.set(item.operation_id,item);
+    for(const [id,item] of cleanupOperations){
+      if(!ids.has(id)&&item.state!=="succeeded"){
+        const completed=(await api(`/deletions/${id}`,{cache:"no-store"})).data[0];cleanupOperations.set(id,completed);
+      }
+    }
+    renderCleanup();
+  }catch(error){if(error.status!==401){retryRead=true;renderCleanup();$("deletion-progress").hidden=false;$("deletion-progress").append(node("p","Cleanup status unavailable; checking again shortly."));}}
+  finally{cleanupReading=false;if(!$("workspace").hidden&&(retryRead||[...cleanupOperations.values()].some(item=>item.state!=="succeeded")))cleanupTimer=setTimeout(pollCleanup,2000);}
 }

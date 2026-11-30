@@ -89,7 +89,8 @@ def durable_replace(source, target):
 
 class FileStorageBackend(RawRecordingStore, TransactionalBackend):
     def _find_operation(self, state, key):
-        return state["operations"].find("key", key)
+        table = state["operations"]
+        return table.find("key", key) if hasattr(table, "find") else super()._find_operation(state, key)
 
     def _event_position(self, state, run_id):
         events = state["events"]

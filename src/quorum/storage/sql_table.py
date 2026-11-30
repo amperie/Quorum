@@ -56,10 +56,9 @@ class SQLTable(MutableMapping):
 
     def __len__(self):
         from psycopg import sql
-        count = self.conn.execute(sql.SQL("SELECT count(*) FROM {}").format(self.name)).fetchone()[0]
-        inserted = sum(self.original.get(key) is None for key in self.loaded)
-        removed = sum(self.original.get(key) is not None for key in self.deleted)
-        return count + inserted - removed
+        count = self.conn.execute(sql.SQL("SELECT count(*) FROM {} WHERE NOT (id=ANY(%s::uuid[]))").format(self.name),
+                                  (list(self.deleted | self.loaded.keys()),)).fetchone()[0]
+        return count + len(self.loaded.keys() - self.deleted)
 
     def __deepcopy__(self, memo):
         return {key: deepcopy(value, memo) for key, value in self.items()}
@@ -77,6 +76,55 @@ class SQLTable(MutableMapping):
     def values(self):
         self.items()
         return self.loaded.values()
+
+    def select(self, criteria, exclude, fields=None):
+        from psycopg import sql
+
+        from .selection import matches, value
+
+        if any(not values for values in criteria.values()):
+            return []
+
+        def column(field):
+            if "." in field:
+                return sql.SQL("data #>> {}").format(sql.Literal(field.split(".")))
+            return sql.Identifier(field)
+
+        conditions, params = [], []
+        for groups, negate in ((criteria, False), (exclude, True)):
+            for field, values in groups.items():
+                # Generated relational identity columns are UUIDs, not JSON text.
+                cast = "uuid" if "." not in field and (field == "id" or field.endswith("_id")) else "text"
+                test = sql.SQL("{} = ANY(%s::{}[])").format(column(field), sql.SQL(cast))
+                conditions.append(sql.SQL("({}) IS NOT TRUE").format(test) if negate else test)
+                params.append(list(values))
+        projection = sql.SQL(", ").join(column(f) for f in fields) if fields else sql.SQL("id, data")
+        where = sql.SQL(" AND ").join(conditions) if conditions else sql.SQL("TRUE")
+        rows = self.conn.execute(sql.SQL("SELECT {} FROM {} WHERE {}").format(projection, self.name, where), params)
+        result = {}
+        for row in rows:
+            if fields:
+                item = {f: str(v) if v is not None else None for f, v in zip(fields, row)}
+                key = item["id"]
+            else:
+                key, item = str(row[0]), row[1]
+                if key not in self.loaded:
+                    self.original[key], self.loaded[key] = item, deepcopy(item)
+                item = self.loaded[key]
+            if key not in self.deleted:
+                result[key] = item
+        # Include transaction-local updates and remove rows whose selection changed.
+        for key, row in self.loaded.items():
+            if key in self.deleted or not matches(row, criteria, exclude):
+                result.pop(key, None)
+            else:
+                result[key] = {f: value(row, f) for f in fields} if fields else row
+        return list(result.values())
+
+    def remove_ids(self, ids):
+        for key in ids:
+            self.loaded.pop(key, None)
+            self.deleted.add(key)
 
     def find_match(self, criteria):
         from psycopg import sql

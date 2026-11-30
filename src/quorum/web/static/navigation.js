@@ -30,8 +30,7 @@
     });
     async function finish(result) {
       window.quorum.invalidateReads();window.dispatchEvent(new Event("quorum:refresh"));await experiments();
-      window.quorum.notice(result.state==="succeeded"?"Selected experiments and their runs deleted.":"Experiments removed from navigation; artifact cleanup is pending.");
-      if(result.state!=="succeeded")$("notice").append(button("Retry experiment cleanup",async()=>finish((await window.quorum.post("/experiments/delete",request)).data)));
+      window.quorum.watchDeletions(result);
     }
     confirm.disabled=true;const actions=node("div",undefined,"header-actions");actions.append(cancel,confirm);
     dialog.append(title,node("p","Deletes every selected experiment, its runs, episodes, and owned evidence. This cannot be undone. Saved analyses and dependencies outside the selection block deletion."),names,summary,actions);

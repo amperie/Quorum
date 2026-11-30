@@ -161,7 +161,13 @@ class StorageBackend(ABC):
     def get_operation(self, key): ...
 
     @abstractmethod
-    def process_pending_operations(self): ...
+    def process_pending_operations(self, *, limit=None): ...
+
+    def deletion_progress(self, operation_id=None):
+        raise UnsupportedCapability("deletion_progress")
+
+    def deletion_blockers(self, run_ids):
+        raise UnsupportedCapability("deletion_blockers")
 
     @abstractmethod
     def reconcile(self): ...

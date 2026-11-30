@@ -6,6 +6,7 @@ import time
 from abc import abstractmethod
 from copy import deepcopy
 from hashlib import sha256
+from uuid import UUID
 
 from .base import StorageBackend
 from .blob_codec import encode as encode_blob
@@ -48,6 +49,7 @@ from .models import (
     validate_scientific_config,
 )
 from .references import pack_row, prune, unpack_rows
+from .selection import RUN_TABLES, record_blockers, remove, select
 
 TABLES = ("experiments", "episodes", "runs", "run_lineage", "run_commits", "events", "event_links",
           "model_calls", "checkpoints", "state_records", "metric_definitions", "metric_results",
@@ -572,6 +574,13 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
         with self._transaction() as state:
             return deepcopy(require(state, "analyses", analysis_id))
 
+    def _owned_artifacts(self, state, runs, experiments, analyses):
+        return [row for kind, ids in (("run", runs), ("experiment", experiments), ("analysis", analyses))
+                for row in select(state, "artifacts", {"owner.kind": {kind}, "owner.id": ids})]
+
+    def _prune_records(self, state):
+        prune(state)
+
     def plan_delete(self, *, run_id=None, run_ids=None, experiment_id=None, experiment_ids=None, artifact_id=None, subtree=False, include_analyses=False):
         self._researcher()
         if sum(v is not None for v in (run_id, run_ids, experiment_id, experiment_ids, artifact_id)) != 1 or run_ids == [] or experiment_ids == []:
@@ -581,7 +590,7 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             for id in ([experiment_id] if experiment_id else experiment_ids or []):
                 require(state, "experiments", id)
                 experiments.add(id)
-            runs.update(r["id"] for r in state["runs"].values() if r["experiment_id"] in experiments)
+            runs.update(r["id"] for r in select(state, "runs", {"experiment_id": experiments}))
             if run_id:
                 require(state, "runs", run_id)
                 runs.add(run_id)
@@ -592,33 +601,27 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                 require(state, "artifacts", artifact_id)
                 artifacts.add(artifact_id)
             while True:
-                children = {r["child_run_id"] for r in state["run_lineage"].values() if r["parent_run_id"] in runs} - runs
+                children = {r["child_run_id"] for r in select(state, "run_lineage", {"parent_run_id": runs})} - runs
                 if not children:
                     break
                 if not subtree:
                     blockers.update(f"child:{id}" for id in children)
                     break
                 runs.update(children)
-            for row in state["analysis_runs"].values():
+            for row in select(state, "analysis_runs", {"run_id": runs}):
                 if row["run_id"] in runs:
                     if include_analyses:
                         analyses.add(row["analysis_id"])
                     else:
                         blockers.add(f"analysis:{row['analysis_id']}")
-            for artifact in state["artifacts"].values():
+            for artifact in self._owned_artifacts(state, runs, experiments, analyses):
                 owner = artifact["owner"]
                 if owner["id"] in {"run": runs, "experiment": experiments, "analysis": analyses}[owner["kind"]]:
                     artifacts.add(artifact["id"])
-            for row in state["artifact_dependencies"].values():
+            for row in select(state, "artifact_dependencies", {"required_artifact_id": artifacts}):
                 if row["required_artifact_id"] in artifacts and row["artifact_id"] not in artifacts:
                     blockers.add(f"artifact:{row['artifact_id']}")
-            # Individual artifact removal must not damage recorded evidence.
-            for table, fields in {"events": ["payload_artifact_id"], "model_calls": ["request_artifact_id", "response_artifact_id"],
-                                  "checkpoints": ["manifest_artifact_id"], "state_records": ["artifact_id"],
-                                  "metric_results": ["series_artifact_id"], "commit_artifacts": ["artifact_id"]}.items():
-                for row in state[table].values():
-                    if row["run_id"] not in runs and any(row.get(f) in artifacts for f in fields):
-                        blockers.add(f"record:{table}:{row['id']}")
+            blockers.update(record_blockers(state, runs, artifacts))
             values = dict(store_id=state["meta"]["store_id"], revision=state["meta"]["revision"],
                           runs=sorted(runs), experiments=sorted(experiments), analyses=sorted(analyses),
                           artifacts=sorted(artifacts), blockers=sorted(blockers))
@@ -642,49 +645,43 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                                ("analyses", plan.analyses), ("artifacts", plan.artifacts)]:
                 for id in ids:
                     require(state, table, id)
-            if any(r["experiment_id"] in plan.experiments and r["id"] not in plan.runs for r in state["runs"].values()):
+            if any(r["experiment_id"] in plan.experiments and r["id"] not in plan.runs for r in select(state, "runs", {"experiment_id": plan.experiments})):
                 raise DependencyConflict("Experiment deletion omitted runs")
-            if any(r["parent_run_id"] in plan.runs and r["child_run_id"] not in plan.runs for r in state["run_lineage"].values()):
+            if any(r["parent_run_id"] in plan.runs and r["child_run_id"] not in plan.runs for r in select(state, "run_lineage", {"parent_run_id": plan.runs})):
                 raise DependencyConflict("Surviving child run")
-            if any(r["run_id"] in plan.runs and r["analysis_id"] not in plan.analyses for r in state["analysis_runs"].values()):
+            if any(r["run_id"] in plan.runs and r["analysis_id"] not in plan.analyses for r in select(state, "analysis_runs", {"run_id": plan.runs})):
                 raise DependencyConflict("Surviving analysis")
             selected = {"run": plan.runs, "experiment": plan.experiments, "analysis": plan.analyses}
-            if any(a["owner"]["id"] in selected[a["owner"]["kind"]] and a["id"] not in plan.artifacts for a in state["artifacts"].values()):
+            if any(a["owner"]["id"] in selected[a["owner"]["kind"]] and a["id"] not in plan.artifacts for a in self._owned_artifacts(state, plan.runs, plan.experiments, plan.analyses)):
                 raise DependencyConflict("Deletion omitted owned artifacts")
-            if any(d["required_artifact_id"] in plan.artifacts and d["artifact_id"] not in plan.artifacts for d in state["artifact_dependencies"].values()):
+            if any(d["required_artifact_id"] in plan.artifacts and d["artifact_id"] not in plan.artifacts for d in select(state, "artifact_dependencies", {"required_artifact_id": plan.artifacts})):
                 raise DependencyConflict("Surviving artifact dependency")
-            for table, fields in {"events": ["payload_artifact_id"], "model_calls": ["request_artifact_id", "response_artifact_id"],
-                                  "checkpoints": ["manifest_artifact_id"], "state_records": ["artifact_id"],
-                                  "metric_results": ["series_artifact_id"], "commit_artifacts": ["artifact_id"]}.items():
-                if any(r["run_id"] not in plan.runs and any(r.get(f) in plan.artifacts for f in fields) for r in state[table].values()):
-                    raise DependencyConflict("Surviving record references an artifact")
+            if record_blockers(state, plan.runs, plan.artifacts):
+                raise DependencyConflict("Surviving record references an artifact")
             for run_id in plan.runs:
                 require(state, "runs", run_id)["status"] = "deleting"
             for experiment_id in plan.experiments:
                 require(state, "experiments", experiment_id)["deleting"] = True
             targets = {"run": set(plan.runs), "experiment": set(plan.experiments), "analysis": set(plan.analyses)}
-            for intent in state["upload_intents"].values():
+            intents = select(state, "upload_intents", {"spec.owner.id": set().union(*targets.values()), "state": {"pending", "cancelled"}})
+            for intent in intents:
                 owner = intent["spec"]["owner"]
                 if intent["state"] == "pending" and owner["id"] in targets[owner["kind"]]:
                     intent["state"] = "cancelled"
                     state["operations"][intent["operation_id"]]["state"] = "failed"
             blobs = {require(state, "artifacts", id)["blob_id"] for id in plan.artifacts}
-            blobs.update(i["blob_id"] for i in state["upload_intents"].values() if i["state"] == "cancelled"
+            blobs.update(i["blob_id"] for i in intents if i["state"] == "cancelled"
                          and i["spec"]["owner"]["id"] in targets[i["spec"]["owner"]["kind"]])
-            for id in plan.artifacts:
-                del state["artifacts"][id]
-            for table in TABLES:
-                if table in {"runs", "artifacts", "operations", "blobs", "upload_intents", "object_jobs"}:
-                    continue
-                for id, row in list(state[table].items()):
-                    if (row.get("run_id") in plan.runs or row.get("child_run_id") in plan.runs
-                            or table == "analyses" and id in plan.analyses
-                            or row.get("analysis_id") in plan.analyses
-                            or table == "artifact_dependencies" and row["artifact_id"] in plan.artifacts):
-                        del state[table][id]
-            prune(state)
+            remove(state, "artifacts", {"id": plan.artifacts})
+            for table in RUN_TABLES:
+                remove(state, table, {"run_id": plan.runs})
+            remove(state, "run_lineage", {"child_run_id": plan.runs})
+            remove(state, "analysis_runs", {"analysis_id": plan.analyses})
+            remove(state, "analyses", {"id": plan.analyses})
+            remove(state, "artifact_dependencies", {"artifact_id": plan.artifacts})
+            self._prune_records(state)
             for blob_id in blobs:
-                if not any(a["blob_id"] == blob_id for a in state["artifacts"].values()):
+                if not select(state, "artifacts", {"blob_id": {blob_id}}, fields=("id",)):
                     blob = require(state, "blobs", blob_id)
                     blob["state"] = "delete_pending"
                     job_id = uid()
@@ -698,7 +695,7 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
         self._researcher()
         selection = {"selector": selector, "id": id, "options": options}
         with self._transaction() as state:
-            op = next((o for o in state["operations"].values() if o["key"] == key), None)
+            op = self._find_operation(state, key)
             if op is not None:
                 if op["kind"] != "delete" or op.get("selector") != selection:
                     raise Conflict("Idempotency key belongs to a different operation")
@@ -717,24 +714,57 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
     def get_operation(self, key):
         self._researcher()
         with self._transaction() as state:
-            op = next((o for o in state["operations"].values() if o["key"] == key or o["id"] == key), None)
+            try:
+                UUID(key)
+                op = state["operations"].get(key)
+            except ValueError:
+                op = None
+            op = op or self._find_operation(state, key)
             if op is None:
                 raise NotFound("Operation not found")
             return Receipt(operation_id=op["id"], state=op["state"], result=deepcopy(op["result"]))
 
-    def process_pending_operations(self):
+    def deletion_progress(self, operation_id=None):
         self._researcher()
         with self._transaction() as state:
-            jobs = deepcopy([j for j in state["object_jobs"].values() if j["state"] != "succeeded" and j["next_attempt_at"] <= time.time()])
+            criteria = {"kind": {"delete", "maintenance_delete"}}
+            criteria.update({"id": {operation_id}} if operation_id else {"state": {"pending"}})
+            operations = select(state, "operations", criteria)
+            if operation_id and not operations:
+                raise NotFound("Deletion operation not found")
+            result = []
+            for op in operations:
+                jobs = select(state, "object_jobs", {"operation_id": {op["id"]}})
+                done = sum(j["state"] == "succeeded" for j in jobs)
+                retrying = sum(j["state"] != "succeeded" and j.get("last_error") is not None for j in jobs)
+                result.append({"operation_id": op["id"], "state": op["state"], "result": deepcopy(op["result"]),
+                               "completed_objects": done, "total_objects": len(jobs), "retrying_objects": retrying,
+                               "phase": "complete" if op["state"] == "succeeded" else "retrying" if retrying else "cleaning"})
+            return result
+
+    def deletion_blockers(self, run_ids):
+        self._researcher()
+        with self._transaction() as state:
+            return [f"active:{r['id']}" for r in select(state, "runs", {"id": run_ids})
+                    if r["status"] in {"queued", "running", "deleting"} or r.get("recording_pending")]
+
+    def process_pending_operations(self, *, limit=None):
+        self._researcher()
+        with self._transaction() as state:
+            jobs = deepcopy([j for j in select(state, "object_jobs", {"state": {"pending"}})
+                             if j["next_attempt_at"] <= time.time()])[:limit]
+            pending = select(state, "operations", {"kind": {"delete", "maintenance_delete"}, "state": {"pending"}}, fields=("id",))
+        if not jobs and not pending:
+            return self.health()
         for job in jobs:
-            with self._transaction() as state:
-                blob = deepcopy(require(state, "blobs", job["blob_id"]))
-                if any(a["blob_id"] == blob["id"] for a in state["artifacts"].values()):
-                    raise IntegrityError("Cleanup job references live bytes")
-                unsettled = [i for i in state["upload_intents"].values() if i["blob_id"] == blob["id"] and i["state"] in {"pending", "cancelled"}]
-                if any(time.time() - i["started_at"] < self.config.maintenance.orphan_grace_seconds for i in unsettled):
-                    continue
             try:
+                with self._transaction() as state:
+                    blob = deepcopy(require(state, "blobs", job["blob_id"]))
+                    if select(state, "artifacts", {"blob_id": {blob["id"]}}, fields=("id",)):
+                        raise IntegrityError("Cleanup job references live bytes")
+                    unsettled = select(state, "upload_intents", {"blob_id": {blob["id"]}, "state": {"pending", "cancelled"}})
+                    if any(time.time() - i["started_at"] < self.config.maintenance.orphan_grace_seconds for i in unsettled):
+                        continue
                 self._delete_blob(blob)
                 error = None
             except (OSError, Unavailable, IntegrityError):
@@ -750,23 +780,16 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                         self.config.maintenance.retry_initial_seconds * 2 ** min(current["attempts"], 16))
                 else:
                     current["state"] = "succeeded"
-                    state["blobs"][blob["id"]]["state"] = "deleted"
-                    for intent in state["upload_intents"].values():
-                        if intent["blob_id"] == blob["id"] and intent["state"] in {"pending", "cancelled"}:
-                            intent["state"] = "cleaned"
+                    state["blobs"][job["blob_id"]]["state"] = "deleted"
+                    for intent in select(state, "upload_intents", {"blob_id": {job["blob_id"]}, "state": {"pending", "cancelled"}}):
+                        intent["state"] = "cleaned"
         with self._transaction(write=True) as state:
-            for op in state["operations"].values():
-                if op["kind"] not in {"delete", "maintenance_delete"} or op["state"] != "pending":
+            for op in select(state, "operations", {"kind": {"delete", "maintenance_delete"}, "state": {"pending"}}):
+                if select(state, "object_jobs", {"operation_id": {op["id"]}}, exclude={"state": {"succeeded"}}, fields=("id",)):
                     continue
-                if any(j["operation_id"] == op["id"] and j["state"] != "succeeded" for j in state["object_jobs"].values()):
-                    continue
-                for id in op["result"].get("runs", []):
-                    state["runs"].pop(id, None)
-                for id in op["result"].get("experiments", []):
-                    for episode_id, episode in list(state["episodes"].items()):
-                        if episode["experiment_id"] == id:
-                            del state["episodes"][episode_id]
-                    state["experiments"].pop(id, None)
+                remove(state, "runs", {"id": op["result"].get("runs", [])})
+                remove(state, "episodes", {"experiment_id": op["result"].get("experiments", [])})
+                remove(state, "experiments", {"id": op["result"].get("experiments", [])})
                 op["state"] = "succeeded"
         return self.health()
 
@@ -799,7 +822,7 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
 
     def health(self):
         with self._transaction() as state:
-            return {**deepcopy(state["meta"]), "pending_jobs": sum(j["state"] != "succeeded" for j in state["object_jobs"].values())}
+            return {**deepcopy(state["meta"]), "pending_jobs": len(select(state, "object_jobs", {"state": {"pending"}}, fields=("id",)))}
 
     def capabilities(self):
         return {"core_queries": True, "artifacts": True, "checkpoint_metadata": True,
