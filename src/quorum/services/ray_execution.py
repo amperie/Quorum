@@ -135,7 +135,8 @@ def execute_jobs(storage, jobs, execution):
                 index = next_index
                 next_index += 1
                 try:
-                    ref = remote.remote(jobs[index], fingerprint, environment, execution.max_result_bytes)
+                    ref = remote.remote(jobs[index], fingerprint, environment, execution.max_result_bytes,
+                                        storage.config.artifacts.model_dump())
                     pending[ref] = (index, monotonic())
                     log.info("[%s] submitted to Ray", identity(index))
                     submitted += 1

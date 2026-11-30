@@ -327,8 +327,11 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
     def put_artifact(self, spec, content, *, key):
         self._researcher()
         spec = data(ArtifactSpec.model_validate(spec))
-        if not isinstance(content, bytes) or len(content) > self.config.artifacts.max_upload_bytes:
-            raise ValueError("Upload must be bytes within the configured limit")
+        if not isinstance(content, bytes):
+            raise ValueError("Upload must be bytes")
+        if len(content) > self.config.artifacts.max_upload_bytes:
+            raise ValueError(f"Artifact {spec['logical_name']} is {len(content)} bytes; "
+                             f"upload limit is {self.config.artifacts.max_upload_bytes} bytes")
         validate_artifact_bytes(spec, content)
         checksum = sha256(content).hexdigest()
         physical, encoded = prepare_blob(content)

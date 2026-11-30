@@ -137,6 +137,24 @@ the existing timestamp and still rejects differences in all semantic fields.
 
 Submission is bounded by `max_parallel_runs`. `max_result_bytes` defaults to
 256 MiB per run; both worker export and coordinator ingestion enforce limits.
+`max_result_bytes` limits only the compressed ZIP transferred by Ray. Workers
+inherit `storage.artifacts.max_upload_bytes` (per artifact, including the raw
+recording) and `storage.artifacts.max_bundle_bytes` (total expanded bundle) from
+the coordinator. These storage limits are independent of the transfer limit;
+backend credentials are not passed to workers.
+
+For large recordings, configure the destination deployment YAML:
+
+```yaml
+storage:
+  artifacts:
+    max_upload_bytes: 10737418240  # 10 GiB per artifact/raw recording
+    max_bundle_bytes: 21474836480  # 20 GiB expanded bundle, including metadata
+```
+
+The ten-run market experiment sets `execution.max_result_bytes: 10737418240`
+(10 GiB). Other experiments retain the 256 MiB transfer default. The limits are
+ceilings, not memory reservations; concurrent large results can exhaust memory.
 Bundles are transferred in memory, and backend limits also apply. This is not
 a streaming artifact transport: budget memory for concurrent returned bundles.
 

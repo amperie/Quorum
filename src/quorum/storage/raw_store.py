@@ -78,6 +78,9 @@ class RawRecordingStore:
         from .raw import apply_record, records
 
         path = self._raw_path(run_id)
+        size, limit = path.stat().st_size, self.config.artifacts.max_upload_bytes
+        if size > limit:
+            raise ValueError(f"Raw recording for run {run_id} is {size} bytes; upload limit is {limit} bytes")
         with path.open("rb") as stream, self._transaction(write=True) as state:
             frames = records(stream)
             header = next(frames, None)

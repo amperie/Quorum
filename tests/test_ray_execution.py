@@ -223,7 +223,7 @@ def test_bounded_out_of_order_and_remote_configuration(monkeypatch):
     monkeypatch.setattr(module, "ingest_result", lambda store, job, result, *a: result)
     execution = ExecutionConfig(backend="ray", mode="remote", address="ray://managed:10001",
                                 runtime_env={"pip": ["example-pack==1.0"]})
-    outcomes = list(module.execute_jobs(None, [{} for _ in range(5)], execution))
+    outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{} for _ in range(5)], execution))
     assert sorted(index for index, _, _ in outcomes) == list(range(5))
     assert outcomes[0] == (1, None, "RuntimeError")
     assert ray.peak == 2 and ray.stopped
@@ -248,7 +248,7 @@ def test_timeout_stops_dispatch_and_cancels(monkeypatch, cancel_fails):
         return [], refs
     monkeypatch.setattr(ray, "wait", wait)
     monkeypatch.setattr(module, "monotonic", lambda: clock[0])
-    outcomes = list(module.execute_jobs(None, [{}] * 4,
+    outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 4,
         ExecutionConfig(backend="ray", task_timeout_seconds=1)))
     assert [row[2] for row in outcomes] == ["RayTaskTimeout"] * 2 + ["RayBatchStopped"] * 2
     assert ray.cancelled == [0, 1] and ray.next == 2 and ray.stopped
@@ -272,7 +272,7 @@ def test_ray_progress_heartbeat_and_completion_on_stderr(monkeypatch, capsys):
     with console_progress():
         jobs = [{"run_id": "run-a", "episode": {"seed": "42"}, "arm": "baseline"},
                 {"run_id": "run-b", "episode": {"seed": "43"}, "arm": "baseline"}]
-        outcomes = list(module.execute_jobs(None, jobs, ExecutionConfig(backend="ray")))
+        outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), jobs, ExecutionConfig(backend="ray")))
     output = capsys.readouterr()
     assert output.out == ""
     assert len(outcomes) == 2
@@ -294,7 +294,7 @@ def test_ray_progress_distinguishes_failure_from_success(monkeypatch, caplog):
     monkeypatch.setattr(module, "import_module", lambda _: ray)
     monkeypatch.setattr(module, "ingest_result", lambda *a: {"status": "failed"})
     with caplog.at_level("INFO", logger="quorum.progress"):
-        list(module.execute_jobs(None, [{}] * 2, ExecutionConfig(backend="ray")))
+        list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 2, ExecutionConfig(backend="ray")))
     assert "incomplete (RuntimeError)" in caplog.text
     assert "2/2 runs finished (100%) | succeeded 0, failed 1, incomplete 1" in caplog.text
     assert "rough ETA unknown" in caplog.text
@@ -329,7 +329,7 @@ def test_generator_close_cancels_outstanding_work(monkeypatch):
     ray = FakeRay()
     monkeypatch.setattr(module, "import_module", lambda _: ray)
     monkeypatch.setattr(module, "ingest_result", lambda *a: {})
-    outcomes = module.execute_jobs(None, [{}] * 5, ExecutionConfig(backend="ray"))
+    outcomes = module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 5, ExecutionConfig(backend="ray"))
     next(outcomes)
     outcomes.close()
     assert ray.cancelled == [0] and ray.stopped
@@ -375,3 +375,46 @@ ray.shutdown()
             except subprocess.TimeoutExpired:
                 process.terminate()
                 process.wait(timeout=10)
+
+
+def test_worker_recording_and_transfer_limits_are_independent(tmp_path):
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    from quorum.services.ray_execution import ingest_result
+
+    task = job()
+    args = (task, code_fingerprint(), environment_metadata())
+    _, initial = run_worker(*args, 10000000)
+    with ZipFile(BytesIO(initial)) as archive:
+        import json
+        tables = json.loads(archive.read("manifest.json"))["tables"]
+        raw = next(a for a in tables["artifacts"].values() if a["logical_name"] == "recording.raw.jsonl")
+        raw_size = tables["blobs"][raw["blob_id"]]["size_bytes"]
+    transfer_limit = (len(initial) + raw_size) // 2
+    assert len(initial) < transfer_limit < raw_size
+    limits = dict(max_upload_bytes=raw_size * 2, max_bundle_bytes=raw_size * 4)
+    result, bundle = run_worker(*args, transfer_limit, limits)
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"}, artifacts=limits)) as storage:
+        ingest_result(storage, task, result, bundle, transfer_limit)
+        assert storage.get_run(task["run_id"])["status"] == "completed"
+    with pytest.raises(ValueError, match=r"Ray result is .* bytes; transfer limit is 1 bytes"):
+        run_worker(*args, 1, limits)
+    with pytest.raises(ValueError, match=r"Raw recording .* bytes; upload limit is"):
+        run_worker(*args, 10000000, dict(limits, max_upload_bytes=transfer_limit))
+
+
+def test_scheduler_passes_storage_limits_without_credentials(monkeypatch):
+    from quorum.services import ray_execution as module
+    ray = FakeRay()
+    submitted = []
+    original = ray.submit
+    def submit(*args):
+        submitted.append(args)
+        return original(*args)
+    monkeypatch.setattr(ray, "submit", submit)
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    monkeypatch.setattr(module, "ingest_result", lambda *a: {"status": "completed"})
+    config = StorageConfig(artifacts={"max_upload_bytes": 10737418240, "max_bundle_bytes": 21474836480})
+    list(module.execute_jobs(SimpleNamespace(config=config), [{}], ExecutionConfig(backend="ray", max_result_bytes=123)))
+    assert submitted[0][3:] == (123, config.artifacts.model_dump())

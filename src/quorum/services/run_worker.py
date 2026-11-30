@@ -11,7 +11,7 @@ from quorum.storage import StorageConfig, create_backend
 from quorum.storage.models import Episode, Experiment
 
 
-def run_worker(job, fingerprint, environment, max_result_bytes):
+def run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=None):
     if code_fingerprint() != fingerprint:
         raise ValueError("Ray worker code differs from the coordinator")
     actual = environment_metadata()
@@ -22,8 +22,7 @@ def run_worker(job, fingerprint, environment, max_result_bytes):
     with TemporaryDirectory(prefix="quorum-ray-") as directory:
         root = Path(directory)
         config = StorageConfig(file={"root": root / "store"}, recording={"root": root / "recordings"},
-                               artifacts={"max_bundle_bytes": max_result_bytes,
-                                          "max_upload_bytes": max_result_bytes})
+                               artifacts=artifact_limits or {})
         with create_backend(config) as storage:
             experiment = Experiment.model_validate(job["experiment"])
             episode = Episode.model_validate(job["episode"])
@@ -34,5 +33,5 @@ def run_worker(job, fingerprint, environment, max_result_bytes):
             path = root / "result.zip"
             storage.export_bundle(path)
             if path.stat().st_size > max_result_bytes:
-                raise ValueError("Ray result exceeds configured transfer limit")
+                raise ValueError(f"Ray result is {path.stat().st_size} bytes; transfer limit is {max_result_bytes} bytes")
             return result, path.read_bytes()
