@@ -301,7 +301,7 @@ class LivePilot:
                     passed = self.inspect_run(row, cfg)
                     row["validation_status"] = "passed" if passed else "failed"
                 except Exception as exc:
-                    log.info("Arm stopped: %s (details retained in artifacts)", type(exc).__name__)
+                    log.exception("Arm stopped: %s (details retained in artifacts)", type(exc).__name__)
                     passed = False
                     if row["status"] == "running":
                         row["status"] = "incomplete"
@@ -310,7 +310,7 @@ class LivePilot:
                 print(f"seed {seed} {row['arm']}: {row['validation_status']}", flush=True)
             self.stable()
         except Exception as exc:
-            log.info("Study stopped: %s", type(exc).__name__)
+            log.exception("Study stopped: %s", type(exc).__name__)
             passed = False
             self.manifest["error"] = type(exc).__name__
         self.manifest.update(status="completed" if passed else "failed",

@@ -6,6 +6,8 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 
+from quorum.services.logging import timed_operation
+
 from .common import TABLES, TransactionalBackend, empty_state, require
 from .errors import Conflict, IntegrityError, InvalidQuery, NotFound, Unavailable
 from .models import EventQuery, Page, RunQuery, canonical, digest
@@ -45,7 +47,7 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             self.close()
             if isinstance(exc, (IntegrityError, Unavailable)):
                 raise
-            raise Unavailable("PostgreSQL/MinIO initialization failed; verify migrations and service configuration") from None
+            raise Unavailable("PostgreSQL/MinIO initialization failed; verify migrations and service configuration") from exc
         return self
 
     def close(self):
@@ -66,10 +68,10 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             conn.execute("SELECT set_config('statement_timeout', %s, false)", (f"{pg.statement_timeout_seconds}s",))
             conn.execute("SET synchronous_commit TO on")
             return conn
-        except psycopg.Error:
+        except psycopg.Error as exc:
             if conn is not None:
                 conn.close()
-            raise Unavailable("PostgreSQL connection unavailable") from None
+            raise Unavailable("PostgreSQL connection unavailable") from exc
 
     @contextmanager
     def _transaction(self, write=False):
@@ -80,7 +82,7 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             raise Unavailable("Storage backend is closed")
         schema = self.config.postgres_minio.postgres.schema_name
         try:
-            with self._connect() as conn, conn.transaction():
+            with timed_operation("PostgreSQL transaction"), self._connect() as conn, conn.transaction():
                 if write:
                     conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
                 else:
@@ -107,10 +109,10 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
                         if table != "schema_migrations":
                             state[table].flush_deletes()
                     conn.execute("UPDATE store_metadata SET revision=revision+1 WHERE singleton")
-        except psycopg.IntegrityError:
-            raise Conflict("Database relationship or uniqueness constraint rejected the operation") from None
-        except psycopg.Error:
-            raise Unavailable("PostgreSQL transaction failed") from None
+        except psycopg.IntegrityError as exc:
+            raise Conflict("Database relationship or uniqueness constraint rejected the operation") from exc
+        except psycopg.Error as exc:
+            raise Unavailable("PostgreSQL transaction failed") from exc
 
     def _key(self, blob):
         return self.config.postgres_minio.minio.prefix + blob["object_key"]
@@ -152,11 +154,11 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         # Session lock, not a long-running SQL transaction. Closing releases it on failure.
         import psycopg
         try:
-            with self._connect() as conn:
+            with timed_operation("PostgreSQL blob lock"), self._connect() as conn:
                 conn.execute("SELECT pg_advisory_lock(hashtextextended(%s, 0))", (f"quorum:blob:{blob['id']}",))
                 yield
-        except psycopg.Error:
-            raise Unavailable("Blob coordination unavailable; retry pending") from None
+        except psycopg.Error as exc:
+            raise Unavailable("Blob coordination unavailable; retry pending") from exc
 
     def _write_blob(self, blob, content):
         from botocore.exceptions import BotoCoreError, ClientError
@@ -166,8 +168,8 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
                     if require(state, "blobs", blob["id"])["state"] not in {"reserved", "ready"}:
                         raise Conflict("Upload was fenced")
                 return self._publish_recording_blob(blob, content)
-        except (BotoCoreError, ClientError):
-            raise Unavailable("Object upload unavailable; intent retained for retry") from None
+        except (BotoCoreError, ClientError) as exc:
+            raise Unavailable("Object upload unavailable; intent retained for retry") from exc
 
     def _publish_recording_blob(self, blob, content):
         from botocore.exceptions import BotoCoreError, ClientError
@@ -179,11 +181,12 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             except ClientError as exc:
                 if exc.response["Error"]["Code"] not in {"404", "NoSuchKey", "NotFound"}:
                     raise
-            result = self._client.put_object(Bucket=config.bucket, Key=self._key(blob), Body=content,
+            with timed_operation("MinIO put_object"):
+                result = self._client.put_object(Bucket=config.bucket, Key=self._key(blob), Body=content,
                 Metadata={"sha256": blob["sha256"]}, IfNoneMatch="*")
             return result.get("VersionId")
-        except (BotoCoreError, ClientError):
-            raise Unavailable("Object publication unavailable; raw evidence retained") from None
+        except (BotoCoreError, ClientError) as exc:
+            raise Unavailable("Object publication unavailable; raw evidence retained") from exc
 
     def _read_blob(self, blob):
         from botocore.exceptions import BotoCoreError, ClientError
@@ -192,13 +195,14 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         if blob.get("version_id"):
             args["VersionId"] = blob["version_id"]
         try:
-            result = self._client.get_object(**args)
+            with timed_operation("MinIO get_object"):
+                result = self._client.get_object(**args)
             try:
                 return result["Body"].read()
             finally:
                 result["Body"].close()
-        except (BotoCoreError, ClientError):
-            raise Unavailable("Object read unavailable") from None
+        except (BotoCoreError, ClientError) as exc:
+            raise Unavailable("Object read unavailable") from exc
 
     def _delete_blob(self, blob):
         from botocore.exceptions import BotoCoreError, ClientError
@@ -220,8 +224,8 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
                 for page in paginator.paginate(Bucket=config.bucket, Prefix=key):
                     if any(i["Key"] == key for i in page.get("Versions", []) + page.get("DeleteMarkers", [])):
                         raise Unavailable("Object versions remain after deletion")
-        except (BotoCoreError, ClientError):
-            raise Unavailable("Object deletion unavailable; cleanup remains pending") from None
+        except (BotoCoreError, ClientError) as exc:
+            raise Unavailable("Object deletion unavailable; cleanup remains pending") from exc
 
     def capabilities(self):
         return {**super().capabilities(), "multi_host_writes": True}
@@ -234,15 +238,15 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             raise Unavailable("Storage backend is closed")
         schema = self.config.postgres_minio.postgres.schema_name
         try:
-            with self._connect() as conn, conn.transaction():
+            with timed_operation("PostgreSQL transaction"), self._connect() as conn, conn.transaction():
                 conn.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended(%s, 0))", (f"quorum:store:{schema}",))
                 conn.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
                 version = conn.execute("SELECT schema_version FROM store_metadata WHERE singleton").fetchone()
                 if version is None or version[0] != 1:
                     raise IntegrityError("Unsupported logical schema")
                 yield conn
-        except psycopg.Error:
-            raise Unavailable("PostgreSQL query unavailable") from None
+        except psycopg.Error as exc:
+            raise Unavailable("PostgreSQL query unavailable") from exc
 
     def list_runs(self, query):
         from psycopg import sql

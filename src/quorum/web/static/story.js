@@ -19,7 +19,9 @@
     heading.append(node("div", "RECORDED EXPERIMENT · " + experiment.name, "eyebrow"), node("h2", "Understand this experiment"));
     const label = node("label", "Choose repetition (seed)"); label.append(selector);
     const overview=node("section");
-    root.replaceChildren(heading,overview,label,more,content);
+    const charts=node("section",undefined,"story-card");
+    root.replaceChildren(heading,charts,overview,label,more,content);
+    window.mountExperimentCharts(charts,experimentId,current).catch(error=>{if(current())charts.append(node("p",`Could not load experiment charts: ${error.message}`));});
     window.mountExperimentOverview(overview,experimentId,current).catch(error=>{if(current()){overview.replaceChildren(node("p",`Could not summarize this experiment: ${error.message}`));failure(error);}});
     async function episodes(append = false) {
       more.disabled = true;

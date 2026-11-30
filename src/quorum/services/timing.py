@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from time import perf_counter
 from typing import Any
 
+from quorum.services.logging import timed_operation
+
 
 class TimedStorage:
     def __init__(self, storage: Any) -> None:
@@ -36,7 +38,8 @@ class TimedStorage:
         def measured(*args: Any, **kwargs: Any) -> Any:
             start = perf_counter()
             try:
-                return value(*args, **kwargs)
+                with timed_operation(name):
+                    return value(*args, **kwargs)
             finally:
                 self.seconds[name] += perf_counter() - start
                 self.calls[name] += 1

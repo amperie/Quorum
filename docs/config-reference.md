@@ -127,6 +127,29 @@ Bedrock recipes retain zero retries until configured otherwise. See
 
 ## Config-only framework command
 
+### Operational logging
+
+`q`, `quorum execute`, offline commands, and `quorum store` subcommands accept
+`--log-level DEBUG|INFO|WARNING|ERROR|CRITICAL` (default `INFO`) and
+`--log-file PATH`. For subcommands, put these options after the subcommand.
+Logs include timestamps, severity and logger names on stderr; JSON results stay
+on stdout. The optional UTF-8 file appends logs and exception tracebacks. Choose
+a dedicated log path, separate from configuration, credentials and run artifacts.
+
+```sh
+q configs/market/market_scale_10x100_experiment.yaml --log-level DEBUG --log-file logs/experiment.log
+quorum store ingest --run RUN_UUID --log-level DEBUG --log-file logs/ingest.log
+```
+
+DEBUG includes storage operation durations, PostgreSQL transactions and blob-lock
+waits, and MinIO reads/uploads. These timings do not log operation arguments or
+credential values. Exception messages can contain driver-provided details;
+review logs before sharing them. INFO shows normal progress, WARNING suppresses
+routine progress, and ERROR shows failures. Workflow failures include chained
+tracebacks; model-attempt failures use WARNING and stopped E1 arms/studies use
+ERROR. The `q` and storage commands log the selected backend and configuration
+path before opening storage. Logging does not change backend selection.
+
 `q CONFIG.yaml` and `uv run q CONFIG.yaml` are framework commands, independent
 of E1 or any bundled pack. `quorum execute CONFIG.yaml` is the module/CLI form;
 `quorum live` remains a compatibility alias. `--live` selects terminal presentation,

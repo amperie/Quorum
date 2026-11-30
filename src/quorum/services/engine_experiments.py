@@ -10,7 +10,7 @@ from quorum.core.extensions import load_plugin
 from quorum.core.models import parse_json
 from quorum.services.engine_runs import EngineRuns, scientific_config
 from quorum.services.execution import ExecutionConfig
-from quorum.services.progress import stage
+from quorum.services.progress import log, stage
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import NotFound
 from quorum.storage.models import ArtifactSpec, Episode, Experiment, Owner, canonical, uid
@@ -70,6 +70,7 @@ class EngineExperiments:
                 else:
                     entry.update(status=result["status"], result_hash=result["final_hash"], error=result["error"])
         except Exception as exc:
+            log.exception("Experiment execution failed: %s", experiment.id)
             for entry in manifest["runs"]:
                 if entry["status"] == "pending":
                     entry.update(status="incomplete", error=type(exc).__name__)
@@ -92,6 +93,7 @@ class EngineExperiments:
                     run_id=job["run_id"], experiment_id=job["experiment"]["id"],
                     episode_id=job["episode"]["id"], arm=job["arm"])
             except Exception as exc:
+                log.exception("Run %s failed (seed=%s, arm=%s)", job["run_id"], job["config"]["engine"]["seed"], job["arm"])
                 yield index, None, type(exc).__name__
             else:
                 yield index, result, None

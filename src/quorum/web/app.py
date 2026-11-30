@@ -166,6 +166,12 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         from quorum.services.experiment_overview import ExperimentOverview
         return respond(ExperimentOverview(service).summary(experiment_id))
 
+    @api.get("/experiments/{experiment_id}/charts", response_model=Envelope)
+    def experiment_charts(experiment_id: str, metric_key: str | None = None,
+                          points: int = Query(default=200, ge=2, le=1000)) -> Response:
+        from quorum.services.experiment_charts import ExperimentCharts
+        return respond(ExperimentCharts(service).read(experiment_id, metric_key, points))
+
     @api.post("/runs/delete", response_model=Envelope)
     def remove_runs(request: RunDeletion) -> Response:
         return respond(delete_runs(service, request))
@@ -288,7 +294,7 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return FileResponse(assets / "index.html", media_type="text/html")
 
     @app.get("/assets/{name}", include_in_schema=False)
-    def asset(name: Literal["app.js", "navigation.js", "inspection.js", "activity.js", "overview.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
+    def asset(name: Literal["app.js", "navigation.js", "inspection.js", "activity.js", "overview.js", "experiment-charts.js", "story.js", "story-timeline.js", "run-detail.js", "app.css"]) -> FileResponse:
         return FileResponse(assets / name, media_type="text/javascript" if name.endswith(".js") else "text/css")
 
     return app

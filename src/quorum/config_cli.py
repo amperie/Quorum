@@ -1,9 +1,11 @@
 """Run any installed scenario or experiment from one configuration file."""
 import argparse
 import json
+import logging
 import os
 import sys
 from collections.abc import Sequence
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Literal, Self
 
@@ -17,6 +19,7 @@ from quorum.core.extensions import load_plugin
 from quorum.services.engine_experiments import EngineExperiments
 from quorum.services.engine_runs import EngineRuns
 from quorum.services.execution import ExecutionConfig
+from quorum.services.logging import add_logging_arguments, cli_logging
 from quorum.services.progress import console_progress, stage
 from quorum.storage import create_backend
 from quorum.storage import load_config as load_storage
@@ -77,6 +80,7 @@ Running q without arguments prints this help and exits.
     parser.add_argument("--live", action="store_true", help="Show a live terminal view instead of plain logs")
     parser.add_argument("--ray-workers", type=int, metavar="N",
                         help="Run with local Ray, at most N concurrent runs (1-256); overrides YAML")
+    add_logging_arguments(parser)
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv:
         parser.print_help()
@@ -84,7 +88,9 @@ Running q without arguments prints this help and exits.
     args = parser.parse_args(argv)
     if args.ray_workers is not None and not 1 <= args.ray_workers <= 256:
         parser.error("--ray-workers must be between 1 and 256")
+    logs = ExitStack()
     try:
+        logs.enter_context(cli_logging(args.log_level, args.log_file))
         for key, value in dotenv_values(".env", interpolate=False).items():
             if value:
                 os.environ.setdefault(key, value)
@@ -113,7 +119,10 @@ Running q without arguments prints this help and exits.
                 "backend": "ray", "mode": "local", "address": None,
                 "max_parallel_runs": args.ray_workers})
         with console_progress(live_view=args.live):
-            with create_backend(load_storage(default_config_path())) as storage:
+            storage_path = default_config_path()
+            settings = load_storage(storage_path)
+            logging.getLogger("quorum.cli").info("Storage: backend=%s; config=%s", settings.backend, storage_path.resolve())
+            with create_backend(settings) as storage:
                 if experiment is None:
                     stage(f"Running {config.scenario}", 1, 1)
                     if execution.backend == "ray":
@@ -128,5 +137,7 @@ Running q without arguments prints this help and exits.
         print(json.dumps(result, sort_keys=True, allow_nan=False))
         return 0 if result.get("status") == "completed" else 1
     except Exception as exc:
-        print(f"Configured workflow failed: {type(exc).__name__}", file=sys.stderr)
+        logging.getLogger("quorum.cli").exception("Configured workflow failed: %s: %s", type(exc).__name__, exc)
         return 2
+    finally:
+        logs.close()

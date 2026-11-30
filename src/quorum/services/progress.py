@@ -12,6 +12,8 @@ from rich.live import Live
 from rich.panel import Panel
 from rich.text import Text
 
+from quorum.services.logging import FORMAT
+
 log = logging.getLogger("quorum.progress")
 
 
@@ -37,7 +39,7 @@ class Dashboard(logging.Handler):
         self.started = monotonic()
         self.stage = ("Connecting / preparing study", 0, 0)
         self.lines = deque(maxlen=1000)
-        self.setFormatter(logging.Formatter("%(asctime)s %(message)s", datefmt="%H:%M:%S"))
+        self.setFormatter(logging.Formatter(FORMAT, datefmt="%H:%M:%S"))
 
     def emit(self, record):
         if hasattr(record, "stage"):
@@ -64,17 +66,40 @@ def console_progress(interval: float = 30, live_view: bool = False):
     dashboard = Dashboard(console) if terminal else None
     handler = dashboard or logging.StreamHandler()
     if dashboard is None:
-        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", datefmt="%H:%M:%S"))
+        handler.setFormatter(logging.Formatter(FORMAT, datefmt="%H:%M:%S"))
     level = log.level
-    log.setLevel(logging.INFO)
-    log.addHandler(handler)
+    configured = bool(logging.getLogger("quorum").handlers)
+    console_handlers = [h for h in logging.getLogger("quorum").handlers
+                        if isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)]
+    def outside_dashboard(record):
+        return record.name != log.name
+    if dashboard is not None:
+        for output in console_handlers:
+            output.addFilter(outside_dashboard)
+    if not configured:
+        log.setLevel(logging.INFO)
+    if not configured or dashboard is not None:
+        log.addHandler(handler)
     stopped = threading.Event()
     started = monotonic()
+    latest = ("Preparing workflow", started)
+
+    def remember(record):
+        nonlocal latest
+        if not getattr(record, "heartbeat", False):
+            latest = (record.getMessage(), monotonic())
+        return True
+
+    log.addFilter(remember)
 
     def heartbeat():
         while not stopped.wait(interval):
-            log.info("Still running; elapsed %s (waiting for the current stage)",
-                     duration(round((monotonic() - started) * 1000000)))
+            message, updated = latest
+            now = monotonic()
+            if now - updated >= interval:
+                log.info("%s | no new update for %s | total elapsed %s", message,
+                         duration(round((now - updated) * 1000000)),
+                         duration(round((now - started) * 1000000)), extra={"heartbeat": True})
 
     thread = threading.Thread(target=heartbeat, daemon=True)
     try:
@@ -87,6 +112,9 @@ def console_progress(interval: float = 30, live_view: bool = False):
     finally:
         stopped.set()
         thread.join()
+        log.removeFilter(remember)
         log.removeHandler(handler)
         log.setLevel(level)
         handler.close()
+        for output in console_handlers:
+            output.removeFilter(outside_dashboard)

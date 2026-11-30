@@ -39,9 +39,10 @@ function runEfficiency(run) {
     [m.scope_json,m.horizon_json,m.parameters_json].every(v=>!Object.keys(v||{}).length));
   const metric=metrics.length===1?metrics[0]:null,value=metric?.value_json;
   const valid=run.status==="completed" && !metric?.missing_reason && typeof value==="number" && Number.isFinite(value);
-  const badge=node("span",`Allocative efficiency: ${valid?value.toLocaleString("en-US",{maximumFractionDigits:2})+"%":run.status==="running"||run.status==="queued"?"Pending":"Unavailable"}`,"run-efficiency");
+  const unavailable=run.metric_unavailability?.allocative_efficiency_percent;
+  const badge=node("span",`Allocative efficiency: ${valid?value.toLocaleString("en-US",{maximumFractionDigits:2})+"%":unavailable?"Not configured":run.status==="running"||run.status==="queued"?"Pending":"Unavailable"}`,"run-efficiency");
   badge.title=valid?"Whole-run realized gains divided by maximum potential gains, times 100. Recorded final metric.":
-    run.status!=="completed"?"Whole-run efficiency requires a completed run.":metric?.missing_reason||"A unique final whole-run efficiency metric is not recorded; the private-value benchmark may be disabled or undefined.";
+    unavailable||(run.status!=="completed"?"Whole-run efficiency requires a completed run.":metric?.missing_reason||"A unique final whole-run efficiency metric is not recorded; the private-value benchmark may be disabled or undefined.");
   return badge;
 }
 const timeValue = value => {const n = BigInt(value), fraction = String(n % 1000000n).padStart(6,"0").replace(/0+$/,""); return `${n / 1000000n}${fraction ? "." + fraction : ""}`;};

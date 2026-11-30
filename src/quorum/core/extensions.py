@@ -70,6 +70,10 @@ class ScenarioPlugin(ABC):
         """Pure optional interpretation of the presentation's recorded artifact."""
         return None
 
+    def metric_unavailability(self, config: dict[str, Any]) -> dict[str, str]:
+        """Explain metrics not configured for this run; never infer missing values."""
+        return {}
+
     def series(self, config: dict[str, Any]) -> list[MetricDescription]:
         """Declare snapshot-backed series using configuration only, without I/O."""
         return []

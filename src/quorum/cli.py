@@ -1,7 +1,9 @@
 """Offline-first command-line entry point."""
 import argparse
 import json
+import logging
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Sequence
 
@@ -18,6 +20,7 @@ from quorum.runner import (
     sensitivity_config,
     validate_scenario,
 )
+from quorum.services.logging import add_logging_arguments, cli_logging
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -43,6 +46,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub.add_parser("ui", help="Start, inspect or stop the UI server using deployment YAML and .env")
     for name in ("validate", "run", "experiment", "sensitivity", "analyze"):
         command = sub.add_parser(name)
+        add_logging_arguments(command)
         command.add_argument("--config", type=Path, required=True)
         command.add_argument("--output", type=Path)
         command.add_argument("--seed", type=int)
@@ -51,11 +55,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         if name == "experiment":
             command.add_argument("--seeds", required=True, help="start:end, end exclusive")
     replay = sub.add_parser("replay")
+    add_logging_arguments(replay)
     replay.add_argument("--run", type=Path, required=True)
     report = sub.add_parser("report")
+    add_logging_arguments(report)
     report.add_argument("--experiment", type=Path, required=True)
     args = parser.parse_args(argv)
+    logs = ExitStack()
     try:
+        logs.enter_context(cli_logging(args.log_level, args.log_file))
         if args.command == "replay":
             result = replay_config(args.run)
             print(json.dumps({"replay_verified": True, "status": result.status,
@@ -95,5 +103,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                           "error": result.error}, sort_keys=True))
         return 0 if result.status == "completed" else 1
     except (ValueError, TypeError, KeyError, OSError, IntegrityError, yaml.YAMLError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        logging.getLogger("quorum.cli").exception("error: %s", exc)
         return 2
+    finally:
+        logs.close()

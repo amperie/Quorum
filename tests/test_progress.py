@@ -24,7 +24,7 @@ def test_heartbeat_is_flushed_and_handler_is_removed_on_error(capsys):
 
     class Signal(logging.Handler):
         def emit(self, record):
-            if "Still running" in record.getMessage():
+            if getattr(record, "heartbeat", False):
                 received.set()
 
     signal = Signal()
@@ -32,12 +32,13 @@ def test_heartbeat_is_flushed_and_handler_is_removed_on_error(capsys):
     before, level = list(log.handlers), log.level
     try:
         with pytest.raises(ValueError), console_progress(interval=.01):
-            log.info("Smoke checks: starting")
-            assert "Smoke checks: starting" in capsys.readouterr().err
+            log.info("[Ray batch abc123] starting local runtime")
+            assert "[Ray batch abc123] starting local runtime" in capsys.readouterr().err
             assert received.wait(2)
             raise ValueError("private failure detail")
         output = capsys.readouterr().err
-        assert "Still running" in output
+        assert "[Ray batch abc123] starting local runtime | no new update for" in output
+        assert "Still running" not in output
         assert "private failure detail" not in output
         assert log.handlers == before and log.level == level
     finally:

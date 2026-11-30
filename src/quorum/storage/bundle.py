@@ -185,6 +185,10 @@ def validate_graph(tables):
             raise IntegrityError("Checkpoint does not match its recorded boundary")
         if tables["artifacts"][row["manifest_artifact_id"]]["kind"] != "checkpoint_manifest":
             raise IntegrityError("Unvalidated checkpoint manifest")
+    validate_identities(tables)
+
+
+def validate_identities(tables):
     for table, keys in {"experiments": ("name", "version"), "episodes": ("experiment_id", "episode_key"),
                         "model_calls": ("run_id", "actor_id", "decision_index", "purpose", "attempt"),
                         "metric_definitions": ("namespace", "name", "version", "code_hash"),
@@ -356,7 +360,13 @@ def import_bundle(backend, path, key):
                         raise Conflict("Concurrent import identity conflict")
                 else:
                     state[table][id] = row
-        validate_graph({t: dict(state[t]) for t in TRANSFER})
+        # The bundle contains its complete dependency graph. Validate the actual
+        # imported rows after blob remapping, without reading unrelated event/state
+        # histories or rejecting unrelated unfinished recordings in the destination.
+        imported = {t: {id: state[t][id] for id in rows} for t, rows in tables.items() if t != "blobs"}
+        imported["blobs"] = {a["blob_id"]: state["blobs"][a["blob_id"]] for a in imported["artifacts"].values()}
+        validate_graph(imported)
+        validate_identities(state)
         for id in receipt.result["intents"]:
             intent = state["upload_intents"][id]
             if intent["state"] != "pending":

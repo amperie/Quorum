@@ -318,7 +318,8 @@
       chartInfo.textContent = keys.size ? "Choose a recorded series. A chart is not the horizon-averaged primary outcome." : "No recorded series for these runs.";
       if(onChartTime&&!fixedSeries){
         mount.querySelectorAll(".featured-chart").forEach(child=>child.remove());
-        for(const key of descriptors[0].data.featured_series||[]){
+        const featured=(descriptors[0].data.featured_series||[]).filter(key=>keys.has(key));
+        for(const key of featured.length?featured:[...keys.keys()].slice(0,2)){
           const entry=[key,keys.get(key)];
           if(!keys.has(entry[0]))continue;
           const child=node("div",undefined,"featured-chart");mount.append(child);
