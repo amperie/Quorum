@@ -2,7 +2,47 @@
 (() => {
   const {state,$,node,api,query,loadRuns,savePage,failure,limit} = window.quorum;
   let generation=0, screen="runs", experimentCursor=null;
+  const loadedExperiments=new Map(),selectedExperiments=new Set();
   const button=(text,action)=>{const b=node("button",text);b.type="button";b.onclick=()=>Promise.resolve().then(action).catch(failure);return b;};
+  function experimentSelection() {
+    const all=$("select-all-experiments"),remove=$("delete-selected-experiments");if(!all||!remove)return;
+    all.checked=loadedExperiments.size>0&&selectedExperiments.size===loadedExperiments.size;
+    all.indeterminate=selectedExperiments.size>0&&!all.checked;
+    remove.disabled=!selectedExperiments.size;
+    remove.textContent=`Delete selected experiments (${selectedExperiments.size})`;
+    for(const check of $("navigation").querySelectorAll("input[data-experiment-id]"))check.checked=selectedExperiments.has(check.dataset.experimentId);
+  }
+  async function confirmExperiments(items) {
+    if($("experiment-delete-dialog"))return;
+    if(items.length>100){window.quorum.notice("Select at most 100 experiments per deletion.");return;}
+    const dialog=node("dialog"),title=node("h2","Delete experiments permanently?"),summary=node("p","Checking dependencies…"),names=node("ul");
+    dialog.id="experiment-delete-dialog";title.id="experiment-delete-title";dialog.setAttribute("aria-labelledby",title.id);summary.role="status";
+    names.append(...items.map(item=>node("li",`${item.name} (${item.id})`)));
+    let busy=false,request={experiment_ids:items.map(item=>item.id)};
+    const cancel=button("Cancel",()=>dialog.close()),confirm=button("Delete experiments permanently",async()=>{
+      if(!request.fingerprint||busy)return;
+      busy=true;confirm.disabled=cancel.disabled=true;summary.textContent="Deleting experiments and their runs…";
+      try {
+        const result=(await window.quorum.post("/experiments/delete",request)).data;
+        dialog.close();await finish(result);
+      } catch(error) {if(!dialog.isConnected){failure(error);return;}summary.textContent=error.status===409?"The preview expired or deletion is blocked. Cancel and review a fresh preview.":error.message;confirm.disabled=error.status===409;}
+      finally {busy=false;cancel.disabled=false;}
+    });
+    async function finish(result) {
+      window.quorum.invalidateReads();window.dispatchEvent(new Event("quorum:refresh"));await experiments();
+      window.quorum.notice(result.state==="succeeded"?"Selected experiments and their runs deleted.":"Experiments removed from navigation; artifact cleanup is pending.");
+      if(result.state!=="succeeded")$("notice").append(button("Retry experiment cleanup",async()=>finish((await window.quorum.post("/experiments/delete",request)).data)));
+    }
+    confirm.disabled=true;const actions=node("div",undefined,"header-actions");actions.append(cancel,confirm);
+    dialog.append(title,node("p","Deletes every selected experiment, its runs, episodes, and owned evidence. This cannot be undone. Saved analyses and dependencies outside the selection block deletion."),names,summary,actions);
+    dialog.addEventListener("cancel",event=>{if(busy)event.preventDefault();});dialog.addEventListener("close",()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+    try {
+      const plan=(await window.quorum.post("/experiments/delete",request)).data;if(!dialog.isConnected)return;
+      request={...request,fingerprint:plan.fingerprint};
+      summary.textContent=`${items.length} experiment(s), ${plan.run_count} run(s), and ${plan.artifact_count} owned artifact(s). `+(plan.blockers.length?"Deletion blocked: "+plan.blockers.join(", "):"Ready to delete permanently.");
+      confirm.disabled=plan.blockers.length>0;
+    } catch(error) {if(dialog.isConnected)summary.textContent=error.message;}
+  }
   const crumb=(items)=>{items.at(-1)?.setAttribute("aria-current","page");$("breadcrumbs").replaceChildren(...items.flatMap((item,i)=>[...(i?[node("span","/", "muted")]:[]),item]));};
   function layout(mode) {
     screen=mode; ++generation;
@@ -31,16 +71,28 @@
     const epoch=generation;
     const result=await api(`/experiments?${query({limit:limit(),cursor:append?experimentCursor:null,descending:true})}`,{cache:"no-store"});
     if(epoch!==generation)return;
-    if(!append)$("navigation").replaceChildren();
+    if(!append){
+      loadedExperiments.clear();selectedExperiments.clear();
+      const controls=node("div",undefined,"header-actions"),label=node("label","Select all loaded experiments"),all=node("input");
+      all.type="checkbox";all.id="select-all-experiments";all.setAttribute("aria-label","Select all loaded experiments");
+      all.onchange=()=>{selectedExperiments.clear();if(all.checked)for(const id of loadedExperiments.keys())selectedExperiments.add(id);experimentSelection();};label.append(all);
+      const remove=button("Delete selected experiments (0)",()=>confirmExperiments([...selectedExperiments].map(id=>loadedExperiments.get(id))));remove.id="delete-selected-experiments";remove.disabled=true;
+      controls.append(label,remove);$("navigation").replaceChildren(controls);
+    }
     $("navigation").querySelector(".more-experiments")?.remove();
     for(const item of result.data){
       const card=node("article",undefined,"experiment-card");
-      card.append(button(item.name,()=>window.openExperiment(item.id)),node("p",item.description),node("small",item.scenario,"muted"));
+      loadedExperiments.set(item.id,item);const check=node("input");check.type="checkbox";check.dataset.experimentId=item.id;check.setAttribute("aria-label","Select experiment "+item.name);
+      check.onchange=()=>{if(check.checked)selectedExperiments.add(item.id);else selectedExperiments.delete(item.id);experimentSelection();};
+      const remove=button("Delete experiment",()=>confirmExperiments([item]));remove.setAttribute("aria-label","Delete experiment "+item.name);
+      const actions=node("div",undefined,"header-actions");actions.append(check,button(item.name,()=>window.openExperiment(item.id)),remove);
+      card.append(actions,node("p",item.description),node("small",item.scenario,"muted"));
       $("navigation").append(card);
     }
     experimentCursor=result.page.next_cursor;
     if(experimentCursor){const more=button("More experiments",()=>experiments(true));more.className="more-experiments";$("navigation").append(more);}
-    else if(!$("navigation").children.length)$("navigation").append(node("p","No recorded experiments."));
+    else if(!loadedExperiments.size)$("navigation").append(node("p","No recorded experiments."));
+    experimentSelection();
   }
   window.openExperiment=async(id,arm="")=>{
     state.experiment=id;state.arm=arm;$("filters").reset();layout("experiment");
@@ -60,7 +112,7 @@
     $("workspace-title").textContent=experiment.name;
     $("scope-label").textContent=experiment.description;
     crumb([button("Experiments",()=>experiments()),button(experiment.name,()=>window.openExperiment(id)),...(state.arm?[node("span",arms.find(a=>a.key===state.arm)?.label||state.arm)]:[])]);
-    const root=$("navigation"),cards=node("div",undefined,"arm-cards");root.replaceChildren(node("h2","Arms · conditions being tested"),cards);
+    const root=$("navigation"),cards=node("div",undefined,"arm-cards");root.replaceChildren(button("Delete this experiment",()=>confirmExperiments([experiment])),node("h2","Arms · conditions being tested"),cards);
     for(const arm of arms){
       const runs=data.runs.filter(r=>r.arm===arm.key),card=node("article",undefined,"experiment-card");
       const select=button(arm.label,()=>window.openExperiment(id,arm.key));select.setAttribute("aria-pressed",String(state.arm===arm.key));

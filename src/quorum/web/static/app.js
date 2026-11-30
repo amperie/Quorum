@@ -180,7 +180,7 @@ $("refresh").onclick = () => connect().catch(failure);
 $("logout").onclick = async () => {try{await api("/session",{method:"DELETE"});state.token="";location.reload();}catch(error){failure(error);}};
 $("close-detail").onclick = () => {++state.detailEpoch; state.view = null; $("detail").hidden = true;savePage({run:null,event:null});window.dispatchEvent(new Event("quorum:run-closed"));};
 $("compare").onclick = () => window.compareRuns?.([...state.selected]).catch(failure);
-window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage,formatTimeNumber,timeText,loadRuns,chartTooltip,runEfficiency};
+window.quorum = {state, $, node, api, post, query, notice, failure, limit, openRun, selection, renderMetrics, renderArtifacts, renderLineage, updateMore, seconds, timeValue, timeMicros,savePage,formatTimeNumber,timeText,loadRuns,chartTooltip,runEfficiency,invalidateReads:()=>inFlight.clear()};
 window.addEventListener("DOMContentLoaded",()=>{$("login").hidden=true;$("startup").hidden=false;connect().catch(error=>{if($("workspace").hidden){$("login").hidden=false;if(error.status!==401)$("login-error").textContent=error.message;}else failure(error);}).finally(()=>{$("startup").hidden=true;});});
 
 let deletion = null, deleting = false;

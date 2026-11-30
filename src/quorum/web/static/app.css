@@ -41,3 +41,5 @@ dialog{max-width:min(640px,90vw);max-height:85vh;overflow:auto;border:1px solid 
 .chart-tooltip{position:fixed;z-index:10000;pointer-events:none;white-space:pre-line;background:#17243a;color:white;padding:12px 15px;border-radius:8px;box-shadow:0 4px 18px #0003;font-size:12px;line-height:1.55;max-width:min(380px,calc(100vw - 16px));max-height:70vh;overflow:hidden;overflow-wrap:anywhere}
 
 .run-efficiency{display:inline-block;margin-left:10px;font-size:11px;font-weight:500;padding:4px 7px;background:#edf2fa;color:#334a6c;border-radius:5px}.hierarchy-run .run-efficiency{margin-left:0;justify-self:start}
+
+.experiment-card .header-actions,#navigation>.header-actions{flex-wrap:wrap}#experiment-delete-dialog{max-width:min(650px,calc(100vw - 32px));max-height:85vh;overflow:auto;overflow-wrap:anywhere}#experiment-delete-dialog .header-actions{flex-wrap:wrap}#experiment-delete-dialog p{margin:16px 0}

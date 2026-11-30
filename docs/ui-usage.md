@@ -58,6 +58,17 @@ research runs. Errors/timeouts are not confirmation that the server stopped.
 
 ## Inspecting results
 
+The **Experiments** page supports checkboxes, **Select all loaded experiments**, and
+**Delete selected experiments** (up to 100 experiments per action). Selections are
+preserved when loading another page; select-all applies only to experiments already
+loaded. Each card and experiment overview also has a single-experiment delete action.
+The confirmation previews the total experiments, runs, and owned artifacts to remove.
+Deletion also removes their episodes and experiment metadata. Active runs, pending
+recordings, saved analyses, and dependencies outside the selection block the action.
+Changes after preview require a fresh confirmation. Pending artifact cleanup can be
+retried without submitting a new deletion selection. Ordinary run deletion continues
+to retain its experiment.
+
 Hover over chart points (or a recorded-series line) to see the series/run, axis
 values with units, and available expected ranges, missingness, or sample counts.
 Line hover identifies the nearest recorded point rather than interpolating a new
