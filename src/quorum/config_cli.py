@@ -43,10 +43,47 @@ class ExperimentConfig(StrictConfig):
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="q", description=__doc__)
+    parser = argparse.ArgumentParser(prog="q", description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter, epilog="""
+Workflows:
+  Run YAML: execute one simulation using its scenario, engine and actors.
+  Experiment YAML (workflow: experiment): execute each seed/arm combination.
+    base_config resolves relative to the experiment YAML file.
+  Custom study YAML: delegate to the scenario pack; --ray-workers is unsupported.
+
+Execution:
+  Without --ray-workers, use YAML execution settings (serial by default).
+  --ray-workers N selects local Ray and overrides backend, mode, address and
+  max_parallel_runs. Other YAML execution settings remain in effect.
+  Workers run whole simulations, not individual agents. A single-run YAML still
+  runs only once. Choose N to fit available CPU and memory; the default is one
+  logical CPU per worker. Remote Ray settings remain available through YAML.
+  --live changes terminal presentation only, not model-provider permissions.
+
+Storage:
+  Uses data/deployment.yaml when present, otherwise config.yaml, relative to
+  the working directory. Reads .env without replacing existing environment values.
+
+Examples:
+  q configs/toy.yaml
+  q configs/toy_experiment.yaml --live
+  q configs/market/market_scale_10x100_experiment.yaml --ray-workers 10
+  uv run --locked --no-dev q configs/toy_experiment.yaml --ray-workers 2
+
+Exit status: 0 completed/help, 1 failed workflow, 2 invalid arguments/configuration.
+Running q without arguments prints this help and exits.
+""")
     parser.add_argument("config", type=Path, help="Scenario run, framework experiment, or pack study YAML")
     parser.add_argument("--live", action="store_true", help="Show a live terminal view instead of plain logs")
+    parser.add_argument("--ray-workers", type=int, metavar="N",
+                        help="Run with local Ray, at most N concurrent runs (1-256); overrides YAML")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        parser.print_help()
+        return 0
     args = parser.parse_args(argv)
+    if args.ray_workers is not None and not 1 <= args.ray_workers <= 256:
+        parser.error("--ray-workers must be between 1 and 256")
     try:
         for key, value in dotenv_values(".env", interpolate=False).items():
             if value:
@@ -62,12 +99,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             plugin = load_plugin(config.scenario)
             plugin.validate(config)
             if "workflow" not in data:
+                if args.ray_workers is not None:
+                    parser.error("--ray-workers is not supported for pack-owned custom studies")
                 return plugin.run_study(args.config, live=args.live)
             experiment = ExperimentConfig.model_validate(data)
+            execution = experiment.execution
         else:
             execution = ExecutionConfig.model_validate(data.pop("execution", {}))
             config = RunConfig.model_validate(data)
             load_plugin(config.scenario).validate(config)
+        if args.ray_workers is not None:
+            execution = ExecutionConfig.model_validate({**execution.model_dump(),
+                "backend": "ray", "mode": "local", "address": None,
+                "max_parallel_runs": args.ray_workers})
         with console_progress(live_view=args.live):
             with create_backend(load_storage(default_config_path())) as storage:
                 if experiment is None:
@@ -78,7 +122,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     else:
                         result = EngineRuns(storage).execute(config)
                 else:
-                    result = EngineExperiments(storage).execute(config, experiment.seeds, experiment.execution,
+                    result = EngineExperiments(storage).execute(config, experiment.seeds, execution,
                                                                arms=experiment.arms, name=experiment.name,
                                                                description=experiment.description)
         print(json.dumps(result, sort_keys=True, allow_nan=False))

@@ -109,3 +109,72 @@ def test_q_has_no_domain_imports_and_study_hook_is_optional():
         names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
         assert not any(n.startswith(("quorum.packs", "quorum.experiments")) for n in names)
     assert "run_study" not in ScenarioPlugin.__abstractmethods__
+
+
+@pytest.mark.parametrize("argv", [[], ["-h"], ["--help"]])
+def test_q_help_without_config_or_storage(monkeypatch, capsys, argv):
+    monkeypatch.setattr(config_cli, "create_backend", lambda _: pytest.fail("Help opened storage"))
+    if argv:
+        with pytest.raises(SystemExit) as exc:
+            config_cli.main(argv)
+        assert exc.value.code == 0
+    else:
+        assert config_cli.main(argv) == 0
+    output = capsys.readouterr()
+    assert not output.err
+    for text in ("usage: q", "--ray-workers", "--live", "Workflows:", "Storage:", "Examples:"):
+        assert text in output.out
+
+
+@pytest.mark.parametrize("workers", ["0", "-1", "257", "1.5", "abc"])
+def test_q_rejects_invalid_workers_before_loading_config(workers, capsys):
+    with pytest.raises(SystemExit) as exc:
+        config_cli.main(["missing.yaml", "--ray-workers", workers])
+    assert exc.value.code == 2
+    assert "--ray-workers" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("experiment", [False, True])
+@pytest.mark.parametrize("backend", ["serial", "ray"])
+def test_q_ray_workers_overrides_execution(configured, monkeypatch, experiment, backend):
+    from quorum.services import ray_runs
+
+    path = configured / "profiles/toy.yaml"
+    data = yaml.safe_load(path.read_text())
+    if experiment:
+        path = configured / "profiles/experiment.yaml"
+        data = {"workflow": "experiment", "base_config": "toy.yaml", "seeds": [42, 43]}
+    data["execution"] = {"backend": backend, "max_parallel_runs": 2, "cpus_per_run": 2}
+    if backend == "ray":
+        data["execution"].update(mode="remote", address="ray://example:10001")
+    path.write_text(yaml.safe_dump(data))
+    calls = []
+
+    def execute(storage, config, execution):
+        calls.append(execution)
+        return {"status": "completed"}
+
+    def execute_experiment(self, config, seeds, execution, **kwargs):
+        assert seeds == [42, 43]
+        return execute(self.storage, config, execution)
+
+    monkeypatch.setattr(ray_runs, "execute_run", execute)
+    monkeypatch.setattr(config_cli.EngineExperiments, "execute", execute_experiment)
+    assert config_cli.main([str(path), "--ray-workers", "10"]) == 0
+    assert len(calls) == 1
+    execution = calls[0]
+    assert (execution.backend, execution.mode, execution.address) == ("ray", "local", None)
+    assert execution.max_parallel_runs == 10
+    assert execution.cpus_per_run == 2
+
+
+def test_q_custom_study_rejects_ray_override(configured, monkeypatch, capsys):
+    path = configured / "profiles/custom.yaml"
+    path.write_text("base_config: toy.yaml\n")
+    plugin = SimpleNamespace(validate=lambda config: None,
+        run_study=lambda *a, **kw: pytest.fail("Unsupported override dispatched custom study"))
+    monkeypatch.setattr(config_cli, "load_plugin", lambda name: plugin)
+    with pytest.raises(SystemExit) as exc:
+        config_cli.main([str(path), "--ray-workers", "2"])
+    assert exc.value.code == 2
+    assert "custom studies" in capsys.readouterr().err

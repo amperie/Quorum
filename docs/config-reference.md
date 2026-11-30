@@ -132,6 +132,14 @@ of E1 or any bundled pack. `quorum execute CONFIG.yaml` is the module/CLI form;
 `quorum live` remains a compatibility alias. `--live` selects terminal presentation,
 not whether a provider may be called; provider permissions still come from config.
 
+`q --help` (or `q -h`, or `q` with no arguments) prints detailed usage.
+`q CONFIG.yaml --ray-workers N` selects local Ray with up to N concurrent whole
+runs (1–256). It overrides YAML `backend`, `mode`, `address`, and
+`max_parallel_runs`, preserving other execution settings. Without this option,
+YAML execution settings apply, defaulting to serial. The option works for normal
+runs and framework experiments; custom pack-owned studies reject it. Ray is a
+standard dependency, so no extra installation flag is needed.
+
 | Configuration | Framework behavior |
 |---|---|
 | Standard `RunConfig` with `scenario`, `engine`, `actors`, etc. | Validate the selected installed plugin, execute one run through `EngineRuns`, print the stored result UUID/status |

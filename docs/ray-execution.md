@@ -1,20 +1,25 @@
-# Optional whole-run Ray execution
+# Whole-run Ray execution
 
-Ray is an optional deployment backend for `q`. Serial execution remains the default.
+Ray is included in the standard dependencies for `q`. Serial execution remains the default.
 Each Ray task executes one complete simulation with the existing engine and pack.
 The coordinator assigns run identities, arms, and paired seeds before dispatch.
 Results may arrive in any order; the experiment manifest retains input order.
 
 ## Local execution
 
-Install with `uv sync --extra ray` (add your other extras, or use `--all-extras`).
-Run the included small example:
+Run an experiment with up to ten local workers, without editing its YAML:
 
 ```powershell
-uv run --extra ray q configs/toy_ray_experiment.yaml
+uv run --locked --no-dev q configs/market/market_scale_10x100_experiment.yaml --ray-workers 10
 ```
 
-The experiment config contains:
+`--ray-workers N` accepts 1–256 and overrides the YAML backend, mode, address and
+parallel-run limit, selecting local Ray. Other execution settings are preserved.
+It does not multiply the number of runs or parallelize agents inside a run.
+Custom pack-owned studies do not support this override and reject it explicitly.
+Use `q -h`, `q --help`, or `q` alone for detailed usage.
+
+Alternatively, configure Ray in the experiment YAML:
 
 ```yaml
 workflow: experiment
