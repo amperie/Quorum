@@ -14,6 +14,22 @@ from quorum.storage import load_config
 from quorum.storage.common import TABLES
 
 
+def migration_settings(path, secrets_path=None):
+    settings = migrate.settings(path)
+    source = Path(settings['secrets_file'])
+    if secrets_path is not None:
+        source = secrets_path.resolve()
+    elif source.name == 'runtime.env' and source.parent.name == 'data':
+        # setup.sh deliberately excludes schema-owner credentials from runtime.env.
+        source = source.parent.parent / '.env'
+    settings['secrets_file'] = source
+    secrets = dotenv_values(source, interpolate=False) if source.is_file() else {}
+    names = [settings['migrations'][key] for key in ('username_env', 'password_env')]
+    if any(not secrets.get(name) for name in names):
+        raise ValueError(f'Missing migration credentials in {source}. Use --migration-secrets PATH to select the setup .env file.')
+    return settings
+
+
 def inventory(client, bucket, prefix):
     versions = sum(len(p.get('Versions', [])) + len(p.get('DeleteMarkers', []))
                    for p in client.get_paginator('list_object_versions').paginate(Bucket=bucket, Prefix=prefix))
@@ -47,6 +63,7 @@ def empty_objects(client, bucket, prefix):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, default=Path('data/deployment.yaml'))
+    parser.add_argument('--migration-secrets', type=Path, help='Schema-owner secrets file; setup deployments default to the project .env.')
     parser.add_argument('--whole-bucket', action='store_true', help='Erase every object in the configured bucket, including other prefixes.')
     parser.add_argument('--apply', action='store_true', help='Permanently erase data; otherwise preview only.')
     parser.add_argument('--confirm-store', help='Exact store UUID printed by the preview.')
@@ -57,7 +74,7 @@ def main():
         parser.error('This reset script requires the PostgreSQL/MinIO backend.')
     if args.apply and (not args.confirm_store or not args.writers_stopped):
         parser.error('--apply requires --confirm-store UUID and --writers-stopped.')
-    settings = migrate.settings(args.config)
+    settings = migration_settings(args.config, args.migration_secrets)
     pg, obj = config.postgres_minio.postgres, config.postgres_minio.minio
     prefix = '' if args.whole_bucket else obj.prefix
     secrets = dotenv_values(config.secrets_file, interpolate=False)

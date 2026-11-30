@@ -2,7 +2,25 @@ import boto3
 import pytest
 from botocore.stub import Stubber
 
-from scripts.reset_store import empty_objects, inventory
+from scripts.reset_store import empty_objects, inventory, migration_settings
+
+
+def test_deployment_uses_setup_secrets_without_changing_runtime_file(tmp_path, monkeypatch):
+    runtime = tmp_path / 'data' / 'runtime.env'
+    runtime.parent.mkdir()
+    runtime.write_text('RUNTIME_ONLY=unchanged\n')
+    owner = tmp_path / '.env'
+    owner.write_text('OWNER_USER=owner\nOWNER_PASSWORD=test\n')
+    monkeypatch.setattr('scripts.reset_store.migrate.settings', lambda _: {
+        'secrets_file': runtime, 'migrations': {'username_env': 'OWNER_USER', 'password_env': 'OWNER_PASSWORD'}})
+    assert migration_settings(tmp_path / 'data' / 'deployment.yaml')['secrets_file'] == owner
+    assert runtime.read_text() == 'RUNTIME_ONLY=unchanged\n'
+    alternate = tmp_path / 'owner.env'
+    alternate.write_text(owner.read_text())
+    assert migration_settings(tmp_path / 'custom.yaml', alternate)['secrets_file'] == alternate
+    owner.unlink()
+    with pytest.raises(ValueError, match='--migration-secrets'):
+        migration_settings(tmp_path / 'data' / 'deployment.yaml')
 
 
 def client():
