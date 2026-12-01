@@ -12,6 +12,7 @@ from quorum.core.extensions import load_plugin
 from quorum.core.metrics import RoundMetric, RoundMetrics
 from quorum.services.explorer import ExplorerService
 from quorum.services.presentation import agent_summary, event_summary, presentation_for
+from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import IntegrityError, InvalidQuery, UnsupportedCapability
 from quorum.storage.models import Model, digest
 from quorum.storage.queries import EvidenceQuery, LineageQuery, ReadView
@@ -96,6 +97,7 @@ class InspectionService:
                 raise InvalidQuery("Capture ancestors to inspect inherited history")
         raise IntegrityError("Cyclic lineage")
 
+    @read_snapshot
     def timeline(self, query: EvidenceQuery) -> dict[str, Any]:
         segments = self.segments(query.run_id, query.view)
         fingerprint = digest(query.model_dump(exclude={"cursor"}))
@@ -132,6 +134,7 @@ class InspectionService:
                 raise InvalidQuery("Comparison exceeds record budget; narrow the time range")
         return result
 
+    @read_snapshot
     def inspect(self, request: InspectionRequest) -> dict[str, Any]:
         if len(set(request.run_ids)) != len(request.run_ids):
             raise InvalidQuery("Select distinct runs")
@@ -258,6 +261,7 @@ class InspectionService:
         plugin, _ = presentation_for(self.store.get_experiment(run["experiment_id"]), [run])
         return plugin, plugin.series(run["config_json"]) if plugin else []
 
+    @read_snapshot
     def descriptors(self, run_id: str, view: ReadView) -> dict[str, Any]:
         metrics = self.rows("metrics", run_id, view)
         plugin, declared = self.pack_series(run_id, view)
@@ -277,7 +281,7 @@ class InspectionService:
         from copy import deepcopy
 
         self.store.get_view_runs(view)
-        key = digest([run_id, view.model_dump(), self.limits["max_event_range"]])
+        key = digest([run_id, view.model_dump(exclude={"revision"}), self.limits["max_event_range"]])
         with self.explorer.metric_cache_lock:
             cache = self.explorer.metric_cache
             result = cache.get(key)
@@ -285,8 +289,7 @@ class InspectionService:
                 cache.move_to_end(key)
         if result is None:
             result = self._round_series(run_id, view)
-            if (sum(len(s["points"]) for s in result.values()) <= 10000
-                    and len(json.dumps(result).encode("utf-8")) <= 8 * 1024 * 1024):
+            if len(json.dumps(result).encode("utf-8")) <= self.limits["projection_cache_bytes"]:
                 with self.explorer.metric_cache_lock:
                     cache[key] = result
                     while len(cache) > 3:
@@ -298,9 +301,15 @@ class InspectionService:
         """Read persisted pack measurements; never invoke a measurement hook during analysis."""
         result: dict[str, Any] = {}
         fingerprints = {}
-        for event in self.history("events", run_id, view, filters={"type": "core.round_metrics"}):
+        from quorum.services.projections import read_projection
+        projection = read_projection(self, run_id, view)
+        if projection is not None and len(projection["round_events"]) > self.limits["max_event_range"]:
+            raise InvalidQuery("Inspection exceeds record budget; narrow the time range")
+        events = projection["round_events"] if projection is not None else self.history("events", run_id, view, filters={"type": "core.round_metrics"})
+        for event in events:
             if event["run_id"] not in fingerprints:
-                fingerprints[event["run_id"]] = self.explorer.run(event["run_id"], view)["data"]["code_fingerprint"]
+                run = self.explorer.run(event["run_id"], view)["data"]
+                fingerprints[event["run_id"]] = run["dependency_versions_json"].get("comparison_hash", run["code_fingerprint"])
             payload = fields(fields(event["payload_json"].get("engine_event")).get("payload"))
             try:
                 batch = RoundMetrics(round_index=payload["round_index"], samples=tuple(
@@ -325,6 +334,7 @@ class InspectionService:
                     "commit_seq": event["commit_seq"]})
         return result
 
+    @read_snapshot
     def diff(self, request: DiffRequest) -> dict[str, Any]:
         if request.baseline_id == request.treatment_id:
             raise InvalidQuery("Select two distinct runs")
@@ -419,6 +429,7 @@ class InspectionService:
                               "config_equal": runs[0]["config_json"] == runs[1]["config_json"],
                               "interpretation": "Descriptive recorded-event groups, aligned by simulation time/phase/type/actor; no causal or statistical claim. Events are not matched by ordinal across runs."}, request.view)
 
+    @read_snapshot
     def series(self, run_id: str, view: ReadView, metric_key: str, start_us: int = 0,
                end_us: int | None = None, points: int = 500, exact: bool = False) -> dict[str, Any]:
         if points > self.limits["max_points"] or points < 2 or end_us is not None and end_us < start_us:

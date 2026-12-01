@@ -20,7 +20,7 @@ def test_experiment_chart_http_and_asset(tmp_path):
             response = client.get(f"/api/v1/experiments/{exp.id}/charts", headers={"Authorization": f"Bearer {TOKEN}"})
             assert response.status_code == 200
             assert response.json()["data"]["run_count"] == 0
-            assert client.get("/assets/experiment-charts.js").status_code == 200
+            assert client.get("/assets/workspace.js").status_code == 200
 
 
 def test_experiment_charts_cover_each_run_and_missing_metrics(tmp_path):

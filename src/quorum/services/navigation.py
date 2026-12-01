@@ -2,6 +2,7 @@
 from typing import Any
 
 from quorum.services.presentation import presentation_for
+from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import Conflict, InvalidQuery
 from quorum.storage.queries import DiscoveryQuery
 
@@ -39,12 +40,30 @@ def metric_unavailability(run: dict[str, Any], experiment: dict[str, Any] | None
     return plugin.metric_unavailability(run["config_json"]) if plugin else {}
 
 
+def headline(run):
+    _, presentation = presentation_for(run, [])
+    return next((m.model_dump() for m in presentation.metrics if m.key == presentation.headline_metric), None) if presentation else None
+
+
+def headline_keys():
+    from importlib.metadata import entry_points
+
+    from quorum.core.extensions import load_plugin
+    keys = []
+    for entry in entry_points(group="quorum.scenarios"):
+        presentation = load_plugin(entry.name).presentation()
+        if presentation and presentation.headline_metric:
+            keys.append(presentation.headline_metric)
+    return sorted(set(keys))
+
+
+@read_snapshot
 def hierarchy(explorer: Any, experiment_id: str) -> dict[str, Any]:
     store = explorer.storage
     before = explorer.metadata()
     experiment = store.get_experiment(experiment_id)
     runs = []
-    query = DiscoveryQuery(filters={"experiment_id": experiment_id}, metric_keys=["allocative_efficiency_percent"],
+    query = DiscoveryQuery(filters={"experiment_id": experiment_id}, metric_keys=explorer.headline_metric_keys,
                            limit=min(100, explorer.context["limits"]["max_page_size"]))
     while True:
         page = store.discover(query)
@@ -58,7 +77,7 @@ def hierarchy(explorer: Any, experiment_id: str) -> dict[str, Any]:
     episodes = {id: store.get_episode(id) for id in {r["episode_id"] for r in runs}}
     rows = [{key: r[key] for key in ("id", "name", "arm", "status", "episode_id", "continuation_seed",
                                     "scenario", "last_commit_seq", "summary_metrics")}
-            | {"description": run_description(r), "metric_unavailability": metric_unavailability(r),
+            | {"description": run_description(r), "headline_metric": headline(r), "metric_unavailability": metric_unavailability(r),
                "episode_key": episodes[r["episode_id"]]["episode_key"]}
             for r in runs]
     if explorer.metadata() != before:

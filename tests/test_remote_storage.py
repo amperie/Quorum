@@ -79,3 +79,17 @@ def test_running_backend_rejects_changed_logical_schema(remote_backend):
         backend.health()
     with pytest.raises(IntegrityError):
         backend.list_runs(RunQuery())
+
+
+def test_connection_pool_reuses_sessions_and_rolls_back(remote_backend):
+    store = remote_backend
+    with store._connection() as conn:
+        first = conn.info.backend_pid
+    with pytest.raises(RuntimeError):
+        with store._connection() as conn, conn.transaction():
+            assert conn.info.backend_pid == first
+            conn.execute("CREATE TEMP TABLE pool_failure (id int)")
+            raise RuntimeError("rollback")
+    with store._connection() as conn:
+        assert conn.info.backend_pid == first
+        assert conn.execute("SELECT to_regclass('pg_temp.pool_failure')").fetchone()[0] is None

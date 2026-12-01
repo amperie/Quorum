@@ -183,7 +183,6 @@ export function Runs({ page, navigate, remove, revision }: Props) {
             filters: exact,
             search: applied.search,
             sort: applied.sort || "created_at",
-            metric_keys: ["allocative_efficiency_percent"],
             descending: !applied.sort || applied.sort === "created_at",
             limit: q.limit(),
             cursor,

@@ -7,21 +7,12 @@ export function formatNumber(value: unknown): string {
   });
 }
 
-export function formatOutcome(outcome: RecordData, run: RecordData): string {
+export function formatOutcome(outcome: RecordData, _run?: RecordData): string {
   if (outcome.value == null) return "Unavailable";
-  const params = run.config_json?.scenario_params || {};
-  const instruments = (params.market || params).instruments || [];
-  const dollars =
-    outcome.units === "USD minor units" ||
-    (outcome.units === "currency minor units" &&
-      instruments.length > 0 &&
-      instruments.every(
-        (instrument: RecordData) => (instrument.currency || "USD") === "USD",
-      ));
-  if (dollars && typeof outcome.value === "number")
-    return (outcome.value / 100).toLocaleString("en-US", {
-      style: "currency",
-      currency: "USD",
-    });
-  return `${formatNumber(outcome.value)} ${outcome.units}`;
+  const divisor = outcome.display_divisor ?? 1;
+  const value = typeof outcome.value === "number" ? outcome.value / divisor : outcome.value;
+  const units = outcome.display_units ?? outcome.units;
+  if (units === "USD" && typeof value === "number")
+    return value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  return `${formatNumber(value)} ${units}`;
 }

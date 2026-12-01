@@ -20,7 +20,7 @@ execution:
   backend: ray
   mode: local
   max_parallel_runs: 10
-  task_timeout_seconds: 7200
+  task_timeout_seconds: 21600
 arms:
 - arm_id: baseline
   label: Independent trading

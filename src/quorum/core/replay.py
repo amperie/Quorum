@@ -10,10 +10,10 @@ from quorum.core.recording import (
     SCHEMA_VERSION,
     IncompleteRunError,
     IntegrityError,
-    code_fingerprint,
     digest_json,
     environment_metadata,
     read_chain,
+    replay_compatible,
 )
 
 
@@ -34,7 +34,7 @@ def replay_run(path: Path, codec: Codec,
         raise IntegrityError("invalid manifest")
     if type(manifest.get("schema_version")) is not int or manifest["schema_version"] != SCHEMA_VERSION:
         raise IntegrityError("incompatible recording schema")
-    if manifest.get("code_hash") != code_fingerprint():
+    if not replay_compatible(manifest):
         raise IntegrityError("code fingerprint differs; explicit migration required")
     if manifest.get("config_hash") != digest_json(manifest.get("inputs")):
         raise IntegrityError("configuration hash differs")

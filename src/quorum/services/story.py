@@ -7,6 +7,7 @@ from pydantic import Field
 from quorum.core.models import parse_json
 from quorum.services.explorer import ExplorerService
 from quorum.services.presentation import presentation_for
+from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import InvalidQuery, NotFound
 from quorum.storage.models import Model
 from quorum.storage.queries import EvidenceQuery, LineageQuery, ReadView
@@ -21,7 +22,7 @@ class StoryService:
     def __init__(self, explorer: ExplorerService) -> None:
         self.explorer, self.store = explorer, explorer.storage
 
-    def metric_outcomes(self, run, presentation, view, scenario):
+    def metric_outcomes(self, run, presentation, view, scenario, plugin=None):
         from quorum.services.navigation import metric_unavailability
         unavailable = metric_unavailability(run, self.store.get_experiment(run["experiment_id"]))
         rows, cursor = [], None
@@ -53,11 +54,12 @@ class StoryService:
                 valid = valid and math.isfinite(value)
             except OverflowError:
                 valid = False
-            result.append({**description.model_dump(), "value": value if valid else None,
+            result.append({**description.model_dump(), **(plugin.outcome_display(run["config_json"], description.units) if hasattr(plugin, "outcome_display") else {}), "value": value if valid else None,
                 "reason": None if valid else unavailable.get(description.key, "A complete, uniquely recorded metric with a compatible definition is unavailable."),
                 "metric_id": metric["id"] if metric else None})
         return result
 
+    @read_snapshot
     def summary(self, request: StoryRequest):
         if len(set(request.run_ids)) != len(request.run_ids):
             raise InvalidQuery("Duplicate selected runs")
@@ -101,7 +103,7 @@ class StoryService:
             data["title"] = presentation.title
             data["question"] = presentation.question
             if presentation.metrics:
-                data.setdefault("outcomes", {}).update((run["id"], self.metric_outcomes(run, presentation, request.view, experiment["scenario"])) for run in runs)
+                data.setdefault("outcomes", {}).update((run["id"], self.metric_outcomes(run, presentation, request.view, experiment["scenario"], plugin)) for run in runs)
         else:
             data["presentation"] = None
         data["runs"] = runs

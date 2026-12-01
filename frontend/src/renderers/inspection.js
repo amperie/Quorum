@@ -69,7 +69,8 @@ export default function register(q, panels) {
   function button(text, action) { const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(action).catch(failure); return b; }
   function select(name, options) { const s = node("select"); s.setAttribute("aria-label", name); for (const [value, text] of options) { const o = node("option", text); o.value = value; s.append(o); } return s; }
 
-  async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}, onChartTime = null, fixedSeries = null) {
+  async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}, onChartTime = null, fixedSeries = null, initialRange = null) {
+    const seriesRequests = new Map();
     const current = () => state.detailEpoch === epoch && state.view === view;
     let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, chartNavigation = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
     const formatTime = value => q.seconds(value, horizon);
@@ -82,7 +83,7 @@ export default function register(q, panels) {
     const controls = node("div", undefined, "inspection-controls"), boundary = node("p", "", "muted");
     const panels = node("div", undefined, "inspection-lanes"), chartBox = node("section", undefined, "chart-box"), chart = node("div"), chartInfo = node("p", "", "muted");
     chartInfo.classList.add("metric-explanation");
-    const chartFrom=input("Chart from · seconds","0"),chartThrough=input("Chart through · seconds",timeValue(horizon));
+    const chartFrom=input("Chart from · seconds",initialRange?.[0] || "0"),chartThrough=input("Chart through · seconds",initialRange?.[1] || timeValue(horizon));
     const seriesSelect = select("Chart series", [["", "Choose a recorded series"]]);
     const hiddenRuns = new Set(), legend = node("div", undefined, "activity-controls");
     const colors = runs.map(run=>{if(!runColors.has(run.id)){const i=runColors.size;runColors.set(run.id,i===0?"#254edb":i===1?"#b85b21":`hsl(${(i*137.5)%360} 65% 38%)`);}return runColors.get(run.id);});
@@ -233,7 +234,16 @@ export default function register(q, panels) {
       if (!seriesSelect.value) return;
       const start=timeMicros(chartFrom.value),end=timeMicros(chartThrough.value);
       if(end<start)throw new Error("Chart end time must follow start time.");
-      const key = seriesSelect.value, results = await Promise.all(runs.map(r => api(`/runs/${r.id}/metric-series?${query({view, metric_key: key,start_us:String(start),end_us:String(end), points: Math.min(500, state.context.limits.max_points)})}`)));
+      const key = seriesSelect.value;
+      const results = await Promise.all(runs.map(r => {
+        const path = `/runs/${r.id}/metric-series?${query({view, metric_key:key, start_us:String(start), end_us:String(end), points:Math.min(500,state.context.limits.max_points)})}`;
+        if (!seriesRequests.has(path)) {
+          const pending = api(path).catch(error => {if(seriesRequests.get(path)===pending)seriesRequests.delete(path); throw error;});
+          seriesRequests.set(path, pending);
+          while (seriesRequests.size > 8) seriesRequests.delete(seriesRequests.keys().next().value);
+        }
+        return seriesRequests.get(path).then(value => structuredClone(value));
+      }));
       if (!current() || generation !== chartEpoch) return;
       results.forEach((r,i)=>{if(hiddenRuns.has(runs[i].id))r.data={...r.data,availability:"hidden",points:[]};});
       for (const {data} of results) {
@@ -340,13 +350,10 @@ export default function register(q, panels) {
       if(onChartTime&&!fixedSeries){
         mount.querySelectorAll(".featured-chart").forEach(child=>child.remove());
         const featured=(descriptors[0].data.featured_series||[]).filter(key=>keys.has(key));
-        for(const key of featured){
-          const entry=[key,keys.get(key)];
-          if(!keys.has(entry[0]))continue;
+        await Promise.all(featured.map(key => {
           const child=node("div",undefined,"featured-chart");mount.append(child);
-          await mountFeaturedChart(child,runs,view,epoch,onChartTime,entry);
-          child.dispatchEvent(new CustomEvent("quorum:range",{detail:{start_us:String(timeMicros(chartFrom.value)),end_us:String(timeMicros(chartThrough.value))}}));
-        }
+          return mountFeaturedChart(child,runs,view,epoch,onChartTime,[key,keys.get(key)],[chartFrom.value,chartThrough.value]);
+        }));
       }
     }
     await Promise.all([...(fixedSeries?[draw()]:[]), ...(initialInspect ? [inspect()] : []), ...lanes.map(l => l.load())]);
@@ -359,7 +366,7 @@ export default function register(q, panels) {
   panels.mountInspection = (run, view, epoch, initialInspect = true, eventLabels = {}, target = $("inspection-mount")) => mount(target, [run], view, epoch, initialInspect, eventLabels);
   panels.mountRunCharts = (root,run,view,epoch,onTime) => mount(root,[run],view,epoch,false,{},onTime);
   panels.mountComparisonInspection = (root,runs,view,epoch) => mount(root,runs,view,epoch,false);
-  const mountFeaturedChart = (root,runs,view,epoch,onTime,series) => mount(root,runs,view,epoch,false,{},onTime,series);
+  const mountFeaturedChart = (root,runs,view,epoch,onTime,series,range) => mount(root,runs,view,epoch,false,{},onTime,series,range);
   q.evidenceDetails = details;
   panels.compareRuns = async ids => {
     if(ids.length>2 && panels.compareBranchRuns)return panels.compareBranchRuns(ids);

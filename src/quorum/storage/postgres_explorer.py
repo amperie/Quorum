@@ -1,5 +1,7 @@
 """Page evidence in PostgreSQL without materializing whole JSONB histories."""
 import base64
+import json
+from uuid import UUID
 
 from .errors import InvalidQuery
 from .explorer import FILTERS, TABLE
@@ -21,7 +23,23 @@ class PostgresExplorerReads:
             raise InvalidQuery("This evidence has no direct simulation timestamp; use a commit boundary")
         with self._transaction() as state:
             self._check_view(state, query.view, query.run_id)
-            offset, prefix = self._page_offset(state, query)
+            # Keep old offset cursors readable while issuing seek cursors for new pages.
+            anchor = None
+            page_query = query
+            if query.cursor:
+                try:
+                    token = json.loads(base64.urlsafe_b64decode(query.cursor))
+                    if isinstance(token, list) and len(token) == 5:
+                        anchor = token[4]
+                        if (not isinstance(anchor, list) or len(anchor) != 4
+                                or any(type(v) is not int or not 0 <= v < 2**63 for v in anchor[:3]) or not isinstance(anchor[3], str)):
+                            raise ValueError()
+                        if str(UUID(anchor[3])) != anchor[3]:
+                            raise ValueError()
+                        page_query = query.model_copy(update={"cursor": base64.urlsafe_b64encode(canonical(token[:4])).decode()})
+                except (ValueError, TypeError, UnicodeError):
+                    raise InvalidQuery("Invalid cursor") from None
+            offset, prefix = self._page_offset(state, page_query)
             if offset > self.config.query.max_scan_records:
                 raise InvalidQuery("Cursor exceeds configured scan budget")
             table = self._read_table(state, TABLE.get(query.kind, query.kind))
@@ -63,18 +81,22 @@ class PostgresExplorerReads:
                 if query.through_commit_seq is not None:
                     clauses.append(f"{binding}<=%s")
                     parameters.append(cutoff)
+            if anchor is not None:
+                operator = "<" if query.descending else ">"
+                clauses.append(f"({time},{phase},{sequence},t.id){operator}(%s,%s,%s,%s)")
+                parameters.extend(anchor)
             direction = "DESC" if query.descending else "ASC"
             order = ",".join(f"{field} {direction}" for field in (time, phase, sequence, "t.id"))
-            statement = sql.SQL("SELECT t.data, " + binding + " FROM {} t WHERE " + " AND ".join(clauses)
+            statement = sql.SQL("SELECT t.data, " + binding + f", {time}, {phase}, {sequence}, t.id FROM {{}} t WHERE " + " AND ".join(clauses)
                                 + " ORDER BY " + order + " LIMIT %s OFFSET %s").format(table.name)
-            rows = table.conn.execute(statement, (*parameters, query.limit + 1, offset)).fetchall()
+            rows = table.conn.execute(statement, (*parameters, query.limit + 1, 0 if anchor is not None else offset)).fetchall()
             items = []
-            for original, bound_at in rows[:query.limit]:
+            for original, bound_at, *_ in rows[:query.limit]:
                 item = dict(original)
                 if query.kind == "models":
                     item["committed"] = bound_at is not None and bound_at <= cutoff
                 if query.kind == "artifacts":
                     item = {key: value for key, value in item.items() if key not in {"blob_id", "sha256"}}
                 items.append(item)
-            cursor = base64.urlsafe_b64encode(canonical([*prefix, offset + query.limit])).decode() if len(rows) > query.limit else None
+            cursor = base64.urlsafe_b64encode(canonical([*prefix, offset + query.limit, [*rows[query.limit - 1][2:5], str(rows[query.limit - 1][5])]])).decode() if len(rows) > query.limit else None
             return Page(items=unpack_rows(state, TABLE.get(query.kind, query.kind), items), next_cursor=cursor)

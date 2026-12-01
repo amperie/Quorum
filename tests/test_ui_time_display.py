@@ -109,6 +109,25 @@ def test_volume_chart_displays_trades_and_distinguishes_empty_range(page):
     page.locator('.chart-box circle').click()
     expect(page.locator('.metric-explanation')).to_contain_text('recorded 17.0 seconds: 2 shares')
     page.evaluate('window.emptyRange=true')
-    page.evaluate(select_range)
+    page.evaluate(select_range.replace('17000000', '18000000'))
     expect(page.locator('.metric-explanation')).to_contain_text('No recorded points in this time range.')
     expect(page.locator('.chart-box circle')).to_have_count(0)
+
+
+def test_featured_charts_load_once_and_reuse_same_range(page):
+    page.evaluate("""async () => {
+      const q=window.quorum,view={run_ids:['test']};q.state.view=view;q.state.detailEpoch=1;
+      q.state.context={limits:{max_points:500,max_page_size:100}};
+      window.chartRequests=[];
+      window.fetch=async url=>{window.chartRequests.push(url);return {ok:true,json:async()=>({data:
+        url.includes('/views?')?{series:[{key:'cumulative',label:'Cumulative'},{key:'slice',label:'Slice'}],featured_series:['cumulative','slice']}:
+        {availability:'available',definition:{units:'%',version:'1'},points:[{time_us:'1',value:4}],original_count:1,returned_count:1,method:'none'}})}};
+      const root=document.createElement('div');root.id='charts';document.body.append(root);
+      await window.mountRunCharts(root,{id:'test',name:'Test',horizon:'1000000'},view,1,()=>{});
+    }""")
+    page.get_by_role('button', name='Show recorded charts', exact=True).click()
+    expect(page.locator('.featured-chart circle')).to_have_count(2)
+    assert page.evaluate("chartRequests.filter(url=>url.includes('metric-series')).length") == 2
+    page.locator('#charts').evaluate("root=>root.dispatchEvent(new CustomEvent('quorum:range',{detail:{start_us:'0',end_us:'1000000'}}))")
+    expect(page.locator('.featured-chart circle')).to_have_count(2)
+    assert page.evaluate("chartRequests.filter(url=>url.includes('metric-series')).length") == 2

@@ -7,7 +7,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from quorum.core.config import RunConfig
 from quorum.core.extensions import load_plugin
-from quorum.core.recording import code_fingerprint, environment_metadata
+from quorum.core.recording import code_fingerprint, environment_metadata, replay_fingerprint
 from quorum.runner import build_engine, run_artifacts
 from quorum.services.engine_recording import BackendRecorder
 from quorum.services.progress import duration, log
@@ -56,6 +56,7 @@ class EngineRuns:
         run_id = run_id or uid()
         UUID(run_id)
         fingerprint = code_fingerprint()
+        comparison_hash = digest([replay_fingerprint(), engine.implementation])
         if experiment_id is None:
             experiment = Experiment(name=config.display_name or config.run_id, version=run_id, scenario=config.scenario,
                                     config_json=inputs)
@@ -66,7 +67,7 @@ class EngineRuns:
         run = Run(id=run_id, name=config.display_name or config.run_id,
                   experiment_id=experiment_id, episode_id=episode_id,
                   arm=arm, config_json=inputs, code_fingerprint=fingerprint, horizon=config.engine.end_time_us,
-                  continuation_seed=str(config.engine.seed), dependency_versions_json=environment_metadata(),
+                  continuation_seed=str(config.engine.seed), dependency_versions_json={**environment_metadata(), "comparison_hash": comparison_hash},
                   capabilities_json={"checkpoint": load_plugin(config.scenario).replay_checkpoints})
         if branch:
             self.storage.create_child_run(run, branch["checkpoint_id"], branch, key=run.id)
@@ -76,7 +77,7 @@ class EngineRuns:
             with self.storage.recording_session(run.id) as writer:
                 recorder = BackendRecorder(writer, run.id, engine, continuation=bool(branch))
                 manifest = {"schema_version": 1, "inputs": inputs, "config_hash": digest(inputs),
-                            "code_hash": fingerprint, "environment": environment_metadata(),
+                            "code_hash": fingerprint, "replay_hash": replay_fingerprint(), "environment": environment_metadata(),
                             "implementation": engine.implementation, "initial_hash": recorder.initial_hash,
                             "run_id": engine.scheduler.namespace, "episode_id": engine.episode_id}
                 if branch:
@@ -93,6 +94,15 @@ class EngineRuns:
                                  "final_state.json": recorder.codec.dumps(engine.snapshot()),
                                  **run_artifacts(engine)}
                     required = [manifest_id]
+                    from quorum.services.projections import NAME
+                    projection = None
+                    try:
+                        if recorder.projection is not None:
+                            projection = recorder.projection.finish(recorder.sequence, recorder.previous_hash)
+                    except Exception:
+                        log.warning("Explorer projection unavailable; retaining raw evidence", exc_info=True)
+                    if projection is not None:
+                        required.append(recorder.artifact(NAME, projection, kind="explorer_projection"))
                     for name, content in artifacts.items():
                         required.append(recorder.artifact(name, content.encode()))
                     manifest.update(status=result.status, result=recorder.codec.encode(result),
@@ -113,7 +123,7 @@ class EngineRuns:
             if is_dataclass(engine.metrics_result):
                 values.update({f.name: getattr(engine.metrics_result, f.name) for f in fields(engine.metrics_result)
                                if type(getattr(engine.metrics_result, f.name)) in {int, float}})
-            metrics = [MetricResult(run_id=run.id, definition_id=self._definition(config.scenario, name, fingerprint),
+            metrics = [MetricResult(run_id=run.id, definition_id=self._definition(config.scenario, name, comparison_hash),
                                     metric_key=name, source_commit_seq=recorder.sequence, value_json=value,
                                     missing_reason="engine did not produce metrics" if value is None else None)
                        for name, value in values.items()]

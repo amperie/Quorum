@@ -129,3 +129,19 @@ def test_outcome_selection_uses_pack_metadata_not_event_names(recorded, monkeypa
                                            filters={"analysis": "true", "category": "Reading", "routine": "true"}))["data"]
     assert events
     assert any(e["type"] != "market.trade" for e in events)
+
+
+@pytest.mark.parametrize("start,end", [(0, 100), (7, 7), (7, 8), (10**18, 10**18+100)])
+def test_overview_bins_contain_every_assigned_timestamp(recorded, monkeypatch, start, end):
+    import quorum.services.overview as overview
+    timeline, run, view = recorded
+    service = OverviewService(timeline.explorer)
+    rows = [{"source_run_id": run, "sim_time_us": timestamp, "type": "test.event",
+             "id": str(timestamp), "presentation": {"category": str(timestamp)}, "payload_json": {}}
+            for timestamp in range(start, end + 1)]
+    monkeypatch.setattr(overview, "interpreted", lambda *args: iter(rows))
+    result = service.run(OverviewRequest(run_id=run, view=view, start_us=start, end_us=end, bins=40))["data"]
+    assert result["total"] == len(rows)
+    for band in result["bins"]:
+        assert band["start_us"] <= band["end_us"]
+        assert all(band["start_us"] <= int(timestamp) <= band["end_us"] for timestamp in band["categories"])

@@ -33,6 +33,7 @@ class ModelBudget(StrictConfig):
 
 class EngineConfig(StrictConfig):
     schema_version: Literal["1"] = "1"
+    state_identity: Literal["canonical-v1", "merkle-v1"] = "canonical-v1"
     seed: NonnegativeInt = 1
     start_time_us: NonnegativeInt = 0
     end_time_us: PositiveInt = 30

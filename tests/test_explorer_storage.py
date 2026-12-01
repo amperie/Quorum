@@ -232,3 +232,36 @@ def test_lineage_captures_ancestors_and_retains_fork_cutoff(explorer_store):
     assert store.query_lineage(LineageQuery(run_id=parent.id, view=view, direction="descendants")).items[0]["child_run_id"] == child.id
     inherited = store.query_evidence(EvidenceQuery(kind="events", run_id=parent.id, view=view, through_commit_seq=edges[0]["inherited_through_seq"]))
     assert len(inherited.items) == 1
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_evidence_seek_pages_match_single_page(explorer_store, descending):
+    import base64
+    import json
+
+    from quorum.storage.models import canonical
+    store = explorer_store
+    _, _, run = seed(store)
+    for seq in range(1, 8):
+        commit(store, run, seq)
+    view = store.capture_read_view(ViewRequest(run_ids=[run.id]))
+    query = EvidenceQuery(kind="events", run_id=run.id, view=view, descending=descending, limit=2)
+    expected = store.query_evidence(query.model_copy(update={"limit": 100})).items
+    found, cursor = [], None
+    while True:
+        page = store.query_evidence(query.model_copy(update={"cursor": cursor}))
+        found.extend(page.items)
+        if page.next_cursor is None:
+            break
+        cursor = page.next_cursor
+    assert found == expected
+    first = store.query_evidence(query)
+    token = json.loads(base64.urlsafe_b64decode(first.next_cursor))
+    legacy = base64.urlsafe_b64encode(canonical(token[:4])).decode()
+    assert store.query_evidence(query.model_copy(update={"cursor": legacy})).items == expected[2:4]
+
+    if len(token) == 5:
+        token[4][3] = "not-a-uuid"
+        malformed = base64.urlsafe_b64encode(canonical(token)).decode()
+        with pytest.raises(InvalidQuery):
+            store.query_evidence(query.model_copy(update={"cursor": malformed}))

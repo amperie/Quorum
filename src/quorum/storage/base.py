@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
+from contextvars import ContextVar
 
 from .errors import UnsupportedCapability
 from .models import AccessContext
@@ -12,6 +13,20 @@ class StorageBackend(ABC):
         self.config = config
         self.access = access or AccessContext()
         self._opened = False
+        self._read_state = ContextVar("quorum_read_state", default=None)
+
+    @contextmanager
+    def read_session(self):
+        """Compose related reads in one consistent backend transaction."""
+        if self._read_state.get() is not None or not hasattr(self, "_transaction"):
+            yield
+            return
+        with self._transaction() as state:
+            token = self._read_state.set(state)
+            try:
+                yield
+            finally:
+                self._read_state.reset(token)
 
     def __enter__(self):
         self.open()

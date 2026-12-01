@@ -8,8 +8,9 @@ from quorum.core.extensions import load_plugin
 from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import InspectionService, fields
 from quorum.services.presentation import delivery_summary, event_summary, presentation_for
+from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import InvalidQuery
-from quorum.storage.models import Model, digest
+from quorum.storage.models import Model, canonical, digest
 from quorum.storage.queries import EvidenceQuery, ReadView
 
 
@@ -63,11 +64,28 @@ def identities(row):
     return actors, symbol
 
 
+def compact_event(row, config, plugin, publications):
+    row["presentation"] = event_summary(row, config, plugin)
+    payload = fields(fields(row.get("payload_json", {}).get("engine_event")).get("payload"))
+    if row["type"] in {"core.publish", "core.space_projected"}:
+        message = payload.get("message_id", fields(payload.get("item")).get("item_id"))
+        if message:
+            publications[message] = {"presentation": {k: v for k, v in (row["presentation"] or {}).items() if k not in {"items", "sections"}}}
+    elif row["type"] in {"core.delivered", "core.delivery_skipped", "core.held"}:
+        publication = publications.get(payload.get("message_id"))
+        if publication:
+            row["presentation"] = delivery_summary(row, publication)
+    compact = {k: v for k, v in row.items() if k != "payload_json"}
+    if compact["presentation"]:
+        compact["presentation"] = {k: v for k, v in compact["presentation"].items() if k not in {"items", "sections"}}
+    return compact
+
+
 def interpreted(inspector, run_id, view):
     """Cache compact projections only, scoped to an authenticated explorer and pinned view."""
     explorer = inspector.explorer
     inspector.store.get_view_runs(view)
-    key = digest([run_id, view.model_dump()])
+    key = digest([run_id, view.model_dump(exclude={"revision"})])
     with explorer.event_cache_lock:
         hit = explorer.event_cache.get(key)
         if hit is not None:
@@ -77,8 +95,22 @@ def interpreted(inspector, run_id, view):
             raise InvalidQuery("Overview exceeds scan budget")
         yield from hit
         return
+    from quorum.services.projections import read_projection
+    projection = read_projection(inspector, run_id, view)
+    if projection is not None:
+        rows = projection["rows"]
+        if len(rows) > inspector.limits["max_scan_records"]:
+            raise InvalidQuery("Overview exceeds scan budget")
+        if len(canonical(rows)) <= inspector.limits["projection_cache_bytes"]:
+            with explorer.event_cache_lock:
+                explorer.event_cache[key] = tuple(rows)
+                while len(explorer.event_cache) > 3:
+                    explorer.event_cache.popitem(last=False)
+        yield from rows
+        return
     configs, plugins, publications = {}, {}, {}
     cached = []
+    cached_bytes = 0
     cacheable = True
     for row in records(inspector, "events", run_id, view):
         source = row["source_run_id"]
@@ -88,22 +120,11 @@ def interpreted(inspector, run_id, view):
                 plugins[source] = load_plugin(configs[source]["scenario"])
             except (ValueError, KeyError):
                 plugins[source] = None
-        row["presentation"] = event_summary(row, configs[source], plugins[source])
-        payload = fields(fields(row.get("payload_json", {}).get("engine_event")).get("payload"))
-        if row["type"] in {"core.publish", "core.space_projected"}:
-            message = payload.get("message_id", fields(payload.get("item")).get("item_id"))
-            if message:
-                publications[message] = {"presentation": {k: v for k, v in (row["presentation"] or {}).items() if k not in {"items", "sections"}}}
-        elif row["type"] in {"core.delivered", "core.delivery_skipped", "core.held"}:
-            publication = publications.get(payload.get("message_id"))
-            if publication:
-                row["presentation"] = delivery_summary(row, publication)
-        compact = {k: v for k, v in row.items() if k != "payload_json"}
-        if compact["presentation"]:
-            compact["presentation"] = {k: v for k, v in compact["presentation"].items() if k not in {"items", "sections"}}
+        compact = compact_event(row, configs[source], plugins[source], publications)
         if cacheable:
             cached.append(compact)
-            if len(cached) > 10000:
+            cached_bytes += len(canonical(compact))
+            if cached_bytes > inspector.limits["projection_cache_bytes"]:
                 cached.clear()
                 cacheable = False
         yield compact
@@ -118,6 +139,7 @@ class OverviewService:
     def __init__(self, explorer: ExplorerService) -> None:
         self.inspector = InspectionService(explorer)
 
+    @read_snapshot
     def activity(self, request: OverviewRequest):
         """Whole-window activity, independent of the event detail page."""
         i = self.inspector
@@ -139,6 +161,7 @@ class OverviewService:
             bins[index]["count"] += 1
         return i.envelope({"bins": bins, "total": sum(b["count"] for b in bins)}, request.view)
 
+    @read_snapshot
     def run(self, request: OverviewRequest):
         i = self.inspector
         run = i.explorer.run(request.run_id, request.view)["data"]
@@ -148,9 +171,11 @@ class OverviewService:
         config = run["config_json"]
         _, presentation = presentation_for(i.store.get_experiment(run["experiment_id"]), [run])
         memberships = cohorts(config, request.group_by)
-        bins: list[dict[str, Any]] = [{"start_us": request.start_us + (end-request.start_us+1)*b//request.bins,
-                 "end_us": request.start_us + (end-request.start_us+1)*(b+1)//request.bins-1,
-                 "count": 0, "categories": {}, "attention": 0} for b in range(request.bins)]
+        span = end - request.start_us + 1
+        count = min(request.bins, span)
+        bins: list[dict[str, Any]] = [{"start_us": request.start_us + span*b//count,
+                 "end_us": request.start_us + span*(b+1)//count-1,
+                 "count": 0, "categories": {}, "attention": 0} for b in range(count)]
         counts: Counter[str] = Counter()
         actors: dict[str, Any] = {}
         symbols = set()
@@ -191,7 +216,7 @@ class OverviewService:
                 entry["categories"][category] += 1
                 entry["first_event_us"] = min(entry.get("first_event_us", row["sim_time_us"]), row["sim_time_us"])
                 entry["last_event_us"] = max(entry.get("last_event_us", row["sim_time_us"]), row["sim_time_us"])
-            band = bins[min(request.bins-1, (row["sim_time_us"]-request.start_us)*request.bins//(end-request.start_us+1))]
+            band = bins[min(count-1, ((row["sim_time_us"]-request.start_us+1)*count-1)//span)]
             band["count"] += 1
             band["categories"][category] = band["categories"].get(category, 0) + 1
             jump = False

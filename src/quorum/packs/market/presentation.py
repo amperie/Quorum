@@ -18,9 +18,11 @@ def latest_observation(items: list[dict[str, Any]], name: str) -> dict[str, Any]
 
 def state_facts(snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
     domain = snapshot.get("fields", {}).get("state", {})
+    observed_at = None
     if snapshot.get("type") == "quorum.core.contracts.AgentView" and snapshot.get("version") == 1:
         observations = snapshot.get("fields", {}).get("private_data", {}).get("tuple", [])
         latest = latest_observation(observations, "PrivateSnapshot")
+        observed_at = latest.get("time_us")
         accounts = [latest["account"]] if latest.get("account") else []
     elif domain.get("type") == "quorum.packs.market.types.MarketState" and domain.get("version") == 1:
         accounts = domain.get("fields", {}).get("accounts", {}).get("tuple", [])
@@ -31,14 +33,18 @@ def state_facts(snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateF
         account = encoded["fields"]
         actor = account["account_id"]
         currency = {i.get("currency", "USD") for i in config.get("scenario_params", {}).get("instruments", [])}
-        for key, label in (("cash", "Cash"), ("reserved_cash", "Reserved cash")):
+        account = {**account, "available_cash": account["cash"] - account.get("reserved_cash", 0)}
+        for key, label in (("cash", "Cash"), ("reserved_cash", "Reserved cash"), ("available_cash", "Available cash")):
             value = account[key]
             amount = f"{'-' if value < 0 else ''}${abs(value) // 100:,}.{abs(value) % 100:02d} USD" if currency == {"USD"} else f"{value} currency minor units"
-            result.append(StateFact(key=f"{actor}:{key}", label=label, subject=actor, value=amount))
+            result.append(StateFact(key=f"{actor}:{key}", label=label, subject=actor, value=amount,
+                                    number=value, units="USD cents" if currency == {"USD"} else "currency minor units", observed_at_us=observed_at))
         for encoded_position in account.get("positions", {}).get("tuple", []):
             position = encoded_position["fields"]
-            for key, label in (("quantity", "Settled shares"), ("reserved", "Reserved shares"), ("receivable", "Shares receivable"), ("payable", "Shares payable")):
-                result.append(StateFact(key=f"{actor}:{position['symbol']}:{key}", label=f"{position['symbol']} · {label}", subject=actor, value=str(position.get(key, 0))))
+            position = {**position, "available": position["quantity"] - position.get("reserved", 0)}
+            for key, label in (("quantity", "Settled shares"), ("reserved", "Reserved shares"), ("available", "Available shares"), ("receivable", "Shares receivable"), ("payable", "Shares payable")):
+                result.append(StateFact(key=f"{actor}:{position['symbol']}:{key}", label=f"{position['symbol']} · {label}", subject=actor,
+                    value=str(position.get(key, 0)), number=position.get(key, 0), units="shares", observed_at_us=observed_at))
     return result
 
 

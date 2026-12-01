@@ -19,6 +19,7 @@ storage:
     lock_timeout_seconds: 30
     max_scan_records: 1000000
   query:
+    projection_cache_bytes: 16777216
     max_scan_records: 1000000
     max_selected_runs: 20
     max_graph_nodes: 1000
@@ -48,6 +49,8 @@ storage:
       sslrootcert: ./certs/postgres-ca.pem
       connect_timeout_seconds: 10
       statement_timeout_seconds: 30
+      pool_max_size: 8
+      pool_timeout_seconds: 30
       username_env: QUORUM_PG_USER
       password_env: QUORUM_PG_PASSWORD
     minio:

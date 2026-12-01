@@ -91,7 +91,9 @@ def manage(command: str, path: Path) -> dict[str, Any]:
     if current:
         return {**current, "url": url}
     web.log_file.parent.mkdir(parents=True, exist_ok=True)
-    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    flags = 0
+    if sys.platform == "win32":
+        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     with web.log_file.open("ab") as log:
         child = subprocess.Popen([sys.executable, "-m", "quorum", "serve", "--config", str(path)],
                                  cwd=path.parent, stdin=subprocess.DEVNULL, stdout=log, stderr=log,

@@ -30,6 +30,20 @@ class TimedStorage:
             self.seconds["recording_session"] += perf_counter() - start - body_seconds
             self.calls["recording_session"] += 1
 
+    @contextmanager
+    def read_session(self):
+        start, body_seconds = perf_counter(), 0.0
+        try:
+            with self.storage.read_session():
+                body_start = perf_counter()
+                try:
+                    yield
+                finally:
+                    body_seconds = perf_counter() - body_start
+        finally:
+            self.seconds["read_session"] += perf_counter() - start - body_seconds
+            self.calls["read_session"] += 1
+
     def __getattr__(self, name: str) -> Any:
         value = getattr(self.storage, name)
         if not callable(value) or name.startswith("_"):

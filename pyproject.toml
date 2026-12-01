@@ -11,7 +11,7 @@ dependencies = ["pydantic>=2.10,<3", "PyYAML>=6,<7", "python-dotenv>=1,<2", "sql
 
 [project.optional-dependencies]
 bedrock = ["boto3[crt]>=1.39,<2"]
-postgres = ["psycopg[binary]>=3.2,<4", "boto3>=1.35,<2"]
+postgres = ["psycopg[binary,pool]>=3.2,<4", "boto3>=1.35,<2"]
 web = [
     "fastapi>=0.115,<1",
     "uvicorn>=0.30,<1",

@@ -3,6 +3,7 @@ import { api, panels, q, query } from "./runtime";
 import type { PageState, RecordData, Run } from "./types";
 import { listPage } from "./navigation";
 import { formatOutcome } from "./format";
+import { AgentState } from "./agent-state";
 
 export function RunView({
   run,
@@ -16,7 +17,7 @@ export function RunView({
   navigate: (page: PageState) => void;
 }) {
   const [tab, setTab] = useState<number>(
-    [0, 1, 2, 3, 4].includes(q.state.page?.tab) ? q.state.page.tab : 0,
+    [0, 1, 2, 3, 4, 5].includes(q.state.page?.tab) ? q.state.page.tab : 0,
   );
   const [outcomeLabel, setOutcomeLabel] = useState("Outcomes");
   const [error, setError] = useState("");
@@ -197,6 +198,11 @@ export function RunView({
     filterRoot.addEventListener("quorum:filtering", filtering);
     controller.current = {
       current,
+      inspectInventory: async (event: RecordData) => {
+        await loadActivity();
+        const response = await api(`/runs/${event.source_run_id}/events/${event.id}?${query({ view })}`);
+        if (current()) await activityControl?.choose(response.data);
+      },
       load: async (index: number) => {
         await loadOverview;
         if (!current()) return;
@@ -319,6 +325,7 @@ export function RunView({
         {[
           [0, "Overview"],
           [1, "Timeline & decisions"],
+          [5, data.presentation?.state_history_label || "Agent state"],
           [3, "Charts"],
           [4, outcomeLabel],
           [2, "Technical evidence"],
@@ -392,6 +399,7 @@ export function RunView({
         </details>
       </section>
       <section id="inspection-mount" hidden={tab !== 1}>
+        <button onClick={() => change(5)}>Explore {data.presentation?.state_history_label || "agent state"} over time</button>
         <div ref={activity} className="run-activity" />
         <details
           onToggle={(e) => {
@@ -403,6 +411,10 @@ export function RunView({
           <div ref={advanced} />
         </details>
       </section>
+      {tab === 5 && <AgentState run={run} view={view} title={data.presentation?.state_history_label || "Agent state"} inspect={event => {
+        change(1);
+        void controller.current.inspectInventory(event).catch(q.failure);
+      }} />}
       <section className="extra-run-pane" hidden={tab !== 3}>
         <p className="muted">
           Charts follow the shared time window. Event filters do not recompute

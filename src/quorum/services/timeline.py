@@ -8,6 +8,7 @@ from quorum.core.extensions import load_plugin
 from quorum.services.inspection import InspectionService, fields
 from quorum.services.overview import cohorts, identities, interpreted
 from quorum.services.presentation import delivery_summary, event_summary
+from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import InvalidQuery
 from quorum.storage.models import digest
 from quorum.storage.queries import EvidenceQuery, ReadView
@@ -26,6 +27,7 @@ class TimelineService:
         except (ValueError, KeyError):
             return None
 
+    @read_snapshot
     def activity(self, query: EvidenceQuery) -> dict[str, Any]:
         """Filter interpreted evidence before pagination, never just the loaded page."""
         if set(query.filters) - {"participant", "category", "space", "routine", "cohort", "group_by", "symbol", "analysis"}:
@@ -99,6 +101,7 @@ class TimelineService:
                             "sim_time_us": row["sim_time_us"], "phase": None, "label": "Recorded world snapshot"})
         return sorted(result, key=lambda row: row["sim_time_us"])
 
+    @read_snapshot
     def interaction(self, run_id: str, event_id: str, view: ReadView) -> dict[str, Any]:
         selected = self.explorer.exact("events", run_id, event_id, view)["data"]
         run = self.explorer.run(run_id, view)["data"]
@@ -176,6 +179,46 @@ class TimelineService:
             "grouping_note": "Events below were recorded in the same committed transition. This does not infer intent.",
             "raw_commit": commit}, view)
 
+    @read_snapshot
+    def agent_state_history(self, run_id: str, view: ReadView) -> dict[str, Any]:
+        """Keep delivered inputs and researcher snapshots separate; never interpolate."""
+        rows = []
+        def append(snapshot, config, plugin, source, time, seq, event_id, perspective):
+            actor = fields(snapshot).get("actor_id") if perspective == "agent" else None
+            grouped: dict[str, list[dict[str, Any]]] = {}
+            for fact in plugin.state_facts(snapshot, config):
+                if fact.subject is not None and (perspective != "agent" or fact.subject == actor):
+                    grouped.setdefault(fact.subject, []).append(fact.model_dump())
+            for subject, facts in grouped.items():
+                rows.append({"actor_id": subject, "time_us": time, "perspective": perspective,
+                    "source_run_id": source, "event_id": event_id, "commit_seq": seq, "facts": facts})
+            if len(rows) > self.inspector.limits["max_event_range"]:
+                raise InvalidQuery("Agent history exceeds record budget")
+
+        for source, cutoff in self.inspector.segments(run_id, view):
+            config = self.store.get_run(source)["config_json"]
+            plugin = self.plugin(config)
+            if plugin is None:
+                continue
+            events = self.inspector.rows("events", source, view, through_commit_seq=cutoff,
+                                         filters={"type": "core.decided"})
+            for event in events:
+                batch = fields(fields(event["payload_json"].get("engine_event")).get("payload"))
+                for recorded in batch.get("views", {}).get("tuple", []):
+                    append(recorded, config, plugin, source, event["sim_time_us"], event["commit_seq"], event["id"], "agent")
+            commits = self.store.query_evidence(EvidenceQuery(kind="commits", run_id=source, view=view,
+                through_commit_seq=cutoff, limit=1)).items
+            initial = commits[0].get("record_json", {}).get("engine_initial") if commits else None
+            if initial:
+                append(initial, config, plugin, source, commits[0]["sim_time_us"], commits[0]["seq"], None, "researcher")
+            for state in self.inspector.rows("state", source, view, through_commit_seq=cutoff, filters={"kind": "engine_snapshot"}):
+                if state.get("base_state_id") or state.get("subject_id"):
+                    continue
+                append(self.inspector.json_artifact(state["artifact_id"], view), config, plugin, source,
+                       state["sim_time_us"], state["commit_seq"], None, "researcher")
+        return self.inspector.envelope(rows, view)
+
+    @read_snapshot
     def state_summary(self, run_id: str, view: ReadView) -> dict[str, Any]:
         run = self.explorer.run(run_id, view)["data"]
         plugin = self.plugin(run["config_json"])

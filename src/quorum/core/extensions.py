@@ -117,6 +117,10 @@ class ScenarioPlugin(ABC):
     def analyze(self, name: str, config: RunConfig, output: Path, execute: RunExecutor) -> Path:
         raise ValueError(f"{config.scenario} does not provide analysis {name!r}")
 
+    def outcome_display(self, config: dict[str, Any], units: str) -> dict[str, Any]:
+        """Optional pack-owned display scaling for summary outcomes."""
+        return {}
+
     def source_roots(self) -> tuple[Path, ...]:
         """Python roots for replay identity; override to include extra implementation/resources."""
         module = import_module(type(self).__module__.split(".")[0])

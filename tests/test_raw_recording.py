@@ -210,3 +210,23 @@ def test_independent_runs_can_record_concurrently_without_catalog_updates(tmp_pa
                 assert first.read_commits(one.id) == second.read_commits(two.id) == []
             assert second.get_run(two.id)["last_commit_seq"] == 1
         assert first.get_run(one.id)["last_commit_seq"] == 1
+
+
+def test_raw_stream_is_bounded_and_verified(tmp_path):
+    import io
+
+    from quorum.storage.ingest import IngestProjection
+    from quorum.storage.models import ArtifactSpec, Owner
+    class BoundedStream(io.BytesIO):
+        def read(self, size=-1):
+            assert 0 < size <= 1024 * 1024
+            return super().read(size)
+    content = b"{raw log}\n" * 200000
+    with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as store:
+        _, _, run = seed(store)
+        spec = ArtifactSpec(owner=Owner(kind="run", id=run.id), logical_name="raw", kind="raw_recording")
+        with store._transaction(write=True) as state:
+            projection = IngestProjection(store, state, run.id)
+            projection.put_raw_stream(spec, BoundedStream(content), key="stream")
+        assert store.read_artifact(spec.id) == content
+        assert store.get_operation("stream").state == "succeeded"

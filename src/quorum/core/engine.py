@@ -32,8 +32,9 @@ from quorum.core.models import ModelCallRecord, ModelGateway
 from quorum.core.observers import HoldOutcome, HoldRequest, Observation, Observe, ObserverRuntime
 from quorum.core.registry import Registry
 from quorum.core.scheduler import Scheduler, SchedulerProtocol, SchedulerSnapshot
-from quorum.core.space_runtime import forward, publish
+from quorum.core.space_runtime import forward, projection_by_id, publish
 from quorum.core.spaces import ProjectedItem, SpaceItem, SpaceState, SpaceWrite
+from quorum.core.state_identity import StateIdentity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -85,6 +86,7 @@ class Engine:
             raise ValueError("unknown scenario or incompatible configuration")
         registry.codec.dumps(scenario_config)
         self.config, self.registry, self.sink = config, registry, sink
+        self._identity = StateIdentity(registry.codec)
         self.scenario_name = scenario_name
         self.implementation: dict[str, Any] = {}
         if len({a.actor_id for a in actors}) != len(actors):
@@ -130,7 +132,7 @@ class Engine:
                 due_time_us=config.start_time_us, phase=Phase.DECISION,
                 kind="core.decide", payload=DecisionTick(decision_index=0),
             ))
-        self.events: tuple[EventEnvelope, ...] = ()
+        self._events: list[EventEnvelope] = []
         self.commits: list[Commit] = []
         self._seen_commands: frozenset[str] = frozenset()
         self._seen_actions: frozenset[tuple[str, str]] = frozenset()
@@ -145,20 +147,20 @@ class Engine:
         self.config = EngineConfig.model_validate({**self.config.model_dump(), "seed": seed})
         self.scheduler.config = self.config
 
+    def state_digest(self, snapshot: EngineSnapshot) -> str:
+        if self.config.state_identity == "merkle-v1":
+            return self._identity.digest(snapshot)
+        return self.registry.codec.digest(snapshot)
+
     def snapshot(self) -> EngineSnapshot:
-        snapshot = EngineSnapshot(
+        snapshot = (EngineSnapshot if self.spaces is None else SpaceEngineSnapshot)(
+            **({"spaces": self.spaces} if self.spaces is not None else {}),
             state=self.state, delivery=self.delivery, model_calls=self._model_calls,
             scheduler=self.scheduler.snapshot(),
             next_event_sequence=self._next_event_sequence,
             seen_commands=self._seen_commands, seen_actions=self._seen_actions,
         )
-        return self._space_snapshot(snapshot, self.spaces)
-
-    @staticmethod
-    def _space_snapshot(snapshot: EngineSnapshot, spaces: SpaceState | None) -> EngineSnapshot:
-        if spaces is None:
-            return snapshot
-        return SpaceEngineSnapshot(**{f.name: getattr(snapshot, f.name) for f in fields(snapshot)}, spaces=spaces)
+        return snapshot
 
     def step(self) -> bool:
         if self._result is not None:
@@ -167,7 +169,7 @@ class Engine:
             return self._step()
         except Exception as exc:
             self._result = RunResult(
-                status="failed", final_hash=self.registry.codec.digest(self.snapshot()),
+                status="failed", final_hash=self.state_digest(self.snapshot()),
                 processed_events=self.scheduler.processed_events,
                 error=f"{type(exc).__name__}: {exc}",
             )
@@ -214,7 +216,7 @@ class Engine:
                 delivery = DeliveryStore.deliver(delivery, command.payload.message_id,
                                                  command.due_time_us)
                 if spaces is not None:
-                    parent = next((p for p in spaces.projections if p.item.item_id == command.payload.message_id), None)
+                    parent = projection_by_id(spaces, command.payload.message_id)
                     entry = next(e for e in self.delivery.entries if e.message.message_id == command.payload.message_id)
                     if parent is not None and entry.status == "pending":
                         spaces, projections = forward(spaces, parent, command.due_time_us)
@@ -295,16 +297,16 @@ class Engine:
         seen_actions = self._seen_actions
         if command.actor_id is not None and command.client_action_id is not None:
             seen_actions = seen_actions | {(command.actor_id, command.client_action_id)}
-        candidate = EngineSnapshot(
+        candidate = (EngineSnapshot if spaces is None else SpaceEngineSnapshot)(
+            **({"spaces": spaces} if spaces is not None else {}),
             state=next_state, delivery=delivery,
             model_calls=tuple(self.models.records) if self.models else (),
             scheduler=queue.snapshot(), next_event_sequence=sequence,
             seen_commands=seen_commands, seen_actions=seen_actions,
         )
-        candidate = self._space_snapshot(candidate, spaces)
         commit = Commit(sequence=len(self.commits), command=command, outcome=outcome,
                         events=tuple(events), scheduled=scheduled,
-                        state_hash=self.registry.codec.digest(candidate), failure_reason=failure_reason)
+                        state_hash=self.state_digest(candidate), failure_reason=failure_reason)
         # A sink must accept the complete transaction before it becomes visible.
         if self.sink is not None:
             self.sink.append(commit)
@@ -313,7 +315,7 @@ class Engine:
         self._seen_commands, self._seen_actions = seen_commands, seen_actions
         self._next_event_sequence = sequence
         self._model_calls = candidate.model_calls
-        self.events += tuple(events)
+        self._events.extend(events)
         self.commits.append(commit)
         if failure_reason is not None:
             raise RuntimeError(failure_reason)
@@ -398,6 +400,10 @@ class Engine:
         return TransitionResult(next_state=self.state, scheduled_requests=pending,
             events=(DomainEvent(kind="core.decided", payload=batch),) + batch.events + metrics)
 
+    @property
+    def events(self) -> tuple[EventEnvelope, ...]:
+        return tuple(self._events)
+
     def run(self, should_stop: Callable[[], bool] | None = None) -> RunResult:
         if self._result is not None:
             return self._result
@@ -415,13 +421,13 @@ class Engine:
                 raise TypeError("scenario metrics must return a registered Record")
             self.registry.codec.dumps(metrics)
             self.metrics_result = metrics
-            if self.models is not None:
+            if self.models is not None and not cancelled:
                 self.models.assert_replay_consumed()
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
         self._result = RunResult(
             status="failed" if error else "cancelled" if cancelled else "completed",
-            final_hash=self.registry.codec.digest(self.snapshot()),
+            final_hash=self.state_digest(self.snapshot()),
             processed_events=self.scheduler.processed_events, error=error,
         )
         return self._result

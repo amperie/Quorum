@@ -40,6 +40,7 @@ class Scheduler:
         self.phase = Phase.CONTROL
         self.next_sequence = 0
         self.processed_events = 0
+        self._pending: tuple[CommandEnvelope, ...] | None = None
         self._queue: list[tuple[int, Phase, int, CommandEnvelope]] = []
 
     def schedule(self, request: ScheduledRequest) -> CommandEnvelope:
@@ -52,6 +53,7 @@ class Scheduler:
             causal_id=request.causal_id, kind=request.kind, payload=request.payload,
             client_action_id=request.client_action_id,
         )
+        self._pending = None
         heapq.heappush(self._queue, (item.due_time_us, item.phase, sequence, item))
         self.next_sequence += 1
         return item
@@ -65,16 +67,19 @@ class Scheduler:
             return None
         if self.processed_events >= self.config.max_events:
             raise RuntimeError(f"max_events exceeded before {next_item.command_id}")
+        self._pending = None
         item = heapq.heappop(self._queue)[3]
         self.time_us, self.phase = item.due_time_us, item.phase
         self.processed_events += 1
         return item
 
     def snapshot(self) -> SchedulerSnapshot:
+        if self._pending is None:
+            self._pending = tuple(entry[3] for entry in sorted(self._queue))
         return SchedulerSnapshot(
             time_us=self.time_us, phase=self.phase, next_sequence=self.next_sequence,
             processed_events=self.processed_events,
-            pending=tuple(entry[3] for entry in sorted(self._queue)),
+            pending=self._pending,
         )
 
     def fork(self) -> "Scheduler":
