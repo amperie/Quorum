@@ -1,9 +1,13 @@
 """Build query tables in one isolated transaction after a raw run has closed."""
 
+import gzip
 from contextlib import contextmanager
+from hashlib import sha256
+from tempfile import TemporaryFile
 
 from .common import TransactionalBackend
-from .errors import Conflict
+from .errors import Conflict, IntegrityError
+from .models import ArtifactSpec, now, uid
 
 
 class IngestProjection(TransactionalBackend):
@@ -59,6 +63,51 @@ class IngestProjection(TransactionalBackend):
                 order = last.sim_time_us, last.phase
             self.positions[batch.run_id] = seq + len(batch.events), order
         return receipt
+
+    def put_raw_stream(self, spec, stream, *, key):
+        """Publish the managed raw log without materializing its logical bytes."""
+        spec = ArtifactSpec.model_validate(spec).model_dump(mode="json")
+        if spec["kind"] != "raw_recording" or spec["dependencies"]:
+            raise ValueError("Streaming ingestion is reserved for raw logs")
+        checksum, size = sha256(), 0
+        with TemporaryFile() as encoded:
+            with gzip.GzipFile(fileobj=encoded, mode="wb", filename="", mtime=0, compresslevel=6) as compressed:
+                while chunk := stream.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > self.config.artifacts.max_upload_bytes:
+                        raise ValueError("Raw recording exceeds upload limit")
+                    checksum.update(chunk)
+                    compressed.write(chunk)
+            stored_size = encoded.tell()
+            encoded.seek(0)
+            physical_hash = sha256()
+            while chunk := encoded.read(1024 * 1024):
+                physical_hash.update(chunk)
+            def publish(state, operation):
+                self._owner(state, spec["owner"])
+                if spec["id"] in state["artifacts"] or any(
+                        a["owner"] == spec["owner"] and a["logical_name"] == spec["logical_name"]
+                        for a in state["artifacts"].values()):
+                    raise Conflict("Artifact identity or logical name already exists")
+                blob = {"id": uid(), "sha256": checksum.hexdigest(), "size_bytes": size,
+                        "state": "ready", "encoding": "gzip", "stored_size_bytes": stored_size,
+                        "object_key": f"blobs/raw-{self.run_id}/stream-v1-{checksum.hexdigest()}", "created_at": now()}
+                encoded.seek(0)
+                blob["version_id"] = self.backend._publish_recording_blob(blob, encoded)
+                with self.backend._stored_blob_stream(blob) as stored:
+                    verified, count = sha256(), 0
+                    while chunk := stored.read(min(1024 * 1024, stored_size + 1 - count)):
+                        count += len(chunk)
+                        verified.update(chunk)
+                        if count > stored_size:
+                            raise IntegrityError("Raw artifact exceeds physical size")
+                if count != stored_size or verified.digest() != physical_hash.digest():
+                    raise IntegrityError("Raw artifact failed integrity verification")
+                self._insert(state, "blobs", blob)
+                self._insert(state, "artifacts", {**spec, "blob_id": blob["id"],
+                    "sha256": blob["sha256"], "size_bytes": size})
+                return {"artifact_id": spec["id"]}
+            return self._mutation("upload", [spec, checksum.hexdigest(), size], key, publish)
 
     def _write_blob(self, blob, content):
         # Caller holds the catalog lock. Publish bytes before catalog references.

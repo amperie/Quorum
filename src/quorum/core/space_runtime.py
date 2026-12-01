@@ -2,7 +2,19 @@
 import hashlib
 from dataclasses import replace
 
+from quorum.core.indexes import IdentityCache
 from quorum.core.spaces import ProjectedItem, SourceItem, SpaceItem, SpaceState, SpaceWrite, project
+
+
+def _space_index(state: SpaceState) -> tuple[set[str], dict[str, ProjectedItem]]:
+    return {s.source_id for s in state.sources}, {p.item.item_id: p for p in reversed(state.projections)}
+
+
+_INDEX = IdentityCache(_space_index)
+
+
+def projection_by_id(state: SpaceState, item_id: str) -> ProjectedItem | None:
+    return _INDEX.get(state)[1].get(item_id)
 
 
 def publish(state: SpaceState, write: SpaceWrite, origin: str | None, source_id: str,
@@ -11,7 +23,7 @@ def publish(state: SpaceState, write: SpaceWrite, origin: str | None, source_id:
         raise ValueError("space availability precedes publication")
     if not state.topology.can_write(write.space_id, origin):
         raise ValueError("space write forbidden")
-    if any(s.source_id == source_id for s in state.sources):
+    if source_id in _INDEX.get(state)[0]:
         raise ValueError("duplicate space source")
     source = SourceItem(source_id=source_id, space_id=write.space_id, origin=origin,
                         kind=write.kind, payload=write.payload, created_at=now)

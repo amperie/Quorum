@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from quorum.core.contracts import AgentView, Record
+from quorum.core.indexes import IdentityCache
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -33,6 +34,20 @@ class Deliver(Record):
     message_id: str
 
 
+def _delivery_index(state: DeliveryState) -> tuple[dict[str, DeliveryEntry], dict[str, list[DeliveryEntry]]]:
+    by_id: dict[str, DeliveryEntry] = {}
+    by_actor: dict[str, list[DeliveryEntry]] = {}
+    for entry in state.entries:
+        by_id.setdefault(entry.message.message_id, entry)
+        if entry.status == "delivered":
+            for actor in entry.message.recipient_ids:
+                by_actor.setdefault(actor, []).append(entry)
+    return by_id, by_actor
+
+
+_INDEX = IdentityCache(_delivery_index)
+
+
 class DeliveryStore:
     @staticmethod
     def publish(state: DeliveryState, message: DeliveryEnvelope, actors: frozenset[str], *,
@@ -45,13 +60,13 @@ class DeliveryStore:
             raise ValueError("unknown message recipient")
         if message.channel == "private" and len(message.recipient_ids) != 1:
             raise ValueError("private delivery must have exactly one recipient")
-        if any(e.message.message_id == message.message_id for e in state.entries):
+        if message.message_id in _INDEX.get(state)[0]:
             raise ValueError("duplicate message ID")
         return DeliveryState(entries=state.entries + (DeliveryEntry(message=message),))
 
     @staticmethod
     def deliver(state: DeliveryState, message_id: str, now: int) -> DeliveryState:
-        target = next((e for e in state.entries if e.message.message_id == message_id), None)
+        target = _INDEX.get(state)[0].get(message_id)
         if target is None:
             raise ValueError("unknown delivery")
         if now < target.message.available_at:
@@ -65,7 +80,7 @@ class DeliveryStore:
 
     @staticmethod
     def view(state: DeliveryState, actor_id: str, now: int) -> AgentView:
-        visible = [e.message for e in state.entries
+        visible = [e.message for e in _INDEX.get(state)[1].get(actor_id, ())
                    if e.status == "delivered" and e.delivered_at is not None and e.delivered_at <= now
                    and e.message.available_at <= now
                    and actor_id in e.message.recipient_ids]
@@ -87,7 +102,7 @@ class HoldResult(Record):
 
 
 def hold(state: DeliveryState, message_id: str) -> HoldResult:
-    target = next((e for e in state.entries if e.message.message_id == message_id), None)
+    target = _INDEX.get(state)[0].get(message_id)
     if target is None:
         return HoldResult(state=state, applied=False, reason_code="not_found")
     if target.status != "pending":

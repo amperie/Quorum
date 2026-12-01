@@ -31,6 +31,8 @@ class BackendRecorder:
         if run["status"] != "queued" or run["last_commit_seq"]:
             raise ValueError("Recording requires an empty queued run")
         self.created_at, self.revision = run["created_at"], run["revision"]
+        from quorum.services.projections import ProjectionBuilder
+        self.projection = ProjectionBuilder(run) if run["config_json"].get("scenario") and not continuation else None
         self.sequence, self.previous_hash = 0, None
         self.failed = False
         self.pending_calls: list[str] = []
@@ -100,6 +102,12 @@ class BackendRecorder:
                   for event, payload in zip(commit.events, encoded_events, strict=True)]
         self._commit({"engine_schema": 1, "engine_commit": encoded}, commit.state_hash,
                      commit.command.due_time_us, int(commit.command.phase), events)
+        try:
+            if self.projection is not None:
+                self.projection.append(events, self.sequence)
+        except Exception:
+            self.projection = None
+            log.warning("Explorer projection unavailable; raw evidence remains readable", exc_info=True)
 
     def record_model(self, record: ModelCallRecord) -> None:
         if self.failed:

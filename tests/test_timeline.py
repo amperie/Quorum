@@ -45,6 +45,27 @@ def test_state_projection_uses_snapshots_and_pack_facts(recorded):
     assert (seller_cash["before"], seller_cash["after"], seller_cash["changed"]) == ("$0.00 USD", "$400.00 USD", True)
 
 
+def test_agent_inventory_history_uses_delivered_inputs_and_view_cutoff(recorded, monkeypatch):
+    service, run, view = recorded
+    history = service.agent_state_history(run, view)["data"]
+    assert history
+    for row in [r for r in history if r["perspective"] == "agent"]:
+        assert all(f["subject"] == row["actor_id"] for f in row["facts"])
+        assert all(f["observed_at_us"] <= row["time_us"] for f in row["facts"])
+        cash = next(f for f in row["facts"] if f["label"] == "Cash")
+        assert cash["units"] == "USD cents" and type(cash["number"]) is int
+    buyer = [r for r in history if r["actor_id"] == "ai_buyer" and r["perspective"] == "agent"]
+    assert buyer
+    assert any(f["label"] == "ACME · Settled shares" for f in buyer[-1]["facts"])
+    world = [r for r in history if r["actor_id"] == "seller" and r["perspective"] == "researcher"]
+    assert [next(f["number"] for f in r["facts"] if f["label"] == "Cash") for r in world] == [0, 40000]
+    # An inherited segment must not expose decisions after the branch cutoff.
+    cutoff = history[0]["commit_seq"]
+    monkeypatch.setattr(service.inspector, "segments", lambda *_: [(run, cutoff)])
+    prefix = service.agent_state_history(run, view)["data"]
+    assert prefix and all(r["commit_seq"] <= cutoff for r in prefix)
+
+
 def test_broken_optional_projections_keep_recorded_evidence(recorded, monkeypatch):
     from types import SimpleNamespace
     service, run, view = recorded

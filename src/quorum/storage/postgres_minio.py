@@ -24,6 +24,7 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         import boto3
         from botocore.config import Config
         from dotenv import dotenv_values
+        from psycopg_pool import ConnectionPool
 
         pg, obj = self.config.postgres_minio.postgres, self.config.postgres_minio.minio
         secrets = dotenv_values(self.config.secrets_file, interpolate=False)
@@ -36,6 +37,9 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             verify=str(obj.ca_file) if obj.ca_file else True,
             config=Config(connect_timeout=obj.request_timeout_seconds, read_timeout=obj.request_timeout_seconds,
                           retries={"total_max_attempts": 1}, s3={"addressing_style": "path"}))
+        self._pool = ConnectionPool(kwargs=self._connection_kwargs(), min_size=0,
+            max_size=pg.pool_max_size, timeout=pg.pool_timeout_seconds,
+            configure=self._configure_connection, open=True)
         self._opened = True
         try:
             with self._transaction() as state:
@@ -55,26 +59,47 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
 
     def close(self):
         self._opened = False
+        if getattr(self, "_pool", None):
+            self._pool.close()
         if getattr(self, "_client", None):
             self._client.close()
         self._credentials = {}
 
-    def _connect(self):
-        import psycopg
+    def _connection_kwargs(self):
         pg = self.config.postgres_minio.postgres
+        return dict(host=pg.host, port=pg.port, dbname=pg.database,
+            user=self._credentials[pg.username_env], password=self._credentials[pg.password_env],
+            sslmode=pg.sslmode, sslrootcert=str(pg.sslrootcert) if pg.sslrootcert else "",
+            connect_timeout=pg.connect_timeout_seconds, autocommit=True)
+
+    def _configure_connection(self, conn):
+        pg = self.config.postgres_minio.postgres
+        conn.execute("SELECT set_config('statement_timeout', %s, false)", (f"{pg.statement_timeout_seconds}s",))
+        conn.execute("SET synchronous_commit TO on")
+
+    def _connect(self):
+        """Unpooled connection for administrative callers needing session ownership."""
+        import psycopg
         conn = None
         try:
-            conn = psycopg.connect(host=pg.host, port=pg.port, dbname=pg.database,
-                user=self._credentials[pg.username_env], password=self._credentials[pg.password_env],
-                sslmode=pg.sslmode, sslrootcert=str(pg.sslrootcert) if pg.sslrootcert else "",
-                connect_timeout=pg.connect_timeout_seconds, autocommit=True)
-            conn.execute("SELECT set_config('statement_timeout', %s, false)", (f"{pg.statement_timeout_seconds}s",))
-            conn.execute("SET synchronous_commit TO on")
+            conn = psycopg.connect(**self._connection_kwargs())
+            self._configure_connection(conn)
             return conn
         except psycopg.Error as exc:
             if conn is not None:
                 conn.close()
             raise Unavailable("PostgreSQL connection unavailable") from exc
+
+    @contextmanager
+    def _connection(self):
+        from psycopg_pool import PoolClosed, PoolTimeout
+        if not self._opened:
+            raise Unavailable("Storage backend is closed")
+        try:
+            with self._pool.connection() as conn:
+                yield conn
+        except (PoolClosed, PoolTimeout) as exc:
+            raise Unavailable("PostgreSQL connection pool unavailable") from exc
 
     @contextmanager
     def _transaction(self, write=False, *, import_key=None):
@@ -83,9 +108,15 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
 
         if not self._opened:
             raise Unavailable("Storage backend is closed")
+        active = self._read_state.get()
+        if active is not None:
+            if write:
+                raise Conflict("Cannot write inside a read session")
+            yield active
+            return
         schema = self.config.postgres_minio.postgres.schema_name
         try:
-            with timed_operation("PostgreSQL transaction"), self._connect() as conn, conn.transaction():
+            with timed_operation("PostgreSQL transaction"), self._connection() as conn, conn.transaction():
                 if write:
                     lock = "pg_advisory_xact_lock" if import_key is None else "pg_advisory_xact_lock_shared"
                     conn.execute(sql.SQL("SELECT {}(hashtextextended(%s, 0))").format(sql.Identifier(lock)), (f"quorum:store:{schema}",))
@@ -213,6 +244,21 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         except (BotoCoreError, ClientError) as exc:
             raise Unavailable("Object publication unavailable; raw evidence retained") from exc
 
+    @contextmanager
+    def _stored_blob_stream(self, blob):
+        from botocore.exceptions import BotoCoreError, ClientError
+        args = {"Bucket": self.config.postgres_minio.minio.bucket, "Key": self._key(blob)}
+        if blob.get("version_id"):
+            args["VersionId"] = blob["version_id"]
+        try:
+            result = self._client.get_object(**args)
+            try:
+                yield result["Body"]
+            finally:
+                result["Body"].close()
+        except (BotoCoreError, ClientError) as exc:
+            raise Unavailable("Object read unavailable; raw evidence retained") from exc
+
     def _read_blob(self, blob):
         from botocore.exceptions import BotoCoreError, ClientError
         config = self.config.postgres_minio.minio
@@ -283,7 +329,7 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
             raise Unavailable("Storage backend is closed")
         schema = self.config.postgres_minio.postgres.schema_name
         try:
-            with timed_operation("PostgreSQL transaction"), self._connect() as conn, conn.transaction():
+            with timed_operation("PostgreSQL transaction"), self._connection() as conn, conn.transaction():
                 conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
                 conn.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
                 version = conn.execute("SELECT schema_version FROM store_metadata WHERE singleton").fetchone()

@@ -9,6 +9,8 @@ Storage: [design](specs/design/storage-design.md), [raw recording and deferred i
 
 UI: [current usage](ui-usage.md), [run branching](run-branching.md), [pack presentation contract](specs/contracts/scenario-presentation.md), [design iterations and latest validation](ui-design-review.md), and [target design specification](specs/design/ui.md). Outcome cards and summaries are pack-owned; inspection and comparisons read recorded evidence, while explicit branch launches create independent continuations. The design API catalog includes proposals, not only implemented routes.
 
+Current performance work and measured limits: [run workflow implementation](performance-implementation.md).
+
 ## Current status
 
 The engine, market pack, offline E1, information spaces, both storage backends,

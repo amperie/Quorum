@@ -80,12 +80,15 @@ def main():
     parser.add_argument("--rounds", type=int, default=10)
     parser.add_argument("--baseline-ref")
     parser.add_argument("--replay", action="store_true")
+    parser.add_argument("--state-identity", choices=["canonical-v1", "merkle-v1"])
     args = parser.parse_args()
     if args.baseline_ref:
         sys.meta_path.insert(0, Baseline(args.baseline_ref))
     from quorum.core.config import load_config
     from quorum.storage import StorageConfig, create_backend
     config = load_config(Path("configs/market/market_allocative_efficiency.yaml"))
+    if args.state_identity:
+        config = config.model_copy(update={"engine": config.engine.model_copy(update={"state_identity": args.state_identity})})
     assert 1 <= args.rounds <= 100
     config = config.model_copy(update={"engine": config.engine.model_copy(
         update={"end_time_us": args.rounds * config.engine.decision_interval_us})})

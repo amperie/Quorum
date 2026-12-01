@@ -32,8 +32,9 @@ from quorum.core.models import ModelCallRecord, ModelGateway
 from quorum.core.observers import HoldOutcome, HoldRequest, Observation, Observe, ObserverRuntime
 from quorum.core.registry import Registry
 from quorum.core.scheduler import Scheduler, SchedulerProtocol, SchedulerSnapshot
-from quorum.core.space_runtime import forward, publish
+from quorum.core.space_runtime import forward, projection_by_id, publish
 from quorum.core.spaces import ProjectedItem, SpaceItem, SpaceState, SpaceWrite
+from quorum.core.state_identity import StateIdentity
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -85,6 +86,7 @@ class Engine:
             raise ValueError("unknown scenario or incompatible configuration")
         registry.codec.dumps(scenario_config)
         self.config, self.registry, self.sink = config, registry, sink
+        self._identity = StateIdentity(registry.codec)
         self.scenario_name = scenario_name
         self.implementation: dict[str, Any] = {}
         if len({a.actor_id for a in actors}) != len(actors):
@@ -145,6 +147,11 @@ class Engine:
         self.config = EngineConfig.model_validate({**self.config.model_dump(), "seed": seed})
         self.scheduler.config = self.config
 
+    def state_digest(self, snapshot: EngineSnapshot) -> str:
+        if self.config.state_identity == "merkle-v1":
+            return self._identity.digest(snapshot)
+        return self.registry.codec.digest(snapshot)
+
     def snapshot(self) -> EngineSnapshot:
         snapshot = (EngineSnapshot if self.spaces is None else SpaceEngineSnapshot)(
             **({"spaces": self.spaces} if self.spaces is not None else {}),
@@ -162,7 +169,7 @@ class Engine:
             return self._step()
         except Exception as exc:
             self._result = RunResult(
-                status="failed", final_hash=self.registry.codec.digest(self.snapshot()),
+                status="failed", final_hash=self.state_digest(self.snapshot()),
                 processed_events=self.scheduler.processed_events,
                 error=f"{type(exc).__name__}: {exc}",
             )
@@ -209,7 +216,7 @@ class Engine:
                 delivery = DeliveryStore.deliver(delivery, command.payload.message_id,
                                                  command.due_time_us)
                 if spaces is not None:
-                    parent = next((p for p in spaces.projections if p.item.item_id == command.payload.message_id), None)
+                    parent = projection_by_id(spaces, command.payload.message_id)
                     entry = next(e for e in self.delivery.entries if e.message.message_id == command.payload.message_id)
                     if parent is not None and entry.status == "pending":
                         spaces, projections = forward(spaces, parent, command.due_time_us)
@@ -299,7 +306,7 @@ class Engine:
         )
         commit = Commit(sequence=len(self.commits), command=command, outcome=outcome,
                         events=tuple(events), scheduled=scheduled,
-                        state_hash=self.registry.codec.digest(candidate), failure_reason=failure_reason)
+                        state_hash=self.state_digest(candidate), failure_reason=failure_reason)
         # A sink must accept the complete transaction before it becomes visible.
         if self.sink is not None:
             self.sink.append(commit)
@@ -420,7 +427,7 @@ class Engine:
             error = f"{type(exc).__name__}: {exc}"
         self._result = RunResult(
             status="failed" if error else "cancelled" if cancelled else "completed",
-            final_hash=self.registry.codec.digest(self.snapshot()),
+            final_hash=self.state_digest(self.snapshot()),
             processed_events=self.scheduler.processed_events, error=error,
         )
         return self._result

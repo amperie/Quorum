@@ -3,6 +3,7 @@
 import ctypes
 import json
 import os
+import shutil
 from collections.abc import MutableMapping
 from contextlib import contextmanager
 from copy import deepcopy
@@ -119,6 +120,34 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
         self._journal_count = 0
         self._journal_bytes = 0
         self._journal_cache = {}
+        self._read_index_revision = None
+        self._read_indexes = {}
+
+    def _indexed_run_rows(self, state, table):
+        # Derived indexes are scoped to the verified catalog revision, never mtimes.
+        revision = (state["meta"]["store_id"], state["meta"]["revision"])
+        if self._read_index_revision != revision:
+            self._read_indexes = {}
+            self._read_index_revision = revision
+        rows = self._read_rows(state, table)
+        if table not in self._read_indexes:
+            grouped = {}
+            for row in rows:
+                owner = row.get("owner", {})
+                run_id = owner.get("id") if owner.get("kind") == "run" else row.get("run_id")
+                grouped.setdefault(run_id, []).append(row)
+            self._read_indexes[table] = grouped
+        return self._read_indexes[table]
+
+    def _evidence_rows(self, state, query):
+        from .explorer import TABLE
+        if query.kind == "dependencies":
+            return super()._evidence_rows(state, query)
+        return self._indexed_run_rows(state, TABLE.get(query.kind, query.kind)).get(query.run_id, ())
+
+    def _event_high(self, state, ids):
+        grouped = self._indexed_run_rows(state, "events")
+        return {identity: max((row["seq"] for row in grouped.get(identity, ())), default=0) for identity in ids}
 
     def _safe(self, path):
         path = Path(os.path.abspath(path))
@@ -135,7 +164,10 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
         temporary = self._safe(path.with_name(path.name + "." + uid() + ".tmp"))
         try:
             with temporary.open("xb") as stream:
-                stream.write(content)
+                if hasattr(content, "read"):
+                    shutil.copyfileobj(content, stream, length=1024 * 1024)
+                else:
+                    stream.write(content)
                 stream.flush()
                 os.fsync(stream.fileno())
             durable_replace(temporary, path)
@@ -236,6 +268,12 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
     def _transaction(self, write=False, *, migration=False):
         if not self._opened:
             raise Unavailable("Storage backend is closed")
+        active = self._read_state.get()
+        if active is not None:
+            if write:
+                raise Conflict("Cannot write inside a read session")
+            yield active
+            return
         with self._locked():
             state, previous = self._load()
             if write and not migration and state["meta"]["schema_version"] != 1:
@@ -278,11 +316,26 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
         # Ingestion already holds the catalog lock and owns the pending inventory.
         path = self._blob_path(blob)
         if path.exists():
-            if path.read_bytes() != content:
+            if hasattr(content, "read"):
+                with path.open("rb") as existing:
+                    while chunk := content.read(1024 * 1024):
+                        if existing.read(len(chunk)) != chunk:
+                            raise IntegrityError("Immutable blob already has different bytes")
+                    if existing.read(1):
+                        raise IntegrityError("Immutable blob has trailing bytes")
+            elif path.read_bytes() != content:
                 raise IntegrityError("Immutable blob already has different bytes")
         else:
             self._atomic(path, content)
         return None
+
+    @contextmanager
+    def _stored_blob_stream(self, blob):
+        try:
+            with self._blob_path(blob).open("rb") as stream:
+                yield stream
+        except FileNotFoundError as exc:
+            raise IntegrityError("Artifact bytes are missing") from exc
 
     def _read_blob(self, blob):
         try:

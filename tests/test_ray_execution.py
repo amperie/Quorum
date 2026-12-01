@@ -271,6 +271,21 @@ def test_timeout_stops_dispatch_and_cancels(monkeypatch, cancel_fails):
     assert ray.cancelled == [0, 1] and ray.next == 2 and ray.stopped
 
 
+def test_slow_import_does_not_cancel_ready_results(monkeypatch):
+    from quorum.services import ray_execution as module
+    ray, clock = FakeRay(), [0]
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    def slow_import(store, job, result, *args):
+        clock[0] += 20
+        return result
+    monkeypatch.setattr(module, "ingest_result", slow_import)
+    outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 3,
+        ExecutionConfig(backend="ray", max_parallel_runs=3, task_timeout_seconds=10)))
+    assert len(outcomes) == 3 and all(error is None for _, _, error in outcomes)
+    assert ray.cancelled == [] and ray.stopped
+
+
 def test_ray_progress_heartbeat_and_completion_on_stderr(monkeypatch, capsys):
     from quorum.services import ray_execution as module
     from quorum.services.progress import console_progress

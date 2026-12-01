@@ -145,11 +145,12 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     async def internal(request: Request, exc: Exception) -> JSONResponse:
         return error(500, "internal", "Unable to complete the request")
 
-    def respond(result: dict[str, Any]) -> JSONResponse:
+    def respond(result: dict[str, Any]) -> Response:
         data = wire(Envelope.model_validate(result).model_dump(exclude_none=True))
-        if len(json.dumps(data, ensure_ascii=False).encode()) > max_response_bytes:
+        encoded = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        if len(encoded) > max_response_bytes:
             raise HTTPException(413, "Response exceeds byte budget; narrow the query")
-        return JSONResponse(data)
+        return Response(encoded, media_type="application/json")
 
     api = APIRouter(prefix="/api/v1", dependencies=[Depends(authenticate)], default_response_class=JSONResponse)
 
@@ -303,6 +304,11 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     def interaction(run_id: str, id: str, params: Annotated[ViewParams, Query()]) -> Response:
         from quorum.services.timeline import TimelineService
         return respond(TimelineService(inspector).interaction(run_id, id, ReadView.model_validate_json(params.view)))
+
+    @api.get("/runs/{run_id}/agent-state-history", response_model=Envelope)
+    def agent_state_history(run_id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        from quorum.services.timeline import TimelineService
+        return respond(TimelineService(inspector).agent_state_history(run_id, ReadView.model_validate_json(params.view)))
 
     @api.get("/runs/{run_id}/state-summary", response_model=Envelope)
     def state_summary(run_id: str, params: Annotated[ViewParams, Query()]) -> Response:

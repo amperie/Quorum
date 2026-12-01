@@ -9,8 +9,10 @@ from quorum.runner import build_engine
 from quorum.services.checkpoints import capture, decision_boundary, restore
 
 
-def test_checkpoint_restores_exact_continuation_without_provider(monkeypatch):
+@pytest.mark.parametrize("mode", ["canonical-v1", "merkle-v1"])
+def test_checkpoint_restores_exact_continuation_without_provider(monkeypatch, mode):
     config = load_config(Path("configs/toy.yaml"))
+    config = config.model_copy(update={"engine": config.engine.model_copy(update={"state_identity": mode})})
     original = build_engine(config)
     decision_boundary(original, 1)
     checkpoint = capture(original, config)

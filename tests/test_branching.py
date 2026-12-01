@@ -117,3 +117,18 @@ def test_information_delivered_before_decision_only_to_target_audience(tmp_path)
             injected = [i for i in view.private_data if isinstance(i, SpaceItem) and isinstance(i.payload, InjectedInformation)]
             assert bool(injected) == (view.actor_id == "A")
         assert EngineReplay(storage).replay(child["run_id"])["replay_verified"]
+
+
+@pytest.mark.parametrize("round_index", [0, 1])
+def test_incremental_identity_checkpoint_registration_and_child_replay(tmp_path, round_index):
+    config = load_config(Path("configs/toy.yaml"))
+    config = config.model_copy(update={"engine": config.engine.model_copy(update={"state_identity": "merkle-v1"})})
+    with create_backend(StorageConfig(file={"root": tmp_path / "merkle"})) as store:
+        parent = EngineRuns(store).execute(config)
+        service = BranchingService(store)
+        checkpoint = service.checkpoint(parent["run_id"], round_index)
+        boundary = store.read_commits(parent["run_id"])[checkpoint["commit_seq"] - 1]
+        assert checkpoint["state_hash"] == boundary["state_hash"]
+        child = service.launch(parent["run_id"], checkpoint["id"], {"name": "Merkle child", "seed": 1}, "merkle-child")
+        assert child["status"] == "completed"
+        assert EngineReplay(store).replay(child["run_id"])["replay_verified"]

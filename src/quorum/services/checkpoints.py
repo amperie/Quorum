@@ -25,6 +25,15 @@ def decision_boundary(engine, round_index):
             raise ValueError("Decision round is unreachable")
 
 
+def checkpoint_digest(engine):
+    snapshot = engine.snapshot()
+    # The initial recorder boundary is canonical in both modes. Subsequent
+    # boundaries must match the selected commit identity for storage registration.
+    if len(engine.commits) == getattr(engine, "branch_commit_offset", 0):
+        return engine.registry.codec.digest(snapshot)
+    return engine.state_digest(snapshot)
+
+
 def capture(engine, config):
     if not load_plugin(config.scenario).replay_checkpoints:
         raise ValueError("Pack has not opted into replay checkpoints")
@@ -43,7 +52,7 @@ def capture(engine, config):
             "base": getattr(engine, "branch_origin", None),
             "commits": [codec.encode(c) for c in engine.commits[offset:]],
             "models": [codec.encode(m) for m in engine.snapshot().model_calls[model_offset:]],
-            "state_hash": codec.digest(engine.snapshot())}
+            "state_hash": checkpoint_digest(engine)}
 
 
 def restore(checkpoint, base=None):
@@ -79,7 +88,7 @@ def restore(checkpoint, base=None):
     if engine.models:
         engine.models.assert_replay_consumed()
     command = next((c for c in engine.scheduler.snapshot().pending if c.kind == "core.decide"), None)
-    if (codec.digest(engine.snapshot()) != checkpoint["state_hash"] or command is None
+    if (checkpoint_digest(engine) != checkpoint["state_hash"] or command is None
             or command.kind != "core.decide" or command.payload.decision_index != checkpoint["round_index"]
             or command.due_time_us != checkpoint["fork_time_us"]):
         raise IntegrityError("Checkpoint boundary differs")

@@ -5,6 +5,7 @@ from threading import RLock
 from typing import Any
 
 from quorum.services.presentation import presentation_for
+from quorum.services.read_session import read_snapshot
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import Conflict, NotFound
 from quorum.storage.queries import (
@@ -24,6 +25,8 @@ class ExplorerService:
         self.metric_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self.metric_cache_lock = RLock()
         self.context = storage.get_public_context()
+        from quorum.services.navigation import headline_keys
+        self.headline_metric_keys = headline_keys()
         if expected_store_id and self.context["store_id"] != expected_store_id:
             raise Conflict("Explorer is connected to a different store")
 
@@ -32,19 +35,18 @@ class ExplorerService:
         return {"api_version": "1", "store_id": source["store_id"], "revision": source["revision"],
                 "read_view": view.model_dump() if view is not None else None}
 
+    @read_snapshot
     def discover(self, query: DiscoveryQuery) -> dict[str, Any]:
         from quorum.services.navigation import (
             arm_descriptions,
             experiment_description,
-            headline,
-            headline_keys,
             metric_unavailability,
             run_description,
         )
         before = self.storage.get_public_context()
         query = DiscoveryQuery.model_validate(query)
         if query.kind == "runs" and not query.metric_keys:
-            query = query.model_copy(update={"metric_keys": headline_keys()})
+            query = query.model_copy(update={"metric_keys": self.headline_metric_keys})
         page = self.storage.discover(query)
         if query.kind == "runs":
             descriptions = {}
@@ -63,7 +65,7 @@ class ExplorerService:
                 row["condition_label"] = condition.label if condition else row["name"] or "Unnamed run"
                 row["condition_description"] = condition.description if condition else ""
                 row["description"] = run_description(row)
-                row["headline_metric"] = headline(row)
+                row["headline_metric"] = next((m.model_dump() for m in description.metrics if m.key == description.headline_metric), None) if description else None
                 row["metric_unavailability"] = metric_unavailability(row)
         elif query.kind == "experiments":
             for row in page.items:

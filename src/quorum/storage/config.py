@@ -29,6 +29,8 @@ class PostgresConfig(Model):
     sslrootcert: Path | None = None
     connect_timeout_seconds: int = Field(default=10, gt=0)
     statement_timeout_seconds: int = Field(default=30, gt=0)
+    pool_max_size: int = Field(default=8, ge=2, le=128)
+    pool_timeout_seconds: int = Field(default=30, gt=0)
     username_env: str = "QUORUM_PG_USER"
     password_env: str = "QUORUM_PG_PASSWORD"
 
@@ -66,6 +68,7 @@ class RemoteConfig(Model):
 
 
 class QueryConfig(Model):
+    projection_cache_bytes: int = Field(default=16 * 1024 * 1024, gt=0)
     max_scan_records: int = Field(default=1000000, gt=0)
     max_selected_runs: int = Field(default=20, ge=1, le=20)
     max_graph_nodes: int = Field(default=1000, gt=0)

@@ -2,6 +2,7 @@
 from typing import Any
 
 from quorum.services.presentation import presentation_for
+from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import Conflict, InvalidQuery
 from quorum.storage.queries import DiscoveryQuery
 
@@ -56,12 +57,13 @@ def headline_keys():
     return sorted(set(keys))
 
 
+@read_snapshot
 def hierarchy(explorer: Any, experiment_id: str) -> dict[str, Any]:
     store = explorer.storage
     before = explorer.metadata()
     experiment = store.get_experiment(experiment_id)
     runs = []
-    query = DiscoveryQuery(filters={"experiment_id": experiment_id}, metric_keys=headline_keys(),
+    query = DiscoveryQuery(filters={"experiment_id": experiment_id}, metric_keys=explorer.headline_metric_keys,
                            limit=min(100, explorer.context["limits"]["max_page_size"]))
     while True:
         page = store.discover(query)

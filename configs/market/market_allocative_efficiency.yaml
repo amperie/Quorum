@@ -7,6 +7,7 @@ scenario: market
 run_id: randomized-private-values-10x100
 episode_id: market-private-values
 engine:
+  state_identity: merkle-v1
   seed: 7
   end_time_us: 100000000
   decision_interval_us: 1000000

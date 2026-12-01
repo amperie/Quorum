@@ -94,6 +94,15 @@ class EngineRuns:
                                  "final_state.json": recorder.codec.dumps(engine.snapshot()),
                                  **run_artifacts(engine)}
                     required = [manifest_id]
+                    from quorum.services.projections import NAME
+                    projection = None
+                    try:
+                        if recorder.projection is not None:
+                            projection = recorder.projection.finish(recorder.sequence, recorder.previous_hash)
+                    except Exception:
+                        log.warning("Explorer projection unavailable; retaining raw evidence", exc_info=True)
+                    if projection is not None:
+                        required.append(recorder.artifact(NAME, projection, kind="explorer_projection"))
                     for name, content in artifacts.items():
                         required.append(recorder.artifact(name, content.encode()))
                     manifest.update(status=result.status, result=recorder.codec.encode(result),

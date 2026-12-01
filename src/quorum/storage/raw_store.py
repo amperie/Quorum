@@ -115,7 +115,7 @@ class RawRecordingStore:
             spec = ArtifactSpec(id=str(uuid5(UUID(run_id), "raw-recording")), created_at=run["created_at"],
                                 owner=Owner(kind="run", id=run_id), logical_name="recording.raw.jsonl",
                                 kind="raw_recording", media_type="application/x-ndjson")
-            projection.put_artifact(spec, stream.read(), key=run_id + ":raw-recording")
+            projection.put_raw_stream(spec, stream, key=run_id + ":raw-recording")
             if recover and run["status"] in {"queued", "running"}:
                 projection.finalize_run(run_id, "incomplete", expected_revision=run["revision"],
                                         key=run_id + ":raw-recovery")

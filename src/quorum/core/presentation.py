@@ -76,6 +76,7 @@ class ScenarioPresentation(BaseModel):
     headline_metric: str | None = None
     featured_series: tuple[str, ...] = ()
     analysis_label: str = "Outcomes"
+    state_history_label: str = "Agent state"
     dimension_label: str = "Subject"
     attention_change_percent: float | None = Field(default=None, gt=0)
     attention_label: str = "Recorded value changed"

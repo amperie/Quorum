@@ -100,3 +100,15 @@ def test_failed_run_replays_as_failed(tmp_path):
         replay = EngineReplay(storage).replay(original["run_id"])
         assert replay["replay_verified"] and replay["status"] == "failed"
         assert replay["final_hash"] == original["final_hash"]
+
+
+def test_incremental_state_identity_persists_and_replays(tmp_path, monkeypatch):
+    config = load_config(Path("configs/toy.yaml"))
+    config = config.model_copy(update={"engine": config.engine.model_copy(update={"state_identity": "merkle-v1"})})
+    with create_backend(StorageConfig(file={"root": tmp_path / "incremental"})) as store:
+        result = EngineRuns(store).execute(config)
+        assert result["status"] == "completed"
+        assert result["final_hash"].startswith("merkle-v1:")
+        monkeypatch.setattr(ModelGateway, "_call", lambda *args: pytest.fail("provider called during replay"))
+        replay = EngineReplay(store).replay(result["run_id"])
+        assert replay["replay_verified"] and replay["final_hash"] == result["final_hash"]

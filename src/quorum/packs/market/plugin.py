@@ -320,6 +320,7 @@ class MarketPlugin(ScenarioPlugin):
         return ScenarioPresentation(title="How did this market evolve?",
             headline_metric="allocative_efficiency_percent",
             featured_series=("market.allocative_efficiency_percent", "market.surplus_per_cycle_minor"),
+            state_history_label="Agent inventories",
             analysis_label="Executed trades", dimension_label="Trading symbol",
             attention_change_percent=1, attention_label="Trade price moved at least 1%",
             question="Inspect recorded activity, prices and configured private-value benchmarks where available. No treatment effect is assumed.",

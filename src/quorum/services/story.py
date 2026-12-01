@@ -7,6 +7,7 @@ from pydantic import Field
 from quorum.core.models import parse_json
 from quorum.services.explorer import ExplorerService
 from quorum.services.presentation import presentation_for
+from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import InvalidQuery, NotFound
 from quorum.storage.models import Model
 from quorum.storage.queries import EvidenceQuery, LineageQuery, ReadView
@@ -58,6 +59,7 @@ class StoryService:
                 "metric_id": metric["id"] if metric else None})
         return result
 
+    @read_snapshot
     def summary(self, request: StoryRequest):
         if len(set(request.run_ids)) != len(request.run_ids):
             raise InvalidQuery("Duplicate selected runs")

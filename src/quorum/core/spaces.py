@@ -5,6 +5,7 @@ from typing import Literal
 
 from quorum.core.codec import canonical_json
 from quorum.core.contracts import Record
+from quorum.core.indexes import IdentityCache
 
 
 def identifier(value: str) -> None:
@@ -105,14 +106,21 @@ class SpaceTopology(Record):
                 raise ValueError("unknown space reader or writer")
 
     def space(self, space_id: str) -> Space:
-        for space in self.spaces:
-            if space.space_id == space_id:
-                return space
-        raise ValueError("unknown information space")
+        space = _TOPOLOGY_INDEX.get(self).get(space_id)
+        if space is None:
+            raise ValueError("unknown information space")
+        return space
 
     def can_write(self, space_id: str, actor_id: str | None) -> bool:
         space = self.space(space_id)
         return space.system_write if actor_id is None else actor_id in space.writers
+
+
+def _topology_index(topology: SpaceTopology) -> dict[str, Space]:
+    return {space.space_id: space for space in topology.spaces}
+
+
+_TOPOLOGY_INDEX = IdentityCache(_topology_index)
 
 
 @dataclass(frozen=True, kw_only=True)
