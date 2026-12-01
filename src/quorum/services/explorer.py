@@ -22,7 +22,7 @@ class ExplorerService:
         self.storage = storage
         self.event_cache: OrderedDict[str, tuple[dict[str, Any], ...]] = OrderedDict()
         self.event_cache_lock = RLock()
-        self.metric_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self.metric_cache: OrderedDict[str, tuple[dict[str, Any], int]] = OrderedDict()
         self.metric_cache_lock = RLock()
         self.context = storage.get_public_context()
         from quorum.services.navigation import headline_keys

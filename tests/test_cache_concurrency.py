@@ -13,11 +13,11 @@ from quorum.services.overview import interpreted
 def test_slow_cache_miss_does_not_block_another_run(kind, monkeypatch):
     entered, release = Event(), Event()
     explorer = SimpleNamespace(storage=SimpleNamespace(get_view_runs=lambda view: None),
-        context={"limits": {"max_scan_records": 100, "max_event_range": 100}},
+        context={"limits": {"max_scan_records": 100, "max_event_range": 100, "projection_cache_bytes": 1000}},
         event_cache=OrderedDict(), metric_cache=OrderedDict(),
         event_cache_lock=RLock(), metric_cache_lock=RLock())
     inspector = InspectionService(explorer)
-    view = SimpleNamespace(model_dump=lambda: {})
+    view = SimpleNamespace(model_dump=lambda **kwargs: {})
     calls = []
     def compute(run):
         calls.append(run)
@@ -25,6 +25,7 @@ def test_slow_cache_miss_does_not_block_another_run(kind, monkeypatch):
             entered.set()
             assert release.wait(10)
     if kind == "events":
+        monkeypatch.setattr("quorum.services.projections.read_projection", lambda *args: None)
         def records(*args):
             compute(args[2])
             return iter(())

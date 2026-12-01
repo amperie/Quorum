@@ -208,9 +208,10 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
 
     @api.get("/experiments/{experiment_id}/charts", response_model=Envelope)
     def experiment_charts(experiment_id: str, metric_key: str | None = None,
-                          points: int = Query(default=200, ge=2, le=1000)) -> Response:
+                          points: int = Query(default=200, ge=2, le=1000),
+                          run_id: str | None = None, revision: int | None = None, summary: bool = False) -> Response:
         from quorum.services.experiment_charts import ExperimentCharts
-        return respond(ExperimentCharts(service).read(experiment_id, metric_key, points))
+        return respond(ExperimentCharts(service).read(experiment_id, metric_key, points, run_id, revision, summary))
 
     @api.post("/runs/delete", response_model=Envelope)
     def remove_runs(request: RunDeletion) -> Response:

@@ -16,8 +16,14 @@ class ExperimentCharts:
         self.explorer, self.store = explorer, explorer.storage
 
     @read_snapshot
-    def read(self, experiment_id: str, metric_key: str | None = None, points: int = 200) -> dict[str, Any]:
+    def read(self, experiment_id: str, metric_key: str | None = None, points: int = 200,
+             run_id: str | None = None, revision: int | None = None, summary: bool = False) -> dict[str, Any]:
+        expected_revision = revision
         revision = self.store.get_public_context()["revision"]
+        if expected_revision is not None and expected_revision != revision:
+            raise Conflict("Experiment changed while loading charts; refresh")
+        if metric_key is not None and (points < 2 or points > self.explorer.context["limits"]["max_points"]):
+            raise InvalidQuery("Invalid chart point budget")
         self.store.get_experiment(experiment_id)
         query = DiscoveryQuery(filters={"experiment_id": experiment_id}, limit=100)
         runs = []
@@ -31,20 +37,26 @@ class ExperimentCharts:
             query.cursor = page.next_cursor
         inspector = InspectionService(self.explorer)
         catalog, series = {}, []
+        run_ids = [r["id"] for r in runs]
+        if run_id is not None:
+            if run_id not in run_ids or metric_key is None:
+                raise InvalidQuery("Select a metric and a run from this experiment")
+            runs = [r for r in runs if r["id"] == run_id]
         for run in runs:
             view = self.explorer.capture(ViewRequest(run_ids=[run["id"]]))
             metrics = inspector.rows("metrics", run["id"], view)
             if metric_key is None:
                 for item in inspector.descriptors(run["id"], view)["data"]["series"]:
-                    catalog[item["key"]] = {"key": item["key"], "label": item.get("label", item["key"])}
+                    catalog[item["key"]] = {"key": item["key"], "label": item.get("label", item["key"]), "summary": False}
                 for metric in metrics:
                     if type(metric["value_json"]) in (int, float) or metric["missing_reason"]:
                         key = metric["metric_key"]
-                        catalog.setdefault(key, {"key": key, "label": key})
+                        catalog.setdefault(key, {"key": key, "label": key, "summary": True})
                 continue
-            data = inspector.series(run["id"], view, metric_key, points=points)["data"]
+            data: dict[str, Any] = ({"availability": "unavailable", "points": [], "reason": "No unique numeric summary"}
+                    if summary else inspector.series(run["id"], view, metric_key, points=points)["data"])
             matches = [m for m in metrics if m["metric_key"] == metric_key]
-            if data["availability"] != "available" and len(matches) == 1:
+            if data["availability"] != "available" and len(matches) == 1 and not (summary and matches[0]["series_artifact_id"]):
                 metric = matches[0]
                 value = metric["value_json"]
                 if type(value) in (int, float) and math.isfinite(value) and not metric["missing_reason"]:
@@ -68,12 +80,12 @@ class ExperimentCharts:
             series.append({"run_id": run["id"], "name": run["name"], "seed": run["continuation_seed"],
                            "arm": run["arm"], "status": run["status"], "group": digest(signature), **data})
         execution = None
-        for artifact in self.store.list_artifacts(Owner(kind="experiment", id=experiment_id)):
+        for artifact in self.store.list_artifacts(Owner(kind="experiment", id=experiment_id)) if run_id is None else []:
             if artifact.logical_name == "experiment.final.json":
                 manifest = json.loads(self.store.read_artifact(artifact.id))
                 execution = {"status": manifest["status"], "runs": manifest["runs"]}
         if self.store.get_public_context()["revision"] != revision:
             raise Conflict("Experiment changed while loading charts; refresh")
         return {"data": {"metrics": sorted(catalog.values(), key=lambda m: m["key"]),
-                         "series": series, "run_count": len(runs), "execution": execution},
+                         "series": series, "run_count": len(run_ids), "run_ids": run_ids, "revision": revision, "execution": execution},
                 "meta": self.explorer.metadata()}

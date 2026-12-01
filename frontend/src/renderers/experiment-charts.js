@@ -1,5 +1,19 @@
 "use strict";
 import { formatNumber } from "../format";
+
+export async function loadChartRuns(ids, fetchRun, receive, active) {
+  let next = 0, stopped = false;
+  await Promise.all(Array.from({length: Math.min(3, ids.length)}, async () => {
+    while (!stopped && active() && next < ids.length) {
+      const id = ids[next++];
+      try {
+        const response = await fetchRun(id);
+        if (!stopped && active()) receive(response);
+      } catch (error) { stopped = true; throw error; }
+    }
+  }));
+}
+
 export default function register(q, panels) {
   const {node, api, query, state, seconds} = q;
   panels.mountExperimentCharts = async (root, id, current) => {
@@ -14,7 +28,7 @@ export default function register(q, panels) {
     search.type="search";search.placeholder="Find a run…";search.setAttribute("aria-label","Find chart runs");
     const checks=new Map(),colors=new Map();
     legend.setAttribute("aria-label","Chart run visibility");legend.append(legendTitle,search,actions,list);
-    let generation = 0, data = null;
+    let generation = 0, data = null, controller = null, progressText = "";
     const hidden = new Set();
     for(const [title,show] of [["Show all",true],["Hide all",false]]){
       const action=node("button",title);action.type="button";action.onclick=()=>{if(!data)return;data.series.forEach(s=>show?hidden.delete(s.run_id):hidden.add(s.run_id));draw();};actions.append(action);
@@ -34,13 +48,21 @@ export default function register(q, panels) {
     choice.disabled = !catalog.metrics.length;
     async function load() {
       const request = ++generation;
-      status.textContent = "Loading metric across all runs…"; plot.replaceChildren(); list.replaceChildren();checks.clear();
+      controller?.abort();
+      const abort = controller = new AbortController();
+      const active = () => current() && request === generation && !abort.signal.aborted;
+      const metric = catalog.metrics.find(m => m.key === choice.value);
+      const ids = catalog.run_ids || [null];
+      data = {series: []};
+      progressText = `Loading metric across runs · 0/${catalog.run_count} loaded…`;
+      status.textContent = progressText; plot.replaceChildren(); list.replaceChildren();checks.clear();
       try {
-        const response = await api(`/experiments/${id}/charts?${query({metric_key: choice.value, points: Math.min(200, state.context.limits.max_points)})}`);
-        if (!current() || request !== generation) return;
-        data = response.data;
-        data.series.forEach(s => {
-          if(!colors.has(s.run_id))colors.set(s.run_id,`hsl(${colors.size * 137.508 % 360} 65% 36%)`);
+        await loadChartRuns(ids, run_id => api(`/experiments/${id}/charts?${query({metric_key: metric.key,
+          points: Math.min(200, state.context.limits.max_points), run_id, revision: catalog.revision, summary: metric.summary || false})}`, {signal: abort.signal}), response => {
+        data.series.push(...response.data.series);
+        data.series.sort((a,b) => ids.indexOf(a.run_id) - ids.indexOf(b.run_id));
+        response.data.series.forEach(s => {
+          if(!colors.has(s.run_id))colors.set(s.run_id,`hsl(${Math.max(0, ids.indexOf(s.run_id)) * 137.508 % 360} 65% 36%)`);
           const identity=`${s.name} · seed ${s.seed} · ${s.arm} · ${s.run_id} · ${s.status}`;
           const check = node("input"); check.type = "checkbox";check.setAttribute("aria-label",`Show ${identity}`);checks.set(s.run_id,check);
           const item = node("label"), swatch=node("span",undefined,"run-swatch"),text=node("span",s.name);
@@ -51,8 +73,17 @@ export default function register(q, panels) {
           check.onchange = () => {check.checked ? hidden.delete(s.run_id) : hidden.add(s.run_id); draw();};
         });
         filter();
+        progressText = `Loading metric across runs · ${data.series.length}/${catalog.run_count} loaded…`;
         draw();
-      } catch (error) {if (current() && request === generation) status.textContent = `Could not load charts: ${error.message}`;}
+        }, active);
+        if (active()) { progressText = ""; draw(); }
+      } catch (error) {
+        abort.abort();
+        if (current() && request === generation) {
+          progressText = `Could not load all charts (${data.series.length}/${catalog.run_count} loaded): ${error.message}`;
+          draw();
+        }
+      }
     }
     function draw() {
       plot.replaceChildren();
@@ -66,7 +97,7 @@ export default function register(q, panels) {
       });
       const count=data.series.filter(s=>!hidden.has(s.run_id)).length;
       legendTitle.textContent=`Runs · ${count} of ${data.series.length} shown`;
-      status.textContent = groups.size>1?`${groups.size} plots · incompatible definitions shown separately. Missing values are gaps, not zeros.`:"Missing values are gaps, not zeros.";
+      status.textContent = progressText || (groups.size>1?`${groups.size} plots · incompatible definitions shown separately. Missing values are gaps, not zeros.`:"Missing values are gaps, not zeros.");
       if(!count)plot.append(node("p","No runs selected. Choose a run or Show all to display the chart.","empty"));
       for (const values of groups.values()) {
         const box = node("section"), definition = values[0].definition, units = definition.display_units || definition.units, divisor = definition.display_divisor || 1;

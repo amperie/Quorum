@@ -284,15 +284,20 @@ class InspectionService:
         key = digest([run_id, view.model_dump(exclude={"revision"}), self.limits["max_event_range"]])
         with self.explorer.metric_cache_lock:
             cache = self.explorer.metric_cache
-            result = cache.get(key)
-            if result is not None:
+            cached = cache.get(key)
+            result = cached[0] if cached is not None else None
+            if cached is not None:
                 cache.move_to_end(key)
         if result is None:
             result = self._round_series(run_id, view)
-            if len(json.dumps(result).encode("utf-8")) <= self.limits["projection_cache_bytes"]:
+            size = len(json.dumps(result).encode("utf-8"))
+            if size <= self.limits["projection_cache_bytes"]:
                 with self.explorer.metric_cache_lock:
-                    cache[key] = result
-                    while len(cache) > 3:
+                    cache[key] = (result, size)
+                    cache.move_to_end(key)
+                    # Same maximum encoded-byte budget as three full entries,
+                    # without thrashing when comparing many small runs.
+                    while len(cache) > 100 or sum(entry[1] for entry in cache.values()) > 3 * self.limits["projection_cache_bytes"]:
                         cache.popitem(last=False)
         self.store.get_view_runs(view)
         return deepcopy(result)

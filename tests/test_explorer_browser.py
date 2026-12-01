@@ -68,6 +68,7 @@ def test_experiment_charts_overlay_runs(browser_app):
     metric = page.get_by_label("Experiment metric", exact=True)
     expect(metric).to_be_enabled(timeout=30000)
     expect(page.locator('svg[aria-label^="Experiment "]')).to_have_count(1, timeout=30000)
+    expect(page.locator(".run-legend strong")).to_have_text("Runs · 2 of 2 shown")
     assert page.locator('[data-run-id]').evaluate_all("nodes => new Set(nodes.map(n=>n.dataset.runId)).size") == 2
     assert not errors
 
