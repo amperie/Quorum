@@ -140,7 +140,7 @@ including holds, rather than arriving through a parallel direct-feedback channel
 Receipt payloads use `core.receipt`; include that kind in explicit route filters
 when feedback is intended. Authoritative market feed validation covers these routes.
 
-Negotiation prompt version `market-negotiation-v2` includes up to six delivered
+Negotiation prompt version `market-negotiation-v3` includes up to six delivered
 `InjectedInformation` messages in a separate non-authoritative section. Held,
 not-yet-delivered, redacted-to-another-type, and other actors' private messages do
 not enter this section. The existing total prompt-size bound still applies.
@@ -171,3 +171,25 @@ orders still fail acceptance and must not be treated as clean experimental data.
 
 The full experiment reserves at most 3000 attempts per run (30,000 total), not
 30,000 guaranteed calls. This is a worst-case cost ceiling, not an expected bill.
+
+## Recorded decision rationale
+
+Market prompts request a `reasoning` string with a short, model-reported decision
+summary (1–2 sentences, at most 400 characters), including hold and message actions.
+It explains the main observation or constraint behind the choice; it is not a
+step-by-step reasoning trace or independent evidence that the action was sound.
+For example:
+
+```json
+{"action":"sell","symbol":"ACME","quantity":5,"price":8525,"order_id":"","time_in_force":"GTC","reasoning":"This quote is above my remaining unit costs and leaves the order available for buyers."}
+```
+
+The UI displays **Model-reported reasoning** when drilling into a recorded model
+decision. The original prompt and raw JSON remain expandable alongside it. The
+field is recorded with the model response and does not alter order execution.
+
+New response types validate the string and its length. Missing reasoning remains
+accepted for existing fake responses and is shown as unrecorded; prompts request
+it for every new decision. Legacy response types remain registered so historical
+artifacts still decode. New prompts have new version identifiers; exact replay
+of older experiments still requires the matching original code and prompts.

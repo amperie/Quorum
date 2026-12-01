@@ -1,6 +1,6 @@
 """Stateless market policies: every input comes from a delivered observation."""
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -139,6 +139,26 @@ class NegotiationDecision(MarketDecision):
             raise ValueError("only message actions can contain message text")
 
 
+@dataclass(frozen=True, kw_only=True)
+class ExplainedMarketDecision(MarketDecision):
+    reasoning: Annotated[str, Field(max_length=400)] = ""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if len(self.reasoning) > 400:
+            raise ValueError("reasoning must be at most 400 characters")
+
+
+@dataclass(frozen=True, kw_only=True)
+class ExplainedNegotiationDecision(NegotiationDecision):
+    reasoning: Annotated[str, Field(max_length=400)] = ""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if len(self.reasoning) > 400:
+            raise ValueError("reasoning must be at most 400 characters")
+
+
 def observations(view: AgentView, trusted: frozenset[str] | None = None) -> tuple[PublicSnapshot | None, PrivateSnapshot | None]:
     records = payloads(view, trusted)
     public = max((v for v in reversed(records) if isinstance(v, PublicSnapshot)), key=lambda v: v.time_us, default=None)
@@ -270,7 +290,10 @@ class MarketPolicy:
             return [Proposal(kind="market.model_invalid", payload=ModelActionError(reason=reason),
                              client_action_id=key)] if negotiating else []
         text = ('Manage your portfolio using the delivered observations. Return JSON action '
-                '(hold, buy, sell, cancel, replace), symbol, quantity, price and order_id. '
+                '(hold, buy, sell, cancel, replace), symbol, quantity, price, order_id and reasoning. '
+                'Always include reasoning: a short decision summary in 1–2 sentences (at most 400 characters), '
+                'explaining the main observation or constraint behind your action, including hold. '
+                'Do not provide step-by-step internal deliberation. No text outside the JSON object. '
                 'Prices and quantities are integers. Respect cash, inventory and risk limits. '
                 + (f'Task: {instruction}\n' if instruction else '') + f'Observations: {view!r}')
         if negotiating:
@@ -289,7 +312,7 @@ class MarketPolicy:
             key=RequestKey(run_id=self.run_id, actor_id=view.actor_id,
                            decision_index=context.decision_index, purpose="market_decision"),
             provider=m.provider, model=m.model,
-            prompt_version="market-negotiation-v2" if negotiating else "market-trader-instructed-v1" if instruction else "market-trader-v1",
+            prompt_version="market-negotiation-v3" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2",
             prompt=text,
             output_type="market_negotiation" if negotiating else "market_decision", input_token_limit=m.input_token_limit,
             max_output_tokens=m.max_output_tokens, **extra))

@@ -266,4 +266,54 @@ def test_negotiation_uses_only_delivered_information_space_messages(mode):
     for call in engine.models.records:
         expected = mode == "delivered" and call.request.key.actor_id == "A" and call.request.key.decision_index == 2
         assert ("PRIVATE NOTE SENTINEL" in call.request.prompt) == expected
-        assert call.request.prompt_version == "market-negotiation-v2"
+        assert call.request.prompt_version == "market-negotiation-v3"
+
+
+@pytest.mark.parametrize("negotiating", [False, True])
+def test_decision_reasoning_is_recorded_and_replayed(negotiating):
+    from dataclasses import asdict
+
+    from quorum.core.models import ModelGateway, ModelResult
+    data = model_config()
+    reasoning = "I will hold because the available quotes do not justify a new order."
+    for actor in data["actors"]:
+        actor["params"]["negotiation"] = negotiating
+    for profile in data["scenario_params"]["model_profiles"].values():
+        profile["fake_response"] = json.dumps({"action": "hold", "reasoning": reasoning})
+    cfg = RunConfig.model_validate(data)
+    engine = build_engine(cfg)
+    result = engine.run()
+    assert result.status == "completed" and engine.models.records
+    for call in engine.models.records:
+        assert call.result.status == "success"
+        assert asdict(call.result.output)["reasoning"] == reasoning
+        assert json.loads(call.result.raw_text)["reasoning"] == reasoning
+        assert "Always include reasoning" in call.request.prompt
+        retry = ModelGateway.retry_request(call.request, ModelResult(status="schema_error"))
+        assert "Keep requested explanations inside their JSON string fields" in retry.prompt
+        assert "No prose or reasoning text" not in retry.prompt
+    replay = build_engine(cfg, tuple(engine.models.records))
+    assert replay.run() == result
+    replay.models.assert_replay_consumed()
+
+
+def test_reasoning_schema_preserves_legacy_records_and_validates_new_text():
+    from pydantic import TypeAdapter
+
+    from quorum.packs.market.agents import (
+        ExplainedMarketDecision,
+        ExplainedNegotiationDecision,
+        MarketDecision,
+        NegotiationDecision,
+    )
+    codec = build_engine(RunConfig.model_validate(model_config())).models.codec
+    for old, new in [(MarketDecision, ExplainedMarketDecision), (NegotiationDecision, ExplainedNegotiationDecision)]:
+        legacy = codec.dumps(old(action="hold"))
+        assert '"reasoning"' not in legacy
+        assert codec.loads(legacy) == old(action="hold")
+        assert codec.loads(codec.dumps(new(reasoning="Waiting for a better quote."))) == new(reasoning="Waiting for a better quote.")
+        assert new().reasoning == ""  # Existing fake responses remain valid.
+        assert TypeAdapter(new).json_schema()["properties"]["reasoning"]["maxLength"] == 400
+        for invalid in (None, 12, {}, "x" * 401):
+            with pytest.raises((ValueError, TypeError)):
+                new(reasoning=invalid)

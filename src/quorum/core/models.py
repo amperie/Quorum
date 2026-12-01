@@ -311,7 +311,7 @@ class ModelGateway:
     def retry_request(request: ModelRequest, result: ModelResult) -> ModelRequest:
         correction = ("\nPrevious response failed schema validation. Return one complete JSON object "
                       "with the requested fields/types. Numbers must be JSON numbers, never strings "
-                      "or empty strings. No prose or reasoning text.")
+                      "or empty strings. Keep requested explanations inside their JSON string fields. No text outside the JSON object.")
         prompt = request.prompt
         if result.status == "schema_error" and not prompt.endswith(correction):
             prompt += correction

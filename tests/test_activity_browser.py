@@ -11,7 +11,7 @@ from tests.test_explorer_storage import explorer_store as explorer_store
 
 def learning_run(store):
     data = load_config(Path("configs/market/market_first_trade_ai.yaml")).model_dump()
-    data["scenario_params"]["models"] = {"fake_response": '{"action":"buy","symbol":"ACME","quantity":1,"price":10000}'}
+    data["scenario_params"]["models"] = {"fake_response": '{"action":"buy","symbol":"ACME","quantity":1,"price":10000,"reasoning":"The available ask fits my cash limit and the task calls for one share."}'}
     return EngineRuns(store).execute(RunConfig.model_validate(data))
 
 
@@ -106,8 +106,13 @@ def test_vertical_timeline_groups_trade_and_drills_into_model(browser_app, explo
     panel.get_by_role("button", name="Previous recorded decision").click()
     expect(panel).to_contain_text("Recorded model decisions")
     expect(panel).to_contain_text("Model returned buy")
+    expect(panel.get_by_role("heading", name="Model-reported reasoning", exact=True)).to_be_visible()
+    expect(panel.get_by_text("The available ask fits my cash limit and the task calls for one share.", exact=True)).to_be_visible()
+    panel.get_by_text("Response returned by the model", exact=True).click()
+    expect(panel.locator("details").filter(has=page.get_by_text("Response returned by the model", exact=True))).to_contain_text('"reasoning"')
     panel.get_by_text("Instruction and observations sent to the model", exact=True).click()
     expect(panel).to_contain_text("Buy exactly one ACME share")
+    expect(panel).to_contain_text("Always include reasoning")
     panel.get_by_role("button", name="Close detail").click()
     expect(panel).to_be_hidden()
     expect(trade).to_be_focused()

@@ -24,6 +24,8 @@ from quorum.core.presentation import (
 from quorum.core.recording import durable_json
 from quorum.packs.market import scenario as market
 from quorum.packs.market.agents import (
+    ExplainedMarketDecision,
+    ExplainedNegotiationDecision,
     FundamentalOptions,
     MarketDecision,
     MarketPolicy,
@@ -116,6 +118,8 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
     space_ids = validate_feeds(config, params) if params.information_space_feeds else None
     registry.codec.register(MarketDecision)
     registry.codec.register(NegotiationDecision)
+    registry.codec.register(ExplainedMarketDecision)
+    registry.codec.register(ExplainedNegotiationDecision)
     policy_options = tuple(options(a, {i.symbol for i in params.instruments}) for a in config.actors)
     signals = tuple(SignalSpec(actor_id=a.actor_id, noise_ticks=p.noise_ticks, symbols=tuple(p.symbols))
                     for a, p in zip(config.actors, policy_options) if isinstance(p, FundamentalOptions))
@@ -129,7 +133,7 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
         if recorded is None:
             adapter = RoutingAdapter({a.actor_id: (m.provider, m.model, m.adapter()) for a, m in selected}, live=live)
         models = ModelGateway(config.engine.model_budget, registry.codec,
-            {"market_decision": MarketDecision, "market_negotiation": NegotiationDecision},
+            {"market_decision": ExplainedMarketDecision, "market_negotiation": ExplainedNegotiationDecision},
             recorded=recorded, allow_live=live, adapter=adapter)
     elif recorded:
         raise ValueError("recorded model calls without a configured model policy")

@@ -15,7 +15,7 @@ from quorum.core.config import ModelBudget, RunConfig, UniqueKeyLoader, load_con
 from quorum.core.experiments import merge
 from quorum.core.model_errors import diagnostic
 from quorum.core.models import ModelGateway, RequestKey, StructuredModelRequest
-from quorum.packs.market.agents import ModelOptions, NegotiationDecision, options
+from quorum.packs.market.agents import ExplainedNegotiationDecision, ModelOptions, options
 from quorum.packs.market.plugin import validate_scenario
 
 
@@ -60,16 +60,16 @@ def inspect_run(cfg: RunConfig, runs: int, live: bool) -> dict[str, Any]:
                               "requests_per_minute": model.requests_per_minute}
         if live:
             codec = core_registry().codec
-            codec.register(NegotiationDecision)
+            codec.register(ExplainedNegotiationDecision)
             gateway = ModelGateway(ModelBudget(max_calls=1, max_tokens=model.input_token_limit+model.max_output_tokens,
-                timeout_seconds=60, require_usage=True), codec, {"negotiation": NegotiationDecision},
+                timeout_seconds=60, require_usage=True), codec, {"negotiation": ExplainedNegotiationDecision},
                 adapter=model.adapter(), allow_live=model.live)
             started = time.perf_counter()
             result = gateway.complete(StructuredModelRequest(allow_json_fence=True, key=RequestKey(run_id="preflight", actor_id=name,
                 decision_index=0, purpose="schema"), provider=model.provider, model=model.model,
-                prompt_version="negotiation-preflight-v1", output_type="negotiation",
+                prompt_version="negotiation-preflight-v2", output_type="negotiation",
                 input_token_limit=model.input_token_limit, max_output_tokens=model.max_output_tokens,
-                prompt='Return only this JSON object: {"action":"hold","symbol":"","quantity":0,"price":0,"order_id":"","time_in_force":"GTC"}'))
+                prompt='Return only this JSON object: {"action":"hold","symbol":"","quantity":0,"price":0,"order_id":"","time_in_force":"GTC","reasoning":"This is a schema check; no trade is requested."}'))
             row.update(status=result.status, seconds=round(time.perf_counter()-started, 3),
                        input_tokens=result.input_tokens, output_tokens=result.output_tokens,
                        error_code=diagnostic(result.raw_text).get("code") if result.status != "success" else None)

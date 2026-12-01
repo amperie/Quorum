@@ -156,6 +156,8 @@ export default function register(q, panels) {
             if(m.presentation)box.append(q.eventSummary({type:"Model result",sim_time_us:event.sim_time_us,presentation:m.presentation},horizon));
             else if(Object.keys(m.output||{}).length)box.append(node("pre",JSON.stringify(m.output,null,2)));
             if(m.call.status!=="success")box.append(node("p","No successful model decision was recorded for this attempt.","missing"));
+            const reasoning=node("p");reasoning.textContent=m.output?.reasoning||"Not recorded for this response.";
+            box.append(node("h4","Model-reported reasoning"),reasoning);
             for(const [title,text] of [["Instruction and observations sent to the model",m.prompt],["Response returned by the model",m.response]]){
               const block=node("details");block.append(node("summary",title),node("pre",String(text??"Unavailable")));box.append(block);
             }
