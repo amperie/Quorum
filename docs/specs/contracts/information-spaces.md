@@ -14,9 +14,9 @@ and included in exact replay.
 
 This is an **opt-in layer over the existing engine, scheduler, delivery store and
 observer runtime**. Existing packs work without it. It implements the minimal
-subset of [technical design section 6](technical-design.md#6-information-spaces),
-not every feature in that design. See the [phase gates and evidence](information-spaces-progress.md).
-The [two additional bug sweeps and end-to-end coverage](information-spaces-review.md)
+subset of [technical design section 6](../design/technical-design.md#6-information-spaces),
+not every feature in that design. See the [phase gates and evidence](../../information-spaces-progress.md).
+The [two additional bug sweeps and end-to-end coverage](../../information-spaces-review.md)
 exercise the complete installed-pack, CLI and storage workflows.
 
 ## Runnable example
@@ -31,8 +31,8 @@ From the Quorum repository, with the locked environment installed:
 On POSIX use `.venv/bin/python`. Use a new output directory; existing directories
 are refused. The example uses the framework API directly, requires no separate
 pack installation, and makes no model or network calls. Source is in
-[demo.py](../examples/information-spaces/demo.py); the full configuration is
-[feeds.yaml](../examples/information-spaces/feeds.yaml).
+[demo.py](../../../examples/information-spaces/demo.py); the full configuration is
+[feeds.yaml](../../../examples/information-spaces/feeds.yaml).
 
 Two quotes are published at the configured start and four microseconds later
 (times 0 and 4 in the supplied configuration). `fast_reader` sees each
@@ -200,6 +200,23 @@ whole field or provide a purpose-built safe domain payload. Downstream identity
 routes preserve redactions and cannot recover removed data. Empty redacted payloads
 are allowed. No arbitrary Python transform import is accepted from YAML.
 
+## Command feedback and reserved projections
+
+`ActorBinding.feedback_space_id` optionally directs enabled command feedback to a
+system-writable source space. The engine schedules a trusted `core.receipt` write
+after feedback latency (and no earlier than the next valid phase boundary); normal
+routes, holds and redactions then apply. It does not also send a direct receipt.
+A feedback space requires enabled feedback and system-write permission. Plugins
+must validate its audience and routes. Market space feeds use the actor's private
+source and validate receipt routes against disclosure to other actors. Explicit
+route-kind filters must include `core.receipt` if receipts should reach the agent.
+Legacy bindings without a feedback space retain direct private feedback.
+
+`SpaceItem` wrappers may only reach actor views through space delivery. The engine
+rejects wrappers supplied directly by `view_for()` or legacy `core.publish`, and
+reserves the `information_spaces` sender and `space:` message namespace. Ordinary
+legacy payloads remain supported; trusted pack code still owns their projection.
+
 ## Delivery timing, holds and observers
 
 A write creates a source and its root projection. The projection enters the
@@ -229,8 +246,9 @@ spaces. Existing explicit observer projections remain available for pre-delivery
 intervention workflows. A pack can deliberately provide a privileged projection
 of `core.space_projected` with authorized holdable message IDs, as it can for other
 events; it must define and test that access contract. Ordinary observers cannot
-subscribe to raw `core.space_write`, `core.space_source` or `core.space_projected`
-events through an observable projection; these require privileged access.
+subscribe to raw `core.space_write`, `core.space_source`, `core.space_projected`,
+`core.decided`, `core.decision_override`, or `core.round_metrics` events through an
+observable projection when spaces are enabled; these require privileged access.
 
 ## Provenance, transactions and replay
 
@@ -271,16 +289,35 @@ under changed code; the existing strict replay policy still applies.
    legacy copy can bypass your intended delay or redaction.
 4. Add member/nonmember, early/late visibility, leak, hold and exact-replay tests.
 
-The market and E1 packs are **not automatically migrated**. Merely declaring a
+The market and E1 packs are **not automatically migrated**. The market supports
+explicitly configured space feeds. E1 currently rejects market space-feed settings
+because its fixed-role policies and observer pipeline use the legacy feed contract;
+a separate implementation is required to migrate those feeds. Merely declaring a
 space does not redirect their existing observations. The system controls framework
 delivery, not arbitrary Python code, network/file access, external memory or
 legacy scenario views. Installed packs are trusted code, not sandboxed agents.
 
 ## Deliberately outside this version
 
+### Memory and derived information
+
+Spaces establish information access and delivery; they do not automatically
+implement strategic memory, summarization, or bounded prompt selection. Those
+extensions are specified in the [agent-memory proposal](../proposals/agent-memory.md).
+Derived summaries must preserve the input information's disclosure constraints
+and as-of visibility. Separate authoritative facts from actor-writable notes;
+audit retention, agent-visible history, and prompt inclusion are different limits.
+Do not treat private space membership as an implicit grant to publish facts.
+
+### Scope of deferred features
+
 Dynamic membership, roles with predicates, hierarchy, history-on-join policies,
 retention/read cursors, changing routes during a run, correction/revision modes,
 stochastic or generative transforms, automatic citations, fidelity/perception-gap
-metrics, branching and full sandboxing remain unimplemented. There is no claim
+metrics and full sandboxing remain outside this space-layer version. Supported
+run branching now exists through [recorded-run continuation](../../run-branching.md)
+and verified checkpoint restoration; that is not support for arbitrary mid-run
+topology/membership changes. Space state and queued deliveries must remain part
+of the restored evidence. There is no claim
 that observer membership alone implements intervention authority or that this
 minimal layer fully replaces every information path in existing packs.

@@ -43,13 +43,14 @@ def test_market_observations_surface_orders_signals_and_announcements():
     def record(name, **fields):
         return {"type": "quorum.packs.market.types." + name, "fields": fields}
     snapshot = record("PrivateSnapshot", time_us=10, account=record("Account", cash=20000, reserved_cash=10000),
-        orders={"tuple": [record("OwnOrder", side="buy", asset_id="ACME", price=10000, remaining=1, filled_quantity=0, status="open")]})
+        orders={"tuple": [record("OwnOrder", order_id="order-1", time_in_force="GTC", side="buy", asset_id="ACME", price=10000, remaining=1, filled_quantity=0, status="open")]})
     signal = record("ValueSignal", time_us=9, values={"tuple": [record("FundamentalValue", symbol="ACME", price=11000)]})
     public = record("PublicSnapshot", time_us=8, announcements={"tuple": [record("PublicAnnouncement", asset_id="ACME", text="Dividend announced")]})
     summary = event_summary("core.agent_view", {"private_data": {"tuple": [snapshot, signal]}, "public_data": {"tuple": [public]}},
         {"scenario_params": {"instruments": [{"symbol": "ACME", "currency": "USD"}]}})
     assert summary.fields["Available cash"] == "$100.00 USD"
     assert "1 remaining" in str(summary.sections)
+    assert "order-1" in str(summary.sections) and "GTC" in str(summary.sections)
     assert "$110.00 USD" in str(summary.sections)
     assert "Dividend announced" in str(summary.sections)
 

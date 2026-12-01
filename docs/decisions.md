@@ -28,7 +28,7 @@ M6: margin uses a named finite cash lender and opt-in stock lenders. Owned share
 
 The new construction boundary uses the `ScenarioPlugin` abstract base class. Existing narrow runtime contracts remain interfaces (`ScenarioProtocol`, `AgentPolicy`, `ObserverPolicy`, `ModelAdapter`, `CommitSink`); scheduler substitution adds `SchedulerProtocol`. This extends D004 without introducing domain-specific inheritance into the engine.
 
-Installed `quorum.scenarios` entry points replace runner dispatch. Domain validation/defaults, policies, artifacts, experiment arms/reports and analyses belong to providers. There are no implicit toy policies or fallback toy reports. The market, toy and E1 providers use the same discovery path as the separate counter example. See [pack authoring](creating-a-pack.md) and [audit evidence](framework-extension-refactor.md).
+Installed `quorum.scenarios` entry points replace runner dispatch. Domain validation/defaults, policies, artifacts, experiment arms/reports and analyses belong to providers. There are no implicit toy policies or fallback toy reports. The market, toy and E1 providers use the same discovery path as the separate counter example. See [pack authoring](specs/contracts/creating-a-pack.md) and [audit evidence](framework-extension-refactor.md).
 
 ## Minimal information spaces — 2026-11-27
 
@@ -50,7 +50,7 @@ them. Historical recordings retain strict source-fingerprint checks.
 This is a subset of design section 6, not a claim that all communication now flows
 through spaces. Dynamic membership, hierarchy, retention, runtime edits,
 generative transforms and branching are deferred. See [the implementation
-guide](information-spaces.md) and [phase acceptance](information-spaces-progress.md).
+guide](specs/contracts/information-spaces.md) and [phase acceptance](information-spaces-progress.md).
 
 
 ## Pack-owned presentation and deferred evidence reads - 2026-11-28
@@ -59,8 +59,8 @@ Optional `ScenarioPlugin.presentation/explain/series/series_points` own scientif
 meaning and recorded-state decoding. Generic UI owns navigation, pinned evidence,
 rendering and access; do not add scenario-name dispatch to it. Standard scalar
 projection, richer summary artifacts and explicit series binding are distinct
-recording paths. See [authoring specification](creating-a-pack.md) and
-[complete UI payload contract](scenario-presentation.md).
+recording paths. See [authoring specification](specs/contracts/creating-a-pack.md) and
+[complete UI payload contract](specs/contracts/scenario-presentation.md).
 
 Default views show interpreted outcomes; raw metrics, files and configuration are
 technical disclosures. State/chart/prompt reads are explicit and paged rendering

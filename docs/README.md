@@ -1,8 +1,13 @@
 # Quorum documentation
 
-Storage: [design](storage-design.md), [raw recording and deferred ingestion](raw-recording.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
+Start with the [specification index](specs/README.md) for implementation contracts,
+design documents, plans, and proposals. The [agent-memory proposal](specs/proposals/agent-memory.md)
+records the deferred design for information-space artifacts and private notebooks.
+Usage guides and validation evidence remain in this documentation directory.
 
-UI: [current usage](ui-usage.md), [run branching](run-branching.md), [pack presentation contract](scenario-presentation.md), [design iterations and latest validation](ui-design-review.md), and [target design specification](ui.md). Outcome cards and summaries are pack-owned; inspection and comparisons read recorded evidence, while explicit branch launches create independent continuations. The design API catalog includes proposals, not only implemented routes.
+Storage: [design](specs/design/storage-design.md), [raw recording and deferred ingestion](raw-recording.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
+
+UI: [current usage](ui-usage.md), [run branching](run-branching.md), [pack presentation contract](specs/contracts/scenario-presentation.md), [design iterations and latest validation](ui-design-review.md), and [target design specification](specs/design/ui.md). Outcome cards and summaries are pack-owned; inspection and comparisons read recorded evidence, while explicit branch launches create independent continuations. The design API catalog includes proposals, not only implemented routes.
 
 ## Current status
 
@@ -25,22 +30,22 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 
 ## Implementation and operation
 
-- [Next implementation and research steps](next-steps-plan.md)
+- [Next implementation and research steps](specs/plans/next-steps-plan.md)
 - [Configuration and CLI](config-reference.md)
 - [Experiment, arm, and run navigation: metadata and validation](ui-navigation.md)
 - [Linux server setup, upgrades and component lifecycle](linux-setup.md)
 - [Model errors, diagnostics and retries](model-errors.md)
 - [End-to-end suites and result artifacts](end-to-end-tests.md)
 - [Run workflow performance: two sweeps and measured results](run-workflow-performance.md)
-- [AI scenario-pack implementation specification: all interfaces, recording and UI](creating-a-pack.md)
-- [Complete presentation payload and chart contract](scenario-presentation.md)
+- [AI scenario-pack implementation specification: all interfaces, recording and UI](specs/contracts/creating-a-pack.md)
+- [Complete presentation payload and chart contract](specs/contracts/scenario-presentation.md)
 - [Documentation audit and review evidence](documentation-review.md)
-- [Information spaces: configuration, access, routing and replay](information-spaces.md)
+- [Information spaces: configuration, access, routing and replay](specs/contracts/information-spaces.md)
 - [Information-space phase gates and verification](information-spaces-progress.md)
 - [Two additional information-space bug sweeps and end-to-end results](information-spaces-review.md)
 - [Project-wide pre-publication bug sweeps](project-bug-sweeps.md)
 - [Generic extension refactor and verification](framework-extension-refactor.md)
-- [Framework, scenario and agent API](agent-api.md)
+- [Framework, scenario and agent API](specs/contracts/agent-api.md)
 - [Market policies, data and limits](market-agents.md)
 - [Randomized quotes, private-value efficiency and market information spaces](market-allocative-efficiency.md)
 - [E1 contract and interpretation](e1-implementation.md)
@@ -58,10 +63,10 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 
 Original Markdown exports of all four Google Docs in the Agent Swarm Framework Drive folder were captured November 25, 2026 (America/Los_Angeles). The implementation plan, technical design and roadmap also include synchronized, dated November 26 next-step addenda; immutable original text snapshots remain in `sources/`.
 
-- [Quorum: Agent Swarm Framework Technical Design](technical-design.md)
-- [Quorum: Market Scenario Pack Spec](market-spec.md)
-- [Stock Market Pack and E1 — AI Implementation Plan v0.2](implementation-plan.md)
-- [Quorum: Roadmap (Deferred Work)](roadmap.md)
+- [Quorum: Agent Swarm Framework Technical Design](specs/design/technical-design.md)
+- [Quorum: Market Scenario Pack Spec](specs/design/market-spec.md)
+- [Stock Market Pack and E1 — AI Implementation Plan v0.2](specs/plans/implementation-plan.md)
+- [Quorum: Roadmap (Deferred Work)](specs/plans/roadmap.md)
 
 Original headings, tables, code examples and embedded diagrams are preserved; diagrams are in `images/`. Each document links to its Google Docs source. Original wording and specification differences are retained, with the dated addenda explicitly distinguishing current implementation status, required acceptance and proposed extensions. Implementation-plan v0.2 and its dated section 19 govern the next-step ordering.
 

@@ -150,7 +150,8 @@ def test_authenticated_agent_write_and_denied_world_write():
 
 
 def test_privileged_audit_access_required():
-    for kind in ("core.space_write", "core.space_source", "core.space_projected"):
+    for kind in ("core.space_write", "core.space_source", "core.space_projected",
+                 "core.decided", "core.decision_override", "core.round_metrics"):
         with pytest.raises(ValueError, match="privileged"):
             make_engine(projections=(Projection(kind=kind, project=lambda e: e.payload),))
 
@@ -346,3 +347,42 @@ def test_route_kind_filter_does_not_create_unmatched_items():
     assert engine.run().status == "completed"
     assert {p.item.space_id for p in engine.spaces.projections} == {"world", "fast"}
     assert not visible(engine, "B", 9)
+
+
+@pytest.mark.parametrize("field", ["sender", "payload", "view"])
+def test_space_identity_cannot_bypass_delivery(field):
+    from quorum.core.contracts import AgentView
+
+    forged = SpaceItem(item_id="fake", space_id="fast", kind="trade", payload=Trade(), visible_at=0)
+
+    class Spoof(SpaceScenario):
+        def initial_schedule(self, state):
+            return (ScheduledRequest(due_time_us=0, phase=Phase.CONTROL,
+                                     kind="change", payload=Change(amount=1)),)
+
+        def view_for(self, state, actor_id, as_of):
+            return AgentView(actor_id=actor_id, as_of_time_us=as_of,
+                             public_data=(forged,) if field == "view" else ())
+
+        def transition(self, state, command):
+            if field == "view":
+                return TransitionResult(next_state=state)
+            return TransitionResult(next_state=state, events=(DomainEvent(kind="core.publish",
+                payload=DeliveryEnvelope(message_id="fake", sender_id="information_spaces" if field == "sender" else "system",
+                    recipient_ids=("B",), channel="public", available_at=1,
+                    payload=forged if field == "payload" else Trade())),))
+
+    engine = make_engine(scenario=Spoof)
+    if field == "view":
+        engine.step()
+    before = engine.snapshot()
+    assert engine.run().status == "failed"
+    assert engine.snapshot() == before
+    assert not visible(engine, "B", 9)
+
+
+@pytest.mark.parametrize("space", ["missing", "fast"])
+def test_feedback_requires_system_write_permission(space):
+    with pytest.raises(ValueError):
+        make_engine(actors=(ActorBinding("A", Idle(), feedback_latency_us=0, feedback_space_id=space),
+                            ActorBinding("B", Idle())))

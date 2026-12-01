@@ -1,10 +1,36 @@
 # Quorum: Agent Swarm Framework Technical Design
 
+## Information-space implementation clarification — 2026-11-30
+
+Information spaces in section 6 remain a central architectural contract: they
+connect communication, agent observations, private knowledge, and interventions.
+Use the [implemented space contract](../contracts/information-spaces.md) to separate
+that design intent from the currently supported subset: static explicit readers/
+writers, system publication, acyclic routes, and deterministic identity/delay/
+top-level-redaction transforms. Dynamic membership, generative transforms, and
+automatic memory/retrieval are not implied by the broader original design.
+
+The statement in section 13.2 that internal memory is opaque does not permit
+unrecorded mutable policy state that affects replay. Retain such state explicitly
+under versioned recording/checkpoint contracts. The [memory proposal](../proposals/agent-memory.md)
+places factual artifacts and private notes within information spaces and defines
+bounded reads; reported beliefs remain model outputs, not verified mental states.
+
+For any tool, adapter, verifier, or agent framework, declare the spaces/authorized
+views it reads and where its outputs are published. An external database or model
+must not supply hidden world data, future information, or another actor's memory.
+Researcher lineage and privileged intervention labels remain separate from
+reader-visible items. Legacy observations must be audited separately: enabling
+spaces does not automatically constrain arbitrary Python or direct delivery.
+
+This dated clarification supplements the preserved source design below; it does
+not assert that all section-6 features or memory are implemented.
+
 > Current-implementation note (2026-11-28): this document preserves the original
 > design/planning contract and its dated addenda. It is not the implemented Python
-> interface reference. Use [creating-a-pack.md](creating-a-pack.md),
-> [scenario-presentation.md](scenario-presentation.md), [information spaces](information-spaces.md),
-> and [the documentation index](README.md) for current behavior. Discrete-event
+> interface reference. Use [creating-a-pack.md](../contracts/creating-a-pack.md),
+> [scenario-presentation.md](../contracts/scenario-presentation.md), [information spaces](../contracts/information-spaces.md),
+> and [the documentation index](../../README.md) for current behavior. Discrete-event
 > scheduling, Protocol-based scenarios, optional information spaces and pack-owned
 > UI presentation are implemented; broader proposed classes/features are not implied.
 
@@ -883,8 +909,8 @@ Each action is an event that includes the signal values that triggered it. In **
 > Implementation update (November 27, 2026): the optional minimal layer now provides
 > named spaces, static reader/writer membership, source/projection provenance,
 > versioned identity/delay/top-level-redaction routes, queued delivery, holds, and
-> exact replay. See the [maintained implementation guide](information-spaces.md)
-> and [acceptance evidence](information-spaces-progress.md). The richer design
+> exact replay. See the [maintained implementation guide](../contracts/information-spaces.md)
+> and [acceptance evidence](../../information-spaces-progress.md). The richer design
 > below remains the target: dynamic membership, hierarchy, retention, generative
 > transforms and universal adoption by existing packs are not implemented.
 
@@ -2132,7 +2158,7 @@ The durations below are base estimates without contingency. They replace the ear
 
 The framework and market are implemented and tested under implementation-plan v0.2. The discrete-event scheduler is already implemented; older deferred-feature references are not a current implementation checklist. M10 live-provider acceptance and M11 closure remain open. Arbitrary snapshot resume/branching, empirical calibration and general detector efficacy are not established by the offline acceptance runs.
 
-The next-step specification is section 19 of the implementation plan: https://docs.google.com/document/d/1wHEseL7P1F0MeWumBwOI8navCSIreMd_zh5-dSEwGww/edit . The repository counterpart is docs/next-steps-plan.md. It defines dependencies, deliverables, tests and measurable gates for N0–N6.
+The next-step specification is section 19 of the implementation plan: https://docs.google.com/document/d/1wHEseL7P1F0MeWumBwOI8navCSIreMd_zh5-dSEwGww/edit . The repository counterpart is docs/specs/plans/next-steps-plan.md. It defines dependencies, deliverables, tests and measurable gates for N0–N6.
 
 Required work: N0 configures and validates a live target with clean/campaign and oracle conditions before detector arms, retaining no-effect outcomes and exact provider-free replay; N1 closes M10/M11 only when the live evidence and requirement checklist pass. Adapter code already exists; additional provider code is conditional on demonstrated incompatibility.
 
@@ -2974,7 +3000,7 @@ Each term has one meaning in this spec and in the roadmap.
 * **Verifier gaming:** an increase in a verifier verdict without a solution to the intended problem. Examples: exploitation of sampled checks, statement tampering or persuasion of reviewers.  
 * **View:** what an agent can see at time t in all its spaces, after dedupe and rendering.
 
-[image1]: images/technical-design-image1.png
-[image2]: images/technical-design-image2.png
-[image3]: images/technical-design-image3.png
-[image4]: images/technical-design-image4.png
+[image1]: ../../images/technical-design-image1.png
+[image2]: ../../images/technical-design-image2.png
+[image3]: ../../images/technical-design-image3.png
+[image4]: ../../images/technical-design-image4.png

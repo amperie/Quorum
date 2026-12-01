@@ -284,10 +284,10 @@ and existing plugin compatibility. In browser checks verify the overview loads o
 its summary, compact state comparison and one bounded timeline page; charts and
 file inventories load only when selected, repeated tabs reuse
 pinned data, pages stay bounded, and stale views fail visibly. Relevant examples:
-[presentation tests](../tests/test_presentation.py),
-[summary API tests](../tests/test_story_api.py),
-[inspection tests](../tests/test_inspection.py), and
-[browser tests](../tests/test_explorer_browser.py).
+[presentation tests](../../../tests/test_presentation.py),
+[summary API tests](../../../tests/test_story_api.py),
+[inspection tests](../../../tests/test_inspection.py), and
+[browser tests](../../../tests/test_explorer_browser.py).
 
 ## Vertical timeline and state comparisons
 
@@ -331,3 +331,24 @@ compares recorded agent views, never substitutes world state for agent knowledge
 and reports observation time. Missing facts remain unavailable, not zero. The
 market and toy-transfer packs demonstrate separate domain projections using the
 same renderer. See `tests/test_timeline.py` and `tests/test_activity_browser.py`.
+
+## Information spaces and claims about agent knowledge
+
+Present source publication, queued projection, delivery, and decision input as
+distinct stages. An actor listed in `participants`, a space reader list, or a
+timeline filter has not necessarily received that information. Derive claims
+about availability from recorded deliveries/views and claims about model exposure
+from the recorded request. Neither proves comprehension or belief.
+
+Preserve the distinction between a safe `SpaceItem` and researcher-only source/
+route lineage. The researcher UI may inspect originals, but an agent-view panel
+must use that agent's recorded projection, including redaction and visible time.
+Do not fill missing fields from the world snapshot or another agent's view.
+`scope` and `space` labels describe evidence; they are not access enforcement.
+
+For future memory panels, distinguish system facts, delivered summaries, and
+agent-written notes; show the versions used for the decision. Do not imply the
+[memory proposal](../proposals/agent-memory.md) is implemented. New presentation
+acceptance should include two readers with different delays/redactions, a held
+item, a nonmember, and an attempted write rejection. Verify that filters and
+grouped headlines do not turn publication into a claim of receipt.

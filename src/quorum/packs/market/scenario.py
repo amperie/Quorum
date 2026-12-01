@@ -127,6 +127,8 @@ class MarketScenario:
         return AgentView(actor_id=actor_id, as_of_time_us=as_of)
 
     def validate(self, state: Record, command: CommandEnvelope) -> ValidationResult:
+        if command.kind == "market.model_invalid":
+            return ValidationResult(accepted=False, reason_code="model_policy:" + cast(types.ModelActionError, command.payload).reason)
         if command.kind in {"market.feed", "market.shock"}:
             valid = command.actor_id is None
             if isinstance(command.payload, types.FundamentalShock):
@@ -367,6 +369,7 @@ class MarketScenario:
 
 
 def register(registry: Registry, setup_type: type[MarketSetup] = MarketSetup) -> None:
+    registry.action("market.model_invalid", types.ModelActionError)
     from quorum.packs.market.plugin import MarketPlugin
     for cls in vars(types).values():
         if isinstance(cls, type) and issubclass(cls, Record) and cls.__module__ == types.__name__:

@@ -90,7 +90,8 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
         if private_snapshot:
             sections.append(EventSection(title="Own orders in the recorded account snapshot", items=tuple(
                 f"{o['fields']['side']} {o['fields']['asset_id']} at {price(o['fields']['price'], o['fields']['asset_id'])}: "
-                f"{o['fields']['remaining']} remaining, {o['fields']['filled_quantity']} filled · {o['fields']['status']}"
+                f"{o['fields']['remaining']} remaining, {o['fields']['filled_quantity']} filled · {o['fields']['status']} · "
+                f"{o['fields']['time_in_force']} · order {o['fields']['order_id']}"
                 for o in orders[:20]) or ("No own orders in this snapshot.",)))
         signal = latest_observation(private, "ValueSignal")
         if signal:
@@ -122,7 +123,7 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
     if kind == "core.model_output":
         return EventSummary(title="Model returned " + str(payload.get("action", "an unspecified action")),
                             category="Decision", fields={k.capitalize(): price(v, payload.get("symbol")) if k == "price" else str(v)
-                            for k, v in payload.items() if k in {"action", "symbol", "quantity", "price"}})
+                            for k, v in payload.items() if k in {"action", "symbol", "quantity", "price", "order_id", "time_in_force"}})
     if kind not in labels:
         return None
     data = payload.get("order", {}).get("fields", {}) if kind == "market.order" else payload

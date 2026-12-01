@@ -49,4 +49,4 @@ M10: experiments/e1/models.py; model routing in factory.py; e1_llm profile; test
 M11 preparation: traceability.md, config-reference.md, agent-api.md and README-final-draft.md. Full current regression and isolated package checks are recorded in progress.md; final completion awaits M10.
 
 
-Pack discovery now uses `ScenarioPlugin` classes and installed `quorum.scenarios` entry points. See [authoring steps and optional defaults](creating-a-pack.md) and [extension refactor acceptance](framework-extension-refactor.md).
+Pack discovery now uses `ScenarioPlugin` classes and installed `quorum.scenarios` entry points. See [authoring steps and optional defaults](specs/contracts/creating-a-pack.md) and [extension refactor acceptance](framework-extension-refactor.md).

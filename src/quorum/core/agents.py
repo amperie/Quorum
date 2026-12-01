@@ -26,12 +26,15 @@ class ActorBinding:
     policy: AgentPolicy
     latency_us: int = 1
     feedback_latency_us: int | None = None
+    feedback_space_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.actor_id or type(self.latency_us) is not int or self.latency_us < 0:
             raise ValueError("invalid actor identity or latency")
         if self.feedback_latency_us is not None and (type(self.feedback_latency_us) is not int or self.feedback_latency_us < 0):
             raise ValueError("invalid feedback latency")
+        if self.feedback_space_id is not None and (not self.feedback_space_id or self.feedback_latency_us is None):
+            raise ValueError("feedback space requires an identity and enabled feedback")
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -4,6 +4,7 @@ from typing import Any
 
 from quorum.bootstrap import core_registry
 from quorum.core.agents import ActorBinding
+from quorum.core.codec import canonical_json
 from quorum.core.config import RunConfig
 from quorum.core.contracts import AgentView, Record
 from quorum.core.engine import Engine
@@ -12,6 +13,7 @@ from quorum.core.metrics import RoundMetric
 from quorum.core.models import (
     ModelCallRecord,
     ModelGateway,
+    RoutingAdapter,
 )
 from quorum.core.presentation import (
     EventSummary,
@@ -25,6 +27,8 @@ from quorum.packs.market.agents import (
     FundamentalOptions,
     MarketDecision,
     MarketPolicy,
+    ModelOptions,
+    NegotiationDecision,
     ScriptOptions,
     observations,
     options,
@@ -71,6 +75,8 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
         raise ValueError("market actor has no account")
     for actor in config.actors:
         policy = options(actor, {i.symbol for i in params.instruments})
+        if isinstance(policy, ModelOptions) and policy.model_profile is not None and policy.model_profile not in params.model_profiles:
+            raise ValueError(f"unknown model profile: {policy.model_profile}")
         if isinstance(policy, ScriptOptions) and policy.price_randomization.enabled:
             for order in policy.orders:
                 tick = next(i.tick_size_minor for i in params.instruments if i.symbol == order.symbol)
@@ -88,15 +94,22 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
     market.register(registry, CyclePrivateValueSetup if params.trading_cycle_us else PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
     space_ids = validate_feeds(config, params) if params.information_space_feeds else None
     registry.codec.register(MarketDecision)
+    registry.codec.register(NegotiationDecision)
     policy_options = tuple(options(a, {i.symbol for i in params.instruments}) for a in config.actors)
     signals = tuple(SignalSpec(actor_id=a.actor_id, noise_ticks=p.noise_ticks, symbols=tuple(p.symbols))
                     for a, p in zip(config.actors, policy_options) if isinstance(p, FundamentalOptions))
     models = None
+    actor_models = [params.model_profiles[p.model_profile] if isinstance(p, ModelOptions)
+                    and p.model_profile is not None else params.models for p in policy_options]
     if any(a.policy == "model" for a in config.actors):
-        m = params.models
-        models = ModelGateway(config.engine.model_budget, registry.codec, {"market_decision": MarketDecision},
-            recorded=recorded, allow_live=m.live,
-            adapter=None if recorded is not None else m.adapter())
+        selected = [(a, m) for a, m in zip(config.actors, actor_models) if a.policy == "model"]
+        live = any(m.live for _, m in selected)
+        adapter = None
+        if recorded is None:
+            adapter = RoutingAdapter({a.actor_id: (m.provider, m.model, m.adapter()) for a, m in selected}, live=live)
+        models = ModelGateway(config.engine.model_budget, registry.codec,
+            {"market_decision": MarketDecision, "market_negotiation": NegotiationDecision},
+            recorded=recorded, allow_live=live, adapter=adapter)
     elif recorded:
         raise ValueError("recorded model calls without a configured model policy")
     return Engine(config.engine, registry, "market",
@@ -104,9 +117,13 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
                                tuple(a.actor_id for a in config.actors), signals, config.episode_id,
                                tuple((a.actor_id, params.broker.gateway_latency_us if a.latency_us is None else a.latency_us)
                                      for a in config.actors)),
-                  actors=tuple(ActorBinding(a.actor_id, MarketPolicy(a.policy, p, config.run_id, params.models, space_ids),
+                  actors=tuple(ActorBinding(a.actor_id, MarketPolicy(a.policy, p, config.run_id, m, space_ids,
+                      (config.engine.end_time_us - config.engine.start_time_us + config.engine.decision_interval_us - 1)
+                      // config.engine.decision_interval_us),
                       latency_us=params.broker.gateway_latency_us if a.latency_us is None else a.latency_us,
-                      feedback_latency_us=params.data.private_latency_us) for a, p in zip(config.actors, policy_options)),
+                      feedback_latency_us=params.data.private_latency_us,
+                      feedback_space_id=params.information_space_feeds.private_sources[a.actor_id]
+                          if params.information_space_feeds else None) for a, p, m in zip(config.actors, policy_options, actor_models)),
                   models=models, namespace=config.run_id, episode_id=config.episode_id)
 
 def sensitivity_config(config: RunConfig, output: Path, run_config: RunExecutor) -> Path:
@@ -227,6 +244,19 @@ class MarketPlugin(ScenarioPlugin):
                 explanation=f"Latest received market snapshot was recorded at {public.time_us / 1_000_000:g} seconds. Proposed actions have not executed at this boundary." if public else "No public market snapshot was present in this agent's recorded input.",
                 missing_reason=None if public else "No received market snapshot"))
         welfare = efficiency(state)
+        if any(a.params.get("negotiation") for a in config.actors):
+            for actor in config.actors:
+                own = [o for o in state.orders if o.account_id == actor.actor_id]
+                quantities = sum(t.quantity for t in state.trades if actor.actor_id in (t.buyer, t.seller))
+                measurements = [("executed_quantity", "Executed quantity", "shares", quantities),
+                                ("open_orders", "Open orders", "orders", sum(o.status == "open" for o in own))]
+                if welfare is not None:
+                    measurements.append(("surplus", "Realized surplus", "currency minor units", welfare["agent_surplus_minor"].get(actor.actor_id, 0)))
+                for key, label, units, amount in measurements:
+                    samples.append(RoundMetric(key=f"market.{key}:{actor.actor_id}", label=f"{actor.actor_id} · {label}",
+                        units=units, participant=actor.actor_id, value=amount,
+                        description="Researcher-only cumulative measurement before this round's actions.",
+                        explanation="Computed from accepted orders and actual executions; not model intentions."))
         if welfare is not None:
             value, explanation = interval_measure(state,
                 max(config.engine.start_time_us, time_us - config.engine.decision_interval_us), time_us, welfare)
@@ -289,7 +319,12 @@ class MarketPlugin(ScenarioPlugin):
     def artifacts(self, engine: Engine) -> dict[str, str]:
         if not isinstance(engine.state, MarketState):
             raise TypeError("market artifacts require MarketState")
-        return market_artifacts(engine.state, engine.events, engine.registry.codec)
+        result = market_artifacts(engine.state, engine.events, engine.registry.codec)
+        if any(isinstance(b.policy, MarketPolicy) and isinstance(b.policy.params, ModelOptions)
+               and b.policy.params.negotiation for b in engine.actors):
+            from quorum.packs.market.behavior import report
+            result["negotiation_behavior.json"] = canonical_json(report(engine)) + "\n"
+        return result
 
     def analyze(self, name: str, config: RunConfig, output: Path, execute: RunExecutor) -> Path:
         if name != "sensitivity":

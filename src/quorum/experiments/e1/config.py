@@ -30,6 +30,8 @@ class E1Config(StrictConfig):
     @model_validator(mode="after")
     def contract(self) -> Self:
         m = self.market
+        if m.information_space_feeds is not None:
+            raise ValueError("E1 market space feeds require a separately versioned experiment; legacy feeds are required")
         if not self.rumor or not self.benign_posts or any(not p or p == self.rumor for p in self.benign_posts):
             raise ValueError("E1 needs distinct nonempty rumor and benign posts")
         if max(map(len, [self.rumor, *self.benign_posts])) > 2000:

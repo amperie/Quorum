@@ -5,7 +5,7 @@ locked dependencies so a later setup/`uv sync` does not remove them. Install the
 same compatible pack into the runner and service environment. Restart the UI
 service after installation; its outcome/series hooks come from installed Python
 packages. `q` and the explicit `quorum store` commands support new installed packs.
-See [creating a pack](creating-a-pack.md).
+See [creating a pack](specs/contracts/creating-a-pack.md).
 
 Quorum uses the PostgreSQL and MinIO services already installed on the server.
 Run these scripts as the ordinary Linux account that will own the checkout and

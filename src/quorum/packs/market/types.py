@@ -375,6 +375,11 @@ class PriceSample(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class ModelActionError(Record):
+    reason: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class Submit(Record):
     symbol: str
     side: str

@@ -339,14 +339,14 @@ This is a documentation/publication checkpoint, not final live-provider or M11 a
 
 Documented N0 live acceptance and N1 final review as remaining requirements; N2 versioned experiment matrix, N3 paired harm/profit/uncertainty reporting and N4 measured performance work as recommended implementation; N5 calibration and N6 snapshot resume/branching as conditional extensions. Every item has prerequisites, deliverables, measurable gates and the existing two-sweep/testing discipline. Live wrappers (HTTPChatAdapter, ModelGateway, ModelTarget, ModelJudge and E1 routing) already exist; actual live-provider validation remains outstanding.
 
-Updated the native implementation plan (section 19), technical design (12.7) and roadmap (R10) with revision-guarded edits. Readback verified all 48 added paragraphs, their heading styles and preservation of surrounding paragraph text. Mirrored addenda into the repository design docs, added docs/next-steps-plan.md, and linked the plan from README, documentation index and traceability. Original docs/sources snapshots remain untouched. This is documentation work only: no new feature implementation, live call, simulation or acceptance completion is claimed.
+Updated the native implementation plan (section 19), technical design (12.7) and roadmap (R10) with revision-guarded edits. Readback verified all 48 added paragraphs, their heading styles and preservation of surrounding paragraph text. Mirrored addenda into the repository design docs, added docs/specs/plans/next-steps-plan.md, and linked the plan from README, documentation index and traceability. Original docs/sources snapshots remain untouched. This is documentation work only: no new feature implementation, live call, simulation or acceptance completion is claimed.
 
 
 ## Generic framework extension refactor — 2026-11-26
 
 User requested removal of scenario/example logic from the framework, an audit of other interfaces, class/interface-based generic extensions, and a README-linked guide for building packs including custom schedulers and omitted-component defaults. Acceptance checklist, two bug sweeps, fixes and verification evidence are maintained in [framework-extension-refactor.md](framework-extension-refactor.md).
 
-Implementation moves domain construction, configuration resolution, artifacts, experiments/reports and analyses into `ScenarioPlugin` subclasses discovered through installed entry points. Added explicit scheduler/artifact/execution interfaces, custom-scheduler transaction/snapshot support, external-pack replay provenance and portable artifact validation. Removed the generic config's toy-specific policy/path defaults. Added a separate installable counter pack and [complete authoring guide](creating-a-pack.md). Accepted: the full regression/E2E suite passed all 455 cases in 2019.91s (33m39s), including 15 full E1 runs and 15 exact replays. Both E1 profiles exactly match the previous accepted per-run metrics and paired results. Twelve installed-wheel CLI operations, external typing, Ruff, strict production mypy (56 files), links/schema and whitespace checks passed. Two distinct sweeps and a follow-up packaging review are documented, with findings fixed and verified. No unresolved refactor defect remains. No live-provider acceptance is claimed.
+Implementation moves domain construction, configuration resolution, artifacts, experiments/reports and analyses into `ScenarioPlugin` subclasses discovered through installed entry points. Added explicit scheduler/artifact/execution interfaces, custom-scheduler transaction/snapshot support, external-pack replay provenance and portable artifact validation. Removed the generic config's toy-specific policy/path defaults. Added a separate installable counter pack and [complete authoring guide](specs/contracts/creating-a-pack.md). Accepted: the full regression/E2E suite passed all 455 cases in 2019.91s (33m39s), including 15 full E1 runs and 15 exact replays. Both E1 profiles exactly match the previous accepted per-run metrics and paired results. Twelve installed-wheel CLI operations, external typing, Ruff, strict production mypy (56 files), links/schema and whitespace checks passed. Two distinct sweeps and a follow-up packaging review are documented, with findings fixed and verified. No unresolved refactor defect remains. No live-provider acceptance is claimed.
 
 
 ## Consolidated live-model checkpoint — 2026-11-27
@@ -434,7 +434,7 @@ adversarial/integration bug sweeps. Named spaces, static access policies, versio
 identity/delay/redaction routes and source/projection provenance reuse the existing
 delivery queue, transactions, observers and replay. Existing packs and APIs remain
 supported; automatic market/E1 migration and the broader section-6 features are
-not claimed. See the [guide and runnable example](information-spaces.md) and
+not claimed. See the [guide and runnable example](specs/contracts/information-spaces.md) and
 [full phase/test evidence](information-spaces-progress.md).
 
 All 53 new cases pass, including populated-space recording/ingestion and exact

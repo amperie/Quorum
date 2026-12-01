@@ -4,6 +4,7 @@ import logging
 import os
 import queue
 import random
+import re
 import threading
 import time
 import urllib.request
@@ -56,6 +57,11 @@ class AdapterResponse(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class StructuredModelRequest(ModelRequest):
+    allow_json_fence: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
 class ModelResult(Record):
     status: Literal["success", "timeout", "provider_error", "schema_error", "budget_exhausted"]
     output: Record | None = None
@@ -85,6 +91,21 @@ def final_attempts(records: tuple[ModelCallRecord, ...] | list[ModelCallRecord])
 
 class ModelAdapter(Protocol):
     def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse: ...
+
+
+class RoutingAdapter:
+    """Actor-bound routes keep hosting settings distinct even for identical model IDs."""
+
+    def __init__(self, routes: Mapping[str, tuple[str, str, ModelAdapter]], *, live: bool) -> None:
+        self.routes = dict(routes)
+        self.live = live or any(isinstance(a, (HTTPChatAdapter, BedrockAdapter)) or getattr(a, "live", False)
+                               for _, _, a in routes.values())
+
+    def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse:
+        provider, model, adapter = self.routes[request.key.actor_id]
+        if (request.provider, request.model) != (provider, model):
+            raise ValueError("model request differs from actor route")
+        return adapter.complete(request, timeout_seconds)
 
 
 class FakeAdapter:
@@ -145,16 +166,18 @@ class OpenRouterAdapter(HTTPChatAdapter):
     ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 
     def __init__(self, api_key_env: str, provider: str, input_usd_per_million: float,
-                 output_usd_per_million: float, reasoning_effort: str = "low") -> None:
+                 output_usd_per_million: float, reasoning_effort: str | None = "low",
+                 provider_slug: str | None = None) -> None:
         super().__init__(self.ENDPOINT, api_key_env)
         self.provider, self.reasoning_effort = provider, reasoning_effort
+        self.provider_slug = provider_slug or provider.lower()
         self.max_price = {"prompt": input_usd_per_million, "completion": output_usd_per_million}
 
     def request_body(self, request: ModelRequest) -> dict[str, Any]:
         return super().request_body(request) | {
-            "provider": {"only": [self.provider.lower()], "allow_fallbacks": False,
+            "provider": {"only": [self.provider_slug], "allow_fallbacks": False,
                          "require_parameters": True, "max_price": self.max_price},
-            "reasoning": {"effort": self.reasoning_effort},
+            **({"reasoning": {"effort": self.reasoning_effort}} if self.reasoning_effort else {}),
         }
 
     def parse_response(self, data: dict[str, Any]) -> AdapterResponse:
@@ -211,7 +234,11 @@ class RecordingError(RuntimeError):
     pass
 
 
-def parse_json(text: str) -> object:
+def parse_json(text: str, allow_fence: bool = False) -> object:
+    if allow_fence:
+        fenced = re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*)\r?\n```", text.strip(), re.DOTALL)
+        if fenced:
+            text = fenced.group(1)
     def unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
         result: dict[str, object] = {}
         for key, value in pairs:
@@ -231,7 +258,8 @@ class ModelGateway:
                  allow_live: bool = False) -> None:
         if adapter is not None and recorded is not None:
             raise ValueError("replay cannot have a provider adapter")
-        if isinstance(adapter, (HTTPChatAdapter, BedrockAdapter)) and not allow_live:
+        if (isinstance(adapter, (HTTPChatAdapter, BedrockAdapter))
+                or getattr(adapter, "live", False)) and not allow_live:
             raise ValueError("live calls require explicit opt-in")
         self.budget, self.codec, self.output_types = budget, codec, dict(output_types)
         self.adapter, self.recorded, self.record_sink = adapter, recorded, record_sink
@@ -385,7 +413,7 @@ class ModelGateway:
                           else request.max_output_tokens))
             if self.budget.require_usage and any(type(n) is not int or n < 0 for n in usage):
                 raise ValueError("complete nonnegative integer usage is required")
-            data = parse_json(response.text)
+            data = parse_json(response.text, isinstance(request, StructuredModelRequest) and request.allow_json_fence)
             if not isinstance(data, dict):
                 raise ValueError("model output must be a JSON object")
             output = self.output_types[request.output_type](**data)

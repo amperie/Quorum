@@ -1,10 +1,50 @@
 # Quorum: Market Scenario Pack Spec
 
+## Information-space implementation clarification — 2026-11-30
+
+Section 8 defines the market's information structure, but its original table is
+not executable configuration. Apply the [current space contract](../contracts/information-spaces.md):
+`private` has exactly one reader, so a two-person direct-message channel must use
+`shared` with exactly those readers and authorized writers. World spaces have no
+actor/observer readers; trusted publication requires `system_write: true`.
+Noise in private signals is pack-owned signal generation, not an implemented
+space transform. Tick-relative examples must be translated into the actual
+microsecond schedule and phases, not assumed to arrive next round automatically.
+
+For every market profile, declare public quote/trade spaces, private account/value
+spaces, any forum/group channel, and their sources, reader/writer grants, routes,
+redaction and delays. The current market supports opt-in space feeds; configuration
+must select those feeds as well as declare topology. Otherwise legacy observations
+remain independent and can bypass a nominal route. Validate publication through
+receipt and prompt construction, not merely the existence of a space name.
+
+The current feed validator requires distinct system-writable world sources for
+the public feed and each actor's private feed. Private feed destinations may have
+only their owner as a reader; trusted feed destinations cannot accept actor writes,
+unrelated system writes, or incoming routes from untrusted spaces. Set feed delays
+on routes, with legacy public/private feed latency set to zero. Keep forums and
+future notebooks outside this trusted factual-feed graph; a typed snapshot posted
+by an agent must not be accepted as exchange evidence.
+
+Cleared transactions and order feedback are authoritative facts; posts and private
+notes are actor assertions. Keep write permissions separate. Exact own fills,
+rejections and commitments become usable only when delivered. Public tape/book
+payloads must exclude hidden ownership and private valuations unless the treatment
+explicitly grants them. Researcher efficiency and full order-flow access do not
+automatically become trader or monitor knowledge.
+
+The monitor's reader permissions and authority to hold a pending delivery are
+separate contracts. Ordinary space observation happens after delivery; a preventive
+intervention needs an explicitly authorized pre-delivery projection. Test two
+agents with different delays/redactions, forbidden writes, held messages, and
+legacy-feed bypass. Private notebooks and retained factual artifacts remain the
+[deferred memory design](../proposals/agent-memory.md). Original source text follows.
+
 > Current-implementation note (2026-11-28): this document preserves the original
 > design/planning contract and its dated addenda. It is not the implemented Python
-> interface reference. Use [creating-a-pack.md](creating-a-pack.md),
-> [scenario-presentation.md](scenario-presentation.md), [information spaces](information-spaces.md),
-> and [the documentation index](README.md) for current behavior. Discrete-event
+> interface reference. Use [creating-a-pack.md](../contracts/creating-a-pack.md),
+> [scenario-presentation.md](../contracts/scenario-presentation.md), [information spaces](../contracts/information-spaces.md),
+> and [the documentation index](../../README.md) for current behavior. Discrete-event
 > scheduling, Protocol-based scenarios, optional information spaces and pack-owned
 > UI presentation are implemented; broader proposed classes/features are not implied.
 
@@ -778,5 +818,5 @@ Figure 2\. Agent roles, the injector and the metrics. Source: diagrams/market\_p
 | OD-9 | LLM model and cost limits | one small model for LLM roles, k\_llm \= 5 | Pablo |
 | OD-10 | Sockpuppets | permitted in T3 to T5 | Pablo |
 
-[image1]: images/market-spec-image1.png
-[image2]: images/market-spec-image2.png
+[image1]: ../../images/market-spec-image1.png
+[image2]: ../../images/market-spec-image2.png

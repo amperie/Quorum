@@ -11,6 +11,20 @@ It must be deterministic and perform no I/O, model calls, or state mutation.
 Use each agent's delivered view when measuring what that agent knew; world
 state is researcher evidence and does not establish agent knowledge.
 
+For information-space measurements, distinguish source creation, projected
+availability, actual delivery, and inclusion in the model prompt. Use delivered
+`SpaceItem` evidence for actor-level availability; a space's reader list alone
+does not establish receipt. State explicitly whether duplicate routed projections
+count as separate exposures or one underlying fact. Do not invent zero for absent
+or unobserved information, or call a reported belief an objective fact.
+
+Round metrics are researcher evidence, not an automatic agent feedback channel.
+If a metric should influence behavior, the pack must separately publish an
+authorized payload through a declared information space and delivery schedule.
+Do not feed privileged world-state metrics into a public/private summary without
+an explicit disclosure contract. Compare treatments using the same measurement
+definition while recording differences in their space topology and delivery rules.
+
 Each `RoundMetric` supplies a stable key, label, units, description, explanation,
 metric version, optional participant, value, and optional expected lower/upper
 bounds. Both bounds must be present or absent. Bounds are inclusive and may

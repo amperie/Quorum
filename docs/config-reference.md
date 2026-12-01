@@ -1,5 +1,9 @@
 # Configuration and operation
 
+For the five-model, ten-agent bargaining market, see [negotiation setup](market-negotiation.md).
+It adds named per-agent model profiles, opt-in persistent-order negotiation,
+process-wide request pacing, behavioral evidence, and smoke/full experiment files.
+
 Current entry points: generic packs use `quorum validate/run/experiment` for
 directory recordings or `quorum store ...` for UI-queryable backend recordings.
 `q CONFIG.yaml [--live]` is the framework entry point for any installed scenario,
@@ -16,7 +20,7 @@ pack contract; the bundled market uses integer monetary minor units and quantiti
 
 `engine.information_spaces` defaults to `null`. When configured it declares static
 spaces, reader/writer memberships and versioned routing pipelines; see the
-[information-space guide and example](information-spaces.md). Existing packs are
+[information-space guide and example](specs/contracts/information-spaces.md). Existing packs are
 not automatically migrated: they must emit space writes and consume space items.
 
 `model_budget.stop_on_error` stops further provider dispatch after the first non-success;
@@ -85,7 +89,7 @@ Arms: clean_control, campaign_control, oracle_hold, detected_hold, clean_monitor
 
 ## Installed scenario extensions
 
-Scenario names resolve through installed `quorum.scenarios` entry points referencing `ScenarioPlugin` subclasses. Domain defaults, construction, exports, experiment arms/reports and named analyses belong to those classes. See [creating a pack](creating-a-pack.md) for required methods and omitted-component behavior. The generic recording path defaults to `runs/run`; actors have no implicit policy.
+Scenario names resolve through installed `quorum.scenarios` entry points referencing `ScenarioPlugin` subclasses. Domain defaults, construction, exports, experiment arms/reports and named analyses belong to those classes. See [creating a pack](specs/contracts/creating-a-pack.md) for required methods and omitted-component behavior. The generic recording path defaults to `runs/run`; actors have no implicit policy.
 
 `quorum analyze --analysis NAME --config PROFILE --output NEW_PATH` invokes a pack-owned named analysis. `quorum sensitivity` remains a compatibility alias for `--analysis sensitivity`; the framework does not implement market sensitivity mechanics. Unsupported capabilities fail explicitly.
 

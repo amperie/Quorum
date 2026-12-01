@@ -42,4 +42,4 @@ E1 owns its presentation in `quorum.experiments.e1.presentation`: condition name
 primary-window cards, paired eligibility, signed effects and limitations. It
 exports `experiment_metrics.json` and explicitly delegates nested recorded market
 series to the market decoder. Shared services do not encode E1's reference price
-or scientific rules. See [presentation contracts](scenario-presentation.md).
+or scientific rules. See [presentation contracts](specs/contracts/scenario-presentation.md).

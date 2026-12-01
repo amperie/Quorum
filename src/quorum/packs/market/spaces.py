@@ -38,7 +38,8 @@ def validate_feeds(config: RunConfig, params: MarketConfig) -> frozenset[str]:
         if space.kind != "world" or not space.system_write:
             raise ValueError("market feed sources must be system-writable world spaces")
     for actor, source in [(None, feeds.public_source), *feeds.private_sources.items()]:
-        kinds = frozenset({"market.market"} if actor is None else {"market.account", "market.private_values", "market.signal"})
+        kinds = frozenset({"market.market"} if actor is None else {
+            "market.account", "market.private_values", "market.signal", "core.receipt"})
         reached = reachable(topology, source, kinds)
         for name in reached:
             space = topology.space(name)

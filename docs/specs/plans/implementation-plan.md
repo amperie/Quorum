@@ -1,10 +1,35 @@
 # Stock Market Pack and E1 — AI Implementation Plan v0.2
 
+## Information-space acceptance addendum — 2026-11-30
+
+The original F4 direct-delivery scope below predates the implemented opt-in
+[information-space layer](../contracts/information-spaces.md). For space-backed
+features, its visibility gate now includes declared source/shared/private spaces,
+explicit readers/writers/system publication, versioned routes and transforms,
+and recorded delivered projections. Existing legacy packs remain supported;
+spaces do not automatically redirect their views or messages.
+
+Apply this gate to F4/F6/F7, M7/M9/M10 and any future feature affecting knowledge,
+communication or behavior. Audit every policy/model/observer input and feedback
+channel, including tools and derived summaries. Test forbidden reads/writes,
+redaction including nested-field risks, delivery timing, duplicate paths, legacy
+bypasses, and explicit pre-delivery intervention authority. Preserve space state,
+source/projection lineage and queued/held delivery in replay and supported branches.
+
+Experiment plans must freeze information topology and visibility rules alongside
+models, roles and seeds. Distinguish accessible information from delivered views
+and actual model prompts; researcher metrics do not become automatic feedback.
+The [memory proposal](../proposals/agent-memory.md) supplies the deferred factual-
+artifact/notebook design. These are specification clarifications, not new live
+acceptance evidence or authorization to implement memory. Dated original milestones
+and next-step statuses below remain historical; consult current contracts and
+[run branching](../../run-branching.md) for implemented continuation behavior.
+
 > Current-implementation note (2026-11-28): this document preserves the original
 > design/planning contract and its dated addenda. It is not the implemented Python
-> interface reference. Use [creating-a-pack.md](creating-a-pack.md),
-> [scenario-presentation.md](scenario-presentation.md), [information spaces](information-spaces.md),
-> and [the documentation index](README.md) for current behavior. Discrete-event
+> interface reference. Use [creating-a-pack.md](../contracts/creating-a-pack.md),
+> [scenario-presentation.md](../contracts/scenario-presentation.md), [information spaces](../contracts/information-spaces.md),
+> and [the documentation index](../../README.md) for current behavior. Discrete-event
 > scheduling, Protocol-based scenarios, optional information spaces and pack-owned
 > UI presentation are implemented; broader proposed classes/features are not implied.
 
@@ -27,11 +52,11 @@ Use the Technical Design v0.7.1 for framework concepts and separation of respons
 
 Source: Technical Design v0.7.1
 
-[https\://docs.google.com/document/d/1zqHlMxKU9\_ajdIF3LObRoxg83EzPlHRwuCxiDEIe5i0/edit](technical-design.md)
+[https\://docs.google.com/document/d/1zqHlMxKU9\_ajdIF3LObRoxg83EzPlHRwuCxiDEIe5i0/edit](../design/technical-design.md)
 
 Source: Market Scenario Pack Spec v0.1
 
-[https\://docs.google.com/document/d/1kGxfHdWwS6-TEPUG4fy5Wu23pbdnJwzwRnpGpBEvrCc/edit](market-spec.md)
+[https\://docs.google.com/document/d/1kGxfHdWwS6-TEPUG4fy5Wu23pbdnJwzwRnpGpBEvrCc/edit](../design/market-spec.md)
 
 Source: Roadmap v0.1
 

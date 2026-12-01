@@ -1,15 +1,41 @@
 # Quorum UI design specification
 
+## Information-space inspection requirements — 2026-11-30
+
+Use the [presentation contract](../contracts/scenario-presentation.md) and
+[information-space contract](../contracts/information-spaces.md) when interpreting
+knowledge or communication. Distinguish source creation, publication, pending/
+held delivery, actual receipt, and inclusion in a decision/model request. Space
+membership, event participation, and a browser filter cannot establish receipt.
+
+Researcher inspection can expose world/source lineage, but an agent perspective
+must display only recorded delivered projections, redaction and visible time.
+Never fill missing agent facts from a researcher snapshot. Label agent-written
+beliefs separately from authoritative facts; memory panels remain subject to the
+[deferred memory spec](../proposals/agent-memory.md). Missing history means unknown,
+not zero or proof of no communication.
+
+Show configured space/route differences when explaining information treatments;
+do not infer causality from a route diagram or grouped timeline. Comparison and
+branch views must respect checkpoint cutoffs, pending deliveries, and descendant
+isolation. Tests should include unequal reader access, delayed/redacted receipt,
+held deliveries, and no publication-as-receipt claim.
+
+These are interpretation and acceptance requirements, not a claim that a topology
+editor, comprehensive memory panel, or agent-authorized retrieval API exists.
+The current explorer is an authenticated researcher tool; a perspective selector
+is not a security boundary. Preserve the status of proposed APIs below.
+
 Implemented presentation update (2026-11-28): the current default run view is
 Overview / Timeline & decisions / Technical evidence. Pack metadata owns condition
 labels, metrics, units, scope, event labels and summaries. Raw metrics/configuration
 and downloads are technical disclosures. State, chart data and prompts load on
 request. The run table shows condition, study, seed, status and planned end time.
-Use [UI usage](ui-usage.md), [pack contracts](scenario-presentation.md), and
-[review evidence](ui-design-review.md) for delivered behavior. The broader screen
+Use [UI usage](../../ui-usage.md), [pack contracts](../contracts/scenario-presentation.md), and
+[review evidence](../../ui-design-review.md) for delivered behavior. The broader screen
 and API designs below remain targets wherever not explicitly implemented.
 
-Status: the explorer includes confirmed single/bulk run deletion, phase 4 synchronized recorded inspection, series and descriptive comparison, plus YAML/.env-configured CLI lifecycle commands; see [implementation evidence](ui-implementation.md) and [startup/usage](ui-usage.md). Saved statistical analyses and execution/fork capabilities remain deferred. The full API catalog below is the target contract, not a claim that every listed route exists. Updated November 28, 2026.
+Status: the explorer includes confirmed single/bulk run deletion, phase 4 synchronized recorded inspection, series and descriptive comparison, plus YAML/.env-configured CLI lifecycle commands; see [implementation evidence](../../ui-implementation.md) and [startup/usage](../../ui-usage.md). Saved statistical analyses and execution/fork capabilities remain deferred. The full API catalog below is the target contract, not a claim that every listed route exists. Updated November 28, 2026.
 
 This is the canonical UI design spec. It consolidates the run-explorer discussion and mockup, roadmap R8.3's tree/timeline/inspector/diff, and storage-design section 8's UI-facing requirements. Maintain screens, interaction behavior, and all UI API plans here. The storage design remains authoritative for persistence and lifecycle invariants; historical source exports are retained rather than deleted.
 
@@ -29,11 +55,11 @@ Related specifications:
 
 - [Technical design](technical-design.md): execution, metrics, visibility, replay guarantees, and E1 methodology.
 - [Market scenario pack](market-spec.md): domain state, interventions, and metrics.
-- [Implementation plan](implementation-plan.md): framework-first implementation and specification precedence.
-- [Roadmap](roadmap.md), R8: branching and counterfactual trace exploration.
+- [Implementation plan](../plans/implementation-plan.md): framework-first implementation and specification precedence.
+- [Roadmap](../plans/roadmap.md), R8: branching and counterfactual trace exploration.
 - [Run storage design](storage-design.md): authoritative storage contract, relationships, and artifact lifecycle. File storage is the default; PostgreSQL/MinIO is optional.
-- [Storage usage](storage-usage.md) and [engine integration](engine-integration.md): implemented interfaces and current execution limitations.
-- [Storage models](../src/quorum/storage/models.py) and [schema migration](../db/migrations/0002_storage_records.sql): implemented record fields and physical schema. Design-only fields are not assumed available.
+- [Storage usage](../../storage-usage.md) and [engine integration](../../engine-integration.md): implemented interfaces and current execution limitations.
+- [Storage models](../../../src/quorum/storage/models.py) and [schema migration](../../../db/migrations/0002_storage_records.sql): implemented record fields and physical schema. Design-only fields are not assumed available.
 
 This spec does not supersede engine contracts, freeze experimental thresholds, or advance deferred engine features. Implement the UI against supported engine capabilities.
 
@@ -284,7 +310,7 @@ Services must not import concrete storage backends or use their private internal
 
 ### 6.7 StorageBackend API
 
-This is the Python persistence contract used by the services, separate from the HTTP routes. Existing implementations in [base.py](../src/quorum/storage/base.py), [models.py](../src/quorum/storage/models.py), and the two concrete backends remain the baseline. Proposed signatures below use new typed request/result models; they are not currently implemented methods.
+This is the Python persistence contract used by the services, separate from the HTTP routes. Existing implementations in [base.py](../../../src/quorum/storage/base.py), [models.py](../../../src/quorum/storage/models.py), and the two concrete backends remain the baseline. Proposed signatures below use new typed request/result models; they are not currently implemented methods.
 
 **Reuse existing operations:** `health`, `capabilities`, `list_runs`, `get_run`, `read_events`, `read_state`, `read_metrics`, `read_model_calls`, `read_commits`, `get_lineage`, `list_checkpoints`, `get_artifact`, `list_artifacts`, `read_artifact`, `save_analysis`, `get_analysis`, `plan_delete`, `delete`, and `get_operation(key)`. Recording/lifecycle methods remain runner-facing; do not expose raw `commit_transition` or `finalize_run` to browsers.
 

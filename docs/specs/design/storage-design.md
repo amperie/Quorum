@@ -1,12 +1,38 @@
 # Quorum run storage design
 
-Current recording/read path (2026-11-28): [raw recording](raw-recording.md) uses
+## Information-space persistence boundary — 2026-11-30
+
+Persist the [information-space contract](../contracts/information-spaces.md) with
+its source records, safe projections, topology/route versions, delivery outcomes,
+and recorded decision views. Sources, pending projections and delivered items
+have different meanings; storing bytes does not make them known to an agent.
+Keep reader-visible payloads separate from audit-only source/route lineage.
+
+Storage access classes and application authentication are not the simulation's
+space membership rules. The current explorer is a researcher tool; do not claim
+that selecting an actor or reading an `agent-private` label creates a secure
+agent API. Any future agent-facing retrieval must enforce run/actor identity,
+space membership and delivery cutoff before selecting evidence, including cached
+or shared blobs. Content deduplication must not merge logical owners or grants.
+
+Supported continuation must reconstruct space state and pending/held deliveries
+at the checkpoint, with child histories isolated afterward. Retention, compaction,
+export/import and deletion must preserve required lineage and parent dependencies;
+a final world snapshot alone cannot reconstruct past knowledge. Validate delayed/
+redacted visibility and duplicate delivery across export/import and replay.
+
+The [memory proposal](../proposals/agent-memory.md) additionally requires versioned
+notebook/summary evidence and exact decision selection. It is not implemented by
+adding a storage record kind. These requirements supplement the design below;
+they do not claim a new storage schema, memory service, or agent authorization API.
+
+Current recording/read path (2026-11-28): [raw recording](../../raw-recording.md) uses
 local append-only recording followed by ingestion on both backends. PostgreSQL
 uses row-on-demand/delta writes and SQL evidence filtering/paging. The file model
 remains the schema default; Linux deployment chooses PostgreSQL/MinIO. See
-[usage](storage-usage.md) for actual configuration and remaining limits.
+[usage](../../storage-usage.md) for actual configuration and remaining limits.
 
-Status: core storage backends, migrations, and application adapters implemented. Created November 26, 2026. See [implementation evidence](storage-implementation.md) and [usage and current limitations](storage-usage.md); this design also describes future extension points.
+Status: core storage backends, migrations, and application adapters implemented. Created November 26, 2026. See [implementation evidence](../../storage-implementation.md) and [usage and current limitations](../../storage-usage.md); this design also describes future extension points.
 
 ## 1. Decisions and scope
 
@@ -18,7 +44,7 @@ All reads and mutations, including maintenance, import/export, retention, and UI
 
 This is a design for durable recording, querying, lifecycle management, and future checkpoints. It does not promise automatic execution resume, checkpoint restoration, or unsupported engine features merely because their storage schema exists.
 
-Related specifications: [technical design](technical-design.md), [implementation plan](implementation-plan.md), and [UI requirements](ui.md).
+Related specifications: [technical design](technical-design.md), [implementation plan](../plans/implementation-plan.md), and [UI requirements](ui.md).
 
 ### 1.1 Reconciliation with earlier specifications
 
@@ -437,7 +463,7 @@ The following are recorded for future design, not initial implementation require
 
 ### 9.3 Schema evolution in both backends
 
-The PostgreSQL setup and migration CLI live in [db/README.md](../db/README.md). They create the database on explicit request, bootstrap the schema/ledger, and apply the store-identity and domain-table migrations. The file backend implements its own durable journal and schema upgrades. Each SQL migration and its ledger entry commit together under a migration lock; status checks report already applied and pending versions.
+The PostgreSQL setup and migration CLI live in [db/README.md](../../../db/README.md). They create the database on explicit request, bootstrap the schema/ledger, and apply the store-identity and domain-table migrations. The file backend implements its own durable journal and schema upgrades. Each SQL migration and its ledger entry commit together under a migration lock; status checks report already applied and pending versions.
 
 Migration prefixes may be consolidated into one SQL baseline plus a catalog of replaced identities/checksums and original segment boundaries. Fresh databases execute each verified segment in its own transaction and then record baseline adoption; databases with a fully applied matching prefix adopt without reexecuting SQL. Partial histories resume only the remaining embedded segments; gapped histories fail. Preserve audit rows and nested replacement lineage for subsequent squashes. Remove superseded SQL from the active tree only after fresh-install/resume/adoption equivalence checks and runner compatibility checks; retain old releases in version control. Consolidating files must neither combine transaction boundaries nor silently discard data transformations or become an unverified schema-only snapshot.
 

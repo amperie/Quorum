@@ -4,8 +4,8 @@ The explorer selects installed scenario presentation by the recorded experiment'
 scenario and version. Install third-party packs in the **UI server's** environment
 as well as the runner, then restart the server after package changes. Compatible
 packs supply labels, units, outcomes, summaries and chart decoders; other packs
-retain generic evidence access. See the [AI pack guide](creating-a-pack.md) and
-[presentation contract](scenario-presentation.md). Scenario YAML alone cannot
+retain generic evidence access. See the [AI pack guide](specs/contracts/creating-a-pack.md) and
+[presentation contract](specs/contracts/scenario-presentation.md). Scenario YAML alone cannot
 register new visual components or turn arbitrary exported JSON into a chart.
 
 Use the canonical repository on `main`. Install the web extra (and the PostgreSQL extra when that backend is selected):
@@ -140,7 +140,7 @@ their pinned results. Refresh captures a new view; stale server reads still fail
 closed. Changing the run-list scope closes the previous run's details.
 
 Scientific labels, units, condition definitions, comparisons and snapshot-series
-decoders come from [scenario presentation hooks](scenario-presentation.md).
+decoders come from [scenario presentation hooks](specs/contracts/scenario-presentation.md).
 The shared UI contains no E1 condition names, reference-price assumptions or
 market snapshot decoders. Packs without compatible metadata keep generic evidence
 access without guessed scientific narrative.

@@ -136,9 +136,10 @@ class ShockConfig(StrictConfig):
 
 class OpenRouterRouting(StrictConfig):
     provider: str = Field(min_length=1)
+    provider_slug: str | None = Field(default=None, min_length=1)
     input_usd_per_million: float = Field(gt=0, allow_inf_nan=False)
     output_usd_per_million: float = Field(gt=0, allow_inf_nan=False)
-    reasoning_effort: Literal["low", "medium", "high"] = "low"
+    reasoning_effort: Literal["low", "medium", "high"] | None = "low"
 
 
 class MarketModelConfig(StrictConfig):
@@ -153,6 +154,7 @@ class MarketModelConfig(StrictConfig):
     fake_response: str = '{"action":"hold"}'
     input_token_limit: PositiveInt = 4096
     max_output_tokens: PositiveInt = 128
+    requests_per_minute: PositiveInt | None = None
 
     @model_validator(mode="after")
     def provider_contract(self) -> Self:
@@ -177,6 +179,14 @@ class MarketModelConfig(StrictConfig):
         return self
 
     def adapter(self) -> "ModelAdapter":
+        from quorum.core.model_routing import PacedAdapter
+        if self.requests_per_minute is not None and self.live:
+            raw = self.model_copy(update={"requests_per_minute": None})
+            # Include endpoint/account/hosting identity, not per-actor profile aliases.
+            key = "|".join(str(v or "") for v in (self.provider, self.model, self.aws_region,
+                self.aws_profile, self.endpoint, self.api_key_env,
+                self.openrouter.provider if self.openrouter else None))
+            return PacedAdapter(raw.adapter(), key, self.requests_per_minute)
         from quorum.core.models import (
             AdapterResponse,
             BedrockAdapter,
@@ -229,6 +239,7 @@ class MarketConfig(StrictConfig):
     clearing: ClearingConfig = Field(default_factory=ClearingConfig)
     data: DataConfig = Field(default_factory=DataConfig)
     models: MarketModelConfig = Field(default_factory=MarketModelConfig)
+    model_profiles: dict[Identifier, MarketModelConfig] = Field(default_factory=dict)
     fundamental_shocks: list[ShockConfig] = Field(default_factory=list)
     trading_cycle_us: int | None = Field(default=None, gt=0, description="Surplus chart cycle duration; requires private values. Cycles start at simulation start.")
     private_values: list[PrivateValueConfig] = Field(default_factory=list, max_length=1000)

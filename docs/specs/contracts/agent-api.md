@@ -44,4 +44,28 @@ existing views; member observers receive the same delayed/redacted content.
 Legacy views and publications continue independently. No existing pack is silently
 migrated, and observer membership alone does not grant hold authority.
 
+### Information-space boundary for policies
+
+For every knowledge or communication channel, specify its source space,
+reader/writer allowlists, publication authority, item kinds, and route transforms
+and delays. Explain any retained legacy channel and its equivalent visibility
+rules. Enabling spaces does not filter `view_for()` payloads or direct deliveries;
+an unrestricted legacy copy would bypass the intended route.
+
+Build prompts and any retrieval results from the actor's recorded, delivered
+view. Space membership permits receipt; it does not prove delivery, prompt
+inclusion, or comprehension. Source records, queued projections, researcher
+metrics, and other actors' views cannot substitute for that evidence.
+
+Use separate spaces when factual records and agent-written notes have different
+write permissions. A generic `space.write` authenticates the actor and checks
+writer access, but bypasses scenario validation; domain-specific constraints need
+an explicitly validated action. Notebook memory remains a
+[proposal](../proposals/agent-memory.md), not automatic policy state.
+
+Acceptance must cover nonmember reads, unauthorized writes, delayed/redacted
+delivery, duplicate paths, legacy-channel bypass, and observer visibility versus
+intervention authority. Preserve space state and pending deliveries in replay and
+supported branch restoration; do not reconstruct knowledge from final world state.
+
 Before adding a pack or policy, demonstrate: normal and boundary behavior; invalid input/failure handling; invariant preservation; visibility/timing boundaries; exact reset replay without external calls; and at least two documented bug sweeps. See progress.md for the accepted evidence format.

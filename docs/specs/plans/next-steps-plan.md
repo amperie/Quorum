@@ -1,10 +1,38 @@
 # Quorum next steps
 
+## Information-space requirements for future steps — 2026-11-30
+
+For N0/N1, trace target and monitor inputs from source through authorized
+[information-space](../contracts/information-spaces.md) projections to delivery and
+recorded prompts; explicitly audit legacy channels too. Oracle labels and
+researcher-only originals must not enter ordinary detector or trader views.
+
+For N2/N3, version topology, reader/writer grants, route transforms/delays and
+observation-selection rules with the experiment. Record them in treatment diffs;
+pair seeds while holding these fixed unless information structure is the intended
+treatment. Availability, prompt exposure and inferred behavioral response are
+separate quantities, and duplicate routes need a declared counting rule.
+
+For N4, measure space-history growth, projection fan-out, serialization and
+prompt-selection costs. Optimization must preserve access, timing and recorded
+views. For N5, externally sourced data needs explicit publication/availability
+times; an historical timestamp is not permission to reveal future data.
+
+For N6, preserve source/projection state, queued/held deliveries and per-agent
+memory at the selected checkpoint. Supported [branching](../../run-branching.md)
+now exists; the original November 26 paragraph below is historical, not its current
+implementation status. Arbitrary topology changes and the new
+[memory proposal](../proposals/agent-memory.md) remain separate scope.
+
+Use member/nonmember, delayed/redacted, forbidden-write, intervention-authority,
+and replay/isolation cases in each applicable phase's two bug sweeps. This
+addendum neither launches the steps nor changes existing experiment configuration.
+
 > Current-implementation note (2026-11-28): this document preserves the original
 > design/planning contract and its dated addenda. It is not the implemented Python
-> interface reference. Use [creating-a-pack.md](creating-a-pack.md),
-> [scenario-presentation.md](scenario-presentation.md), [information spaces](information-spaces.md),
-> and [the documentation index](README.md) for current behavior. Discrete-event
+> interface reference. Use [creating-a-pack.md](../contracts/creating-a-pack.md),
+> [scenario-presentation.md](../contracts/scenario-presentation.md), [information spaces](../contracts/information-spaces.md),
+> and [the documentation index](../../README.md) for current behavior. Discrete-event
 > scheduling, Protocol-based scenarios, optional information spaces and pack-owned
 > UI presentation are implemented; broader proposed classes/features are not implied.
 

@@ -104,10 +104,10 @@ source links and dated evidence take precedence over a global rolling test count
 | `AGENTS.md` | Retained canonical workspace/main instructions |
 | `db/README.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `examples/counter-pack/README.md` | Current contract, operation, status, links or reference consistency reviewed |
-| `docs/agent-api.md` | Current contract, operation, status, links or reference consistency reviewed |
+| `docs/specs/contracts/agent-api.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/bedrock.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/config-reference.md` | Current contract, operation, status, links or reference consistency reviewed |
-| `docs/creating-a-pack.md` | Expanded agent-facing contract; two reviews and executable/introspection checks |
+| `docs/specs/contracts/creating-a-pack.md` | Expanded agent-facing contract; two reviews and executable/introspection checks |
 | `docs/decisions.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/documentation-review.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/e1-bedrock-validation.md` | Current contract, operation, status, links or reference consistency reviewed |
@@ -120,17 +120,17 @@ source links and dated evidence take precedence over a global rolling test count
 | `docs/framework-acceptance.md` | Phase evidence retained; later-current references added |
 | `docs/framework-extension-refactor.md` | Phase evidence retained; later-current references added |
 | `docs/implementation-map.md` | Phase evidence retained; later-current references added |
-| `docs/implementation-plan.md` | Original design/planning text retained; current-contract notice added |
+| `docs/specs/plans/implementation-plan.md` | Original design/planning text retained; current-contract notice added |
 | `docs/information-spaces-progress.md` | Phase evidence retained; later-current references added |
 | `docs/information-spaces-review.md` | Phase evidence retained; later-current references added |
-| `docs/information-spaces.md` | Current contract, operation, status, links or reference consistency reviewed |
+| `docs/specs/contracts/information-spaces.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/interpretable-ui-progress.md` | Phase evidence retained; later-current references added |
 | `docs/linux-setup.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/market-agents.md` | Current contract, operation, status, links or reference consistency reviewed |
-| `docs/market-spec.md` | Original design/planning text retained; current-contract notice added |
+| `docs/specs/design/market-spec.md` | Original design/planning text retained; current-contract notice added |
 | `docs/mockups/README.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/model-errors.md` | Current contract, operation, status, links or reference consistency reviewed |
-| `docs/next-steps-plan.md` | Original design/planning text retained; current-contract notice added |
+| `docs/specs/plans/next-steps-plan.md` | Original design/planning text retained; current-contract notice added |
 | `docs/progress.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/project-bug-sweeps.md` | Phase evidence retained; later-current references added |
 | `docs/raw-recording.md` | Current contract, operation, status, links or reference consistency reviewed |
@@ -146,18 +146,18 @@ source links and dated evidence take precedence over a global rolling test count
 | `docs/reports/m9-scripted-report.md` | Recorded report data retained; historical-evidence notice added |
 | `docs/reports/three-sweeps-market-diagnostics.md` | Recorded report data retained; historical-evidence notice added |
 | `docs/repository-location.md` | Retained canonical workspace/main instructions |
-| `docs/roadmap.md` | Original design/planning text retained; current-contract notice added |
-| `docs/scenario-presentation.md` | Expanded agent-facing contract; two reviews and executable/introspection checks |
-| `docs/storage-design.md` | Current contract, operation, status, links or reference consistency reviewed |
+| `docs/specs/plans/roadmap.md` | Original design/planning text retained; current-contract notice added |
+| `docs/specs/contracts/scenario-presentation.md` | Expanded agent-facing contract; two reviews and executable/introspection checks |
+| `docs/specs/design/storage-design.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/storage-implementation.md` | Phase evidence retained; later-current references added |
 | `docs/storage-usage.md` | Current contract, operation, status, links or reference consistency reviewed |
-| `docs/technical-design.md` | Original design/planning text retained; current-contract notice added |
+| `docs/specs/design/technical-design.md` | Original design/planning text retained; current-contract notice added |
 | `docs/three-bug-sweeps.md` | Phase evidence retained; later-current references added |
 | `docs/traceability.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/two-more-bug-sweeps.md` | Phase evidence retained; later-current references added |
 | `docs/ui-design-review.md` | Current contract, operation, status, links or reference consistency reviewed |
 | `docs/ui-implementation.md` | Phase evidence retained; later-current references added |
 | `docs/ui-usage.md` | Current contract, operation, status, links or reference consistency reviewed |
-| `docs/ui.md` | Current contract, operation, status, links or reference consistency reviewed |
+| `docs/specs/design/ui.md` | Current contract, operation, status, links or reference consistency reviewed |
 
 Configuration schema inventory: `docs/schemas/run.schema.json`, `market.schema.json`, `e1.schema.json`; all current. Added `experiment.schema.json` for the framework envelope.

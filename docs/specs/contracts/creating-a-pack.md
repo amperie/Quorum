@@ -17,7 +17,7 @@ stage before expanding it. A generic JSON dump is not a finished domain UI.
 
 A pack is an installed Python package. It implements framework interfaces and registers a `ScenarioPlugin` subclass through a `quorum.scenarios` entry point. **Do not edit the runner, CLI, engine or discovery code to add a pack.** Pack code owns domain configuration, state transitions, policies, views, model prompts, exports and experiment definitions.
 
-The executable [counter example](../examples/counter-pack/) is a separate distribution with no imports from the bundled packs. Its [implementation](../examples/counter-pack/src/quorum_counter/__init__.py) demonstrates the required methods, an optional custom scheduler, exports, paired arms, reporting and analysis. The [extension tests](../tests/core/test_extensions.py) exercise this package through discovery and the CLI.
+The executable [counter example](../../../examples/counter-pack) is a separate distribution with no imports from the bundled packs. Its [implementation](../../../examples/counter-pack/src/quorum_counter/__init__.py) demonstrates the required methods, an optional custom scheduler, exports, paired arms, reporting and analysis. The [extension tests](../../../tests/core/test_extensions.py) exercise this package through discovery and the CLI.
 
 ## 1. Decide whether this needs a new pack
 
@@ -141,12 +141,41 @@ provenance, see [information spaces](information-spaces.md). Configure
 required. This is opt-in. Legacy scenario views and direct deliveries continue to
 work, so remove duplicate legacy feeds deliberately when migrating a pack.
 
+### Required information design
+
+Every pack specification affecting knowledge, communication, or behavior must
+declare an information-space/channel matrix before defining its policies:
+
+| Required choice | What to specify |
+|---|---|
+| Sources and facts | System-only originals, public projections, private facts, and untrusted agent messages |
+| Access | Explicit readers, actor writers, system-write permission, and observer access |
+| Routes | Source/destination, allowed item kinds, ordered transforms, simulated delays, and route versions |
+| Decision inputs | Delivered items selected for each policy/model, bounds, and any remaining legacy observations |
+| Feedback and memory | When fills/rejections become visible; authoritative facts versus private reported beliefs |
+| Interventions | Authorized pending targets and causal effect on downstream delivery; membership alone is insufficient |
+| Evidence | Source/projection lineage, recorded views, prompt selection, and reproducible continuation |
+
+Public/group spaces use explicit reader lists; `private` means exactly one reader.
+Routes are disclosure grants and must be reviewed independently of writer lists.
+Use separate factual and notebook spaces when permissions differ. A route-kind
+filter is not a substitute for removing sensitive fields; current redaction is
+top-level only. Generic actor space writes do not invoke scenario validation.
+
+For legacy packs, document the direct-delivery equivalent and why it remains;
+do not claim space enforcement for data supplied outside that path. For new
+space-backed channels, test wrong-reader/writer access, pending versus delivered
+items, nested-field leakage, route duplicates, holds, and the absence of a legacy
+bypass. Recorded researcher exports must never become agent inputs by accident.
+See the [memory proposal](../proposals/agent-memory.md) for deferred retention and
+notebook requirements; merely configuring spaces does not implement them.
+
 | Extension | How to provide it | Framework behavior when omitted |
 |---|---|---|
 | Actor policies | Implement `AgentPolicy.decide(view, context)` and supply `ActorBinding` objects. | Empty actor bindings mean no automatic decision ticks. Scenario-scheduled events still run. Configured actors are not automatically bound: the plugin must validate and assemble them. |
 | Decision scheduling | With actors, the engine emits `core.decide` at start and then every `decision_interval_us`. Use scenario requests for domain-specific timers. | Without actors, no decision loop is scheduled. Views are frozen first; sorted actor IDs are permuted by the deterministic `actor_order` RNG stream for that episode/decision, then proposals retain their within-actor order. |
 | Actor latency | Set `ActorBinding.latency_us`; resolve pack/config overrides yourself. | A binding defaults to one simulated microsecond. The core config's `None` is an unresolved value, not an automatic broker/default-policy rule. |
-| Action feedback | Set `ActorBinding.feedback_latency_us`. | `None` produces no automatic command-receipt delivery. Domain events may still describe outcomes. |
+| Action feedback | Set `ActorBinding.feedback_latency_us`; optionally set `feedback_space_id` to a system-writable source so receipts follow its routes. | `None` produces no automatic command-receipt delivery. Without a feedback space, enabled feedback uses legacy direct private delivery. |
 | Model execution | Supply `ModelGateway`, registered response schemas and an adapter implementing `ModelAdapter`. Policies receive the narrower `ModelClient` interface. | No gateway means `context.models is None` and no model calls. Engine model budgets default to zero calls/tokens. No live adapter is selected automatically. |
 | Model error fallback | Implement it in the pack policy. | There is no domain action fallback; the gateway returns typed results/errors. Choose and test the pack's behavior on invalid, refused, timed-out or budget-denied calls. |
 | Observers/interventions | Supply `ObserverRuntime` with `ObserverBinding` policies implementing `ObserverPolicy`, plus named `Projection` allowlists. | Empty runtime: no observers, notifications or holds. No detector/oracle is installed automatically. |
@@ -231,7 +260,7 @@ Before treating the pack as usable:
 6. Perform two distinct reviews: correctness/state/order/coverage, then integration/adversarial input/privacy/determinism/replay. Fix findings and rerun affected checks; review substantive fixes again.
 7. Record commands, results, reviewed areas, findings, fixes and remaining limitations in your pack's progress file. Do not replace missing functionality with skipped tests or undocumented stubs.
 
-From Quorum, run `uv run --locked pytest -q tests/core/test_extensions.py` for the reference contract tests. Quorum publishes a `py.typed` marker so downstream strict type checks can inspect its interfaces. Type-check your pack too (for example, `mypy --strict src/my_pack`). Add your own domain tests; passing the counter example says nothing about the correctness of a new market or other domain model. Run `uv run --locked ruff check .` and `uv run --locked mypy src` for framework changes. See [refactor evidence](framework-extension-refactor.md) and the [framework API](agent-api.md) for the implemented boundary and audit record.
+From Quorum, run `uv run --locked pytest -q tests/core/test_extensions.py` for the reference contract tests. Quorum publishes a `py.typed` marker so downstream strict type checks can inspect its interfaces. Type-check your pack too (for example, `mypy --strict src/my_pack`). Add your own domain tests; passing the counter example says nothing about the correctness of a new market or other domain model. Run `uv run --locked ruff check .` and `uv run --locked mypy src` for framework changes. See [refactor evidence](../../framework-extension-refactor.md) and the [framework API](agent-api.md) for the implemented boundary and audit record.
 
 ## 11. Exact interface reference for implementation agents
 
@@ -278,7 +307,7 @@ metrics(state: Record, events: tuple[EventEnvelope, ...]) -> Record
 serialize_state(state: Record) -> Record
 ```
 
-Boundary types are in [core/contracts.py](../src/quorum/core/contracts.py):
+Boundary types are in [core/contracts.py](../../../src/quorum/core/contracts.py):
 
 - `InitialContext`: `seed`, `start_time_us`, `end_time_us`.
 - `AgentView`: `actor_id`, `as_of_time_us`, `public_data=()`, `private_data=()`;
@@ -303,20 +332,20 @@ Optional collaborators have separate contracts:
 | Collaborator | Contract and composition |
 |---|---|
 | Policy | `AgentPolicy.decide(view: AgentView, context: DecisionContext) -> list[Proposal]`; context exposes `time_us`, `decision_index`, scoped `rng`, and optional `models` |
-| Policy binding | `ActorBinding(actor_id, policy, latency_us=1, feedback_latency_us=None)`; validate config-to-binding correspondence in the plugin |
+| Policy binding | `ActorBinding(actor_id, policy, latency_us=1, feedback_latency_us=None, feedback_space_id=None)`; validate config-to-binding correspondence in the plugin |
 | Model client | `ModelClient.complete(request: ModelRequest) -> ModelResult`; use the bound client from decision context |
 | Provider adapter | `ModelAdapter.complete(request: ModelRequest, timeout_seconds: int) -> AdapterResponse`; adapt transport only, not agent decisions |
 | Observer policy | `ObserverPolicy.observe(observation: Observation) -> tuple[HoldRequest, ...]` |
 | Observer input | `Observation(time_us, items, holdable_message_ids=())`; only those message IDs may be held |
 | Observer assembly | `ObserverRuntime(bindings=(), projections=())`; `ObserverBinding(observer_id, policy, inputs: frozenset[str], access='observable', shadow=False)` |
 | Projection | `Projection(kind, project: Callable[[EventEnvelope], Record \| None], access='observable')`; `privileged` data requires privileged observer access |
-| Scheduler | See section 7 and [scheduler.py](../src/quorum/core/scheduler.py); supply every state field and method, not just `schedule` |
+| Scheduler | See section 7 and [scheduler.py](../../../src/quorum/core/scheduler.py); supply every state field and method, not just `schedule` |
 | Information spaces | Register record payloads and use the configured core write/delivery path; exact configuration and `SpaceWrite` fields are in [information-spaces.md](information-spaces.md) |
 
 `ModelRequest` contains `RequestKey`, provider/model, prompt version/text,
 registered output schema name, input/output token ceilings and temperature in
 thousandths. Use the gateway's schema registry and bound request identity; see
-[models.py](../src/quorum/core/models.py) and a bundled model policy for assembly.
+[models.py](../../../src/quorum/core/models.py) and a bundled model policy for assembly.
 `AdapterResponse` contains text and optional token counts/model version.
 `ModelResult` contains status, optional typed output/raw text/usage/version.
 Handle `timeout`, `provider_error`, `schema_error`, and `budget_exhausted` explicitly.
@@ -351,7 +380,7 @@ The UI does not crawl arbitrary directory recordings. The framework-level `q`
 command executes ordinary run YAML for any installed pack through storage.
 It also accepts a framework paired-experiment envelope or delegates a custom
 study through the selected pack. Install the pack into both runner and UI
-server environments. See [config formats](config-reference.md#config-only-framework-command).
+server environments. See [config formats](../../config-reference.md#config-only-framework-command).
 
 For backend execution after installing the pack, use the same validated run YAML:
 
@@ -398,7 +427,7 @@ validate and explain it in the pack. A CSV filename alone carries no UI semantic
 Backend execution writes a local durable raw stream, then ingests it and publishes
 final projections. During recording, pending raw evidence is not a live query feed.
 Do not bypass this path with SQL, S3, private backend fields or per-transition
-filesystem writes. See [raw-recording.md](raw-recording.md) for recovery semantics.
+filesystem writes. See [raw-recording.md](../../raw-recording.md) for recovery semantics.
 
 There is no plugin hook to selectively disable standard commit/model evidence,
 choose arbitrary snapshot cadence, inject custom storage metadata, or register a
@@ -416,7 +445,7 @@ can supply `ArtifactSpec` kind/media type/content version/access/metadata,
 `MetricDefinition` units/direction/version, `MetricResult` scope/parameters/horizon/
 role/series binding, and `StateRecord` kind/subject/commit/artifact identity through
 the public backend API. Those schemas do not grant arbitrary packs extra access or
-make new renderer types appear. See [storage models](../src/quorum/storage/models.py).
+make new renderer types appear. See [storage models](../../../src/quorum/storage/models.py).
 
 For long histories, decide sample cadence and retention as part of the scientific
 contract. Retaining every observation in immutable state increases copy, hash,

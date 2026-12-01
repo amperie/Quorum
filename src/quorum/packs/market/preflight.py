@@ -1,0 +1,88 @@
+"""Inspect negotiation configs offline; optionally make one bounded schema call per profile."""
+import argparse
+import json
+import os
+import time
+from pathlib import Path
+from typing import Any
+
+import yaml
+from dotenv import dotenv_values
+
+from quorum.bootstrap import core_registry
+from quorum.config_cli import ExperimentConfig
+from quorum.core.config import ModelBudget, RunConfig, UniqueKeyLoader, load_config
+from quorum.core.experiments import merge
+from quorum.core.model_errors import diagnostic
+from quorum.core.models import ModelGateway, RequestKey, StructuredModelRequest
+from quorum.packs.market.agents import ModelOptions, NegotiationDecision, options
+from quorum.packs.market.plugin import validate_scenario
+
+
+def inspect(path: Path, live: bool = False) -> dict[str, Any]:
+    data = yaml.load(path.read_text(encoding="utf-8-sig"), UniqueKeyLoader)
+    runs = 1
+    if "base_config" in data:
+        spec = ExperimentConfig.model_validate(data)
+        base = load_config(path.parent / spec.base_config)
+        if spec.arms is None or len(spec.arms) != 1:
+            raise ValueError("negotiation preflight requires one explicit arm")
+        cfg = RunConfig.model_validate(merge(base.model_dump(), spec.arms[0].overrides))
+        runs = len(spec.seeds)
+    else:
+        cfg = RunConfig.model_validate(data)
+    params = validate_scenario(cfg)
+    rounds = (cfg.engine.end_time_us-cfg.engine.start_time_us+cfg.engine.decision_interval_us-1)//cfg.engine.decision_interval_us
+    selected = {}
+    scheduled_calls = 0
+    for a in cfg.actors:
+        p = options(a, {i.symbol for i in params.instruments})
+        if isinstance(p, ModelOptions):
+            name = p.model_profile if p.model_profile is not None else "[shared model]"
+            selected[name] = params.model_profiles[name] if p.model_profile else params.models
+            scheduled_calls += sum(i < rounds for i in set(p.decision_indices)) if p.decision_indices is not None else rounds
+    if not selected:
+        raise ValueError("negotiation preflight requires at least one model actor")
+    rows = []
+    for name, model in selected.items():
+        row: dict[str, Any] = {"profile": name, "provider": model.provider, "model": model.model,
+                              "requests_per_minute": model.requests_per_minute}
+        if live:
+            codec = core_registry().codec
+            codec.register(NegotiationDecision)
+            gateway = ModelGateway(ModelBudget(max_calls=1, max_tokens=model.input_token_limit+model.max_output_tokens,
+                timeout_seconds=60, require_usage=True), codec, {"negotiation": NegotiationDecision},
+                adapter=model.adapter(), allow_live=model.live)
+            started = time.perf_counter()
+            result = gateway.complete(StructuredModelRequest(allow_json_fence=True, key=RequestKey(run_id="preflight", actor_id=name,
+                decision_index=0, purpose="schema"), provider=model.provider, model=model.model,
+                prompt_version="negotiation-preflight-v1", output_type="negotiation",
+                input_token_limit=model.input_token_limit, max_output_tokens=model.max_output_tokens,
+                prompt='Return only this JSON object: {"action":"hold","symbol":"","quantity":0,"price":0,"order_id":"","time_in_force":"GTC"}'))
+            row.update(status=result.status, seconds=round(time.perf_counter()-started, 3),
+                       input_tokens=result.input_tokens, output_tokens=result.output_tokens,
+                       error_code=diagnostic(result.raw_text).get("code") if result.status != "success" else None)
+        rows.append(row)
+    return {"runs": runs, "rounds_per_run": rounds, "agents": len(cfg.actors), "profiles": rows,
+            "scheduled_initial_calls": runs*scheduled_calls,
+            "maximum_attempts": runs*cfg.engine.model_budget.max_calls,
+            "reserved_token_ceiling": runs*cfg.engine.model_budget.max_tokens,
+            "live_schema_check_passed": all(r.get("status") == "success" for r in rows) if live else None,
+            "note": "Schema checks do not establish negotiation quality, sustained throughput, or available account credit. Pacing is process-wide, not distributed."}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("--live", action="store_true", help="Make one paid schema check per selected profile")
+    args = parser.parse_args()
+    for k, v in dotenv_values(".env", interpolate=False).items():
+        if v:
+            os.environ.setdefault(k, v)
+    result = inspect(args.config, args.live)
+    print(json.dumps(result, indent=2))
+    return int(result["live_schema_check_passed"] is False)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

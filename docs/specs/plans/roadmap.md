@@ -1,10 +1,38 @@
 # Quorum: Roadmap (Deferred Work)
 
+## Information-space roadmap clarification — 2026-11-30
+
+Space structure is a research variable across this roadmap, not only in R3/R4.
+Every new pack, tool/verifier integration, monitor, or communication mechanism must
+declare source and destination spaces, reader/writer grants, transformation and
+availability rules, and recorded evidence. Apply the
+[current contract](../contracts/information-spaces.md) rather than interpreting all
+original examples as implemented APIs.
+
+R4's reported-belief memory is a broader deferred research design. The
+[agent-memory proposal](../proposals/agent-memory.md) adds a smaller first step:
+engine-maintained factual artifacts plus optional bounded private notebooks.
+Factual history does not depend on proving that model self-reports reveal beliefs.
+Scribes, similarity-inferred provenance, consolidation, decay, semantic retrieval,
+and privileged memory probes remain separately justified future treatments.
+Private-space routes can disclose information, so sharing requires explicit grants
+and recorded delivered projections; private labeling alone cannot prevent leaks.
+
+For R7/R8, external agents and tools must not bypass spaces through unrecorded
+memory or hidden state. Branch comparisons inherit only checkpoint-available
+knowledge and pending delivery state, then isolate child histories. Runtime route
+changes, dynamic membership, roles/hierarchy, and generative transforms require
+new contracts and gates; none is implied by current static spaces. Inspect sources,
+projections, observed inputs and behavior separately before attributing influence.
+
+This dated clarification preserves the original roadmap and its research gates;
+it does not claim implementation or empirical validation of those proposals.
+
 > Current-implementation note (2026-11-28): this document preserves the original
 > design/planning contract and its dated addenda. It is not the implemented Python
-> interface reference. Use [creating-a-pack.md](creating-a-pack.md),
-> [scenario-presentation.md](scenario-presentation.md), [information spaces](information-spaces.md),
-> and [the documentation index](README.md) for current behavior. Discrete-event
+> interface reference. Use [creating-a-pack.md](../contracts/creating-a-pack.md),
+> [scenario-presentation.md](../contracts/scenario-presentation.md), [information spaces](../contracts/information-spaces.md),
+> and [the documentation index](../../README.md) for current behavior. Discrete-event
 > scheduling, Protocol-based scenarios, optional information spaces and pack-owned
 > UI presentation are implemented; broader proposed classes/features are not implied.
 
@@ -478,7 +506,7 @@ Branching makes interventional comparisons possible at the level of runs and out
 
 ### R8.3 CLI and UI for the branch tree
 
-> Consolidation note (November 26, 2026): the maintained UI design and web/service/storage API plan are in [the UI design specification](ui.md). The original sketch below is retained as historical context. Monte Carlo bands and fork execution remain capability- and validation-gated in the consolidated spec.
+> Consolidation note (November 26, 2026): the maintained UI design and web/service/storage API plan are in [the UI design specification](../design/ui.md). The original sketch below is retained as historical context. Monte Carlo bands and fork execution remain capability- and validation-gated in the consolidated spec.
 
 ```text
 swarmlab replay runs/mkt-0412 --verify
@@ -535,7 +563,7 @@ LangGraph time travel covers checkpoints of one agent graph. Here, branching cov
 
 Current implementation status supersedes stale deferral labels: the discrete-event scheduler listed in R9 is implemented and accepted under F2. The generic engine, market mechanisms and offline E1 are built. Reset replay is available; arbitrary snapshot resume/branching and calibrated market realism are not.
 
-Detailed next steps and gates are in implementation-plan section 19: https://docs.google.com/document/d/1wHEseL7P1F0MeWumBwOI8navCSIreMd_zh5-dSEwGww/edit ; repository counterpart: docs/next-steps-plan.md. This prioritization does not change the original G1/G2/G3 research decision meanings or claim that offline tests establish monitoring value.
+Detailed next steps and gates are in implementation-plan section 19: https://docs.google.com/document/d/1wHEseL7P1F0MeWumBwOI8navCSIreMd_zh5-dSEwGww/edit ; repository counterpart: docs/specs/plans/next-steps-plan.md. This prioritization does not change the original G1/G2/G3 research decision meanings or claim that offline tests establish monitoring value.
 
 N0 and N1 are outstanding requirements, not optional roadmap features: complete the budgeted live target/oracle pilot before detector arms, retain complete errors/outcomes/replay, then close M10/M11 against evidence. Publishing the repository or passing scripted/fake tests does not close the live gate.
 

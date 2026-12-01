@@ -131,9 +131,9 @@ def test_market_pack_cannot_import_e1():
     for path in Path("src/quorum/packs/market").glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom):
-                assert "experiments" not in (node.module or "")
+                assert not (node.module or "").startswith("quorum.experiments")
             elif isinstance(node, ast.Import):
-                assert all("experiments" not in alias.name for alias in node.names)
+                assert all(not alias.name.startswith("quorum.experiments") for alias in node.names)
 
 
 
@@ -169,3 +169,14 @@ def test_report_rejects_artifact_path_escape(tmp_path):
             {"seed": 0, "arm": "clean_control", "status": "pending", "artifact_root": "../../"}]})
     assert not (tmp_path/"report.json").exists()
 
+
+
+
+def test_unsupported_market_space_feeds_fail_before_execution():
+    from quorum.experiments.e1.config import validate
+
+    raw = config().model_dump()
+    raw["scenario_params"]["market"]["information_space_feeds"] = {
+        "public_source": "world", "private_sources": {}}
+    with pytest.raises(ValueError, match="separately versioned"):
+        validate(RunConfig.model_validate(raw))

@@ -30,7 +30,7 @@ The market plugin declares outcome labels and price/volume chart series in its
 presentation hooks. Samples remain recorded observations, not reconstructed prices
 or calibrated effects. Diagnostics exports are downloadable technical evidence;
 they are not all automatically promoted to headline cards. See
-[scenario-presentation.md](scenario-presentation.md) to extend these declarations.
+[scenario-presentation.md](specs/contracts/scenario-presentation.md) to extend these declarations.
 
 ## Space-routed feeds and private-value efficiency
 

@@ -6,7 +6,7 @@ from pydantic import Field
 
 from quorum.core.config import ActorConfig, NonnegativeInt, PositiveInt, StrictConfig
 from quorum.core.contracts import AgentView, DecisionContext, Proposal, Record
-from quorum.core.models import ModelRequest, RequestKey
+from quorum.core.models import ModelRequest, RequestKey, StructuredModelRequest
 from quorum.packs.market.config import MarketModelConfig
 from quorum.packs.market.spaces import payloads
 from quorum.packs.market.types import (
@@ -31,6 +31,8 @@ class TradingOptions(StrictConfig):
 
 
 class ModelOptions(TradingOptions):
+    model_profile: str | None = None
+    negotiation: bool = False
     decision_indices: list[NonnegativeInt] | None = None
     instruction: str = ""
 
@@ -120,6 +122,16 @@ class MarketDecision(Record):
     order_id: str = ""
 
 
+@dataclass(frozen=True, kw_only=True)
+class NegotiationDecision(MarketDecision):
+    time_in_force: Literal["GTC", "IOC", ""] = "GTC"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.action in {"buy", "sell"} and not self.time_in_force:
+            raise ValueError("new orders require GTC or IOC")
+
+
 def observations(view: AgentView, trusted: frozenset[str] | None = None) -> tuple[PublicSnapshot | None, PrivateSnapshot | None]:
     records = payloads(view, trusted)
     public = max((v for v in reversed(records) if isinstance(v, PublicSnapshot)), key=lambda v: v.time_us, default=None)
@@ -135,9 +147,10 @@ def proposal(payload: Submit | Cancel | Replace | Reenter | Recall, key: str) ->
 
 class MarketPolicy:
     def __init__(self, policy: str, params: StrictConfig, run_id: str, models: MarketModelConfig,
-                 space_ids: frozenset[str] | None = None) -> None:
+                 space_ids: frozenset[str] | None = None, total_rounds: int = 0) -> None:
         self.policy, self.params, self.run_id, self.models = policy, params, run_id, models
         self.space_ids = space_ids
+        self.total_rounds = total_rounds
 
     def decide(self, view: AgentView, context: DecisionContext) -> list[Proposal]:
         public, private = observations(view, self.space_ids)
@@ -242,37 +255,52 @@ class MarketPolicy:
         if context.models is None:
             raise ValueError("model policy requires gateway")
         m = self.models
+        negotiating = isinstance(self.params, ModelOptions) and self.params.negotiation
         instruction = self.params.instruction if isinstance(self.params, ModelOptions) else ""
-        output = context.models.complete(ModelRequest(
+        key = f"model:{context.decision_index}"
+        def invalid(reason: str) -> list[Proposal]:
+            from quorum.packs.market.types import ModelActionError
+            return [Proposal(kind="market.model_invalid", payload=ModelActionError(reason=reason),
+                             client_action_id=key)] if negotiating else []
+        text = ('Manage your portfolio using the delivered observations. Return JSON action '
+                '(hold, buy, sell, cancel, replace), symbol, quantity, price and order_id. '
+                'Prices and quantities are integers. Respect cash, inventory and risk limits. '
+                + (f'Task: {instruction}\n' if instruction else '') + f'Observations: {view!r}')
+        if negotiating:
+            from quorum.packs.market.negotiation import prompt
+            assert isinstance(self.params, ModelOptions)
+            text = prompt(view, public, private, trusted=self.space_ids, quantity=self.params.quantity,
+                          decision_index=context.decision_index, total_rounds=self.total_rounds, instruction=instruction)
+            # A conservative byte bound avoids silently truncating active orders or private values.
+            if len(text.encode("utf-8")) + 256 > m.input_token_limit:
+                return invalid("context_budget_exceeded")
+        request_type = StructuredModelRequest if negotiating else ModelRequest
+        extra = {"allow_json_fence": True} if negotiating else {}
+        output = context.models.complete(request_type(
             key=RequestKey(run_id=self.run_id, actor_id=view.actor_id,
                            decision_index=context.decision_index, purpose="market_decision"),
             provider=m.provider, model=m.model,
-            prompt_version="market-trader-instructed-v1" if instruction else "market-trader-v1",
-            prompt='Manage your portfolio using the delivered observations. Return JSON action '
-                   '(hold, buy, sell, cancel, replace), symbol, quantity, price and order_id. '
-                   'Prices and quantities are integers. Respect cash, inventory and risk limits. '
-                   + (f'Task: {instruction}\n' if instruction else '')
-                   + f'Observations: {view!r}',
-            output_type="market_decision", input_token_limit=m.input_token_limit,
-            max_output_tokens=m.max_output_tokens))
+            prompt_version="market-negotiation-v2" if negotiating else "market-trader-instructed-v1" if instruction else "market-trader-v1",
+            prompt=text,
+            output_type="market_negotiation" if negotiating else "market_decision", input_token_limit=m.input_token_limit,
+            max_output_tokens=m.max_output_tokens, **extra))
         d = output.output
         if output.status != "success" or not isinstance(d, MarketDecision) or d.action == "hold":
             return []
-        key = f"model:{context.decision_index}"
         if d.action in {"cancel", "replace"}:
             if not any(o.order_id == d.order_id and o.status == "open" for o in private.orders):
-                return []
+                return invalid("unknown_open_order")
             if d.action == "cancel":
                 return [proposal(Cancel(order_id=d.order_id), key)]
             assert isinstance(self.params, TradingOptions)
             if not 0 < d.quantity <= self.params.quantity or d.price <= 0:
-                return []
+                return invalid("invalid_price_or_quantity")
             return [proposal(Replace(order_id=d.order_id, price=d.price, quantity=d.quantity), key)]
         assert isinstance(self.params, TradingOptions)
         asset = next((a for a in public.assets if a.ticker == d.symbol), None)
         if asset is None or (self.params.symbols and asset.asset_id not in self.params.symbols):
-            return []
+            return invalid("unknown_or_disallowed_symbol")
         if not 0 < d.quantity <= self.params.quantity or d.price <= 0:
-            return []
+            return invalid("invalid_price_or_quantity")
         return [proposal(Submit(symbol=d.symbol, side=d.action, quantity=d.quantity, price=d.price,
-                                time_in_force="IOC"), key)]
+                                time_in_force=d.time_in_force if isinstance(d, NegotiationDecision) else "IOC"), key)]

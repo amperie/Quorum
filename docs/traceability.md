@@ -53,7 +53,7 @@ Separate [end-to-end suites](end-to-end-tests.md) verify the framework (21 cases
 
 ## Planned next work (not implemented by the planning addendum)
 
-[Next-steps plan](next-steps-plan.md), mirrored in implementation-plan section 19, records:
+[Next-steps plan](specs/plans/next-steps-plan.md), mirrored in implementation-plan section 19, records:
 
 | Item | Classification | Dependency / acceptance boundary |
 |---|---|---|

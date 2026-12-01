@@ -33,7 +33,7 @@ from quorum.core.observers import HoldOutcome, HoldRequest, Observation, Observe
 from quorum.core.registry import Registry
 from quorum.core.scheduler import Scheduler, SchedulerProtocol, SchedulerSnapshot
 from quorum.core.space_runtime import forward, publish
-from quorum.core.spaces import ProjectedItem, SpaceState, SpaceWrite
+from quorum.core.spaces import ProjectedItem, SpaceItem, SpaceState, SpaceWrite
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -96,10 +96,16 @@ class Engine:
         if config.information_spaces is not None:
             topology = config.information_spaces.topology()
             topology.validate_principals(frozenset(a.actor_id for a in actors), frozenset(self.observers.bindings))
-            if any(p.kind in {"core.space_source", "core.space_projected", "core.space_write"}
+            if any(p.kind in {"core.space_source", "core.space_projected", "core.space_write",
+                              "core.decided", "core.decision_override", "core.round_metrics"}
                    and p.access != "privileged" for p in self.observers.projections.values()):
                 raise ValueError("space audit events require privileged observer access")
             self.spaces = SpaceState(topology=topology)
+        for binding in actors:
+            if binding.feedback_space_id is not None and (
+                self.spaces is None or not self.spaces.topology.can_write(binding.feedback_space_id, None)
+            ):
+                raise ValueError("feedback space must allow system publication")
         self._model_calls: tuple[ModelCallRecord, ...] = ()
         self.delivery = DeliveryState()
         self.scenario = registration.factory()
@@ -226,12 +232,18 @@ class Engine:
         if binding is not None and binding.feedback_latency_us is not None:
             available = max(command.due_time_us + binding.feedback_latency_us,
                             command.due_time_us + (1 if command.phase >= Phase.DELIVERY else 0))
-            domain_events += (DomainEvent(kind="core.publish", payload=DeliveryEnvelope(
-                message_id=command.command_id + ":receipt", sender_id="framework",
-                recipient_ids=(binding.actor_id,), channel="private", available_at=available,
-                stream_key="receipt:"+command.kind, payload=CommandReceipt(command_id=command.command_id,
-                    client_action_id=command.client_action_id, kind=command.kind, accepted=outcome.accepted,
-                    reason=outcome.reason_code if not outcome.accepted else None, time_us=command.due_time_us))),)
+            receipt = CommandReceipt(command_id=command.command_id,
+                client_action_id=command.client_action_id, kind=command.kind, accepted=outcome.accepted,
+                reason=outcome.reason_code if not outcome.accepted else None, time_us=command.due_time_us)
+            if binding.feedback_space_id is not None:
+                pending.append(queue.schedule(ScheduledRequest(due_time_us=available, phase=Phase.CONTROL,
+                    kind="space.write", payload=SpaceWrite(space_id=binding.feedback_space_id,
+                        kind="core.receipt", payload=receipt))))
+            else:
+                domain_events += (DomainEvent(kind="core.publish", payload=DeliveryEnvelope(
+                    message_id=command.command_id + ":receipt", sender_id="framework",
+                    recipient_ids=(binding.actor_id,), channel="private", available_at=available,
+                    stream_key="receipt:"+command.kind, payload=receipt)),)
         audit_events: tuple[DomainEvent, ...] = ()
         for index, event in enumerate(domain_events):
             if event.kind == "core.space_write":
@@ -247,8 +259,9 @@ class Engine:
                 if not isinstance(event.payload, DeliveryEnvelope):
                     raise TypeError("publish requires DeliveryEnvelope")
                 message = event.payload
-                if spaces is not None and message.message_id.startswith("space:"):
-                    raise ValueError("space delivery IDs are reserved")
+                if (message.message_id.startswith("space:") or message.sender_id == "information_spaces"
+                        or isinstance(message.payload, SpaceItem)):
+                    raise ValueError("space delivery IDs, sender and payloads are reserved")
                 delivery = DeliveryStore.publish(delivery, message, frozenset(a.actor_id for a in self.actors))
                 pending.append(queue.schedule(ScheduledRequest(
                     due_time_us=message.available_at, phase=Phase.DELIVERY,
@@ -356,6 +369,8 @@ class Engine:
             view = self.scenario.view_for(deepcopy(self.state), binding.actor_id, command.due_time_us)
             if view.actor_id != binding.actor_id or view.as_of_time_us != command.due_time_us:
                 raise ValueError("scenario returned mismatched view identity/time")
+            if any(isinstance(item, SpaceItem) for item in view.public_data + view.private_data):
+                raise ValueError("space items must arrive through space delivery")
             delivered = DeliveryStore.view(self.delivery, binding.actor_id, command.due_time_us)
             views.append(AgentView(
                 actor_id=binding.actor_id, as_of_time_us=command.due_time_us,
