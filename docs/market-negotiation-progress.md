@@ -2,8 +2,8 @@
 
 Scope: five models, ten actors, resting-order negotiation, explicit surplus objectives,
 delivered feedback, behavioral evidence, and two runnable configurations. Full experiment:
-100 runs × 100 decision rounds × 10 actors = at most 100,000 initial calls. Serial runs;
-parallel seeds and additional behavioral treatments are deferred at the user's request.
+10 seeds × 100 decision rounds × 10 actors = at most 10,000 initial calls.
+The current parallel configuration uses ten local Ray workers; additional behavioral treatments remain deferred.
 
 ## Stage 1 — model routing
 
@@ -47,7 +47,7 @@ and five models. Full experiment uses the smoke as its base, one arm, serial see
 0–99, no retries, and sufficient call/token reservation budgets.
 
 - Sweep 1 (economics/dimensions): validated supply, funding, ordered values, five
-  distinct model IDs, ten actors, 100 runs and 100 rounds. No capacity resets.
+  distinct model IDs, ten actors, 10 seeds and 100 rounds. No capacity resets.
 - Sweep 2 (execution/replay): offline ten-agent negotiation executed trades and
   replayed exactly; all 10 new tests passed in 68.53s. This is integration evidence,
   not a promise of live-model trading behavior or throughput.

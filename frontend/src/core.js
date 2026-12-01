@@ -33,16 +33,17 @@ function chartTooltip(root) {
   };
 }
 function runEfficiency(run) {
-  if(run.scenario!=="market")return null;
-  const metrics=(run.summary_metrics||[]).filter(m=>m.metric_key==="allocative_efficiency_percent" &&
+  const description=run.headline_metric;
+  if(!description)return null;
+  const metrics=(run.summary_metrics||[]).filter(m=>m.metric_key===description.key &&
     String(m.source_commit_seq)===String(run.last_commit_seq) &&
     [m.scope_json,m.horizon_json,m.parameters_json].every(v=>!Object.keys(v||{}).length));
   const metric=metrics.length===1?metrics[0]:null,value=metric?.value_json;
   const valid=run.status==="completed" && !metric?.missing_reason && typeof value==="number" && Number.isFinite(value);
-  const unavailable=run.metric_unavailability?.allocative_efficiency_percent;
-  const badge=node("span",`Allocative efficiency: ${valid?value.toLocaleString("en-US",{maximumFractionDigits:2})+"%":unavailable?"Not configured":run.status==="running"||run.status==="queued"?"Pending":"Unavailable"}`,"run-efficiency");
-  badge.title=valid?"Whole-run realized gains divided by maximum potential gains, times 100. Recorded final metric.":
-    unavailable||(run.status!=="completed"?"Whole-run efficiency requires a completed run.":metric?.missing_reason||"A unique final whole-run efficiency metric is not recorded; the private-value benchmark may be disabled or undefined.");
+  const unavailable=run.metric_unavailability?.[description.key];
+  const badge=node("span",`${description.label}: ${valid?formatNumber(value/(description.display_divisor||1))+(description.display_units||description.units):unavailable?"Not configured":run.status==="running"||run.status==="queued"?"Pending":"Unavailable"}`,"run-efficiency");
+  badge.title=valid?description.description+" Recorded final metric.":
+    unavailable||(run.status!=="completed"?"Headline metric requires a completed run.":metric?.missing_reason||"A unique final metric is not recorded.");
   return badge;
 }
 const timeValue = value => {const n = BigInt(value), fraction = String(n % 1000000n).padStart(6,"0").replace(/0+$/,""); return `${n / 1000000n}${fraction ? "." + fraction : ""}`;};

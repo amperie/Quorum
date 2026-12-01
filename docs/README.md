@@ -30,6 +30,8 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 
 ## Implementation and operation
 
+- [Fresh review follow-up: fixes, compatibility and validation](fresh-review-followup.md)
+
 - [Next implementation and research steps](specs/plans/next-steps-plan.md)
 - [Configuration and CLI](config-reference.md)
 - [Experiment, arm, and run navigation: metadata and validation](ui-navigation.md)

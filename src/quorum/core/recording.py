@@ -47,6 +47,22 @@ def code_fingerprint(root: Path | None = None) -> str:
     return digest_json(entries)
 
 
+def replay_fingerprint(package: Path | None = None) -> str:
+    """Execution framework identity; scenario provenance is checked separately."""
+    package = package or Path(__file__).resolve().parents[1]
+    paths = sorted((package / "core").rglob("*.py"))
+    paths += [package / name for name in ("runner.py", "bootstrap.py", "services/engine_runs.py",
+              "services/engine_recording.py", "services/branching.py")]
+    return digest_json({p.relative_to(package).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                        for p in paths})
+
+
+def replay_compatible(manifest: dict[str, Any]) -> bool:
+    if "replay_hash" in manifest:
+        return bool(manifest["replay_hash"] == replay_fingerprint())
+    return manifest.get("code_hash") == code_fingerprint()
+
+
 def environment_metadata() -> dict[str, object]:
     try:
         revision = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True,
@@ -133,7 +149,7 @@ class RunRecorder:
         self.manifest: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION, "status": "running",
             "inputs": inputs, "config_hash": digest_json(inputs),
-            "code_hash": code_fingerprint(), "environment": environment_metadata(),
+            "code_hash": code_fingerprint(), "replay_hash": replay_fingerprint(), "environment": environment_metadata(),
             "implementation": engine.implementation,
             "initial_hash": engine.registry.codec.digest(engine.snapshot()),
             "seed": engine.config.seed, "episode_id": engine.episode_id,

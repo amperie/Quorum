@@ -56,9 +56,9 @@ def test_chart_hover_focus_missing_values_and_exact_selection(page):
 def test_market_efficiency_badge_uses_unique_final_whole_run_metric(page, value, status, count, expected):
     result = page.evaluate('''({value,status,count}) => {
       const metric={metric_key:'allocative_efficiency_percent',value_json:value,source_commit_seq:'4'};
-      const run={scenario:'market',status,last_commit_seq:'4',summary_metrics:Array(count).fill(metric)};
+      const run={scenario:'external',headline_metric:{key:'allocative_efficiency_percent',label:'Score',units:'%',description:'Recorded score'},status,last_commit_seq:'4',summary_metrics:Array(count).fill(metric)};
       return {text:window.quorum.runEfficiency(run).textContent,
-        other:window.quorum.runEfficiency({...run,scenario:'toy_transfer'}),
+        other:window.quorum.runEfficiency({...run,headline_metric:null}),
         stale:window.quorum.runEfficiency({...run,last_commit_seq:'5'}).textContent,
         slice:window.quorum.runEfficiency({...run,summary_metrics:[{...metric,scope_json:{round:1}}]}).textContent};
     }''', {'value': value, 'status': status, 'count': count})

@@ -28,6 +28,9 @@ from quorum.packs.market.artifacts import artifacts as market_artifacts
 
 
 class E1Plugin(ScenarioPlugin):
+    def source_roots(self) -> tuple[Path, ...]:
+        return (Path(__file__).parent, Path(__file__).parents[2] / "packs" / "market", )
+
     replay_checkpoints = True
 
     def branch_namespace(self, engine: Engine, namespace: str) -> None:

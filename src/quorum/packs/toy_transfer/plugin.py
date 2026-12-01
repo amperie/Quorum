@@ -91,6 +91,9 @@ def report(path: Path, manifest: dict[str, Any]) -> Path:
     return target
 
 class ToyPlugin(ScenarioPlugin):
+    def source_roots(self) -> tuple[Path, ...]:
+        return (Path(__file__).parent, )
+
     replay_checkpoints = True
 
     def branch_namespace(self, engine: Engine, namespace: str) -> None:

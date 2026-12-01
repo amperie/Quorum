@@ -8,8 +8,8 @@ from quorum.core.models import ModelCallRecord, parse_json
 from quorum.core.recording import (
     IncompleteRunError,
     IntegrityError,
-    code_fingerprint,
     environment_metadata,
+    replay_compatible,
 )
 from quorum.core.replay import ReplayVerifier
 from quorum.runner import build_engine, run_artifacts
@@ -41,7 +41,7 @@ class EngineReplay:
             raise IntegrityError("Invalid run manifest")
         if any(manifest.get(k) != v for k, v in initial.items()):
             raise IntegrityError("Initial/final provenance differs")
-        if type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1 or manifest.get("code_hash") != code_fingerprint():
+        if type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1 or not replay_compatible(manifest):
             raise IntegrityError("Recording schema or code fingerprint differs")
         if not isinstance(manifest.get("environment"), dict) or not isinstance(manifest.get("artifacts"), dict):
             raise IntegrityError("Invalid manifest metadata")

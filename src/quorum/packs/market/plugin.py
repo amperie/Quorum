@@ -228,6 +228,9 @@ def sensitivity_config(config: RunConfig, output: Path, run_config: RunExecutor)
 
 
 class MarketPlugin(ScenarioPlugin):
+    def source_roots(self) -> tuple[Path, ...]:
+        return (Path(__file__).parent, )
+
     replay_checkpoints = True
 
     def branch_namespace(self, engine: Engine, namespace: str) -> None:
@@ -306,9 +309,16 @@ class MarketPlugin(ScenarioPlugin):
         return {key: "Not configured: this run has no private-value schedules. The benchmark cannot be inferred from trade prices."
                 for key, _, _ in EFFICIENCY_METRICS}
 
+    def outcome_display(self, config: dict[str, Any], units: str) -> dict[str, Any]:
+        instruments = config.get("scenario_params", {}).get("instruments", [])
+        if units == "currency minor units" and instruments and all(i.get("currency", "USD") == "USD" for i in instruments):
+            return {"display_divisor": 100, "display_units": "USD"}
+        return {}
+
     def presentation(self) -> ScenarioPresentation:
         from quorum.core.presentation import MetricDescription, ScenarioPresentation
         return ScenarioPresentation(title="How did this market evolve?",
+            headline_metric="allocative_efficiency_percent",
             featured_series=("market.allocative_efficiency_percent", "market.surplus_per_cycle_minor"),
             analysis_label="Executed trades", dimension_label="Trading symbol",
             attention_change_percent=1, attention_label="Trade price moved at least 1%",

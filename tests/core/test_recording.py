@@ -61,7 +61,7 @@ def test_tampering_and_truncation_fail(tmp_path, target):
         (path / "resolved_config.json").write_text("{}")
     else:
         manifest = json.loads((path / "manifest.json").read_text())
-        manifest["code_hash"] = "wrong"
+        manifest["replay_hash"] = "wrong"
         (path / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(IntegrityError):
         replay_run(path, engine.registry.codec, build)

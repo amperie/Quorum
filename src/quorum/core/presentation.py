@@ -47,6 +47,9 @@ class StateFact(BaseModel):
     label: str
     value: str
     subject: str | None = None
+    number: int | None = None
+    units: str = ""
+    observed_at_us: int | None = Field(default=None, ge=0)
 
 
 class MetricDescription(Description):
@@ -70,6 +73,7 @@ class ScenarioPresentation(BaseModel):
     metrics: tuple[MetricDescription, ...] = ()
     event_labels: dict[str, str] = Field(default_factory=dict)
     summary_artifact: str | None = None
+    headline_metric: str | None = None
     featured_series: tuple[str, ...] = ()
     analysis_label: str = "Outcomes"
     dimension_label: str = "Subject"
@@ -80,4 +84,6 @@ class ScenarioPresentation(BaseModel):
     def unique_keys(self) -> "ScenarioPresentation":
         if not self.scenario_versions or any(len({v.key for v in items}) != len(items) for items in (self.conditions, self.metrics)):
             raise ValueError("Presentation requires supported versions and unique condition/metric keys")
+        if self.headline_metric is not None and self.headline_metric not in {m.key for m in self.metrics}:
+            raise ValueError("Headline metric must have a metric description")
         return self

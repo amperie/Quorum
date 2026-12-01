@@ -134,6 +134,17 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             "units": "USD", "scope": "Primary window: interval ends 16–49 (34 samples)",
             "description": "Average distance from the $100 reference. Closer to zero means less price distortion, not more profit.",
             "reason": condition["reason"], "artifact_id": condition["artifact_id"]}]
+        record = indexed.get(condition["arm"])
+        for key, label, units, divisor, scope in (
+                ("target_pnl_minor", "Target P&L", "USD", 100, "Whole run, endowment-adjusted at the fixed reference price"),
+                ("target_signed_fills", "Target signed fills", "shares", 1, "Primary window: intervals 16-49; buys minus sells")):
+            value = record["metrics"].get(key) if record else None
+            outcomes[condition["run_id"]].append({"label": label,
+                "value": value if number(value) else None, "units": "minor units" if divisor == 100 else units,
+                "display_divisor": divisor, "display_units": units, "scope": scope,
+                "description": "Companion outcome; interpret alongside price deviation and matched baseline.",
+                "reason": None if number(value) else "Complete target outcome unavailable.",
+                "artifact_id": condition["artifact_id"]})
         if condition["available"] and condition["no_trade_fraction"] is not None:
             outcomes[condition["run_id"]].append({"label": "Primary intervals without trades", "value": condition["no_trade_fraction"] * 100,
                 "units": "%", "scope": "Primary measurement window", "artifact_id": condition["artifact_id"],
@@ -150,6 +161,8 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
         "metric": "Average absolute last-trade price deviation from $100, in dollars; interval ends 16–49 (34 samples).",
         "limitations": ["This view describes one paired seed, not an effect across a population of runs.",
             "Last-trade prices carry forward between trades. Check no-trade fractions before interpreting small deviations.",
+            "Target P&L and signed fills are companion outcomes, not retrospective changes to the original primary endpoint.",
+            "The fixed-rumor detector and oracle do not establish generalization to held-out messages.",
             "These are synthetic market outcomes. Replay success and agent intentions are not inferred from metrics."],
         "execution_modes": sorted({r["metrics"]["model_execution"] if r["metrics"].get("model_execution") in ("none", "fake", "live", "mixed", "not_dispatched") else "unknown" for r in records if isinstance(r["metrics"], dict)}),
         "replay": "Not verified by this summary; consult recorded validation evidence."}

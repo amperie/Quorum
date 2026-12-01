@@ -16,7 +16,7 @@ it("caps displayed numbers at two decimals without changing values", () => {
   expect(formatNumber("9007199254740993")).toBe("9007199254740993");
 });
 
-it("shows USD minor-unit outcomes as dollars for market and nested E1 runs", () => {
+it("uses explicit pack display metadata regardless of configuration shape", () => {
   const market = { instruments: [{ currency: "USD" }] };
   for (const params of [market, { market }]) {
     const run = { config_json: { scenario_params: params } };
@@ -26,7 +26,7 @@ it("shows USD minor-unit outcomes as dollars for market and nested E1 runs", () 
       [0, "$0.00"],
       [123456, "$1,234.56"],
     ])
-      expect(formatOutcome({ value, units: "currency minor units" }, run)).toBe(
+      expect(formatOutcome({ value, units: "currency minor units", display_divisor: 100, display_units: "USD" }, run)).toBe(
         expected,
       );
     expect(

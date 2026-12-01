@@ -148,9 +148,11 @@ class OverviewService:
         config = run["config_json"]
         _, presentation = presentation_for(i.store.get_experiment(run["experiment_id"]), [run])
         memberships = cohorts(config, request.group_by)
-        bins: list[dict[str, Any]] = [{"start_us": request.start_us + (end-request.start_us+1)*b//request.bins,
-                 "end_us": request.start_us + (end-request.start_us+1)*(b+1)//request.bins-1,
-                 "count": 0, "categories": {}, "attention": 0} for b in range(request.bins)]
+        span = end - request.start_us + 1
+        count = min(request.bins, span)
+        bins: list[dict[str, Any]] = [{"start_us": request.start_us + span*b//count,
+                 "end_us": request.start_us + span*(b+1)//count-1,
+                 "count": 0, "categories": {}, "attention": 0} for b in range(count)]
         counts: Counter[str] = Counter()
         actors: dict[str, Any] = {}
         symbols = set()
@@ -191,7 +193,7 @@ class OverviewService:
                 entry["categories"][category] += 1
                 entry["first_event_us"] = min(entry.get("first_event_us", row["sim_time_us"]), row["sim_time_us"])
                 entry["last_event_us"] = max(entry.get("last_event_us", row["sim_time_us"]), row["sim_time_us"])
-            band = bins[min(request.bins-1, (row["sim_time_us"]-request.start_us)*request.bins//(end-request.start_us+1))]
+            band = bins[min(count-1, ((row["sim_time_us"]-request.start_us+1)*count-1)//span)]
             band["count"] += 1
             band["categories"][category] = band["categories"].get(category, 0) + 1
             jump = False

@@ -300,7 +300,8 @@ class InspectionService:
         fingerprints = {}
         for event in self.history("events", run_id, view, filters={"type": "core.round_metrics"}):
             if event["run_id"] not in fingerprints:
-                fingerprints[event["run_id"]] = self.explorer.run(event["run_id"], view)["data"]["code_fingerprint"]
+                run = self.explorer.run(event["run_id"], view)["data"]
+                fingerprints[event["run_id"]] = run["dependency_versions_json"].get("comparison_hash", run["code_fingerprint"])
             payload = fields(fields(event["payload_json"].get("engine_event")).get("payload"))
             try:
                 batch = RoundMetrics(round_index=payload["round_index"], samples=tuple(

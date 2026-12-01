@@ -179,6 +179,11 @@ def execute_jobs(storage, jobs, execution):
             expired = [ref for ref, (_, start) in pending.items()
                        if monotonic() - start > execution.task_timeout_seconds]
             if expired:
+                # Imports can take minutes. Drain results that became ready while
+                # importing before treating pending references as running tasks.
+                completed, _ = ray.wait(list(pending), num_returns=len(pending), timeout=0)
+                if completed:
+                    continue
                 # Stop the batch rather than replace calls that may still be running remotely.
                 for ref, (index, _) in list(pending.items()):
                     with suppress(Exception):

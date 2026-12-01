@@ -242,3 +242,21 @@ def test_metrics_cannot_mutate_committed_events():
     assert engine.run().status == "completed"
     assert engine.events[0].payload.amount == -2
     assert engine.commits[0].events[0].payload.amount == -2
+
+
+def test_event_accumulation_keeps_public_history_immutable():
+    engine = setup_engine()
+    engine.step()
+    history = engine.events
+    engine.step()
+    assert isinstance(history, tuple) and len(history) == 1
+    assert len(engine.events) == 2
+
+
+def test_cancelled_replay_does_not_require_future_responses():
+    from types import SimpleNamespace
+    engine = setup_engine()
+    def unexpected():
+        raise AssertionError("Cancellation must not consume future replay responses")
+    engine.models = SimpleNamespace(assert_replay_consumed=unexpected)
+    assert engine.run(should_stop=lambda: True).status == "cancelled"

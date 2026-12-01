@@ -86,7 +86,7 @@ def test_replay_rejects_incomplete_or_changed_evidence(recorded, monkeypatch, fa
 
 def test_replay_rejects_different_implementation(recorded, monkeypatch):
     storage, original = recorded
-    monkeypatch.setattr("quorum.services.engine_replay.code_fingerprint", lambda: "different")
+    monkeypatch.setattr("quorum.core.recording.replay_fingerprint", lambda: "different")
     with pytest.raises(IntegrityError, match="fingerprint"):
         EngineReplay(storage).replay(original["run_id"])
 

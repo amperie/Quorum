@@ -36,11 +36,16 @@ class ExplorerService:
         from quorum.services.navigation import (
             arm_descriptions,
             experiment_description,
+            headline,
+            headline_keys,
             metric_unavailability,
             run_description,
         )
         before = self.storage.get_public_context()
-        page = self.storage.discover(DiscoveryQuery.model_validate(query))
+        query = DiscoveryQuery.model_validate(query)
+        if query.kind == "runs" and not query.metric_keys:
+            query = query.model_copy(update={"metric_keys": headline_keys()})
+        page = self.storage.discover(query)
         if query.kind == "runs":
             descriptions = {}
             experiments = {}
@@ -58,6 +63,7 @@ class ExplorerService:
                 row["condition_label"] = condition.label if condition else row["name"] or "Unnamed run"
                 row["condition_description"] = condition.description if condition else ""
                 row["description"] = run_description(row)
+                row["headline_metric"] = headline(row)
                 row["metric_unavailability"] = metric_unavailability(row)
         elif query.kind == "experiments":
             for row in page.items:

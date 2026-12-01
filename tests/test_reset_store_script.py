@@ -8,6 +8,7 @@ from scripts.reset_store import empty_objects, inventory, migration_settings, re
 def test_reset_recognizes_all_migration_tables_and_preserves_ledger():
     import re
     from pathlib import Path
+
     from db.migrate import load_catalog
 
     tables = {'schema_migrations'}

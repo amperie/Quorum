@@ -53,6 +53,13 @@ class ExperimentCharts:
                     data["reason"] = metric["missing_reason"] or "Not a numeric metric"
             definition = data.get("definition", {})
             signature = {k: definition.get(k) for k in ("units", "version", "code_hash", "description", "display_divisor", "display_units")}
+            scientific = {k: v for k, v in run["config_json"].items() if k not in {"run_id", "episode_id", "display_name", "description"}}
+            scientific["engine"] = {k: v for k, v in scientific.get("engine", {}).items() if k != "seed"}
+            signature["configuration"] = scientific
+            signature["scenario"] = [run["scenario"], run["scenario_version"]]
+            signature["horizon"] = run["horizon"]
+            signature["models"] = run["models_json"]
+            signature["runtime"] = {k: run["dependency_versions_json"].get(k) for k in ("python", "rng", "dependencies")}
             signature["kind"] = "summary" if data.get("method") == "final-summary" else "series"
             if len(matches) == 1:
                 signature.update({k: matches[0][k] for k in ("parameters_json", "scope_json", "horizon_json")})
