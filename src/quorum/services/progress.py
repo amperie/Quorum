@@ -10,6 +10,7 @@ from time import monotonic
 from rich.console import Console, Group
 from rich.live import Live
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 from quorum.services.logging import FORMAT
@@ -39,10 +40,14 @@ class Dashboard(logging.Handler):
         self.started = monotonic()
         self.stage = ("Connecting / preparing study", 0, 0)
         self.activity = None
+        self.runs, self.eta = [], ""
         self.lines = deque(maxlen=1000)
         self.setFormatter(logging.Formatter(FORMAT, datefmt="%H:%M:%S"))
 
     def emit(self, record):
+        if hasattr(record, "run_progress"):
+            self.runs, self.eta = record.run_progress, record.progress_eta
+            self.progress_received = monotonic()
         if hasattr(record, "stage"):
             self.stage = record.stage
             self.activity = None
@@ -56,10 +61,29 @@ class Dashboard(logging.Handler):
             header = Text(f"{self.activity or name}\nStage {index}/{total or '?'} | "
                           f"Stages after this: {max(0, total - index) if total else '?'} | "
                           f"Elapsed: {duration(round((monotonic() - self.started) * 1000000))}")
-            height = max(1, self.console.size.height - 7)
+            table = Table(expand=True, box=None)
+            for label in ("Run / seed", "Phase", "Rounds", "Calls OK/total", "Errors", "Retries", "Last activity", "ETA"):
+                table.add_column(label, overflow="ellipsis", no_wrap=True)
+            terminal = {"completed", "failed", "incomplete"}
+            ordered = sorted(self.runs, key=lambda r: (r["phase"] in terminal, r["index"]))
+            shown = ordered[:max(1, self.console.size.height - 12)]
+            for row in shown:
+                age = row["activity_age"] + monotonic() - self.progress_received
+                table.add_row(*(Text(str(v)) for v in (
+                    f"{row['run_id'][:8]} / {row['seed']}", row["phase"],
+                    f"{row['rounds']}/{row['total_rounds'] or '?'}", f"{row['successes']}/{row['calls']}",
+                    row["failures"], row["retries"],
+                    "—" if row["phase"] in terminal | {"queued"} else duration(round(age * 1_000_000)) + " ago",
+                    row["eta"])))
+            if self.runs:
+                header.append("\n" + self.eta)
+                if len(shown) < len(self.runs):
+                    header.append(f"\nShowing {len(shown)}/{len(self.runs)} runs; active runs first. Full detail is in logs.")
+            height = max(1, self.console.size.height - 9 - (len(shown) + 2 if self.runs else 0))
             lines = list(self.lines)[-height:]
         # Text treats model/run identifiers as literal text, never terminal markup.
-        return Group(Panel(header, title="Quorum", border_style="cyan"),
+        return Group(Panel(header, title="Quorum", border_style="cyan"), *([table] if self.runs else []),
+                     *([Text("Rounds = committed decisions; calls/errors/retries = recorded attempts. Last activity is not a heartbeat.", style="dim")] if self.runs else []),
                      Text("\n".join(lines), overflow="ellipsis", no_wrap=True))
 
 

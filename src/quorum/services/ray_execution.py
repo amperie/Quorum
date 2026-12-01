@@ -17,6 +17,7 @@ from quorum.core.recording import code_fingerprint, environment_metadata
 from quorum.services.engine_runs import scientific_config
 from quorum.services.progress import duration
 from quorum.services.progress import log as progress_log
+from quorum.services.run_progress import ProgressMonitor
 from quorum.services.run_worker import run_worker
 from quorum.storage.bundle import read_bundle
 
@@ -99,14 +100,13 @@ def execute_jobs(storage, jobs, execution):
     pending = {}
     next_index = finished = succeeded = failed = incomplete = 0
     started = last_update = monotonic()
+    monitor = None
 
     def progress():
         nonlocal last_update
         last_update = monotonic()
         elapsed = last_update - started
-        remaining = len(jobs) - finished
-        eta = (duration(round(elapsed / finished * remaining * 1000000))
-               if finished and not failed and not incomplete else "unknown")
+        eta = monitor.batch.snapshot()[1] if monitor else "learning (workers starting)"
         log.info("Ray: %s/%s runs finished (%.0f%%) | succeeded %s, failed %s, incomplete %s | "
                  "in flight %s, queued %s | elapsed %s | rough ETA %s",
                  finished, len(jobs), 100 * finished / len(jobs) if jobs else 100,
@@ -127,6 +127,8 @@ def execute_jobs(storage, jobs, execution):
         succeeded += status == "completed"
         failed += status == "failed"
         incomplete += status not in {"completed", "failed"}
+        if monitor:
+            monitor.batch.phase(index, status)
         log.info("[%s] %s/%s: %s%s", identity(index), index + 1, len(jobs), status,
                  f" ({error})" if error else "")
         progress()
@@ -137,6 +139,11 @@ def execute_jobs(storage, jobs, execution):
                  "starting local runtime" if execution.mode == "local" else "connecting to cluster",
                  extra={"activity": "Ray: starting workers / connecting to runtime"})
         ray.init(**options)
+        if jobs:
+            try:
+                monitor = ProgressMonitor(ray, jobs, execution.max_parallel_runs, log, worker_options)
+            except Exception:
+                log.warning("Per-run telemetry unavailable; execution will continue")
         log.info("Ray: runtime ready; preparing run inputs")
         remote = ray.remote(num_cpus=execution.cpus_per_run, max_retries=0, **worker_options)(run_worker)
         fingerprint, environment = code_fingerprint(), environment_metadata()
@@ -149,8 +156,11 @@ def execute_jobs(storage, jobs, execution):
                 next_index += 1
                 try:
                     ref = remote.remote(jobs[index], fingerprint, environment, execution.max_result_bytes,
-                                        storage.config.artifacts.model_dump())
+                                        storage.config.artifacts.model_dump(),
+                                        (monitor.mailbox, index) if monitor else None)
                     pending[ref] = (index, monotonic())
+                    if monitor:
+                        monitor.batch.phase(index, "starting")
                     log.info("[%s] submitted to Ray", identity(index))
                     submitted += 1
                 except Exception as exc:
@@ -168,6 +178,8 @@ def execute_jobs(storage, jobs, execution):
                     log.info("[%s] collecting and storing results", identity(index),
                              extra={"activity": f"Ray: importing results — {identity(index)}"})
                     result, content = ray.get(ref)
+                    if monitor:
+                        monitor.batch.phase(index, "importing", result.pop("_progress", None))
                     result = ingest_result(storage, jobs[index], result, content, execution.max_result_bytes)
                 except Exception as exc:
                     log.exception("Ray run %s failed", jobs[index].get("run_id", index))
@@ -204,5 +216,12 @@ def execute_jobs(storage, jobs, execution):
             # A disconnected cluster must not prevent other cancellation attempts or detach.
             with suppress(Exception):
                 ray.cancel(ref, force=True)
+        if monitor:
+            with suppress(Exception):
+                for index, _ in pending.values():
+                    monitor.batch.phase(index, "incomplete")
+                for index in range(next_index, len(jobs)):
+                    monitor.batch.phase(index, "incomplete")
+                monitor.close()
         ray.shutdown()
         log.info("Ray: coordinator stopped", extra={"activity": "Ray: coordinator stopped"})

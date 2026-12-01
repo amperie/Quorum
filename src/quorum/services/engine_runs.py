@@ -44,7 +44,7 @@ class EngineRuns:
             return EngineRuns(cast(StorageBackend, TimedStorage(self.storage))).execute(
                 config, run_id=run_id, experiment_id=experiment_id, episode_id=episode_id, arm=arm, branch=branch, should_stop=should_stop)
         started = perf_counter()
-        log.info("Execution: preparing engine and recording")
+        log.info("Execution: preparing engine and recording", extra={"execution_progress": {"phase": "preparing"}})
         if (experiment_id is None) != (episode_id is None):
             raise ValueError("Provide both experiment and episode identities")
         inputs = scientific_config(config)
@@ -84,9 +84,10 @@ class EngineRuns:
                     manifest["branch"] = branch
                 manifest_id = recorder.artifact("manifest.initial.json", canonical(manifest))
                 simulation_started = perf_counter()
-                log.info("Simulation: starting")
+                log.info("Simulation: starting", extra={"execution_progress": {"phase": "simulating"}})
                 result = engine.run(should_stop)
-                log.info("Simulation: %s; writing final artifacts", result.status)
+                log.info("Simulation: %s; writing final artifacts", result.status,
+                         extra={"execution_progress": {"phase": "finalizing"}})
                 simulation_seconds = perf_counter() - simulation_started
                 if not recorder.failed:
                     artifacts = {"result.json": recorder.codec.dumps(result),
@@ -110,8 +111,10 @@ class EngineRuns:
                                     model_count=len(recorder.model_records),
                                     artifacts={name: digest(content) for name, content in artifacts.items()})
                     required.append(recorder.artifact("manifest.final.json", canonical(manifest), dependencies=required))
-                log.info("Recording: sealing and ingesting into query storage")
-            log.info("Recording: ingestion finished; publishing metrics")
+                log.info("Recording: sealing and ingesting into query storage",
+                         extra={"execution_progress": {"phase": "worker saving"}})
+            log.info("Recording: ingestion finished; publishing metrics",
+                     extra={"execution_progress": {"phase": "publishing"}})
             recorder.storage = self.storage
             if recorder.failed:
                 raise Unavailable("Engine stopped after recording failure")

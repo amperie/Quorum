@@ -216,6 +216,18 @@ class FakeRay:
         self.stopped = True
 
 
+@pytest.fixture(autouse=True)
+def fake_telemetry(monkeypatch):
+    from quorum.services import ray_execution as module
+    from quorum.services.run_progress import BatchProgress
+    actual = module.ProgressMonitor
+    def monitor(ray, jobs, parallel, logger, options):
+        if not isinstance(ray, FakeRay):
+            return actual(ray, jobs, parallel, logger, options)
+        return SimpleNamespace(mailbox=None, batch=BatchProgress(jobs, parallel, logger), close=lambda: None)
+    monkeypatch.setattr(module, "ProgressMonitor", monitor)
+
+
 @pytest.mark.parametrize("runtime_env", [{}, {"env_vars": {"EXAMPLE": "value"}},
     {"pip": ["example==1"]}, {"uv": ["example==1"]}, {"conda": "test"},
     {"container": {"image": "test"}}, {"image_uri": "test"}, {"py_executable": "/custom/python"}])
@@ -312,8 +324,8 @@ def test_ray_progress_heartbeat_and_completion_on_stderr(monkeypatch, capsys):
     assert "[run run-b seed=43 arm=baseline] collecting and storing results" in output.err
     assert all("[Ray batch " in line for line in output.err.splitlines())
     for text in ("starting local runtime", "runtime ready", "submitted 2 runs",
-                 "0/2 runs finished (0%)", "elapsed 10.0 seconds | rough ETA unknown",
-                 "1/2 runs finished (50%)", "rough ETA 20.0 seconds",
+                 "0/2 runs finished (0%)", "elapsed 10.0 seconds | rough ETA simulation: learning",
+                 "1/2 runs finished (50%)", "rough ETA finished",
                  "2/2 runs finished (100%)", "succeeded 2, failed 0, incomplete 0",
                  "in flight 0, queued 0", "collecting and storing results", "coordinator stopped"):
         assert text in output.err
@@ -329,7 +341,7 @@ def test_ray_progress_distinguishes_failure_from_success(monkeypatch, caplog):
         list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 2, ExecutionConfig(backend="ray")))
     assert "incomplete (RuntimeError)" in caplog.text
     assert "2/2 runs finished (100%) | succeeded 0, failed 1, incomplete 1" in caplog.text
-    assert "rough ETA unknown" in caplog.text
+    assert "rough ETA finished" in caplog.text
 
 
 def test_experiment_consumer_error_closes_executor(tmp_path, monkeypatch):
@@ -449,4 +461,46 @@ def test_scheduler_passes_storage_limits_without_credentials(monkeypatch):
     monkeypatch.setattr(module, "ingest_result", lambda *a: {"status": "completed"})
     config = StorageConfig(artifacts={"max_upload_bytes": 10737418240, "max_bundle_bytes": 21474836480})
     list(module.execute_jobs(SimpleNamespace(config=config), [{}], ExecutionConfig(backend="ray", max_result_bytes=123)))
-    assert submitted[0][3:] == (123, config.artifacts.model_dump())
+    assert submitted[0][3:5] == (123, config.artifacts.model_dump())
+    assert submitted[0][5] == (None, 0)  # Telemetry identity, never storage credentials.
+
+
+def test_real_ray_progress_reports_model_calls_during_blocked_import(tmp_path, monkeypatch, caplog):
+    import logging
+    import threading
+
+    pytest.importorskip("ray")
+    from quorum.core.config import RunConfig
+    from quorum.core.experiments import ArmSpec
+    from quorum.services import ray_execution as module
+    from quorum.services.engine_experiments import EngineExperiments
+    from quorum.services.progress import log
+
+    caplog.set_level(logging.INFO, logger="quorum.progress")
+    imported = threading.Event()
+    class Observe(logging.Handler):
+        def emit(self, record):
+            if any(r["phase"] == "importing" and r["calls"] == 1
+                   for r in getattr(record, "run_progress", [])):
+                imported.set()
+    listener = Observe()
+    original = module.ingest_result
+    def waiting_import(*args):
+        assert imported.wait(8), "Live telemetry stopped while coordinator was importing"
+        return original(*args)
+    monkeypatch.setattr(module, "ingest_result", waiting_import)
+    data = load_config(Path("configs/market/market_first_trade_ai.yaml")).model_dump()
+    data["scenario_params"]["models"] = {"fake_response": '{"action":"hold"}'}
+    log.addHandler(listener)
+    try:
+        with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as storage:
+            result = EngineExperiments(storage).execute(RunConfig.model_validate(data), [7],
+                ExecutionConfig(backend="ray", max_parallel_runs=1), arms=[ArmSpec(arm_id="test")])
+            assert result["status"] == "completed"
+    finally:
+        log.removeHandler(listener)
+    snapshots = [r.run_progress for r in caplog.records if hasattr(r, "run_progress")]
+    final = snapshots[-1][0]
+    assert final["phase"] == "completed" and final["rounds"] == final["total_rounds"] == 5
+    assert final["calls"] == final["successes"] == 1
+    assert final["retries"] == final["failures"] == 0

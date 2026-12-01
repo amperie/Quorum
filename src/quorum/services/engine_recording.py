@@ -2,6 +2,7 @@
 
 from uuid import UUID, uuid5
 
+from quorum.core.agents import DecisionTick
 from quorum.core.engine import Commit, Engine
 from quorum.core.model_errors import diagnostic
 from quorum.core.models import ModelCallRecord
@@ -102,6 +103,9 @@ class BackendRecorder:
                   for event, payload in zip(commit.events, encoded_events, strict=True)]
         self._commit({"engine_schema": 1, "engine_commit": encoded}, commit.state_hash,
                      commit.command.due_time_us, int(commit.command.phase), events)
+        if commit.command.kind == "core.decide" and isinstance(commit.command.payload, DecisionTick):
+            log.info("Simulation: decision round %s committed", commit.command.payload.decision_index + 1,
+                     extra={"execution_progress": {"rounds": commit.command.payload.decision_index + 1}})
         try:
             if self.projection is not None:
                 self.projection.append(events, self.sequence)
@@ -141,4 +145,5 @@ class BackendRecorder:
         self.pending_calls.append(call.id)
         self.model_records[key] = encoded
         log.info("Model attempt %s recorded: %s (attempt %s)",
-                 len(self.model_records), result.status, request.key.attempt)
+                 len(self.model_records), result.status, request.key.attempt,
+                 extra={"execution_progress": {"status": result.status, "attempt": request.key.attempt}})

@@ -7,11 +7,22 @@ from quorum.core.config import RunConfig
 from quorum.core.extensions import load_plugin
 from quorum.core.recording import code_fingerprint, environment_metadata
 from quorum.services.engine_runs import EngineRuns
+from quorum.services.progress import log
+from quorum.services.run_progress import worker_progress
 from quorum.storage import StorageConfig, create_backend
 from quorum.storage.models import Episode, Experiment
 
 
-def run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=None):
+def run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=None, progress=None):
+    with worker_progress(progress) as reporter:
+        result, content = _run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits)
+        if reporter is not None:
+            reporter.update({"phase": "ready for import"})
+            result["_progress"] = reporter.snapshot()
+        return result, content
+
+
+def _run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=None):
     if code_fingerprint() != fingerprint:
         raise ValueError("Ray worker code differs from the coordinator")
     actual = environment_metadata()
@@ -31,6 +42,7 @@ def run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=
             result = EngineRuns(storage).execute(RunConfig.model_validate(job["config"]),
                 run_id=job["run_id"], experiment_id=experiment.id, episode_id=episode.id, arm=job["arm"])
             path = root / "result.zip"
+            log.info("Recording: exporting result bundle", extra={"execution_progress": {"phase": "exporting"}})
             storage.export_bundle(path)
             if path.stat().st_size > max_result_bytes:
                 raise ValueError(f"Ray result is {path.stat().st_size} bytes; transfer limit is {max_result_bytes} bytes")
