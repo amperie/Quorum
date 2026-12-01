@@ -6,7 +6,7 @@ from pydantic import Field
 
 from quorum.core.config import ActorConfig, NonnegativeInt, PositiveInt, StrictConfig
 from quorum.core.contracts import AgentView, DecisionContext, Proposal, Record
-from quorum.core.models import ModelRequest, RequestKey, StructuredModelRequest
+from quorum.core.models import JsonObjectModelRequest, ModelRequest, RequestKey
 from quorum.packs.market.config import MarketModelConfig
 from quorum.packs.market.spaces import payloads
 from quorum.packs.market.types import (
@@ -144,6 +144,8 @@ class ExplainedMarketDecision(MarketDecision):
     reasoning: Annotated[str, Field(max_length=400)] = ""
 
     def __post_init__(self) -> None:
+        if self.order_id is None and self.action in {"hold", "buy", "sell", "message"}:
+            object.__setattr__(self, "order_id", "")
         super().__post_init__()
         if len(self.reasoning) > 400:
             raise ValueError("reasoning must be at most 400 characters")
@@ -154,6 +156,8 @@ class ExplainedNegotiationDecision(NegotiationDecision):
     reasoning: Annotated[str, Field(max_length=400)] = ""
 
     def __post_init__(self) -> None:
+        if self.order_id is None and self.action in {"hold", "buy", "sell", "message"}:
+            object.__setattr__(self, "order_id", "")
         super().__post_init__()
         if len(self.reasoning) > 400:
             raise ValueError("reasoning must be at most 400 characters")
@@ -306,13 +310,13 @@ class MarketPolicy:
             # A conservative byte bound avoids silently truncating active orders or private values.
             if len(text.encode("utf-8")) + 256 > m.input_token_limit:
                 return invalid("context_budget_exceeded")
-        request_type = StructuredModelRequest if negotiating else ModelRequest
-        extra = {"allow_json_fence": True} if negotiating else {}
+        request_type = JsonObjectModelRequest if negotiating else ModelRequest
+        extra = {"allow_json_fence": True, "allow_trailing_closers": True} if negotiating else {}
         output = context.models.complete(request_type(
             key=RequestKey(run_id=self.run_id, actor_id=view.actor_id,
                            decision_index=context.decision_index, purpose="market_decision"),
             provider=m.provider, model=m.model,
-            prompt_version="market-negotiation-v3" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2",
+            prompt_version="market-negotiation-v4" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2",
             prompt=text,
             output_type="market_negotiation" if negotiating else "market_decision", input_token_limit=m.input_token_limit,
             max_output_tokens=m.max_output_tokens, **extra))

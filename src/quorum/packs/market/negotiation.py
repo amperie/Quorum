@@ -25,6 +25,9 @@ Prices/cash are integer minor currency units, quantities are integer shares on t
 Quantity and price must be JSON numbers, never quoted strings. Buy/sell/replace prices must be positive; zero is only for unused fields.
 Return only JSON: action (hold,buy,sell,cancel,replace), symbol, quantity, price, order_id, time_in_force (GTC or IOC), reasoning.
 Use empty strings and zero for unused fields, never null. Always use GTC or IOC for a new buy/sell order.
+For a new buy/sell order, order_id must be ""; the exchange assigns the ID. Cancel/replace require an existing open order ID.
+Example: {"action":"buy","symbol":"ACME","quantity":1,"price":10000,"order_id":"","time_in_force":"GTC","reasoning":"The quote is below my private value."}
+The example is format only: use your actual symbol, values, constraints and chosen action. End with }, never }].
 For hold/cancel/replace, time_in_force is unused; prefer GTC. One action per decision. No text outside the JSON object.
 Always include reasoning: a short decision summary in 1–2 sentences (at most 400 characters), explaining the main observation or constraint behind your chosen action, including hold or message. Do not provide step-by-step internal deliberation.
 """

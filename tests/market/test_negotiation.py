@@ -266,7 +266,7 @@ def test_negotiation_uses_only_delivered_information_space_messages(mode):
     for call in engine.models.records:
         expected = mode == "delivered" and call.request.key.actor_id == "A" and call.request.key.decision_index == 2
         assert ("PRIVATE NOTE SENTINEL" in call.request.prompt) == expected
-        assert call.request.prompt_version == "market-negotiation-v3"
+        assert call.request.prompt_version == "market-negotiation-v4"
 
 
 @pytest.mark.parametrize("negotiating", [False, True])
@@ -317,3 +317,36 @@ def test_reasoning_schema_preserves_legacy_records_and_validates_new_text():
         for invalid in (None, 12, {}, "x" * 401):
             with pytest.raises((ValueError, TypeError)):
                 new(reasoning=invalid)
+
+
+@pytest.mark.parametrize("negotiating", [False, True])
+def test_unused_null_order_id_is_canonical_and_raw_response_is_preserved(negotiating):
+    data = model_config()
+    raw = '{"action":"hold","order_id":null,"reasoning":"Waiting for a better quote."}' + (']' if negotiating else '')
+    for actor in data["actors"]:
+        actor["params"]["negotiation"] = negotiating
+    for profile in data["scenario_params"]["model_profiles"].values():
+        profile["fake_response"] = raw
+    cfg = RunConfig.model_validate(data)
+    engine = build_engine(cfg)
+    result = engine.run()
+    assert result.status == "completed"
+    for call in engine.models.records:
+        assert call.result.status == "success"
+        assert call.result.output.order_id == ""
+        assert call.result.raw_text == raw
+    assert build_engine(cfg, tuple(engine.models.records)).run() == result
+
+
+@pytest.mark.parametrize("action", ["buy", "sell", "hold", "message"])
+def test_null_order_id_does_not_relax_trading_values(action):
+    from quorum.packs.market.agents import ExplainedNegotiationDecision
+    fields = dict(action=action, quantity=1, price=100, order_id=None,
+                  message="Offer" if action == "message" else "")
+    assert ExplainedNegotiationDecision(**fields).order_id == ""
+    for name, value in [("quantity", "1"), ("price", None), ("order_id", 123)]:
+        with pytest.raises((ValueError, TypeError)):
+            ExplainedNegotiationDecision(**{**fields, name: value})
+    for required in ("cancel", "replace"):
+        with pytest.raises((ValueError, TypeError)):
+            ExplainedNegotiationDecision(action=required, order_id=None)

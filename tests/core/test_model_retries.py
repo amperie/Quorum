@@ -121,6 +121,22 @@ def test_schema_errors_are_not_retried():
     assert g.calls == 1
 
 
+@pytest.mark.parametrize('text', ['{"quantity":2}]', '{"quantity":2}}', '  {"quantity":2} ] '])
+def test_trailing_closers_require_explicit_opt_in(text):
+    from quorum.core.models import parse_json
+    with pytest.raises(ValueError):
+        parse_json(text)
+    assert parse_json(text, allow_trailing_closers=True) == {"quantity": 2}
+
+
+@pytest.mark.parametrize('text', ['{"quantity":2} trailing', '{"quantity":2}{}',
+    '{"quantity":2', '{"quantity":2,"quantity":3}]', '[{"quantity":2}]]', '{"quantity":2},'])
+def test_trailing_closer_repair_never_changes_object_content(text):
+    from quorum.core.models import parse_json
+    with pytest.raises(ValueError):
+        parse_json(text, allow_trailing_closers=True)
+
+
 @pytest.mark.parametrize('width', [1, 2])
 def test_schema_repair_is_bounded_recorded_and_replayable(width):
     class Adapter:
@@ -131,6 +147,8 @@ def test_schema_repair_is_bounded_recorded_and_replayable(width):
     result = live.complete_batch((request(),))
     assert result[0].status == 'success' and live.calls == 2
     assert 'JSON numbers' in live.records[1].request.prompt
+    assert 'not null' in live.records[1].request.prompt
+    assert 'without a trailing bracket' in live.records[1].request.prompt
     assert all(r.request.prompt.startswith('Respond only in JSON!!\n') for r in live.records)
     assert all(r.request.prompt.count('Respond only in JSON!!') == 1 for r in live.records)
     replay = gateway(recorded=tuple(live.records), budget=limits)

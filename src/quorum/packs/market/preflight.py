@@ -14,7 +14,7 @@ from quorum.config_cli import ExperimentConfig
 from quorum.core.config import ModelBudget, RunConfig, UniqueKeyLoader, load_config
 from quorum.core.experiments import merge
 from quorum.core.model_errors import diagnostic
-from quorum.core.models import ModelGateway, RequestKey, StructuredModelRequest
+from quorum.core.models import JsonObjectModelRequest, ModelGateway, RequestKey
 from quorum.packs.market.agents import ExplainedNegotiationDecision, ModelOptions, options
 from quorum.packs.market.plugin import validate_scenario
 
@@ -65,7 +65,7 @@ def inspect_run(cfg: RunConfig, runs: int, live: bool) -> dict[str, Any]:
                 timeout_seconds=60, require_usage=True), codec, {"negotiation": ExplainedNegotiationDecision},
                 adapter=model.adapter(), allow_live=model.live)
             started = time.perf_counter()
-            result = gateway.complete(StructuredModelRequest(allow_json_fence=True, key=RequestKey(run_id="preflight", actor_id=name,
+            result = gateway.complete(JsonObjectModelRequest(allow_json_fence=True, allow_trailing_closers=True, key=RequestKey(run_id="preflight", actor_id=name,
                 decision_index=0, purpose="schema"), provider=model.provider, model=model.model,
                 prompt_version="negotiation-preflight-v2", output_type="negotiation",
                 input_token_limit=model.input_token_limit, max_output_tokens=model.max_output_tokens,

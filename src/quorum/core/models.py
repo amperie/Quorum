@@ -62,6 +62,11 @@ class StructuredModelRequest(ModelRequest):
 
 
 @dataclass(frozen=True, kw_only=True)
+class JsonObjectModelRequest(StructuredModelRequest):
+    allow_trailing_closers: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
 class ModelResult(Record):
     status: Literal["success", "timeout", "provider_error", "schema_error", "budget_exhausted"]
     output: Record | None = None
@@ -234,7 +239,7 @@ class RecordingError(RuntimeError):
     pass
 
 
-def parse_json(text: str, allow_fence: bool = False) -> object:
+def parse_json(text: str, allow_fence: bool = False, *, allow_trailing_closers: bool = False) -> object:
     if allow_fence:
         fenced = re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*)\r?\n```", text.strip(), re.DOTALL)
         if fenced:
@@ -246,7 +251,17 @@ def parse_json(text: str, allow_fence: bool = False) -> object:
                 raise ValueError("duplicate model-output key")
             result[key] = value
         return result
-    return json.loads(text, object_pairs_hook=unique)
+    try:
+        return json.loads(text, object_pairs_hook=unique)
+    except json.JSONDecodeError as exc:
+        if not allow_trailing_closers or exc.msg != "Extra data":
+            raise
+        value, end = json.JSONDecoder(object_pairs_hook=unique).raw_decode(text.lstrip())
+        # Only redundant closing punctuation after an otherwise complete object.
+        # Never accept prose, a second value, missing delimiters or altered fields.
+        if not isinstance(value, dict) or not re.fullmatch(r"[}\]]{1,2}", text.lstrip()[end:].strip()):
+            raise
+        return value
 
 
 class ModelGateway:
@@ -311,7 +326,9 @@ class ModelGateway:
     def retry_request(request: ModelRequest, result: ModelResult) -> ModelRequest:
         correction = ("\nPrevious response failed schema validation. Return one complete JSON object "
                       "with the requested fields/types. Numbers must be JSON numbers, never strings "
-                      "or empty strings. Keep requested explanations inside their JSON string fields. No text outside the JSON object.")
+                      "or empty strings. Use empty strings, not null, for unused string fields. "
+                      "Keep requested explanations inside their JSON string fields. No text outside the JSON object. "
+                      "The response must end with the object's closing brace, without a trailing bracket or comma.")
         prompt = request.prompt
         if result.status == "schema_error" and not prompt.endswith(correction):
             prompt += correction
@@ -439,7 +456,8 @@ class ModelGateway:
                           else request.max_output_tokens))
             if self.budget.require_usage and any(type(n) is not int or n < 0 for n in usage):
                 raise ValueError("complete nonnegative integer usage is required")
-            data = parse_json(response.text, isinstance(request, StructuredModelRequest) and request.allow_json_fence)
+            data = parse_json(response.text, isinstance(request, StructuredModelRequest) and request.allow_json_fence,
+                              allow_trailing_closers=isinstance(request, JsonObjectModelRequest) and request.allow_trailing_closers)
             if not isinstance(data, dict):
                 raise ValueError("model output must be a JSON object")
             output = self.output_types[request.output_type](**data)
