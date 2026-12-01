@@ -22,9 +22,11 @@ class ModelBudget(StrictConfig):
     max_calls: NonnegativeInt = 0
     max_tokens: NonnegativeInt = 0
     timeout_seconds: PositiveInt = 30
+    deadline_grace_seconds: NonnegativeInt = 0
     stop_on_error: bool = False
     require_usage: bool = False
     max_retries: int = Field(default=0, strict=True, ge=0, le=5)
+    retry_schema_errors: bool = False
     retry_base_seconds: float = Field(default=1.0, ge=0, le=60, allow_inf_nan=False)
     retry_max_seconds: float = Field(default=30.0, ge=0, le=300, allow_inf_nan=False)
 

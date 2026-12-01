@@ -1,4 +1,4 @@
-# Live: at most 40 calls. Loads credentials from the environment / ignored .env.
+# Live: 40 initial decisions, at most 120 attempts. Loads credentials from the environment / ignored .env.
 scenario: market
 run_id: market-negotiation-smoke
 episode_id: negotiation
@@ -130,11 +130,15 @@ engine:
   max_events: 1000000
   model_budget:
     max_concurrency: 4
-    max_calls: 40
-    max_tokens: 737280
-    timeout_seconds: 60
-    max_retries: 0
-    stop_on_error: true
+    max_calls: 120
+    max_tokens: 2457600
+    timeout_seconds: 120
+    deadline_grace_seconds: 30
+    max_retries: 2
+    retry_schema_errors: true
+    retry_base_seconds: 2.0
+    retry_max_seconds: 30.0
+    stop_on_error: false
     require_usage: true
   recording_path: runs/market-negotiation-smoke
   max_proposals_per_decision: 1
@@ -461,7 +465,7 @@ scenario_params:
       model: openai.gpt-oss-20b-1:0
       live: true
       input_token_limit: 16384
-      max_output_tokens: 2048
+      max_output_tokens: 4096
       aws_region: us-west-2
     llama_8b:
       provider: openrouter

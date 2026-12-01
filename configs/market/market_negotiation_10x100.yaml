@@ -3,7 +3,7 @@ schema_version: '1'
 workflow: experiment
 name: Five-model negotiation — 10 runs × 100 rounds × 10 agents
 description: Ten parallel seeded repetitions using local Ray; same five-model composition and negotiation objective.
-  At most 10000 initial model calls; no retries.
+  At most 10000 initial decisions and 30000 attempts including bounded retries.
 base_config: market_negotiation_smoke.yaml
 seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 execution:
@@ -17,8 +17,8 @@ arms:
     engine:
       end_time_us: 100000000
       model_budget:
-        max_calls: 1000
-        max_tokens: 18432000
+        max_calls: 3000
+        max_tokens: 61440000
     scenario_params:
       # Each worker has its own limiter: divide the original rates by ten.
       model_profiles:

@@ -172,8 +172,8 @@ def test_smoke_and_full_dimensions_and_budgets():
     cfg = RunConfig.model_validate(data)
     validate_scenario(cfg)
     assert cfg.engine.end_time_us // cfg.engine.decision_interval_us == 100
-    assert cfg.engine.model_budget.max_calls == 1000
-    assert cfg.engine.model_budget.max_tokens >= 1000 * (16384 + 2048)
+    assert cfg.engine.model_budget.max_calls == 3000
+    assert cfg.engine.model_budget.max_tokens >= 3000 * (16384 + 4096)
     for name, profile in cfg.scenario_params["model_profiles"].items():
         assert profile["requests_per_minute"] * full.execution.max_parallel_runs == smoke.scenario_params["model_profiles"][name]["requests_per_minute"]
     low, high = 7000, 13000

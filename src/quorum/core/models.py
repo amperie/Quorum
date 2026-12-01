@@ -212,7 +212,7 @@ class BedrockAdapter:
                 data = client.converse(
                     modelId=request.model,
                     messages=[{"role": "user", "content": [{"text": request.prompt}]}],
-                    system=[{"text": "Return only the requested JSON object, without Markdown."}],
+                    system=[{"text": "Respond only in JSON!! Return the requested JSON object without Markdown."}],
                     inferenceConfig={"maxTokens": request.max_output_tokens,
                                      "temperature": request.temperature_milli / 1000},
                 )
@@ -269,13 +269,15 @@ class ModelGateway:
         self._seen: set[RequestKey] = set()
         self._failed = False
         self._halted = False
+        self._blocked_actors: set[str] = set()
         self.provider_wait_seconds = 0.0
         self.retry_wait_seconds = 0.0
 
     def complete(self, request: ModelRequest) -> ModelResult:
+        request = self.json_request(request)
         for retry in range(self.budget.max_retries + 1):
             result = self._complete_attempt(request)
-            info = diagnostic(result.raw_text) if result.status in {"provider_error", "timeout"} else {}
+            info = self.retry_info(result)
             reserved = request.input_token_limit + request.max_output_tokens
             delay = max(float(info.get("retry_after_seconds", 0)),
                         min(self.budget.retry_max_seconds, self.budget.retry_base_seconds * 2**retry))
@@ -283,19 +285,41 @@ class ModelGateway:
                      and delay <= self.budget.retry_max_seconds and self.calls < self.budget.max_calls
                      and self.tokens + reserved <= self.budget.max_tokens)
             if not again:
-                if (info.get("code") == "deadline_exceeded_inflight"
-                        or self.budget.stop_on_error and result.status != "success"):
+                if info.get("code") == "deadline_exceeded_inflight":
+                    self._blocked_actors.add(request.key.actor_id)
+                if self.budget.stop_on_error and result.status != "success":
                     self._halted = True
                 return result
             if self.recorded is None:
                 wait_started = time.perf_counter()
                 time.sleep(min(self.budget.retry_max_seconds, delay + random.uniform(0, delay * 0.25)))
                 self.retry_wait_seconds += time.perf_counter() - wait_started
-            request = replace(request, key=replace(request.key, attempt=request.key.attempt + 1))
+            request = self.retry_request(request, result)
         raise AssertionError("unreachable retry state")
+
+    def retry_info(self, result: ModelResult) -> dict[str, Any]:
+        if result.status == "schema_error":
+            return {"retryable": self.budget.retry_schema_errors}
+        return diagnostic(result.raw_text) if result.status in {"provider_error", "timeout"} else {}
+
+    @staticmethod
+    def json_request(request: ModelRequest) -> ModelRequest:
+        prefix = "Respond only in JSON!!\n"
+        return request if request.prompt.startswith(prefix) else replace(request, prompt=prefix + request.prompt)
+
+    @staticmethod
+    def retry_request(request: ModelRequest, result: ModelResult) -> ModelRequest:
+        correction = ("\nPrevious response failed schema validation. Return one complete JSON object "
+                      "with the requested fields/types. Numbers must be JSON numbers, never strings "
+                      "or empty strings. No prose or reasoning text.")
+        prompt = request.prompt
+        if result.status == "schema_error" and not prompt.endswith(correction):
+            prompt += correction
+        return replace(request, prompt=prompt, key=replace(request.key, attempt=request.key.attempt + 1))
 
     def complete_batch(self, requests: tuple[ModelRequest, ...]) -> tuple[ModelResult, ...]:
         """Coordinator-only entry point; reserve and record in supplied deterministic order."""
+        requests = tuple(self.json_request(request) for request in requests)
         if self.budget.max_concurrency == 1:
             return tuple(self.complete(request) for request in requests)
         from quorum.core.model_concurrency import complete_batch
@@ -326,7 +350,8 @@ class ModelGateway:
             if record.request != request or record.request_hash != request_hash:
                 raise ReplayError("recorded model request differs")
             reserved = request.input_token_limit + request.max_output_tokens
-            allowed = (not self._halted and self.calls < self.budget.max_calls
+            allowed = (not self._halted and request.key.actor_id not in self._blocked_actors
+                       and self.calls < self.budget.max_calls
                        and self.tokens + reserved <= self.budget.max_tokens)
             if record.dispatched != allowed:
                 raise ReplayError("recorded dispatch disagrees with budget")
@@ -365,11 +390,12 @@ class ModelGateway:
 
     def _call(self, request: ModelRequest, request_hash: str) -> ModelCallRecord:
         reserved = request.input_token_limit + request.max_output_tokens
-        if (self._halted or self.calls >= self.budget.max_calls
+        if (self._halted or request.key.actor_id in self._blocked_actors or self.calls >= self.budget.max_calls
                 or self.tokens + reserved > self.budget.max_tokens):
             return ModelCallRecord(request=request, request_hash=request_hash,
                 result=ModelResult(status="budget_exhausted", raw_text=json.dumps({"model_error": {
-                    "code": "prior_failure" if self._halted else "call_budget" if self.calls >= self.budget.max_calls
+                    "code": "prior_failure" if self._halted else "actor_inflight" if request.key.actor_id in self._blocked_actors
+                    else "call_budget" if self.calls >= self.budget.max_calls
                     else "token_budget", "retryable": False}})), dispatched=False, charged_tokens=0)
         if self.adapter is None:
             raise ValueError("a model adapter must be configured")
@@ -390,7 +416,7 @@ class ModelGateway:
         try:
             wait_started = time.perf_counter()
             try:
-                response = responses.get(timeout=self.budget.timeout_seconds)
+                response = responses.get(timeout=self.budget.timeout_seconds + self.budget.deadline_grace_seconds)
             finally:
                 self.provider_wait_seconds += time.perf_counter() - wait_started
             if isinstance(response, Exception):
@@ -429,7 +455,7 @@ class ModelGateway:
             # The worker may still be sending a billable request. Never overlap it.
             result = ModelResult(status="timeout", raw_text=json.dumps({"model_error": {
                 "code": "deadline_exceeded_inflight", "retryable": False,
-                "duration_ms": self.budget.timeout_seconds * 1000}}))
+                "duration_ms": (self.budget.timeout_seconds + self.budget.deadline_grace_seconds) * 1000}}))
         except (ValueError, TypeError, KeyError):
             result = ModelResult(status="schema_error")
         except Exception:

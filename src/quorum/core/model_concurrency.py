@@ -2,9 +2,7 @@
 import random
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
 
-from quorum.core.model_errors import diagnostic
 from quorum.core.models import (
     ModelCallRecord,
     ModelGateway,
@@ -33,7 +31,8 @@ def complete_batch(gateway: ModelGateway, requests: tuple[ModelRequest, ...]) ->
             for _, request, _, wait in wave:
                 gateway._validate_request(request)
                 reservation = request.input_token_limit + request.max_output_tokens
-                allowed = (not gateway._halted and gateway.calls + reserved_calls < gateway.budget.max_calls
+                allowed = (not gateway._halted and request.key.actor_id not in gateway._blocked_actors
+                           and gateway.calls + reserved_calls < gateway.budget.max_calls
                            and gateway.tokens + reserved_tokens + reservation <= gateway.budget.max_tokens)
                 recorded = None
                 if gateway.recorded is not None:
@@ -47,6 +46,7 @@ def complete_batch(gateway: ModelGateway, requests: tuple[ModelRequest, ...]) ->
                                      recorded=recorded, allow_live=True)
                 # Preserve the reason an attempt was not admitted, including global stop semantics.
                 child._halted = gateway._halted
+                child._blocked_actors = gateway._blocked_actors.copy()
                 if not allowed and not child._halted and gateway.calls + reserved_calls < gateway.budget.max_calls:
                     child.budget = budget.model_copy(update={"max_calls": 1, "max_tokens": 0})
                 children.append(child)
@@ -86,16 +86,18 @@ def complete_batch(gateway: ModelGateway, requests: tuple[ModelRequest, ...]) ->
             for (index, request, retry, _), record in zip(wave, records, strict=True):
                 result = record.result
                 results[index] = result
-                info = diagnostic(result.raw_text) if result.status in {"provider_error", "timeout"} else {}
+                info = gateway.retry_info(result)
                 wait = max(float(info.get("retry_after_seconds", 0)),
                            min(gateway.budget.retry_max_seconds, gateway.budget.retry_base_seconds * 2**retry))
                 again = (info.get("retryable") is True and retry < gateway.budget.max_retries
                          and wait <= gateway.budget.retry_max_seconds and gateway.calls < gateway.budget.max_calls
                          and gateway.tokens + request.input_token_limit + request.max_output_tokens <= gateway.budget.max_tokens)
-                if info.get("code") == "deadline_exceeded_inflight" or gateway.budget.stop_on_error and not again and result.status != "success":
+                if info.get("code") == "deadline_exceeded_inflight":
+                    gateway._blocked_actors.add(request.key.actor_id)
+                if gateway.budget.stop_on_error and not again and result.status != "success":
                     gateway._halted = True
                 if again:
-                    retryable.append((index, replace(request, key=replace(request.key, attempt=request.key.attempt + 1)), retry + 1, wait))
+                    retryable.append((index, gateway.retry_request(request, result), retry + 1, wait))
             if not gateway._halted:
                 following.extend(retryable)
         pending = [] if gateway._halted else following

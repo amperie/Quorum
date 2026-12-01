@@ -22,10 +22,10 @@ uv run --extra bedrock --extra postgres python -m quorum.packs.market.preflight 
 # Optional paid compatibility check: exactly one attempted schema call per profile.
 uv run --extra bedrock --extra postgres python -m quorum.packs.market.preflight configs/market/market_negotiation_smoke.yaml --live
 
-# One run, four rounds, ten agents; at most 40 initial calls, no retries.
+# One run, four rounds, ten agents; 40 initial decisions, at most 120 attempts including retries.
 uv run --extra bedrock --extra postgres q configs/market/market_negotiation_smoke.yaml --live --log-level INFO --log-file data/negotiation-smoke.log
 
-# Ten parallel Ray runs, 100 rounds each, ten agents; at most 10,000 calls, no retries.
+# Ten parallel Ray runs, 100 rounds each, ten agents; 10,000 initial decisions, at most 30,000 attempts including retries.
 uv run --extra bedrock --extra postgres q configs/market/market_negotiation_10x100.yaml --live --log-level INFO --log-file data/negotiation-full.log
 ```
 
@@ -124,7 +124,7 @@ that these limits suffice.
 Worker export/size failures can discard temporary evidence. Coordinator import
 failures retain a recovery ZIP. A two-hour task timeout cancels the remaining
 batch; it includes scheduling time and cannot undo accepted provider calls.
-Ray task retries and model retries are disabled. Local workers need inherited
+Ray task retries are disabled. Model calls allow two retries with exponential backoff and jitter. Local workers need inherited
 OpenRouter and Bedrock credentials from the environment; expired AWS credentials
 can still fail mid-run. Per-worker pacing limits sustained aggregate traffic,
 but does not coordinate startup bursts or token-per-minute quotas.
@@ -144,3 +144,27 @@ not enter this section. The existing total prompt-size bound still applies.
 This adds no memory service and makes no automatic model call beyond decisions.
 The earlier live smoke records validate the previous source/prompt version;
 post-change verification is offline unless explicitly recorded otherwise.
+
+## Failure recovery
+
+The example configs use a 120-second adapter timeout plus 30 seconds of outer
+deadline grace. Every gateway prompt begins with `Respond only in JSON!!`, including
+retry prompts, and that exact text is recorded for replay. Transient failures
+from transport/providers and invalid response schemas
+allow at most two retries, within the shared call/token budgets. Schema retries
+append a fixed type/JSON correction to the same authorized observation; they do
+not add other agents' information or silently coerce invalid orders. Every attempt
+is recorded and replayable. GPT-OSS has 4096 output tokens to leave room for JSON
+after reasoning. Prices must be positive and numeric fields must be JSON numbers.
+
+With `stop_on_error: false`, an exhausted decision fails without submitting a new
+order; existing orders remain active and later decisions may try again. A hard outer
+deadline means the request might still be running: no retry is dispatched, and that
+actor is blocked for the rest of the run to prevent overlapping billable requests.
+Other actors continue. Authentication/permission errors are not retried within the
+decision. All attempts count against the finite budget. Recovered retries may pass
+technical acceptance, but exhausted decisions, blocked actors, and policy-rejected
+orders still fail acceptance and must not be treated as clean experimental data.
+
+The full experiment reserves at most 3000 attempts per run (30,000 total), not
+30,000 guaranteed calls. This is a worst-case cost ceiling, not an expected bill.

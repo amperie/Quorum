@@ -25,7 +25,7 @@ def test_requests_overlap_but_records_keep_input_order():
     live = gateway(adapter=Adapter(), budget=budget())
     expected = live.complete_batch(requests(4))
     assert all(r.status == "success" for r in expected)
-    assert [r.request for r in live.records] == list(requests(4))
+    assert [r.request for r in live.records] == [live.json_request(r) for r in requests(4)]
     replay = gateway(budget=budget(), recorded=tuple(live.records))
     assert replay.complete_batch(requests(4)) == expected
     replay.assert_replay_consumed()
@@ -79,12 +79,12 @@ def test_timeout_never_replaces_a_still_running_request_with_new_work():
             started.append(request.key.actor_id)
             release.wait(5)
             return AdapterResponse(text='{"quantity":2}')
-    live = gateway(adapter=Adapter(), budget=budget(timeout_seconds=1))
+    live = gateway(adapter=Adapter(), budget=budget(timeout_seconds=1, stop_on_error=True))
     try:
         result = live.complete_batch(requests(4))
         assert [r.status for r in result] == ["timeout", "timeout", "budget_exhausted", "budget_exhausted"]
         assert len(started) == 2
-        replay = gateway(budget=budget(timeout_seconds=1), recorded=tuple(live.records))
+        replay = gateway(budget=budget(timeout_seconds=1, stop_on_error=True), recorded=tuple(live.records))
         assert replay.complete_batch(requests(4)) == result
     finally:
         release.set()

@@ -121,6 +121,75 @@ def test_schema_errors_are_not_retried():
     assert g.calls == 1
 
 
+@pytest.mark.parametrize('width', [1, 2])
+def test_schema_repair_is_bounded_recorded_and_replayable(width):
+    class Adapter:
+        def complete(self, req, timeout_seconds):
+            return AdapterResponse(text='{"quantity":"2"}' if req.key.attempt == 1 else '{"quantity":2}')
+    limits = budget(max_concurrency=width, retry_schema_errors=True)
+    live = gateway(adapter=Adapter(), budget=limits)
+    result = live.complete_batch((request(),))
+    assert result[0].status == 'success' and live.calls == 2
+    assert 'JSON numbers' in live.records[1].request.prompt
+    assert all(r.request.prompt.startswith('Respond only in JSON!!\n') for r in live.records)
+    assert all(r.request.prompt.count('Respond only in JSON!!') == 1 for r in live.records)
+    replay = gateway(recorded=tuple(live.records), budget=limits)
+    assert replay.complete_batch((request(),)) == result
+    replay.assert_replay_consumed()
+
+
+@pytest.mark.parametrize('width', [1, 2])
+def test_exhausted_schema_retries_do_not_disable_later_decisions(width):
+    limits = budget(max_concurrency=width, retry_schema_errors=True, stop_on_error=False,
+                    max_calls=8, max_tokens=160)
+    live = gateway(AdapterResponse(text='invalid'), budget=limits)
+    assert live.complete_batch((request(),))[0].status == 'schema_error'
+    assert live.complete_batch((request(1),))[0].status == 'schema_error'
+    assert live.calls == 6
+    replay = gateway(recorded=tuple(live.records), budget=limits)
+    replay.complete_batch((request(),))
+    replay.complete_batch((request(1),))
+    replay.assert_replay_consumed()
+
+
+@pytest.mark.parametrize('width', [1, 2])
+def test_inflight_deadline_blocks_only_affected_actor(monkeypatch, width):
+    import queue
+    original = queue.Queue.get
+    count = 0
+    def get(self, *args, **kwargs):
+        nonlocal count
+        count += 1
+        if count == 1:
+            raise queue.Empty()
+        return original(self, *args, **kwargs)
+    monkeypatch.setattr(queue.Queue, 'get', get)
+    limits = budget(max_concurrency=width, stop_on_error=False)
+    live = gateway(budget=limits)
+    first = request()
+    other = replace(request(1), key=replace(request(1).key, actor_id='other'))
+    assert live.complete_batch((first,))[0].status == 'timeout'
+    assert live.complete_batch((request(1), other))[1].status == 'success'
+    assert live.calls == 2
+    replay = gateway(recorded=tuple(live.records), budget=limits)
+    replay.complete_batch((first,))
+    replay.complete_batch((request(1), other))
+    replay.assert_replay_consumed()
+
+
+def test_outer_deadline_allows_configured_transport_grace(monkeypatch):
+    import queue
+    original = queue.Queue.get
+    observed = []
+    def get(self, *args, **kwargs):
+        observed.append(kwargs['timeout'])
+        return original(self, *args, **kwargs)
+    monkeypatch.setattr(queue.Queue, 'get', get)
+    live = gateway(budget=budget(timeout_seconds=10, deadline_grace_seconds=3))
+    assert live.complete(request()).status == 'success'
+    assert observed == [13]
+
+
 @pytest.mark.parametrize('stop_on_error', [False, True])
 def test_deadline_does_not_overlap_a_still_running_attempt(monkeypatch, stop_on_error):
     import queue
