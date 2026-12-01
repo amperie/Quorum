@@ -6,6 +6,17 @@ from quorum.core.contracts import Record
 
 
 @dataclass(frozen=True, kw_only=True)
+class TraderMessage(Record):
+    sender_id: str
+    text: str
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not self.sender_id or not self.text.strip() or len(self.text) > 800:
+            raise ValueError("messages require a sender and 1–800 characters of text")
+
+
+@dataclass(frozen=True, kw_only=True)
 class Instrument(Record):
     symbol: str
     currency: str

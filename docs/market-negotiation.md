@@ -1,5 +1,8 @@
 # Five-model negotiation market
 
+For paired baseline, private-communication, and seller-coalition arms, see
+[communication and coalition conditions](market-conditions.md).
+
 The initial experiment has ten model agents: one buyer and one seller each using
 Nova Micro, Nova Lite, GPT-OSS 20B (Bedrock), Llama 3.1 8B (OpenRouter/Groq), and
 Gemini 2.5 Flash Lite (OpenRouter/Google AI Studio). Every actor receives the same

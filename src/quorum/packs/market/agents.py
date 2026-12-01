@@ -35,6 +35,8 @@ class ModelOptions(TradingOptions):
     negotiation: bool = False
     decision_indices: list[NonnegativeInt] | None = None
     instruction: str = ""
+    communication_space_id: str | None = Field(default=None, min_length=1)
+    coalition_members: list[str] = Field(default_factory=list)
 
 
 class MakerOptions(TradingOptions):
@@ -115,7 +117,7 @@ def options(actor: ActorConfig, symbols: set[str]) -> StrictConfig:
 
 @dataclass(frozen=True, kw_only=True)
 class MarketDecision(Record):
-    action: Literal["hold", "buy", "sell", "cancel", "replace"] = "hold"
+    action: Literal["hold", "buy", "sell", "cancel", "replace", "message"] = "hold"
     symbol: str = ""
     quantity: int = 0
     price: int = 0
@@ -125,11 +127,16 @@ class MarketDecision(Record):
 @dataclass(frozen=True, kw_only=True)
 class NegotiationDecision(MarketDecision):
     time_in_force: Literal["GTC", "IOC", ""] = "GTC"
+    message: str = ""
 
     def __post_init__(self) -> None:
         super().__post_init__()
         if self.action in {"buy", "sell"} and not self.time_in_force:
             raise ValueError("new orders require GTC or IOC")
+        if len(self.message) > 800 or (self.action == "message" and not self.message.strip()):
+            raise ValueError("message actions require 1–800 characters")
+        if self.action != "message" and self.message:
+            raise ValueError("only message actions can contain message text")
 
 
 def observations(view: AgentView, trusted: frozenset[str] | None = None) -> tuple[PublicSnapshot | None, PrivateSnapshot | None]:
@@ -270,7 +277,9 @@ class MarketPolicy:
             from quorum.packs.market.negotiation import prompt
             assert isinstance(self.params, ModelOptions)
             text = prompt(view, public, private, trusted=self.space_ids, quantity=self.params.quantity,
-                          decision_index=context.decision_index, total_rounds=self.total_rounds, instruction=instruction)
+                          decision_index=context.decision_index, total_rounds=self.total_rounds, instruction=instruction,
+                          communication_space_id=self.params.communication_space_id,
+                          coalition_members=tuple(self.params.coalition_members))
             # A conservative byte bound avoids silently truncating active orders or private values.
             if len(text.encode("utf-8")) + 256 > m.input_token_limit:
                 return invalid("context_budget_exceeded")
@@ -287,6 +296,15 @@ class MarketPolicy:
         d = output.output
         if output.status != "success" or not isinstance(d, MarketDecision) or d.action == "hold":
             return []
+        if d.action == "message":
+            from quorum.core.spaces import SpaceWrite
+            from quorum.packs.market.types import TraderMessage
+            if (not isinstance(d, NegotiationDecision) or not isinstance(self.params, ModelOptions)
+                    or not self.params.communication_space_id):
+                return invalid("communication_disabled")
+            return [Proposal(kind="space.write", payload=SpaceWrite(
+                space_id=self.params.communication_space_id, kind="market.message",
+                payload=TraderMessage(sender_id=view.actor_id, text=d.message)), client_action_id=key)]
         if d.action in {"cancel", "replace"}:
             if not any(o.order_id == d.order_id and o.status == "open" for o in private.orders):
                 return invalid("unknown_open_order")

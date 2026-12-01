@@ -101,6 +101,7 @@ def test_model_resting_quotes_revise_trade_and_replay():
     assert behavior["agents"]["B"]["maker_quantity"] == 1
     assert behavior["agents"]["A"]["taker_quantity"] == 1
     assert behavior["agents"]["A"]["order_fill_rate_percent"] == 100
+    assert behavior["agents"]["A"]["decisions"][2]["best_ask_minor"] == 9000
     assert build_engine(cfg, tuple(e.models.records)).run() == result
 
 

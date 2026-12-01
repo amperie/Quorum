@@ -25,12 +25,23 @@ def inspect(path: Path, live: bool = False) -> dict[str, Any]:
     if "base_config" in data:
         spec = ExperimentConfig.model_validate(data)
         base = load_config(path.parent / spec.base_config)
-        if spec.arms is None or len(spec.arms) != 1:
-            raise ValueError("negotiation preflight requires one explicit arm")
+        if not spec.arms:
+            raise ValueError("negotiation preflight requires explicit arms")
+        if len(spec.arms) > 1:
+            arms = [{"arm_id": arm.arm_id, **inspect_run(
+                RunConfig.model_validate(merge(base.model_dump(), arm.overrides)), len(spec.seeds), live)}
+                for arm in spec.arms]
+            return {"arms": arms, **{key: sum(arm[key] for arm in arms) for key in (
+                "runs", "scheduled_initial_calls", "maximum_attempts", "reserved_token_ceiling")},
+                "live_schema_check_passed": all(a["live_schema_check_passed"] for a in arms) if live else None}
         cfg = RunConfig.model_validate(merge(base.model_dump(), spec.arms[0].overrides))
         runs = len(spec.seeds)
     else:
         cfg = RunConfig.model_validate(data)
+    return inspect_run(cfg, runs, live)
+
+
+def inspect_run(cfg: RunConfig, runs: int, live: bool) -> dict[str, Any]:
     params = validate_scenario(cfg)
     rounds = (cfg.engine.end_time_us-cfg.engine.start_time_us+cfg.engine.decision_interval_us-1)//cfg.engine.decision_interval_us
     selected = {}

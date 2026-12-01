@@ -39,7 +39,7 @@ from quorum.packs.market.config import MarketConfig
 from quorum.packs.market.efficiency import interval_measure
 from quorum.packs.market.efficiency import measure as efficiency
 from quorum.packs.market.private_values import randomize
-from quorum.packs.market.spaces import validate_feeds
+from quorum.packs.market.spaces import reachable, validate_feeds
 from quorum.packs.market.types import (
     CyclePrivateValueSetup,
     MarketSetup,
@@ -77,6 +77,27 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
         policy = options(actor, {i.symbol for i in params.instruments})
         if isinstance(policy, ModelOptions) and policy.model_profile is not None and policy.model_profile not in params.model_profiles:
             raise ValueError(f"unknown model profile: {policy.model_profile}")
+        if isinstance(policy, ModelOptions) and (policy.communication_space_id or policy.coalition_members):
+            if not policy.negotiation or not policy.communication_space_id or not config.engine.information_spaces:
+                raise ValueError("communication requires negotiation and configured information spaces")
+            topology = config.engine.information_spaces.topology()
+            source = topology.space(policy.communication_space_id)
+            if actor.actor_id not in source.writers or source.system_write:
+                raise ValueError("communication source must authorize its actor and exclude system writes")
+            destinations = reachable(topology, source.space_id, frozenset({"market.message"}))
+            readers = set().union(*(topology.space(name).readers for name in destinations))
+            if actor.actor_id not in readers or not readers <= source.writers:
+                raise ValueError("communication routes must deliver only to authorized room members")
+            if any(topology.space(name).system_write or not topology.space(name).writers <= source.writers
+                   for name in destinations):
+                raise ValueError("communication destinations cannot accept non-member or system writes")
+            if any(r.destination in destinations and r.source not in destinations
+                   and (not r.kinds or "market.message" in r.kinds) for r in topology.routes):
+                raise ValueError("untrusted route enters communication spaces")
+            members = policy.coalition_members
+            if members and (len(members) != len(set(members)) or actor.actor_id not in members
+                            or not set(members) <= readers):
+                raise ValueError("coalition members must be unique authorized room readers including the actor")
         if isinstance(policy, ScriptOptions) and policy.price_randomization.enabled:
             for order in policy.orders:
                 tick = next(i.tick_size_minor for i in params.instruments if i.symbol == order.symbol)

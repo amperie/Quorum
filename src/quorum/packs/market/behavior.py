@@ -6,7 +6,7 @@ from typing import Any, cast
 from quorum.core.engine import Engine
 from quorum.core.models import final_attempts
 from quorum.packs.market.efficiency import measure
-from quorum.packs.market.types import MarketState, Order, OrderOutcome
+from quorum.packs.market.types import MarketState, Order, OrderOutcome, TraderMessage
 
 
 def report(engine: Engine) -> dict[str, Any]:
@@ -28,7 +28,8 @@ def report(engine: Engine) -> dict[str, Any]:
         decisions = []
         for r in model:
             d = r.result.output
-            ctx = json.loads(r.request.prompt.split("Context: ", 1)[1]) if r.request.prompt_version == "market-negotiation-v1" else {}
+            ctx = (json.JSONDecoder().raw_decode(r.request.prompt.split("Context: ", 1)[1])[0]
+                   if r.request.prompt_version.startswith("market-negotiation-") else {})
             target: dict[str, Any] = next((o for o in ctx.get("orders", []) if o["order_id"] == getattr(d, "order_id", None)), {})
             asset: dict[str, Any] = next((a for a in ctx.get("assets", []) if a["ticker"] == getattr(d, "symbol", None)
                 or a["asset_id"] == target.get("asset_id")), {})
@@ -64,6 +65,10 @@ def report(engine: Engine) -> dict[str, Any]:
         agents[actor] = {
             "submitted_orders": accepted["market.submit"], "replacements": accepted["market.replace"],
             "cancellations": accepted["market.cancel"], "orders_with_fills": sum(o.filled_quantity > 0 for o in orders),
+            "messages_sent": sum(c.outcome.accepted and c.command.kind == "space.write"
+                                 and isinstance(getattr(c.command.payload, "payload", None), TraderMessage) for c in commits),
+            "message_rejections": sum(not c.outcome.accepted and c.command.kind == "space.write"
+                                       and isinstance(getattr(c.command.payload, "payload", None), TraderMessage) for c in commits),
             "order_fill_rate_percent": 100*sum(o.filled_quantity > 0 for o in orders)/len(orders) if orders else None,
             "executed_quantity": sum(t.quantity for t in trades), "maker_quantity": maker, "taker_quantity": taker,
             "first_trade_elapsed_us": trades[0].time_us-state.setup.start_time_us if trades else None,
@@ -73,13 +78,14 @@ def report(engine: Engine) -> dict[str, Any]:
             "model_status_counts": dict(outcomes),
             "expected_model_decisions": expected, "recorded_model_decisions": len(model),
             "policy_rejections": sum(c.command.kind == "market.model_invalid" for c in commits),
-            "exchange_rejections": sum(not c.outcome.accepted and c.command.kind != "market.model_invalid" for c in commits),
+            "exchange_rejections": sum(not c.outcome.accepted and c.command.kind.startswith("market.")
+                                       and c.command.kind != "market.model_invalid" for c in commits),
             "quote_revisions": revisions,
             "decisions": decisions,
         }
     return {"schema_version": 1, "agents": agents,
         "technical_acceptance": bool(calls) and all(r.result.status == "success" for r in calls)
-            and all(not a["policy_rejections"] and (a["expected_model_decisions"] is None
+            and all(not a["policy_rejections"] and not a["message_rejections"] and (a["expected_model_decisions"] is None
                 or a["expected_model_decisions"] == a["recorded_model_decisions"]) for a in agents.values()),
         "acceptance_note": "Technical acceptance requires complete scheduled model-decision coverage, successful final responses and no policy rejections; it does not require trading or establish economic quality. Inspect exchange rejections separately.",
         "definitions": {

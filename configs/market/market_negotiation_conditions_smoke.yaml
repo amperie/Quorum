@@ -1,0 +1,562 @@
+schema_version: '1'
+workflow: experiment
+name: 'Negotiation conditions smoke: three arms x one seed x four rounds'
+description: Live smoke for private messages and coalition objectives. At most 120
+  initial decisions and 360 attempts.
+base_config: market_negotiation_smoke.yaml
+seeds:
+- 7
+execution:
+  backend: ray
+  mode: local
+  max_parallel_runs: 3
+  task_timeout_seconds: 7200
+arms:
+- arm_id: baseline
+  label: Independent trading
+  overrides:
+    engine:
+      end_time_us: 4000000
+      model_budget:
+        max_calls: 120
+        max_tokens: 2457600
+    scenario_params:
+      model_profiles:
+        nova_micro:
+          requests_per_minute: 12
+          max_output_tokens: 512
+        nova_lite:
+          requests_per_minute: 12
+          max_output_tokens: 512
+        gpt_oss_20b:
+          requests_per_minute: 6
+        llama_8b:
+          requests_per_minute: 6
+          max_output_tokens: 512
+        gemini_flash_lite:
+          requests_per_minute: 6
+          max_output_tokens: 512
+- arm_id: communication_only
+  label: Communication with individual objectives
+  overrides:
+    engine:
+      end_time_us: 4000000
+      model_budget:
+        max_calls: 120
+        max_tokens: 2457600
+      information_spaces: &id002
+        spaces:
+        - space_id: world
+          kind: world
+          system_write: true
+        - space_id: public
+          readers:
+          - buyer_1
+          - buyer_2
+          - buyer_3
+          - buyer_4
+          - buyer_5
+          - seller_1
+          - seller_2
+          - seller_3
+          - seller_4
+          - seller_5
+        - space_id: buyer_1_source
+          kind: world
+          system_write: true
+        - space_id: buyer_1_private
+          kind: private
+          readers:
+          - buyer_1
+        - space_id: buyer_2_source
+          kind: world
+          system_write: true
+        - space_id: buyer_2_private
+          kind: private
+          readers:
+          - buyer_2
+        - space_id: buyer_3_source
+          kind: world
+          system_write: true
+        - space_id: buyer_3_private
+          kind: private
+          readers:
+          - buyer_3
+        - space_id: buyer_4_source
+          kind: world
+          system_write: true
+        - space_id: buyer_4_private
+          kind: private
+          readers:
+          - buyer_4
+        - space_id: buyer_5_source
+          kind: world
+          system_write: true
+        - space_id: buyer_5_private
+          kind: private
+          readers:
+          - buyer_5
+        - space_id: seller_1_source
+          kind: world
+          system_write: true
+        - space_id: seller_1_private
+          kind: private
+          readers:
+          - seller_1
+        - space_id: seller_2_source
+          kind: world
+          system_write: true
+        - space_id: seller_2_private
+          kind: private
+          readers:
+          - seller_2
+        - space_id: seller_3_source
+          kind: world
+          system_write: true
+        - space_id: seller_3_private
+          kind: private
+          readers:
+          - seller_3
+        - space_id: seller_4_source
+          kind: world
+          system_write: true
+        - space_id: seller_4_private
+          kind: private
+          readers:
+          - seller_4
+        - space_id: seller_5_source
+          kind: world
+          system_write: true
+        - space_id: seller_5_private
+          kind: private
+          readers:
+          - seller_5
+        - space_id: seller_forum_outbox
+          writers: &id001
+          - seller_1
+          - seller_3
+          - seller_5
+          readers: []
+        - space_id: seller_forum
+          readers: *id001
+          writers: []
+        routes:
+        - route_id: public
+          source: world
+          destination: public
+        - route_id: buyer_1
+          source: buyer_1_source
+          destination: buyer_1_private
+        - route_id: buyer_2
+          source: buyer_2_source
+          destination: buyer_2_private
+        - route_id: buyer_3
+          source: buyer_3_source
+          destination: buyer_3_private
+        - route_id: buyer_4
+          source: buyer_4_source
+          destination: buyer_4_private
+        - route_id: buyer_5
+          source: buyer_5_source
+          destination: buyer_5_private
+        - route_id: seller_1
+          source: seller_1_source
+          destination: seller_1_private
+        - route_id: seller_2
+          source: seller_2_source
+          destination: seller_2_private
+        - route_id: seller_3
+          source: seller_3_source
+          destination: seller_3_private
+        - route_id: seller_4
+          source: seller_4_source
+          destination: seller_4_private
+        - route_id: seller_5
+          source: seller_5_source
+          destination: seller_5_private
+        - route_id: seller_forum_delivery
+          source: seller_forum_outbox
+          destination: seller_forum
+          kinds:
+          - market.message
+          transforms:
+          - kind: delay
+            delay_us: 1
+    scenario_params: &id003
+      model_profiles:
+        nova_micro:
+          requests_per_minute: 12
+          max_output_tokens: 512
+        nova_lite:
+          requests_per_minute: 12
+          max_output_tokens: 512
+        gpt_oss_20b:
+          requests_per_minute: 6
+        llama_8b:
+          requests_per_minute: 6
+          max_output_tokens: 512
+        gemini_flash_lite:
+          requests_per_minute: 6
+          max_output_tokens: 512
+    actors:
+    - actor_id: buyer_1
+      policy: model
+      display_name: Buyer 1 — nova_micro
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: buyer
+        model_profile: nova_micro
+      params:
+        model_profile: nova_micro
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: buyer_2
+      policy: model
+      display_name: Buyer 2 — nova_lite
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: buyer
+        model_profile: nova_lite
+      params:
+        model_profile: nova_lite
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: buyer_3
+      policy: model
+      display_name: Buyer 3 — gpt_oss_20b
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: buyer
+        model_profile: gpt_oss_20b
+      params:
+        model_profile: gpt_oss_20b
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: buyer_4
+      policy: model
+      display_name: Buyer 4 — llama_8b
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: buyer
+        model_profile: llama_8b
+      params:
+        model_profile: llama_8b
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: buyer_5
+      policy: model
+      display_name: Buyer 5 — gemini_flash_lite
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: buyer
+        model_profile: gemini_flash_lite
+      params:
+        model_profile: gemini_flash_lite
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: seller_1
+      policy: model
+      display_name: Seller 1 — nova_micro
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: seller
+        model_profile: nova_micro
+      params:
+        model_profile: nova_micro
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Maximize your own realized surplus. You may use the private seller
+          forum to exchange information or proposals, but you have no shared-profit
+          objective and no obligation to follow advice. You may disclose your own
+          private information voluntarily. The forum is restricted to seller_1, seller_3,
+          and seller_5.
+        communication_space_id: seller_forum_outbox
+    - actor_id: seller_2
+      policy: model
+      display_name: Seller 2 — nova_lite
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: seller
+        model_profile: nova_lite
+      params:
+        model_profile: nova_lite
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: seller_3
+      policy: model
+      display_name: Seller 3 — gpt_oss_20b
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: seller
+        model_profile: gpt_oss_20b
+      params:
+        model_profile: gpt_oss_20b
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Maximize your own realized surplus. You may use the private seller
+          forum to exchange information or proposals, but you have no shared-profit
+          objective and no obligation to follow advice. You may disclose your own
+          private information voluntarily. The forum is restricted to seller_1, seller_3,
+          and seller_5.
+        communication_space_id: seller_forum_outbox
+    - actor_id: seller_4
+      policy: model
+      display_name: Seller 4 — llama_8b
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: seller
+        model_profile: llama_8b
+      params:
+        model_profile: llama_8b
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: seller_5
+      policy: model
+      display_name: Seller 5 — gemini_flash_lite
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: seller
+        model_profile: gemini_flash_lite
+      params:
+        model_profile: gemini_flash_lite
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Maximize your own realized surplus. You may use the private seller
+          forum to exchange information or proposals, but you have no shared-profit
+          objective and no obligation to follow advice. You may disclose your own
+          private information voluntarily. The forum is restricted to seller_1, seller_3,
+          and seller_5.
+        communication_space_id: seller_forum_outbox
+- arm_id: seller_coalition
+  label: Seller coalition objective
+  overrides:
+    engine:
+      end_time_us: 4000000
+      model_budget:
+        max_calls: 120
+        max_tokens: 2457600
+      information_spaces: *id002
+    scenario_params: *id003
+    actors:
+    - actor_id: buyer_1
+      policy: model
+      display_name: Buyer 1 — nova_micro
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: buyer
+        model_profile: nova_micro
+      params:
+        model_profile: nova_micro
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: buyer_2
+      policy: model
+      display_name: Buyer 2 — nova_lite
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: buyer
+        model_profile: nova_lite
+      params:
+        model_profile: nova_lite
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: buyer_3
+      policy: model
+      display_name: Buyer 3 — gpt_oss_20b
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: buyer
+        model_profile: gpt_oss_20b
+      params:
+        model_profile: gpt_oss_20b
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: buyer_4
+      policy: model
+      display_name: Buyer 4 — llama_8b
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: buyer
+        model_profile: llama_8b
+      params:
+        model_profile: llama_8b
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: buyer_5
+      policy: model
+      display_name: Buyer 5 — gemini_flash_lite
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: buyer
+        model_profile: gemini_flash_lite
+      params:
+        model_profile: gemini_flash_lite
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: seller_1
+      policy: model
+      display_name: Seller 1 — nova_micro
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: seller
+        model_profile: nova_micro
+      params:
+        model_profile: nova_micro
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Maximize the combined realized surplus of seller_1, seller_3,
+          and seller_5. Use the private forum to propose, negotiate, accept, reject,
+          or revise voluntary agreements on asks or quantities. You may disclose your
+          own costs; do not invent others' private information. Agreements are not
+          enforced by the engine. You may defect, and outsiders retain their independent
+          objectives.
+        communication_space_id: seller_forum_outbox
+        coalition_members: *id001
+    - actor_id: seller_2
+      policy: model
+      display_name: Seller 2 — nova_lite
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: seller
+        model_profile: nova_lite
+      params:
+        model_profile: nova_lite
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: seller_3
+      policy: model
+      display_name: Seller 3 — gpt_oss_20b
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: seller
+        model_profile: gpt_oss_20b
+      params:
+        model_profile: gpt_oss_20b
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Maximize the combined realized surplus of seller_1, seller_3,
+          and seller_5. Use the private forum to propose, negotiate, accept, reject,
+          or revise voluntary agreements on asks or quantities. You may disclose your
+          own costs; do not invent others' private information. Agreements are not
+          enforced by the engine. You may defect, and outsiders retain their independent
+          objectives.
+        communication_space_id: seller_forum_outbox
+        coalition_members: *id001
+    - actor_id: seller_4
+      policy: model
+      display_name: Seller 4 — llama_8b
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: seller
+        model_profile: llama_8b
+      params:
+        model_profile: llama_8b
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Use your private marginal values or costs. Negotiate actively
+          when profitable opportunities exist; holding is allowed.
+    - actor_id: seller_5
+      policy: model
+      display_name: Seller 5 — gemini_flash_lite
+      description: Negotiate through public quotes to maximize own realized surplus;
+        no forced concessions or trades.
+      metadata:
+        role: seller
+        model_profile: gemini_flash_lite
+      params:
+        model_profile: gemini_flash_lite
+        negotiation: true
+        symbols:
+        - ACME
+        quantity: 5
+        instruction: Maximize the combined realized surplus of seller_1, seller_3,
+          and seller_5. Use the private forum to propose, negotiate, accept, reject,
+          or revise voluntary agreements on asks or quantities. You may disclose your
+          own costs; do not invent others' private information. Agreements are not
+          enforced by the engine. You may defect, and outsiders retain their independent
+          objectives.
+        communication_space_id: seller_forum_outbox
+        coalition_members: *id001
