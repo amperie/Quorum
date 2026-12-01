@@ -223,3 +223,16 @@ def test_q_custom_study_rejects_ray_override(configured, monkeypatch, capsys):
         config_cli.main([str(path), "--ray-workers", "2"])
     assert exc.value.code == 2
     assert "custom studies" in capsys.readouterr().err
+
+
+
+@pytest.mark.parametrize("path", ["configs/toy.yaml", "configs/toy.YML", "configs/toy.json"])
+def test_quorum_config_alias_preserves_runner_arguments(monkeypatch, path):
+    calls = []
+    def run(args):
+        calls.append(args)
+        return 7
+    monkeypatch.setattr(config_cli, "main", run)
+    args = [path, "--live", "--ray-workers", "2"]
+    assert main(args) == 7
+    assert calls == [args]

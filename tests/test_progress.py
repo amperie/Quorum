@@ -63,6 +63,24 @@ def test_dashboard_stage_count_and_scrolling_tail():
     assert "message-19" in output and "message-0\n" not in output
 
 
+def test_dashboard_activity_and_next_stage():
+    from rich.console import Console
+
+    from quorum.services.progress import Dashboard
+    stream = io.StringIO()
+    dashboard = Dashboard(Console(file=stream, width=100))
+    record = logging.LogRecord("quorum.progress", logging.INFO, "", 0, "import", (), None)
+    record.activity = "Ray: importing results"
+    dashboard.handle(record)
+    dashboard.console.print(dashboard.render())
+    assert "Ray: importing results" in stream.getvalue()
+    assert "Connecting / preparing study" not in stream.getvalue()
+    record = logging.LogRecord("quorum.progress", logging.INFO, "", 0, "report", (), None)
+    record.stage = ("Report", 2, 2)
+    dashboard.handle(record)
+    assert dashboard.activity is None and dashboard.stage == ("Report", 2, 2)
+
+
 @pytest.mark.parametrize("live_view", [False, True])
 def test_terminal_screen_is_opt_in_and_restored_on_interrupt(monkeypatch, live_view):
     import sys

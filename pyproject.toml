@@ -20,6 +20,7 @@ web = [
 [project.scripts]
 quorum = "quorum.cli:main"
 q = "quorum.config_cli:main"
+qm = "quorum.config_cli:main"
 
 [project.entry-points."quorum.scenarios"]
 toy_transfer = "quorum.packs.toy_transfer.plugin:ToyPlugin"

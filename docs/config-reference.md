@@ -1,5 +1,13 @@
 # Configuration and operation
 
+`q CONFIG.yaml`, `qm CONFIG.yaml`, and `quorum CONFIG.yaml` run the same
+configuration workflow, including Ray execution settings. `quorum` also retains
+its existing subcommands (`store`, `ui`, `validate`, and others). Direct `quorum`
+configuration paths may end in `.yaml`, `.yml`, or `.json`; `quorum execute CONFIG`
+remains available for other filenames. Run through `uv run` or activate the
+project environment to use these installed entry points; no shell aliases are
+required.
+
 For the five-model, ten-agent bargaining market, see [negotiation setup](market-negotiation.md).
 It adds named per-agent model profiles, opt-in persistent-order negotiation,
 process-wide request pacing, behavioral evidence, and smoke/full experiment files.

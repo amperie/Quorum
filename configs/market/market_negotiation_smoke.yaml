@@ -447,7 +447,6 @@ scenario_params:
       input_token_limit: 16384
       max_output_tokens: 256
       aws_region: us-west-2
-      aws_profile: qc
     nova_lite:
       provider: bedrock
       requests_per_minute: 120
@@ -456,7 +455,6 @@ scenario_params:
       input_token_limit: 16384
       max_output_tokens: 256
       aws_region: us-west-2
-      aws_profile: qc
     gpt_oss_20b:
       provider: bedrock
       requests_per_minute: 60
@@ -465,7 +463,6 @@ scenario_params:
       input_token_limit: 16384
       max_output_tokens: 2048
       aws_region: us-west-2
-      aws_profile: qc
     llama_8b:
       provider: openrouter
       requests_per_minute: 60

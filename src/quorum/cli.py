@@ -25,6 +25,9 @@ from quorum.services.logging import add_logging_arguments, cli_logging
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(argv) if argv is not None else sys.argv[1:]
+    if arguments and Path(arguments[0]).suffix.lower() in {".yaml", ".yml", ".json"}:
+        from quorum.config_cli import main as config_main
+        return config_main(arguments)
     if arguments and arguments[0] in {"execute", "live"}:
         from quorum.config_cli import main as config_main
         return config_main(arguments[1:])
@@ -37,7 +40,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if arguments and arguments[0] == "store":
         from quorum.storage_cli import main as storage_main
         return storage_main(arguments[1:])
-    parser = argparse.ArgumentParser(prog="quorum")
+    parser = argparse.ArgumentParser(prog="quorum",
+        description="Run a configuration with quorum CONFIG.yaml (also q or qm), or use a subcommand.")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("execute", help="Run a scenario or study from one config: quorum execute CONFIG")
     sub.add_parser("live", help="Compatibility alias for execute")

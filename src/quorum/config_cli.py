@@ -49,6 +49,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="q", description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter, epilog="""
 Workflows:
+  Aliases: q CONFIG, qm CONFIG, and quorum CONFIG.yaml use this runner.
   Run YAML: execute one simulation using its scenario, engine and actors.
   Experiment YAML (workflow: experiment): execute each seed/arm combination.
     base_config resolves relative to the experiment YAML file.

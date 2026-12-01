@@ -85,6 +85,31 @@ shuts down the instance when finished.
 
 ## Existing clusters and managed services
 
+### Dependencies and local workers
+
+Default local tasks use the coordinator's installed Python environment, including
+optional extras. This task-level interpreter setting overrides Ray's automatic
+`uv run` environment reconstruction, which can omit extras installed earlier.
+For the negotiation experiment, launch with
+`uv run --extra bedrock --extra postgres q configs/market/market_negotiation_10x100.yaml --live`.
+The extras also ensure the coordinator has the required SDK and storage drivers.
+
+Explicit `execution.runtime_env` dependency settings (`pip`, `uv`, `conda`,
+`container`, `image_uri`, or `py_executable`) are preserved. Remote mode never
+copies the coordinator's interpreter path. Provision matching environments on
+cluster nodes, or specify Ray dependencies through `runtime_env`, for example
+`pip: ["boto3[crt]>=1.39,<2"]` alongside the matching Quorum installation.
+When combining `runtime_env.pip` or `runtime_env.uv` with a coordinator launched
+by `uv run`, set `RAY_ENABLE_UV_RUN_RUNTIME_ENV=0` before launching the process:
+Ray otherwise rejects that combination. Do not put secret values in runtime YAML.
+
+The live header shows startup, execution counts, and result import separately.
+In-flight tasks may still be starting; the count does not prove model calls.
+An unknown ETA is expected until a run finishes importing. Engine completion
+also does not establish model success: check model-call statuses and the market's
+`technical_acceptance` result. With `stop_on_error: true`, an exhausted failure
+halts later model calls in that run, although the engine may finish its rounds.
+
 ```yaml
 execution:
   backend: ray

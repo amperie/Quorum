@@ -2,7 +2,9 @@
 
 import json
 import logging
+import shlex
 import shutil
+import sys
 from contextlib import suppress
 from importlib import import_module
 from pathlib import Path
@@ -79,7 +81,15 @@ def execute_jobs(storage, jobs, execution):
     ray = import_module("ray")  # Serial execution never imports Ray.
     if ray.is_initialized():
         raise ValueError("Ray is already initialized; use a dedicated coordinator process")
-    options = dict(namespace=execution.namespace, runtime_env=execution.runtime_env,
+    runtime_env = dict(execution.runtime_env)
+    worker_options = {}
+    if execution.mode == "local" and not runtime_env.keys() & {
+            "pip", "uv", "conda", "container", "image_uri", "py_executable"}:
+        # Task-level override wins over Ray's uv-run job hook, which otherwise
+        # reconstructs an environment and can drop installed optional extras.
+        executable = sys.executable if sys.platform == "win32" else shlex.quote(sys.executable)
+        worker_options["runtime_env"] = {"py_executable": executable}
+    options = dict(namespace=execution.namespace, runtime_env=runtime_env,
                    logging_level=logging.WARNING)
     if execution.mode == "local":
         options.update(address="local", num_cpus=execution.max_parallel_runs * execution.cpus_per_run,
@@ -101,7 +111,9 @@ def execute_jobs(storage, jobs, execution):
                  "in flight %s, queued %s | elapsed %s | rough ETA %s",
                  finished, len(jobs), 100 * finished / len(jobs) if jobs else 100,
                  succeeded, failed, incomplete, len(pending), len(jobs) - next_index,
-                 duration(round(elapsed * 1000000)), eta)
+                 duration(round(elapsed * 1000000)), eta,
+                 extra={"activity": f"Ray: {finished}/{len(jobs)} runs finished; "
+                        f"{len(pending)} in flight (includes worker startup)"})
 
     def identity(index):
         job = jobs[index]
@@ -122,10 +134,11 @@ def execute_jobs(storage, jobs, execution):
 
     try:
         log.info("Ray: %s; waiting for workers to become available",
-                 "starting local runtime" if execution.mode == "local" else "connecting to cluster")
+                 "starting local runtime" if execution.mode == "local" else "connecting to cluster",
+                 extra={"activity": "Ray: starting workers / connecting to runtime"})
         ray.init(**options)
         log.info("Ray: runtime ready; preparing run inputs")
-        remote = ray.remote(num_cpus=execution.cpus_per_run, max_retries=0)(run_worker)
+        remote = ray.remote(num_cpus=execution.cpus_per_run, max_retries=0, **worker_options)(run_worker)
         fingerprint, environment = code_fingerprint(), environment_metadata()
         started = monotonic()
         progress()
@@ -152,7 +165,8 @@ def execute_jobs(storage, jobs, execution):
             for ref in ready:
                 index, _ = pending.pop(ref)
                 try:
-                    log.info("[%s] collecting and storing results", identity(index))
+                    log.info("[%s] collecting and storing results", identity(index),
+                             extra={"activity": f"Ray: importing results — {identity(index)}"})
                     result, content = ray.get(ref)
                     result = ingest_result(storage, jobs[index], result, content, execution.max_result_bytes)
                 except Exception as exc:
@@ -186,4 +200,4 @@ def execute_jobs(storage, jobs, execution):
             with suppress(Exception):
                 ray.cancel(ref, force=True)
         ray.shutdown()
-        log.info("Ray: coordinator stopped")
+        log.info("Ray: coordinator stopped", extra={"activity": "Ray: coordinator stopped"})

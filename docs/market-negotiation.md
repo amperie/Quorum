@@ -9,23 +9,24 @@ The models choose prices, sizes, patience, revisions, and whether to trade.
 ## Run
 
 From the repository directory, install the existing Bedrock extra and configure
-credentials through the ignored `.env` or environment. Bedrock profiles in these
-examples explicitly select AWS profile `qc` in `us-west-2`; edit that profile on
-another machine. OpenRouter uses `OPENROUTER_API_KEY`. No credential values belong
+credentials through the ignored `.env` or environment. Bedrock uses `us-west-2`
+with the default AWS credential chain; no named profile is required. For token
+authentication, set `AWS_BEARER_TOKEN_BEDROCK` to a Bedrock API key in `.env`.
+OpenRouter uses `OPENROUTER_API_KEY`. No credential values belong
 in YAML. The ordinary `q` entry point uses the deployment's configured storage/UI.
 
 ```powershell
 # Offline dimension/model/budget inspection; no provider calls.
-uv run python -m quorum.packs.market.preflight configs/market/market_negotiation_10x100.yaml
+uv run --extra bedrock --extra postgres python -m quorum.packs.market.preflight configs/market/market_negotiation_10x100.yaml
 
 # Optional paid compatibility check: exactly one attempted schema call per profile.
-uv run python -m quorum.packs.market.preflight configs/market/market_negotiation_smoke.yaml --live
+uv run --extra bedrock --extra postgres python -m quorum.packs.market.preflight configs/market/market_negotiation_smoke.yaml --live
 
 # One run, four rounds, ten agents; at most 40 initial calls, no retries.
-uv run q configs/market/market_negotiation_smoke.yaml --live --log-level INFO --log-file data/negotiation-smoke.log
+uv run --extra bedrock --extra postgres q configs/market/market_negotiation_smoke.yaml --live --log-level INFO --log-file data/negotiation-smoke.log
 
 # Ten parallel Ray runs, 100 rounds each, ten agents; at most 10,000 calls, no retries.
-uv run q configs/market/market_negotiation_10x100.yaml --live --log-level INFO --log-file data/negotiation-full.log
+uv run --extra bedrock --extra postgres q configs/market/market_negotiation_10x100.yaml --live --log-level INFO --log-file data/negotiation-full.log
 ```
 
 Here `q --live` enables the terminal progress display; paid inference is enabled
@@ -124,7 +125,7 @@ Worker export/size failures can discard temporary evidence. Coordinator import
 failures retain a recovery ZIP. A two-hour task timeout cancels the remaining
 batch; it includes scheduling time and cannot undo accepted provider calls.
 Ray task retries and model retries are disabled. Local workers need inherited
-OpenRouter credentials and access to AWS profile `qc`; expired AWS credentials
+OpenRouter and Bedrock credentials from the environment; expired AWS credentials
 can still fail mid-run. Per-worker pacing limits sustained aggregate traffic,
 but does not coordinate startup bursts or token-per-minute quotas.
 

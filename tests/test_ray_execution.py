@@ -216,6 +216,23 @@ class FakeRay:
         self.stopped = True
 
 
+@pytest.mark.parametrize("runtime_env", [{}, {"env_vars": {"EXAMPLE": "value"}},
+    {"pip": ["example==1"]}, {"uv": ["example==1"]}, {"conda": "test"},
+    {"container": {"image": "test"}}, {"image_uri": "test"}, {"py_executable": "/custom/python"}])
+def test_local_worker_environment(monkeypatch, runtime_env):
+    from quorum.services import ray_execution as module
+    ray = FakeRay()
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    execution = ExecutionConfig(backend="ray", runtime_env=runtime_env)
+    list(module.execute_jobs(None, [], execution))
+    assert ray.options["runtime_env"] == runtime_env == execution.runtime_env
+    if not runtime_env or "env_vars" in runtime_env:
+        assert ray.task_options["runtime_env"]["py_executable"] == (
+            module.sys.executable if module.sys.platform == "win32" else module.shlex.quote(module.sys.executable))
+    else:
+        assert "runtime_env" not in ray.task_options
+
+
 def test_bounded_out_of_order_and_remote_configuration(monkeypatch):
     from quorum.services import ray_execution as module
     ray = FakeRay(failure=1)

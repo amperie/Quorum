@@ -38,18 +38,22 @@ class Dashboard(logging.Handler):
         self.console = console
         self.started = monotonic()
         self.stage = ("Connecting / preparing study", 0, 0)
+        self.activity = None
         self.lines = deque(maxlen=1000)
         self.setFormatter(logging.Formatter(FORMAT, datefmt="%H:%M:%S"))
 
     def emit(self, record):
         if hasattr(record, "stage"):
             self.stage = record.stage
+            self.activity = None
+        if hasattr(record, "activity"):
+            self.activity = record.activity
         self.lines.append(self.format(record))
 
     def render(self):
         with self.lock:
             name, index, total = self.stage
-            header = Text(f"{name}\nStage {index}/{total or '?'} | "
+            header = Text(f"{self.activity or name}\nStage {index}/{total or '?'} | "
                           f"Stages after this: {max(0, total - index) if total else '?'} | "
                           f"Elapsed: {duration(round((monotonic() - self.started) * 1000000))}")
             height = max(1, self.console.size.height - 7)
