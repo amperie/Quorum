@@ -163,7 +163,7 @@ class ExplorerReads:
             self._check_view(state, view)
             return [deepcopy(self._run(state, id)) for id in view.runs]
 
-    def query_evidence(self, query):
+    def query_evidence(self, query, *, shared_payloads=False):
         self._researcher()
         query = EvidenceQuery.model_validate(query)
         if set(query.filters) - FILTERS[query.kind]:
@@ -202,7 +202,7 @@ class ExplorerReads:
             rows.sort(key=lambda r: (r.get("sim_time_us", 0), r.get("phase", 0), r.get("seq", r.get("decision_index", 0)), r["id"]), reverse=query.descending)
             page = self._read_page(state, query, rows)
             from .references import unpack_rows
-            page.items = unpack_rows(state, TABLE.get(query.kind, query.kind), page.items)
+            page.items = unpack_rows(state, TABLE.get(query.kind, query.kind), page.items, shared_payloads=shared_payloads)
             return page
 
     def query_lineage(self, query):
@@ -235,7 +235,7 @@ class ExplorerReads:
                 raise NotFound("Metric definition not found")
             return [deepcopy(state["metric_definitions"][id]) for id in ids]
 
-    def read_view_artifact(self, artifact_id, view):
+    def read_view_artifact(self, artifact_id, view, *, purpose="inspection"):
         self._researcher()
         view = ReadView.model_validate(view)
         with self._transaction() as state:
@@ -243,8 +243,11 @@ class ExplorerReads:
             row = self._artifact(state, artifact_id)
             if row["owner"]["kind"] != "run" or row["owner"]["id"] not in view.runs:
                 raise AccessDenied("Artifact is outside the selected runs")
-            if row["size_bytes"] > self.config.query.max_artifact_bytes:
-                raise InvalidQuery("Artifact exceeds explorer byte budget")
+            if purpose not in {"inspection", "series"}:
+                raise InvalidQuery("Unknown artifact read purpose")
+            limit = self.config.query.max_series_source_bytes if purpose == "series" else self.config.query.max_artifact_bytes
+            if row["size_bytes"] > limit:
+                raise InvalidQuery(f"Recorded artifact is {row['size_bytes']:,} bytes; {purpose} read limit is {limit:,} bytes")
         content = self.read_artifact(artifact_id)
         with self._transaction() as state:
             self._check_view(state, view)

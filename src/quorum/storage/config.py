@@ -73,6 +73,7 @@ class QueryConfig(Model):
     max_selected_runs: int = Field(default=20, ge=1, le=20)
     max_graph_nodes: int = Field(default=1000, gt=0)
     max_artifact_bytes: int = Field(default=8388608, gt=0)
+    max_series_source_bytes: int = Field(default=67108864, gt=0)
     max_points: int = Field(default=1000, gt=0)
     max_page_size: int = Field(default=1000, gt=0)
     max_event_range: int = Field(default=10000, gt=0)

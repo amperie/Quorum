@@ -126,8 +126,11 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         mappings = {AccessDenied: (403, "forbidden"), NotFound: (404, "not_found"), Conflict: (409, "conflict"),
                     InvalidQuery: (400, "invalid_query"), UnsupportedCapability: (422, "unsupported"),
                     Unavailable: (503, "unavailable"), IntegrityError: (500, "integrity")}
-        status, code = mappings.get(type(exc), (500, "storage_error"))
-        return error(status, code, "Read view changed; refresh all panels" if status == 409 else "Requested evidence is unavailable or the request is invalid")
+        status, code = next((mappings[cls] for cls in type(exc).__mro__ if cls in mappings), (500, "storage_error"))
+        # StorageError messages are safe diagnostics, never driver exception text.
+        import logging
+        logging.getLogger(__name__).warning("Storage request failed: %s %s", request.method, request.url.path, exc_info=exc)
+        return error(status, code, str(exc) or "Storage operation failed")
 
     @app.exception_handler(RequestValidationError)
     @app.exception_handler(ValidationError)

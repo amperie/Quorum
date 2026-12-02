@@ -38,6 +38,16 @@ def test_references_are_shared_lossless_and_detached():
         RecordPool().decode(packed)
 
 
+def test_internal_shared_decode_does_not_change_raw_nodes():
+    pool = RecordPool()
+    packed = pool.encode([record(), record()])
+    shared = pool.decode(packed, shared=True)
+    assert shared[0] is shared[1]
+    assert shared == RecordPool(pool.nodes).decode(packed)
+    shared[0]['fields']['text'] = 'changed ephemeral summary'
+    assert RecordPool(pool.nodes).decode(packed) == [record(), record()]
+
+
 @pytest.mark.parametrize("value", [{REF: []}, {REF: "wrong"}, {LITERAL: []}, {LITERAL: {"wrong": 1}}])
 def test_malformed_references_fail_closed(value):
     with pytest.raises(IntegrityError):

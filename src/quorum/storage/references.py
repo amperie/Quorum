@@ -88,7 +88,7 @@ class RecordPool:
             self.decoded[identity] = self._decode(self._node(identity), visiting | {identity})
         return self.decoded[identity]
 
-    def decode(self, value, *, max_bytes=None):
+    def decode(self, value, *, max_bytes=None, shared=False):
         self.prepare(value)
         decoded = self._decode(value, set())
         if max_bytes is not None:
@@ -108,7 +108,9 @@ class RecordPool:
             if isinstance(item, list):
                 return [detach(child) for child in item]
             return item
-        return detach(decoded)
+        # Internal summary readers only inspect this ephemeral graph. Public
+        # evidence reads still detach each occurrence so callers can edit safely.
+        return decoded if shared else detach(decoded)
 
     def prepare(self, value):
         """Fetch each graph level in one query instead of one query per node."""
@@ -152,7 +154,7 @@ def pack_row(state, table, row):
     return row
 
 
-def unpack_rows(state, table, rows):
+def unpack_rows(state, table, rows, *, shared_payloads=False):
     rows = deepcopy(rows)
     if table not in {"run_commits", "events"}:
         return rows
@@ -184,7 +186,7 @@ def unpack_rows(state, table, rows):
         for field in fields:
             targets.append((row, field))
             values.append(row[field])
-    for (row, field), value in zip(targets, pool.decode(values), strict=True):
+    for (row, field), value in zip(targets, pool.decode(values, shared=shared_payloads), strict=True):
         row[field] = value
     return rows
 

@@ -41,8 +41,10 @@ def delete_experiments(service: ExplorerService, request: ExperimentDeletion) ->
         return {"data": {"experiment_ids": ids, "run_count": len(plan.runs),
                          "artifact_count": len(plan.artifacts), "blockers": blockers,
                          "fingerprint": plan.fingerprint}, "meta": service.metadata()}
-    if blockers or plan.fingerprint != request.fingerprint:
-        raise Conflict("Deletion blocked or preview expired")
+    if blockers:
+        raise Conflict("Deletion blocked: " + ", ".join(blockers))
+    if plan.fingerprint != request.fingerprint:
+        raise Conflict("Deletion preview expired because the store changed; refresh the deletion preview.")
     store.delete(plan, key=key)
     return {"data": store.get_operation(key).model_dump(), "meta": service.metadata()}
 
@@ -66,7 +68,9 @@ def delete_runs(service: ExplorerService, request: RunDeletion) -> dict[str, Any
     if not request.fingerprint:
         return {"data": {"run_ids": ids, "artifact_count": len(plan.artifacts),
                          "blockers": blockers, "fingerprint": plan.fingerprint}, "meta": service.metadata()}
-    if blockers or plan.fingerprint != request.fingerprint:
-        raise Conflict("Deletion blocked or preview expired")
+    if blockers:
+        raise Conflict("Deletion blocked: " + ", ".join(blockers))
+    if plan.fingerprint != request.fingerprint:
+        raise Conflict("Deletion preview expired because the store changed; refresh the deletion preview.")
     store.delete(plan, key=key)
     return {"data": store.get_operation(key).model_dump(), "meta": service.metadata()}

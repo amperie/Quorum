@@ -23,6 +23,17 @@ export function DeleteDialog({
     [selection.kind === "runs" ? "run_ids" : "experiment_ids"]:
       selection.items.map((i) => i.id),
   };
+  async function preview() {
+    setBusy(true);
+    setError("");
+    try {
+      setPlan((await post("/" + selection.kind + "/delete", body)).data);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     let active = true;
     ref.current?.showModal();
@@ -90,6 +101,7 @@ export function DeleteDialog({
               : `${selection.items.length} ${experiments ? "experiment(s), " + plan.run_count + " run(s)" : "run(s)"} · ${plan.artifact_count} owned artifacts. Ready to delete.`)}
       </p>
       <div className="header-actions">
+        {error && <button disabled={busy} onClick={preview}>Refresh deletion preview</button>}
         <button id="delete-cancel" disabled={busy} onClick={close}>
           Cancel
         </button>

@@ -24,6 +24,7 @@ storage:
     max_selected_runs: 20
     max_graph_nodes: 1000
     max_artifact_bytes: 8388608
+    max_series_source_bytes: 67108864  # Internal chart extraction; response limits remain unchanged.
     max_points: 1000
     max_page_size: 1000
     max_event_range: 10000

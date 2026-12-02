@@ -148,6 +148,10 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
                     conn.execute("UPDATE store_metadata SET revision=revision+1 WHERE singleton")
         except psycopg.IntegrityError as exc:
             raise Conflict("Database relationship or uniqueness constraint rejected the operation") from exc
+        except psycopg.errors.QueryCanceled as exc:
+            raise Unavailable("Database operation timed out; refresh and retry. If this persists, check server query performance.") from exc
+        except psycopg.errors.InsufficientPrivilege as exc:
+            raise Unavailable("Database role lacks permission for this operation; rerun deployment setup to apply grants.") from exc
         except psycopg.Error as exc:
             raise Unavailable("PostgreSQL transaction failed") from exc
 

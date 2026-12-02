@@ -670,10 +670,11 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                 raise DependencyConflict("Surviving child run")
             if any(r["run_id"] in plan.runs and r["analysis_id"] not in plan.analyses for r in select(state, "analysis_runs", {"run_id": plan.runs})):
                 raise DependencyConflict("Surviving analysis")
-            selected = {"run": plan.runs, "experiment": plan.experiments, "analysis": plan.analyses}
-            if any(a["owner"]["id"] in selected[a["owner"]["kind"]] and a["id"] not in plan.artifacts for a in self._owned_artifacts(state, plan.runs, plan.experiments, plan.analyses)):
+            selected = {"run": set(plan.runs), "experiment": set(plan.experiments), "analysis": set(plan.analyses)}
+            artifact_ids = set(plan.artifacts)
+            if any(a["owner"]["id"] in selected[a["owner"]["kind"]] and a["id"] not in artifact_ids for a in self._owned_artifacts(state, plan.runs, plan.experiments, plan.analyses)):
                 raise DependencyConflict("Deletion omitted owned artifacts")
-            if any(d["required_artifact_id"] in plan.artifacts and d["artifact_id"] not in plan.artifacts for d in select(state, "artifact_dependencies", {"required_artifact_id": plan.artifacts})):
+            if any(d["required_artifact_id"] in artifact_ids and d["artifact_id"] not in artifact_ids for d in select(state, "artifact_dependencies", {"required_artifact_id": artifact_ids})):
                 raise DependencyConflict("Surviving artifact dependency")
             if record_blockers(state, plan.runs, plan.artifacts):
                 raise DependencyConflict("Surviving record references an artifact")
@@ -699,13 +700,17 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             remove(state, "analyses", {"id": plan.analyses})
             remove(state, "artifact_dependencies", {"artifact_id": plan.artifacts})
             self._prune_records(state)
-            for blob_id in blobs:
-                if not select(state, "artifacts", {"blob_id": {blob_id}}, fields=("id",)):
-                    blob = require(state, "blobs", blob_id)
-                    blob["state"] = "delete_pending"
-                    job_id = uid()
-                    state["object_jobs"][job_id] = {"id": job_id, "blob_id": blob_id, "operation_id": op["id"],
-                        "state": "pending", "attempts": 0, "next_attempt_at": 0, "last_error": None}
+            referenced = {r["blob_id"] for r in select(state, "artifacts", {"blob_id": blobs}, fields=("id", "blob_id"))}
+            pending = {blob_id: uid() for blob_id in blobs - referenced}
+            # Avoid one SQL read and a growing local-table scan per object.
+            for table, ids in (("blobs", pending), ("object_jobs", pending.values())):
+                if hasattr(state[table], "prefetch"):
+                    state[table].prefetch(ids)
+            for blob_id, job_id in pending.items():
+                blob = require(state, "blobs", blob_id)
+                blob["state"] = "delete_pending"
+                state["object_jobs"][job_id] = {"id": job_id, "blob_id": blob_id, "operation_id": op["id"],
+                    "state": "pending", "attempts": 0, "next_attempt_at": 0, "last_error": None}
             op["state"] = "pending"
             return {"runs": plan.runs, "experiments": plan.experiments, "analyses": plan.analyses, "artifacts": plan.artifacts}
         return self._mutation("delete", [values, _selector], key, change)

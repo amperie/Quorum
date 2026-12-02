@@ -7,6 +7,24 @@ from tests.test_run_deletion import deletion_api as deletion_api
 from tests.test_run_deletion import wait_cleanup
 
 
+@pytest.mark.parametrize("error,status,code", [
+    ("dependency", 409, "conflict"), ("unavailable", 503, "unavailable"),
+])
+def test_deletion_reports_safe_storage_reason(deletion_api, monkeypatch, error, status, code):
+    from quorum.storage.errors import DependencyConflict, Unavailable
+    client, store, runs = deletion_api
+    body, _ = preview(client, [runs[0].experiment_id])
+    reason = "Surviving analysis depends on this run" if error == "dependency" else "Database operation timed out; refresh and retry."
+    def fail(*args, **kwargs):
+        raise (DependencyConflict if error == "dependency" else Unavailable)(reason)
+    monkeypatch.setattr(store, "delete", fail)
+    response = client.post('/api/v1/experiments/delete', json=body)
+    assert response.status_code == status
+    assert response.json()['error']['message'] == reason
+    assert response.json()['error']['code'] == code
+    assert store.get_run(runs[0].id)
+
+
 def preview(client, ids):
     body = {"experiment_ids": ids}
     result = client.post('/api/v1/experiments/delete', json=body)

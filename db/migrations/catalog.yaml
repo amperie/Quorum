@@ -10,3 +10,5 @@ migrations:
     file: 0004_deletion_indexes.sql
   - id: 0005_import_blob_lookup
     file: 0005_import_blob_lookup.sql
+  - id: 0006_cleanup_blob_lookup
+    file: 0006_cleanup_blob_lookup.sql

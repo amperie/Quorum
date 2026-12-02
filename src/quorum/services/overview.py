@@ -35,9 +35,9 @@ def records(inspector, kind, run_id, view, **kwargs):
     scanned = 0
     for source, cutoff in inspector.segments(run_id, view):
         query = EvidenceQuery(kind=kind, run_id=source, view=view,
-            through_commit_seq=cutoff, limit=min(200, inspector.limits["max_page_size"]), **kwargs)
+            through_commit_seq=cutoff, limit=min(1000, inspector.limits["max_page_size"]), **kwargs)
         while True:
-            page = inspector.store.query_evidence(query)
+            page = inspector.store.query_evidence(query, shared_payloads=True) if kind == "events" else inspector.store.query_evidence(query)
             scanned += len(page.items)
             if scanned > inspector.limits["max_scan_records"]:
                 raise InvalidQuery("Overview exceeds scan budget; narrow the time range")

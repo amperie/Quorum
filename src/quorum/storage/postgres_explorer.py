@@ -11,7 +11,7 @@ from .references import unpack_rows
 
 
 class PostgresExplorerReads:
-    def query_evidence(self, query):
+    def query_evidence(self, query, *, shared_payloads=False):
         from psycopg import sql
         from psycopg.types.json import Jsonb
 
@@ -99,4 +99,4 @@ class PostgresExplorerReads:
                     item = {key: value for key, value in item.items() if key not in {"blob_id", "sha256"}}
                 items.append(item)
             cursor = base64.urlsafe_b64encode(canonical([*prefix, offset + query.limit, [*rows[query.limit - 1][2:5], str(rows[query.limit - 1][5])]])).decode() if len(rows) > query.limit else None
-            return Page(items=unpack_rows(state, TABLE.get(query.kind, query.kind), items), next_cursor=cursor)
+            return Page(items=unpack_rows(state, TABLE.get(query.kind, query.kind), items, shared_payloads=shared_payloads), next_cursor=cursor)

@@ -235,7 +235,7 @@ class InspectionService:
             result.append(item)
         return self.envelope(result, request.view)
 
-    def json_artifact(self, id, view):
+    def json_artifact(self, id, view, *, purpose="inspection"):
         try:
             def invalid(value):
                 raise ValueError("Nonfinite JSON")
@@ -251,7 +251,8 @@ class InspectionService:
                         raise ValueError("Duplicate JSON key")
                     result[key] = value
                 return result
-            return json.loads(self.store.read_view_artifact(id, view), parse_constant=invalid,
+            content = self.store.read_view_artifact(id, view) if purpose == "inspection" else self.store.read_view_artifact(id, view, purpose=purpose)
+            return json.loads(content, parse_constant=invalid,
                               parse_float=number, object_pairs_hook=unique)
         except (ValueError, UnicodeError):
             raise IntegrityError("Recorded JSON artifact is malformed") from None
@@ -260,6 +261,30 @@ class InspectionService:
         run = self.explorer.run(run_id, view)["data"]
         plugin, _ = presentation_for(self.store.get_experiment(run["experiment_id"]), [run])
         return plugin, plugin.series(run["config_json"]) if plugin else []
+
+    def snapshot_series(self, source, view, plugin, declared):
+        """Keep compact pack-defined series, never the potentially large snapshot."""
+        key = digest(["snapshot-series", source["artifact_id"], view.model_dump(exclude={"revision"})])
+        with self.explorer.metric_cache_lock:
+            cache = self.explorer.metric_cache
+            hit = cache.get(key)
+            if hit is not None:
+                cache.move_to_end(key)
+                return hit[0]
+        snapshot = self.json_artifact(source["artifact_id"], view, purpose="series")
+        result = {}
+        for description in declared:
+            try:
+                result[description.key] = plugin.series_points(snapshot, description.key)
+            except (ValueError, KeyError, TypeError):
+                result[description.key] = {"error": "Pack could not decode the recorded series"}
+        size = len(json.dumps(result).encode("utf-8"))
+        with self.explorer.metric_cache_lock:
+            if size <= self.limits["projection_cache_bytes"]:
+                cache[key] = (result, size)
+                while len(cache) > 100 or sum(entry[1] for entry in cache.values()) > 3 * self.limits["projection_cache_bytes"]:
+                    cache.popitem(last=False)
+        return result
 
     @read_snapshot
     def descriptors(self, run_id: str, view: ReadView) -> dict[str, Any]:
@@ -471,9 +496,11 @@ class InspectionService:
                 return self.envelope({"availability": "unavailable", "reason": "No recorded snapshot for this series", "points": []}, view)
             source = states[0]
             try:
-                samples = plugin.series_points(self.json_artifact(source["artifact_id"], view), metric_key)
+                samples = self.snapshot_series(source, view, plugin, declared).get(metric_key)
             except (ValueError, KeyError, TypeError) as exc:
                 raise IntegrityError("Pack could not decode the recorded series") from exc
+            if isinstance(samples, dict) and "error" in samples:
+                raise IntegrityError(samples["error"])
             if samples is None:
                 return self.envelope({"availability": "unavailable", "reason": "Recorded snapshot codec is unsupported by this pack", "points": []}, view)
             metric = {"metric_key": metric_key, "source_commit_seq": source["commit_seq"], "artifact_id": source["artifact_id"]}

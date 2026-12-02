@@ -13,6 +13,8 @@ def matches(row, criteria, exclude):
 
 
 def select(state, table, criteria, *, exclude=None, fields=None):
+    criteria = {key: set(values) for key, values in criteria.items()}
+    exclude = {key: set(values) for key, values in (exclude or {}).items()}
     rows = state[table]
     if hasattr(rows, "select"):
         return rows.select(criteria, exclude or {}, fields)

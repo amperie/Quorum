@@ -8,6 +8,33 @@ from tests.test_explorer_browser import login
 from tests.test_explorer_storage import explorer_store as explorer_store
 
 
+def test_deletion_failure_reason_and_preview_retry(browser_app, explorer_store, monkeypatch):
+    from quorum.storage.errors import Unavailable
+    page, manifest, errors = browser_app
+    login(page)
+    name = explorer_store.get_experiment(manifest['experiment_id'])['name']
+    page.locator('header').get_by_role('button', name='Experiments', exact=True).click()
+    page.get_by_role('button', name='Delete experiment ' + name, exact=True).click()
+    dialog = page.locator('#experiment-delete-dialog')
+    confirm = dialog.get_by_role('button', name='Delete experiments permanently', exact=True)
+    expect(confirm).to_be_enabled()
+    original = explorer_store.delete
+    def fail(*args, **kwargs):
+        raise Unavailable('Database operation timed out; refresh and retry.')
+    monkeypatch.setattr(explorer_store, 'delete', fail)
+    confirm.click()
+    expect(dialog).to_contain_text('Database operation timed out; refresh and retry.')
+    expect(confirm).to_be_disabled()
+    assert explorer_store.get_experiment(manifest['experiment_id'])
+    monkeypatch.setattr(explorer_store, 'delete', original)
+    dialog.get_by_role('button', name='Refresh deletion preview', exact=True).click()
+    expect(confirm).to_be_enabled()
+    confirm.click()
+    expect(dialog).to_have_count(0)
+    expect(page.locator('#deletion-progress')).to_contain_text('Deletion complete.')
+    assert errors == []
+
+
 def test_bulk_experiment_checkboxes_paging_cancel_delete_and_reload(browser_app, explorer_store):
     page, manifest, errors = browser_app
     login(page)
