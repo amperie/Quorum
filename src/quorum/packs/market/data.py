@@ -1,5 +1,5 @@
 """Explicit public/private projections delivered through the framework router."""
-from dataclasses import replace
+from dataclasses import fields, replace
 from typing import Literal
 
 from quorum.core.contracts import CommandEnvelope, DomainEvent, Phase, Record
@@ -8,6 +8,8 @@ from quorum.core.randomness import stream
 from quorum.core.spaces import SpaceWrite
 from quorum.packs.market.controls import status
 from quorum.packs.market.types import (
+    ContinuousMarketState,
+    DemandSnapshot,
     DepthLevel,
     MarketState,
     OwnOrder,
@@ -59,9 +61,16 @@ def private_snapshot(state: MarketState, actor: str, time: int = 0, revision: in
         bought=sum(t.quantity*i.unit_factor//t.unit_factor for t in state.trades if t.symbol == i.symbol and t.buyer == actor),
         sold=sum(t.quantity*i.unit_factor//t.unit_factor for t in state.trades if t.symbol == i.symbol and t.seller == actor))
         for i in state.instruments)
-    return PrivateSnapshot(time_us=time, revision=revision, account=account, orders=orders, volumes=volumes,
+    snapshot = PrivateSnapshot(time_us=time, revision=revision, account=account, orders=orders, volumes=volumes,
         stock_loans=tuple(v for v in state.stock_loans if v.quantity and actor in {v.lender, v.borrower}),
         cash_loans=tuple(v for v in state.cash_loans if v.principal and actor in {v.lender, v.borrower}))
+    if isinstance(state, ContinuousMarketState):
+        own_demand = [o for o in state.customer_orders if o.account_id == actor]
+        return DemandSnapshot(**{f.name: getattr(snapshot, f.name) for f in fields(snapshot)},
+            customer_orders=tuple(o for o in own_demand if o.status == "active") +
+                tuple(o for o in own_demand if o.status != "active")[-state.setup.data.history_limit:],
+            recent_flows=tuple(f for f in state.economic_flows if f.account_id == actor)[-state.setup.data.history_limit:])
+    return snapshot
 
 
 def publish(previous: MarketState, state: MarketState, command: CommandEnvelope, seed: int) -> tuple[MarketState, tuple[DomainEvent, ...]]:

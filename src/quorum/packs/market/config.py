@@ -227,6 +227,24 @@ class MarketSpaceFeeds(StrictConfig):
     private_sources: dict[str, str]
 
 
+class CustomerDemandConfig(StrictConfig):
+    interval_rounds: PositiveInt = 10
+    deadline_rounds: PositiveInt = 8
+    quantity: PositiveInt = 3
+    supply_quantity: PositiveInt = 3
+    reward_per_unit_minor: PositiveInt = 15000
+    reward_variation_minor: NonnegativeInt = 1000
+    treasury_cash: PositiveInt = 100000000
+
+    @model_validator(mode="after")
+    def bounded(self) -> Self:
+        if self.deadline_rounds > self.interval_rounds:
+            raise ValueError("customer deadlines must not overlap the next arrival")
+        if self.reward_variation_minor >= self.reward_per_unit_minor:
+            raise ValueError("customer rewards must remain positive")
+        return self
+
+
 class MarketConfig(StrictConfig):
     schema_version: Literal["1"] = "1"
     pack_version: Literal["0.1"] = "0.1"
@@ -245,9 +263,21 @@ class MarketConfig(StrictConfig):
     private_values: list[PrivateValueConfig] = Field(default_factory=list, max_length=1000)
     private_value_randomization: PrivateValueRandomization = Field(default_factory=PrivateValueRandomization)
     information_space_feeds: MarketSpaceFeeds | None = None
+    customer_demand: CustomerDemandConfig | None = None
 
     @model_validator(mode="after")
     def reconcile(self) -> Self:
+        if self.customer_demand:
+            if not self.information_space_feeds:
+                raise ValueError("customer demand requires information_space_feeds")
+            if (len(self.instruments) != 2 or self.private_values or self.corporate_actions
+                    or self.fundamental_shocks or self.broker.margin_enabled
+                    or any(a.lending_enabled for a in self.accounts)
+                    or self.calendar.mode != "continuous" or self.clearing.settlement_lag_sessions):
+                raise ValueError("customer demand requires two fixed assets, continuous cash trading and immediate settlement")
+            if any(self.customer_demand.quantity % i.lot_size or self.customer_demand.supply_quantity % i.lot_size
+                   for i in self.instruments):
+                raise ValueError("customer demand and supply must be on every asset's lot grid")
         if self.private_value_randomization.enabled and not self.private_values:
             raise ValueError("private_value_randomization requires private values")
         if self.trading_cycle_us is not None and not self.private_values:

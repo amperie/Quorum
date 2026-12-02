@@ -51,6 +51,7 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 - [Generic extension refactor and verification](framework-extension-refactor.md)
 - [Framework, scenario and agent API](specs/contracts/agent-api.md)
 - [Market policies, data and limits](market-agents.md)
+- [Continuous customer demand, two-sided trading and private information spaces](continuous-market.md)
 - [Randomized quotes, private-value efficiency and market information spaces](market-allocative-efficiency.md)
 - [E1 contract and interpretation](e1-implementation.md)
 - [Current E1 integration: OpenRouter validation](e1-openrouter-validation.md)

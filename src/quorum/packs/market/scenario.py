@@ -86,6 +86,12 @@ def setup(config: MarketConfig, interval_us: int, actor_ids: tuple[str, ...] = (
         base = types.SpaceMarketSetup(**{f.name: getattr(base, f.name) for f in fields(base)},
             public_source=config.information_space_feeds.public_source,
             private_sources=tuple(sorted(config.information_space_feeds.private_sources.items())))
+    if config.customer_demand:
+        return types.ContinuousMarketSetup(**{f.name: getattr(base, f.name) for f in fields(base)
+            if f.name != "accounts"}, accounts=base.accounts + (Account(account_id="__customers",
+                cash=config.customer_demand.treasury_cash,
+                positions=tuple(Position(symbol=i.symbol, quantity=0) for i in base.instruments)),),
+            customer_demand=types.CustomerDemand(**config.customer_demand.model_dump()))
     if config.private_values:
         setup_type = types.CyclePrivateValueSetup if config.trading_cycle_us else types.PrivateValueSetup
         cycle: dict[str, Any] = {"trading_cycle_us": config.trading_cycle_us} if config.trading_cycle_us else {}
@@ -99,7 +105,8 @@ class MarketScenario:
     def initialize(self, config: Record, context: InitialContext) -> Record:
         self.context = context
         params = replace(cast(MarketSetup, config), start_time_us=context.start_time_us)
-        return MarketState(setup=params, instruments=params.instruments, accounts=params.accounts,
+        state_type = types.ContinuousMarketState if isinstance(params, types.ContinuousMarketSetup) else MarketState
+        return state_type(setup=params, instruments=params.instruments, accounts=params.accounts,
                            fundamentals=params.fundamentals,
                            private_revisions=tuple(types.PrivateRevision(actor_id=a) for a in params.actor_ids),
                            statuses=tuple(types.MarketStatus(symbol=i.symbol, reference_price=i.reference_price, last_price=i.reference_price,
@@ -109,7 +116,10 @@ class MarketScenario:
     def initial_schedule(self, state: Record) -> tuple[ScheduledRequest, ...]:
         current = cast(MarketState, state)
         interval = current.setup.sample_interval_us
-        return tuple(ScheduledRequest(due_time_us=t, phase=Phase.METRICS, kind="market.sample",
+        demand_ticks = tuple(ScheduledRequest(due_time_us=t, phase=Phase.CONTROL,
+            kind="market.demand", payload=types.DemandTick(index=i))
+            for i, t in enumerate(range(self.context.start_time_us, self.context.end_time_us, interval))) if isinstance(current, types.ContinuousMarketState) else ()
+        return demand_ticks + tuple(ScheduledRequest(due_time_us=t, phase=Phase.METRICS, kind="market.sample",
                      payload=Sample(index=i))
                      for i, t in enumerate(range(self.context.start_time_us + interval - 1,
                                                  self.context.end_time_us, interval))) + sessions.schedule(current, self.context.start_time_us, self.context.end_time_us) + tuple(
@@ -127,6 +137,9 @@ class MarketScenario:
         return AgentView(actor_id=actor_id, as_of_time_us=as_of)
 
     def validate(self, state: Record, command: CommandEnvelope) -> ValidationResult:
+        if command.kind == "market.demand":
+            return ValidationResult(accepted=command.actor_id is None and isinstance(state, types.ContinuousMarketState),
+                                    reason_code="invalid_environment_command")
         if command.kind == "market.model_invalid":
             return ValidationResult(accepted=False, reason_code="model_policy:" + cast(types.ModelActionError, command.payload).reason)
         if command.kind in {"market.feed", "market.shock"}:
@@ -194,8 +207,14 @@ class MarketScenario:
     def transition(self, state: Record, command: CommandEnvelope) -> TransitionResult:
         current = cast(MarketState, state)
         events: list[DomainEvent] = []
+        updated: MarketState
         extra_requests: tuple[ScheduledRequest, ...] = ()
-        if command.kind == "market.feed":
+        if command.kind == "market.demand":
+            from quorum.packs.market.demand import tick
+            updated, arrivals = tick(cast(types.ContinuousMarketState, current),
+                cast(types.DemandTick, command.payload).index, command.due_time_us, self.context.seed, self.context.end_time_us)
+            events.extend(arrivals)
+        elif command.kind == "market.feed":
             updated = current
         elif command.kind == "market.shock":
             shock = cast(types.FundamentalShock, command.payload)
@@ -304,6 +323,10 @@ class MarketScenario:
             due = command.due_time_us + (1 if command.phase > Phase.ACTION else 0)
             extra_requests += tuple(ScheduledRequest(due_time_us=due, phase=Phase.ACTION, kind="market.risk",
                 payload=types.RiskCheck(account_id=a.account_id)) for a in updated.accounts if a.margin_enabled)
+        if isinstance(updated, types.ContinuousMarketState):
+            from quorum.packs.market.demand import fulfill
+            updated, fulfillment = fulfill(updated, command.due_time_us)
+            events.extend(fulfillment)
         updated, publications = data.publish(current, updated, command, self.context.seed)
         return TransitionResult(next_state=updated, events=tuple(events) + publications,
                                 scheduled_requests=pending + settlement_requests + claim_requests + extra_requests)
@@ -356,6 +379,11 @@ class MarketScenario:
         base = MarketMetrics(sample_count=len(current.samples), traded_volume=sum(t.quantity for t in current.trades),
                              no_trade_samples=sum(s.volume == 0 for s in current.samples),
                              total_cash=sum(a.cash for a in current.accounts))
+        if isinstance(current, types.ContinuousMarketState):
+            from quorum.packs.market.demand import measures
+            values = measures(current)
+            values.pop("trading_cash_flow_minor")
+            return types.DemandMetrics(**{f.name: getattr(base, f.name) for f in fields(base)}, **values)
         result = measure(current)
         if result is None:
             return base
@@ -412,3 +440,8 @@ def register(registry: Registry, setup_type: type[MarketSetup] = MarketSetup) ->
     registry.action("market.feed", types.FeedTick)
     registry.action("market.shock", types.FundamentalShock)
     registry.action("market.reenter", types.Reenter)
+    registry.action("market.demand", types.DemandTick)
+    for kind in ("customer_arrived", "customer_fulfilled", "customer_expired"):
+        registry.event("market." + kind, types.CustomerOrder)
+    for kind in ("endowment", "consumption_reward"):
+        registry.event("market." + kind, types.EconomicFlow)

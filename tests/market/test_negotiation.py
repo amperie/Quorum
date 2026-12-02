@@ -266,7 +266,7 @@ def test_negotiation_uses_only_delivered_information_space_messages(mode):
     for call in engine.models.records:
         expected = mode == "delivered" and call.request.key.actor_id == "A" and call.request.key.decision_index == 2
         assert ("PRIVATE NOTE SENTINEL" in call.request.prompt) == expected
-        assert call.request.prompt_version == "market-negotiation-v4"
+        assert call.request.prompt_version == "market-negotiation-v5"
 
 
 @pytest.mark.parametrize("negotiating", [False, True])

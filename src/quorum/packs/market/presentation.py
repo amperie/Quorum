@@ -12,44 +12,55 @@ from quorum.core.presentation import (
 
 def latest_observation(items: list[dict[str, Any]], name: str) -> dict[str, Any]:
     records = [v.get("fields", {}).get("payload", {}) if v.get("type") == "quorum.core.spaces.SpaceItem" else v for v in items]
-    return max((v.get("fields", {}) for v in reversed(records) if v.get("type") == "quorum.packs.market.types." + name),
+    names = {name, "DemandSnapshot"} if name == "PrivateSnapshot" else {name}
+    return max((v.get("fields", {}) for v in reversed(records) if v.get("type") in {"quorum.packs.market.types." + n for n in names}),
                key=lambda v: (v.get("time_us", 0), v.get("revision", 0)), default={})
 
 
 def state_facts(snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
     domain = snapshot.get("fields", {}).get("state", {})
     observed_at = None
+    customer_orders = []
     if snapshot.get("type") == "quorum.core.contracts.AgentView" and snapshot.get("version") == 1:
         observations = snapshot.get("fields", {}).get("private_data", {}).get("tuple", [])
         latest = latest_observation(observations, "PrivateSnapshot")
         observed_at = latest.get("time_us")
         accounts = [latest["account"]] if latest.get("account") else []
-    elif domain.get("type") == "quorum.packs.market.types.MarketState" and domain.get("version") == 1:
+        customer_orders = latest.get("customer_orders", {}).get("tuple", [])
+    elif domain.get("type") in {"quorum.packs.market.types.MarketState", "quorum.packs.market.types.ContinuousMarketState"} and domain.get("version") == 1:
         accounts = domain.get("fields", {}).get("accounts", {}).get("tuple", [])
+        customer_orders = domain.get("fields", {}).get("customer_orders", {}).get("tuple", [])
     else:
         return []
     result = []
     for encoded in accounts:
         account = encoded["fields"]
         actor = account["account_id"]
+        if actor == "__customers":
+            continue
         currency = {i.get("currency", "USD") for i in config.get("scenario_params", {}).get("instruments", [])}
         account = {**account, "available_cash": account["cash"] - account.get("reserved_cash", 0)}
         for key, label in (("cash", "Cash"), ("reserved_cash", "Reserved cash"), ("available_cash", "Available cash")):
             value = account[key]
             amount = f"{'-' if value < 0 else ''}${abs(value) // 100:,}.{abs(value) % 100:02d} USD" if currency == {"USD"} else f"{value} currency minor units"
-            result.append(StateFact(key=f"{actor}:{key}", label=label, subject=actor, value=amount,
+            result.append(StateFact(key=f"{actor}:{key}", chart_key=f"market.inventory.{key}", label=label, subject=actor, value=amount,
                                     number=value, units="USD cents" if currency == {"USD"} else "currency minor units", observed_at_us=observed_at))
         for encoded_position in account.get("positions", {}).get("tuple", []):
             position = encoded_position["fields"]
             position = {**position, "available": position["quantity"] - position.get("reserved", 0)}
             for key, label in (("quantity", "Settled shares"), ("reserved", "Reserved shares"), ("available", "Available shares"), ("receivable", "Shares receivable"), ("payable", "Shares payable")):
-                result.append(StateFact(key=f"{actor}:{position['symbol']}:{key}", label=f"{position['symbol']} · {label}", subject=actor,
+                result.append(StateFact(key=f"{actor}:{position['symbol']}:{key}", chart_key=f"market.inventory.{position['symbol']}:{key}", label=f"{position['symbol']} · {label}", subject=actor,
                     value=str(position.get(key, 0)), number=position.get(key, 0), units="shares", observed_at_us=observed_at))
-    return result
+    from quorum.packs.market.demand_presentation import facts
+    return result + facts(customer_orders, observed_at)
 
 
 def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
     """Market semantics and significant fields belong to this pack."""
+    from quorum.packs.market.demand_presentation import event, orders_section
+    demand_event = event(kind, payload, config)
+    if demand_event is not None:
+        return demand_event
     instruments = config.get("scenario_params", {}).get("instruments", [])
     def price(value: Any, symbol: str | None = None) -> str:
         currencies = {i.get("currency", "USD") for i in instruments if symbol is None or i["symbol"] == symbol}
@@ -92,6 +103,8 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
                 quotes.append(f"best {side[:-1]} {price(first.get('price'), a.get('asset_id'))} × {first.get('quantity')} shares" if first else f"no {side}")
             items.append(f"{a.get('ticker') or a.get('asset_id')}: " + "; ".join(quotes))
         sections = []
+        if "customer_orders" in private_snapshot:
+            sections.append(orders_section(private_snapshot["customer_orders"].get("tuple", []), config))
         orders = private_snapshot.get("orders", {}).get("tuple", [])
         if private_snapshot:
             sections.append(EventSection(title="Own orders in the recorded account snapshot", items=tuple(
@@ -184,7 +197,7 @@ def series(config: dict[str, Any]) -> list[MetricDescription]:
 
 def series_points(snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
     domain = snapshot.get("fields", {}).get("state", {})
-    if domain.get("type") != "quorum.packs.market.types.MarketState" or domain.get("version") != 1:
+    if domain.get("type") not in {"quorum.packs.market.types.MarketState", "quorum.packs.market.types.ContinuousMarketState"} or domain.get("version") != 1:
         return None
     if key == "market.surplus_per_cycle_minor":
         from quorum.bootstrap import core_registry

@@ -28,6 +28,14 @@ def artifacts(state: MarketState, events: tuple[EventEnvelope, ...], codec: Code
         "experiment_metrics.json": canonical_json({"experiment": None, "status": "not_applicable"})+"\n",
     })
     welfare = efficiency(state)
+    from quorum.packs.market.types import ContinuousMarketState
+    if isinstance(state, ContinuousMarketState):
+        from quorum.packs.market.demand import measures
+        result["customer_demand.json"] = canonical_json({"summary": measures(state),
+            "agents": {actor: measures(state, actor) for actor in state.setup.actor_ids},
+            "orders": [asdict(o) for o in state.customer_orders],
+            "flows": [asdict(f) for f in state.economic_flows],
+            "efficiency_missing_reason": "No dynamic welfare benchmark is defined; fulfillment is not allocative efficiency."}) + "\n"
     if welfare is not None:
         result["allocative_efficiency.json"] = canonical_json(welfare) + "\n"
         output = io.StringIO(newline="")

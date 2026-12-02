@@ -50,6 +50,7 @@ class StateFact(BaseModel):
     number: int | None = None
     units: str = ""
     observed_at_us: int | None = Field(default=None, ge=0)
+    chart_key: str | None = None  # Pack-defined grouping across subjects; never infer from labels/IDs.
 
 
 class MetricDescription(Description):

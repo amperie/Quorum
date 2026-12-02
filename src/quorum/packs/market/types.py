@@ -628,3 +628,73 @@ class ValueSignal(Record):
 class Reenter(Record):
     cancel_order_id: str
     order: Submit
+
+
+@dataclass(frozen=True, kw_only=True)
+class CustomerDemand(Record):
+    interval_rounds: int
+    deadline_rounds: int
+    quantity: int
+    supply_quantity: int
+    reward_per_unit_minor: int
+    reward_variation_minor: int
+    treasury_cash: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class ContinuousMarketSetup(SpaceMarketSetup):
+    customer_demand: CustomerDemand
+
+
+@dataclass(frozen=True, kw_only=True)
+class CustomerOrder(Record):
+    order_id: str
+    account_id: str
+    symbol: str
+    quantity: int
+    reward_minor: int
+    arrived_at_us: int
+    deadline_us: int
+    status: str = "active"
+    resolved_at_us: int | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class EconomicFlow(Record):
+    account_id: str
+    symbol: str
+    quantity: int
+    cash_minor: int
+    time_us: int
+    reason: str
+    order_id: str = ""
+
+
+@dataclass(frozen=True, kw_only=True)
+class DemandTick(Record):
+    index: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class ContinuousMarketState(MarketState):
+    customer_orders: tuple[CustomerOrder, ...] = ()
+    economic_flows: tuple[EconomicFlow, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
+class DemandSnapshot(PrivateSnapshot):
+    customer_orders: tuple[CustomerOrder, ...]
+    recent_flows: tuple[EconomicFlow, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class DemandMetrics(MarketMetrics):
+    customer_orders: int
+    fulfilled_orders: int
+    expired_orders: int
+    outstanding_demand: int
+    fulfillment_rate_percent: float | None
+    mean_fulfillment_seconds: float | None
+    rewards_minor: int
+    endowed_quantity: int
+    consumed_quantity: int

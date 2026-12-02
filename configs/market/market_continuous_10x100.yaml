@@ -1,0 +1,45 @@
+schema_version: '1'
+workflow: experiment
+name: "Continuous customer demand \u2014 10 runs \xD7 100 rounds \xD7 10 agents"
+description: Seeded private customer orders, recurring supply and two-sided trading.
+  Run the small smoke first.
+base_config: market_continuous_smoke.yaml
+seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9
+execution:
+  backend: ray
+  mode: local
+  max_parallel_runs: 10
+  task_timeout_seconds: 21600
+arms:
+- arm_id: continuous
+  overrides:
+    engine:
+      end_time_us: 100000000
+      model_budget:
+        max_calls: 3000
+        max_tokens: 61440000
+    scenario_params:
+      model_profiles:
+        nova_micro:
+          requests_per_minute: 12
+        nova_lite:
+          requests_per_minute: 12
+        gpt_oss_20b:
+          requests_per_minute: 6
+        llama_8b:
+          requests_per_minute: 6
+        gemini_flash_lite:
+          requests_per_minute: 6
+      customer_demand:
+        interval_rounds: 10
+        deadline_rounds: 8

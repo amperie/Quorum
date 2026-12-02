@@ -43,6 +43,7 @@ from quorum.packs.market.efficiency import measure as efficiency
 from quorum.packs.market.private_values import randomize
 from quorum.packs.market.spaces import reachable, validate_feeds
 from quorum.packs.market.types import (
+    ContinuousMarketSetup,
     CyclePrivateValueSetup,
     MarketSetup,
     MarketState,
@@ -109,12 +110,24 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
     if any(a.time_us < config.engine.start_time_us for a in params.fundamental_shocks):
         raise ValueError("fundamental shock precedes simulation start")
     validate_feeds(config, params)
+    if params.customer_demand:
+        demand = params.customer_demand
+        rounds = (config.engine.end_time_us - config.engine.start_time_us + config.engine.decision_interval_us - 1) // config.engine.decision_interval_us
+        maximum_orders = len(config.actors) * ((rounds + demand.interval_rounds - 1) // demand.interval_rounds)
+        if demand.treasury_cash < maximum_orders * demand.quantity * (demand.reward_per_unit_minor + demand.reward_variation_minor):
+            raise ValueError("customer treasury cannot fund the maximum scheduled rewards")
+        if not config.actors:
+            raise ValueError("customer demand requires participants")
+        for actor in config.actors:
+            policy = options(actor, {i.symbol for i in params.instruments})
+            if isinstance(policy, ModelOptions) and not policy.negotiation:
+                raise ValueError("customer demand model agents require negotiation prompts")
     return params
 
 def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> Engine:
     params = randomize(validate_scenario(config), config.engine.seed, config.episode_id)
     registry = core_registry()
-    market.register(registry, CyclePrivateValueSetup if params.trading_cycle_us else PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
+    market.register(registry, ContinuousMarketSetup if params.customer_demand else CyclePrivateValueSetup if params.trading_cycle_us else PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
     space_ids = validate_feeds(config, params) if params.information_space_feeds else None
     registry.codec.register(MarketDecision)
     registry.codec.register(NegotiationDecision)
@@ -272,6 +285,32 @@ class MarketPlugin(ScenarioPlugin):
                 explanation=f"Latest received market snapshot was recorded at {public.time_us / 1_000_000:g} seconds. Proposed actions have not executed at this boundary." if public else "No public market snapshot was present in this agent's recorded input.",
                 missing_reason=None if public else "No received market snapshot"))
         welfare = efficiency(state)
+        from quorum.packs.market.types import ContinuousMarketState
+        if isinstance(state, ContinuousMarketState):
+            from quorum.packs.market.demand import measures
+            from quorum.packs.market.demand_presentation import MEASUREMENTS
+            for participant in (None, *state.setup.actor_ids):
+                values = measures(state, participant)
+                for key, (label, units) in MEASUREMENTS.items():
+                    if key == "trading_cash_flow_minor" and participant is None:
+                        continue
+                    samples.append(RoundMetric(key=f"market.{key}" + (f":{participant}" if participant else ""),
+                        label=f"{participant} · {label}" if participant else label, units=units,
+                        participant=participant, value=values[key],
+                        explanation="Computed from recorded customer orders and economic flows.",
+                        description="Researcher measurement before this round. Fulfillment rate uses resolved orders only; rewards and endowments are external flows, not trading profit.",
+                        missing_reason="No resolved or fulfilled orders yet" if values[key] is None else None))
+            for asset in state.instruments:
+                from quorum.packs.market.data import public_snapshot
+                quotes = next(a for a in public_snapshot(state, time_us).assets if a.asset_id == asset.symbol)
+                spread = quotes.asks[0].price - quotes.bids[0].price if quotes.asks and quotes.bids else None
+                samples.append(RoundMetric(key=f"market.spread:{asset.symbol}", label=f"{asset.symbol} · Spread",
+                    units="currency minor units", value=spread, explanation="Observed order-book quotes.", description="Best ask minus best bid at the decision boundary.",
+                    missing_reason="One or both sides of the book are empty" if spread is None else None))
+                volume = sum(t.quantity for t in state.trades if t.symbol == asset.symbol and
+                    time_us - config.engine.decision_interval_us <= t.time_us < time_us)
+                samples.append(RoundMetric(key=f"market.interval_volume:{asset.symbol}", label=f"{asset.symbol} · Interval volume",
+                    units="shares", value=volume, explanation="Recorded executions in the preceding interval.", description="Shares traded in the preceding half-open decision interval, including zero activity."))
         if any(a.params.get("negotiation") for a in config.actors):
             for actor in config.actors:
                 own = [o for o in state.orders if o.account_id == actor.actor_id]
@@ -308,6 +347,9 @@ class MarketPlugin(ScenarioPlugin):
         return series_points(snapshot, key)
 
     def metric_unavailability(self, config: dict[str, Any]) -> dict[str, str]:
+        if config.get("scenario_params", {}).get("customer_demand"):
+            return {key: "No dynamic welfare benchmark is defined. Customer fulfillment and rewards are reported separately from trading gains."
+                    for key, _, _ in EFFICIENCY_METRICS}
         if config.get("scenario_params", {}).get("private_values"):
             return {}
         return {key: "Not configured: this run has no private-value schedules. The benchmark cannot be inferred from trade prices."
@@ -321,6 +363,7 @@ class MarketPlugin(ScenarioPlugin):
 
     def presentation(self) -> ScenarioPresentation:
         from quorum.core.presentation import MetricDescription, ScenarioPresentation
+        from quorum.packs.market.demand_presentation import MEASUREMENTS
         return ScenarioPresentation(title="How did this market evolve?",
             headline_metric="allocative_efficiency_percent",
             featured_series=("market.allocative_efficiency_percent", "market.surplus_per_cycle_minor"),
@@ -335,7 +378,10 @@ class MarketPlugin(ScenarioPlugin):
                 ("no_trade_samples", "Samples without trades", "samples", "Samples with zero trading volume.")]) +
                 tuple(MetricDescription(key=key, label=label, units=units, scope="Full run",
                     description=EFFICIENCY_DESCRIPTIONS[key])
-                    for key, label, units in EFFICIENCY_METRICS),
+                    for key, label, units in EFFICIENCY_METRICS) +
+                tuple(MetricDescription(key=key, label=label, units=units, scope="Full run",
+                    description="Customer economy measurement; external rewards and endowments are not trading profit. Fulfillment rate uses resolved orders only.")
+                    for key, (label, units) in MEASUREMENTS.items() if key != "trading_cash_flow_minor"),
             event_labels={"market.order": "Order outcome", "market.trade": "Trade", "market.sampled": "Market sample"})
     def validate(self, config: RunConfig) -> object:
         return validate_scenario(config)
