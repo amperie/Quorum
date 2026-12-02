@@ -246,6 +246,19 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     def inspection(request: InspectionRequest) -> Response:
         return respond(inspector.inspect(request))
 
+    @api.get("/runs/{run_id}/diagnostics", response_model=Envelope)
+    def market_diagnostics(run_id: UUID, view: str, section: str = "summary",
+                           offset: int = Query(default=0, ge=0), period: int | None = None,
+                           symbol: str | None = None, agent: str | None = None, kind: str | None = None) -> Response:
+        from quorum.services.market_diagnostics import MarketDiagnostics
+        return respond(MarketDiagnostics(service).read(str(run_id), ReadView.model_validate_json(view),
+            section=section, offset=offset, period=period, symbol=symbol, agent=agent, kind=kind))
+
+    @api.get("/experiments/{experiment_id}/diagnostics", response_model=Envelope)
+    def experiment_diagnostics(experiment_id: UUID, cursor: str | None = None) -> Response:
+        from quorum.services.market_diagnostics import MarketDiagnostics
+        return respond(MarketDiagnostics(service).experiment(str(experiment_id),cursor))
+
     @api.post("/comparisons/diff", response_model=Envelope)
     def comparison(request: DiffRequest) -> Response:
         return respond(inspector.diff(request))

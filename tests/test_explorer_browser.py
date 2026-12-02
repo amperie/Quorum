@@ -73,6 +73,25 @@ def test_experiment_charts_overlay_runs(browser_app):
     assert not errors
 
 
+def test_experiment_efficiency_chart_shows_full_recorded_timeline(browser_app, explorer_store):
+    page, _, errors = browser_app
+    login(page)
+    config = load_config(Path("tests/market/fixtures/efficiency_two_agents.yaml"))
+    manifest = EngineExperiments(explorer_store).execute(config, [7, 8], arms=[{"arm_id": "baseline"}])
+    page.evaluate("id => {location.hash=encodeURIComponent(JSON.stringify({experiment:id,screen:'experiment'}));}", manifest["experiment_id"])
+    page.reload()
+    metric = page.get_by_label("Experiment metric", exact=True)
+    expect(metric).to_be_enabled(timeout=30000)
+    metric.select_option("allocative_efficiency_percent")
+    chart = page.locator('svg[aria-label^="Experiment "]')
+    expect(chart).to_have_count(1, timeout=30000)
+    expect(page.get_by_text("Final summary values shown", exact=False)).to_have_count(0)
+    expect(chart.locator("polyline")).to_have_count(2)
+    assert chart.locator("circle").count() > 4
+    assert chart.locator("circle").evaluate_all("nodes => new Set(nodes.map(n=>n.getAttribute('cx'))).size") > 2
+    assert not errors
+
+
 def test_login_and_current_run_survive_reload_and_new_browser_context(browser_app):
     page, manifest, errors = browser_app
     login(page)

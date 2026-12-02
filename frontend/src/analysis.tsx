@@ -4,6 +4,7 @@ import { api, panels, post, q, query } from "./runtime";
 import { listPage } from "./navigation";
 import type { Navigation, PageState, RecordData, Run } from "./types";
 import { RunView } from "./run-view";
+import { ExperimentDiagnostics } from "./market-diagnostics";
 
 type Navigate = (page: PageState) => void;
 export function RunScreen({
@@ -153,7 +154,7 @@ export function Results({ id }: { id: string }) {
     },
     [id],
   );
-  return <Panel id="story" className="story" mount={mount} />;
+  return <><Panel id="story" className="story" mount={mount} /><ExperimentDiagnostics key={id} id={id}/></>;
 }
 
 export function Comparison({

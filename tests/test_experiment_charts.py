@@ -8,6 +8,31 @@ from quorum.storage import StorageConfig, create_backend
 from quorum.storage.models import ArtifactSpec, Experiment, Owner, canonical
 
 
+def test_efficiency_uses_recorded_timeline_instead_of_final_summary(tmp_path, monkeypatch):
+    from quorum.services.inspection import InspectionService
+    with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as store:
+        config = load_config(Path("tests/market/fixtures/efficiency_two_agents.yaml"))
+        manifest = EngineExperiments(store).execute(config, [7, 8], arms=[{"arm_id": "baseline"}])
+        charts = ExperimentCharts(ExplorerService(store))
+        experiment = manifest["experiment_id"]
+        catalog = charts.read(experiment)["data"]["metrics"]
+        selected = next(m for m in catalog if m["key"] == "allocative_efficiency_percent")
+        assert not selected["summary"] and selected["label"] == "Allocative efficiency"
+        assert not any(m["key"] == "market.allocative_efficiency_percent" for m in catalog)
+        # Even an old client requesting the summary gets the pack-declared timeline.
+        rows = charts.read(experiment, selected["key"], summary=True)["data"]["series"]
+        assert len(rows) == 2
+        for row in rows:
+            assert row["availability"] == "available" and row["method"] != "final-summary"
+            assert len(row["points"]) > 2
+            assert row["points"][0]["time_us"] == 0 and row["points"][0]["value"] == 0
+            assert row["points"][-1]["time_us"] > row["points"][0]["time_us"]
+        monkeypatch.setattr(InspectionService, "series", lambda *args, **kwargs: {
+            "data": {"availability": "unavailable", "points": [], "reason": "No recorded rounds"}})
+        missing = charts.read(experiment, selected["key"])["data"]["series"]
+        assert all(r["availability"] == "unavailable" and not r["points"] for r in missing)
+
+
 def test_experiment_chart_http_and_asset(tmp_path):
     from fastapi.testclient import TestClient
 

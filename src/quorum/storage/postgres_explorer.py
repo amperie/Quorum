@@ -56,7 +56,8 @@ class PostgresExplorerReads:
                 time, phase, sequence, commit = "t.sim_time_us", "t.phase", "t.seq", "t.commit_seq"
             owner = "t.run_id=%s" if query.kind != "dependencies" else "EXISTS (SELECT 1 FROM artifacts a WHERE a.id=t.artifact_id AND a.run_id=%s)"
             indexed = {k: v for k, v in query.filters.items()
-                       if query.kind == "events" and k in {"actor_id", "space_id", "type"}}
+                       if query.kind == "events" and k in {"actor_id", "space_id", "type"}
+                       or query.kind == "artifacts" and k == "logical_name"}
             residual = {k: v for k, v in query.filters.items() if k not in indexed}
             clauses, parameters = [owner, f"{commit}<=%s", f"{time}>=%s"], [query.run_id, cutoff, query.start_us]
             if residual:

@@ -45,18 +45,25 @@ class ExperimentCharts:
         for run in runs:
             view = self.explorer.capture(ViewRequest(run_ids=[run["id"]]))
             metrics = inspector.rows("metrics", run["id"], view)
+            plugin, _ = inspector.pack_series(run["id"], view)
+            presentation = plugin.presentation() if plugin else None
+            aliases = presentation.metric_series if presentation else {}
             if metric_key is None:
+                summary_keys = {series: summary for summary, series in aliases.items()}
                 for item in inspector.descriptors(run["id"], view)["data"]["series"]:
-                    catalog[item["key"]] = {"key": item["key"], "label": item.get("label", item["key"]), "summary": False}
+                    key = summary_keys.get(item["key"], item["key"])
+                    catalog[key] = {"key": key, "label": item.get("label", key), "summary": False}
                 for metric in metrics:
                     if type(metric["value_json"]) in (int, float) or metric["missing_reason"]:
                         key = metric["metric_key"]
-                        catalog.setdefault(key, {"key": key, "label": key, "summary": True})
+                        catalog.setdefault(key, {"key": key, "label": key, "summary": key not in aliases})
                 continue
+            series_key = aliases.get(metric_key, metric_key)
+            use_summary = summary and metric_key not in aliases
             data: dict[str, Any] = ({"availability": "unavailable", "points": [], "reason": "No unique numeric summary"}
-                    if summary else inspector.series(run["id"], view, metric_key, points=points)["data"])
+                    if use_summary else inspector.series(run["id"], view, series_key, points=points)["data"])
             matches = [m for m in metrics if m["metric_key"] == metric_key]
-            if data["availability"] != "available" and len(matches) == 1 and not (summary and matches[0]["series_artifact_id"]):
+            if data["availability"] != "available" and metric_key not in aliases and len(matches) == 1 and not (summary and matches[0]["series_artifact_id"]):
                 metric = matches[0]
                 value = metric["value_json"]
                 if type(value) in (int, float) and math.isfinite(value) and not metric["missing_reason"]:

@@ -52,6 +52,7 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 - [Framework, scenario and agent API](specs/contracts/agent-api.md)
 - [Market policies, data and limits](market-agents.md)
 - [Two-sided stock markets: configurable information events and allocative efficiency](portfolio-market.md)
+- [Efficiency diagnostics: accounting, evidence, performance and backfill](efficiency-diagnostics.md)
 - [Continuous customer demand, two-sided trading and private information spaces](continuous-market.md)
 - [Randomized quotes, private-value efficiency and market information spaces](market-allocative-efficiency.md)
 - [E1 contract and interpretation](e1-implementation.md)

@@ -76,6 +76,7 @@ class ScenarioPresentation(BaseModel):
     summary_artifact: str | None = None
     headline_metric: str | None = None
     featured_series: tuple[str, ...] = ()
+    metric_series: dict[str, str] = Field(default_factory=dict)
     analysis_label: str = "Outcomes"
     state_history_label: str = "Agent state"
     dimension_label: str = "Subject"

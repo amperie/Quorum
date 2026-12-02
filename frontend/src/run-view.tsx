@@ -4,6 +4,7 @@ import type { PageState, RecordData, Run } from "./types";
 import { listPage } from "./navigation";
 import { formatOutcome } from "./format";
 import { AgentState } from "./agent-state";
+import { MarketDiagnostics } from "./market-diagnostics";
 
 export function RunView({
   run,
@@ -17,7 +18,7 @@ export function RunView({
   navigate: (page: PageState) => void;
 }) {
   const [tab, setTab] = useState<number>(
-    [0, 1, 2, 3, 4, 5].includes(q.state.page?.tab) ? q.state.page.tab : 0,
+    [0, 1, 2, 3, 4, 5, 6].includes(q.state.page?.tab) ? q.state.page.tab : 0,
   );
   const [outcomeLabel, setOutcomeLabel] = useState("Outcomes");
   const [error, setError] = useState("");
@@ -328,6 +329,7 @@ export function RunView({
           [5, data.presentation?.state_history_label || "Agent state"],
           [3, "Charts"],
           [4, outcomeLabel],
+          ...(run.config_json?.scenario_params?.portfolio ? [[6, "Diagnostics"]] : []),
           [2, "Technical evidence"],
         ].map(([index, label]) => (
           <button
@@ -341,6 +343,7 @@ export function RunView({
         ))}
       </nav>
       <div ref={branch} />
+      {tab === 6 && <MarketDiagnostics runId={run.id} view={view} />}
       <div ref={filters} className="shared-filters" />
       <p className="scope-note">
         Time and participant filters apply to activity and participant

@@ -380,6 +380,7 @@ class MarketPlugin(ScenarioPlugin):
         from quorum.packs.market.portfolio_presentation import DESCRIPTION, METRICS
         return ScenarioPresentation(title="How did this market evolve?",
             headline_metric="allocative_efficiency_percent",
+            metric_series={key: "market." + key for key, _, _ in EFFICIENCY_METRICS},
             featured_series=("market.allocative_efficiency_percent", "market.period_allocative_efficiency_percent", "market.remaining_gains_minor", "market.surplus_per_cycle_minor"),
             state_history_label="Agent inventories",
             analysis_label="Executed trades", dimension_label="Trading symbol",
@@ -423,6 +424,11 @@ class MarketPlugin(ScenarioPlugin):
         if isinstance(engine.state, PortfolioState):
             from quorum.packs.market.portfolio_presentation import artifact
             result["portfolio_allocation.json"] = canonical_json(artifact(engine.state, engine.config.end_time_us)) + "\n"
+            from quorum.packs.market.allocation_diagnostics import build
+            if not hasattr(engine, "branch_origin"):
+                result.update(build(engine.state, engine.commits, engine.models.records if engine.models else (),
+                    engine.config.end_time_us if engine._result and engine._result.status == "completed" else engine.scheduler.time_us,
+                    engine.spaces.topology if engine.spaces else None))
         if any(isinstance(b.policy, MarketPolicy) and isinstance(b.policy.params, ModelOptions)
                and b.policy.params.negotiation for b in engine.actors):
             from quorum.packs.market.behavior import report

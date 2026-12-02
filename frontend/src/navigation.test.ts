@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { listPage, parsePage, screenOf } from "./navigation";
 
 describe("workspace routes", () => {
+  it("preserves inventory and diagnostic tabs on refresh", () => {
+    for (const tab of [5,6]) expect(parsePage("#"+encodeURIComponent(JSON.stringify({run:"r",tab})))).toMatchObject({run:"r",tab});
+  });
   it("rejects invalid URLs without breaking startup", () => {
     for (const value of ["#%", "#null", "#[]", "#7"])
       expect(parsePage(value)).toEqual({});
