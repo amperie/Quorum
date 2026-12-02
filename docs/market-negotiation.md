@@ -13,8 +13,10 @@ The models choose prices, sizes, patience, revisions, and whether to trade.
 
 From the repository directory, install the existing Bedrock extra and configure
 credentials through the ignored `.env` or environment. Bedrock uses `us-west-2`
-with the default AWS credential chain; no named profile is required. For token
-authentication, set `AWS_BEARER_TOKEN_BEDROCK` to a Bedrock API key in `.env`.
+with token-only authentication: set `AWS_BEARER_TOKEN_BEDROCK` to a Bedrock API key
+in `.env`. Bedrock inference ignores `AWS_PROFILE` and legacy `aws_profile` values;
+it never falls back to SSO, access keys, or an IAM role. A missing or expired token
+fails the call instead of requesting an AWS login.
 OpenRouter uses `OPENROUTER_API_KEY`. No credential values belong
 in YAML. The ordinary `q` entry point uses the deployment's configured storage/UI.
 

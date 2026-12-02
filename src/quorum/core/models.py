@@ -9,11 +9,11 @@ import threading
 import time
 import urllib.request
 from collections.abc import Callable, Mapping
-from contextlib import closing
 from dataclasses import dataclass, replace
 from email.message import Message
 from typing import Any, Literal, Protocol
 from urllib.error import HTTPError
+from urllib.parse import quote
 
 from quorum.core.codec import Codec
 from quorum.core.config import ModelBudget
@@ -193,36 +193,31 @@ class OpenRouterAdapter(HTTPChatAdapter):
 
 
 class BedrockAdapter:
-    """Text inference through Bedrock Converse using the AWS credential chain."""
+    """Bedrock Converse with an explicit bearer token; never use AWS profiles."""
 
     def __init__(self, region: str | None = None, profile: str | None = None) -> None:
         self.region, self.profile = region, profile
 
     def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse:
-        # Keep AWS optional for offline runs and replay.
-        try:
-            import boto3
-            from botocore.config import Config
-            from botocore.exceptions import ConnectTimeoutError, ReadTimeoutError
-        except ImportError as exc:
-            raise RuntimeError("Bedrock requires the bedrock extra: uv sync --extra bedrock") from exc
         if not 0 <= request.temperature_milli <= 1000:
             raise ValueError("Bedrock temperature must be between 0 and 1000 milli")
-        session = boto3.Session(profile_name=self.profile, region_name=self.region)
-        with closing(session.client("bedrock-runtime", config=Config(
-            connect_timeout=timeout_seconds, read_timeout=timeout_seconds,
-            retries={"total_max_attempts": 1, "mode": "standard"},
-        ))) as client:
-            try:
-                data = client.converse(
-                    modelId=request.model,
-                    messages=[{"role": "user", "content": [{"text": request.prompt}]}],
-                    system=[{"text": "Respond only in JSON!! Return the requested JSON object without Markdown."}],
-                    inferenceConfig={"maxTokens": request.max_output_tokens,
-                                     "temperature": request.temperature_milli / 1000},
-                )
-            except (ConnectTimeoutError, ReadTimeoutError) as exc:
-                raise TimeoutError("Bedrock request timed out") from exc
+        token = os.environ.get("AWS_BEARER_TOKEN_BEDROCK", "").strip()
+        if not token:
+            raise ProviderFailure("missing_credentials")
+        region = self.region or os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
+        if not region or not re.fullmatch(r"[a-z]{2}(?:-[a-z]+)+-\d+", region):
+            raise ValueError("Bedrock requires aws_region, AWS_REGION, or AWS_DEFAULT_REGION")
+        domain = "amazonaws.com.cn" if region.startswith("cn-") else "amazonaws.com"
+        endpoint = f"https://bedrock-runtime.{region}.{domain}/model/{quote(request.model, safe='')}/converse"
+        body = {"messages": [{"role": "user", "content": [{"text": request.prompt}]}],
+                "system": [{"text": "Respond only in JSON!! Return the requested JSON object without Markdown."}],
+                "inferenceConfig": {"maxTokens": request.max_output_tokens, "temperature": request.temperature_milli / 1000}}
+        http_request = urllib.request.Request(endpoint, data=json.dumps(body).encode(), headers={
+            "Authorization": f"Bearer {token}", "Content-Type": "application/json",
+        })
+        # No redirect can forward the token elsewhere; the gateway owns retries.
+        with urllib.request.build_opener(NoRedirect()).open(http_request, timeout=timeout_seconds) as response:
+            data = json.load(response)
         usage = data.get("usage") or {}
         return AdapterResponse(
             text="".join(block["text"] for block in data["output"]["message"]["content"]
