@@ -419,14 +419,22 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
 
     def read_artifact(self, artifact_id):
         with self._transaction() as state:
-            artifact = self._artifact(state, artifact_id)
+            artifact = deepcopy(self._artifact(state, artifact_id))
             if not self._visible(artifact):
                 raise AccessDenied("Artifact access denied")
             blob = deepcopy(require(state, "blobs", artifact["blob_id"]))
-        content = self._read_blob(blob)
-        if len(content) != blob["size_bytes"] or sha256(content).hexdigest() != blob["sha256"]:
-            raise IntegrityError("Stored blob is corrupt")
+        if artifact.get("storage_slice") is not None:
+            from .chunks import decode_member, member_slice
+            part = member_slice(artifact, blob)
+            content = decode_member(artifact, part, self._read_blob_range(blob, part['offset'], part['stored_size_bytes']))
+        else:
+            content = self._read_blob(blob)
+        if len(content) != artifact["size_bytes"] or sha256(content).hexdigest() != artifact["sha256"]:
+            raise IntegrityError("Stored artifact is corrupt")
         return content
+
+    def _read_blob_range(self, blob, offset, length):
+        return self._read_blob(blob)[offset:offset + length]
 
     def list_artifacts(self, owner):
         owner = data(Owner.model_validate(owner))

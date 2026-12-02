@@ -22,6 +22,8 @@ class IngestProjection(TransactionalBackend):
         self.operations = ({row["key"]: row["id"] for row in table.rows.values()}
                            if hasattr(table, "rows") else {})
         self.positions = {}
+        from .chunks import ChunkWriter
+        self.chunks = ChunkWriter(self)
 
     def open(self):
         return self
@@ -66,6 +68,7 @@ class IngestProjection(TransactionalBackend):
 
     def put_raw_stream(self, spec, stream, *, key):
         """Publish the managed raw log without materializing its logical bytes."""
+        self.chunks.flush()
         spec = ArtifactSpec.model_validate(spec).model_dump(mode="json")
         if spec["kind"] != "raw_recording" or spec["dependencies"]:
             raise ValueError("Streaming ingestion is reserved for raw logs")
@@ -108,6 +111,25 @@ class IngestProjection(TransactionalBackend):
                     "sha256": blob["sha256"], "size_bytes": size})
                 return {"artifact_id": spec["id"]}
             return self._mutation("upload", [spec, checksum.hexdigest(), size], key, publish)
+
+    def put_artifact(self, spec, content, *, key):
+        limits = self.config.artifacts
+        if (limits.chunk_enabled and isinstance(content, bytes)
+                and len(content) <= min(limits.chunk_member_bytes, limits.max_upload_bytes)):
+            receipt = self.chunks.put(spec, content, key=key)
+            if receipt is not None:
+                return receipt
+        receipt = super().put_artifact(spec, content, key=key)
+        if self.chunks.names is not None:
+            self.chunks.names.add(ArtifactSpec.model_validate(spec).logical_name)
+        return receipt
+
+    def read_artifact(self, artifact_id):
+        self.chunks.flush()
+        return super().read_artifact(artifact_id)
+
+    def _read_blob_range(self, blob, offset, length):
+        return self.backend._read_blob_range(blob, offset, length)
 
     def _write_blob(self, blob, content):
         # Caller holds the catalog lock. Publish bytes before catalog references.

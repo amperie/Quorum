@@ -154,10 +154,18 @@ class ArtifactSpec(Record):
         return self
 
 
+class ArtifactSlice(Model):
+    offset: int = Field(ge=0, strict=True)
+    stored_size_bytes: int = Field(gt=0, strict=True)
+    encoding: Literal["identity", "gzip", "gzip-records-v1"]
+    stored_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class Artifact(ArtifactSpec):
     blob_id: str
     sha256: str
     size_bytes: int = Field(ge=0)
+    storage_slice: ArtifactSlice | None = None
 
 
 class Event(Record):

@@ -6,7 +6,7 @@ import time
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 from .blob_codec import encode as encode_blob
@@ -150,7 +150,10 @@ def validate_graph(tables):
         owner = row["owner"]
         require(tables, {"run": "runs", "experiment": "experiments", "analysis": "analyses"}[owner["kind"]], owner["id"])
         blob = require(tables, "blobs", row["blob_id"])
-        if row["sha256"] != blob["sha256"] or row["size_bytes"] != blob["size_bytes"]:
+        if row.get("storage_slice") is not None:
+            from .chunks import member_slice
+            member_slice(row, blob)
+        elif row["sha256"] != blob["sha256"] or row["size_bytes"] != blob["size_bytes"]:
             raise IntegrityError("Artifact digest disagrees with blob inventory")
     edges = {id: set(row["dependencies"]) for id, row in tables["artifacts"].items()}
     actual = {id: set() for id in edges}
@@ -212,7 +215,7 @@ def validate_identities(tables):
 
 
 def equivalent(table, first, second):
-    ignore = {"key"} if table == "operations" else {"blob_id"} if table == "artifacts" else set()
+    ignore = {"key"} if table == "operations" else {"blob_id", "storage_slice"} if table == "artifacts" else set()
     if table == "metric_definitions":
         # Independent stores may register the same immutable definition at different times.
         ignore = {"created_at"}
@@ -229,9 +232,15 @@ def export_bundle(backend, path):
             raise Conflict("Finish pending operations before exporting")
         tables = {t: deepcopy(state[t]) for t in TRANSFER}
         meta = deepcopy(state["meta"])
-        referenced = {a["blob_id"] for a in tables["artifacts"].values()}
-        blobs = {id: deepcopy(state["blobs"][id]) for id in referenced}
-        tables["blobs"] = {id: {k: b[k] for k in ("id", "sha256", "size_bytes")} for id, b in blobs.items()}
+        # Portable v1 bundles contain logical bytes, independent of chunk layout.
+        blobs, sources = {}, {}
+        for artifact in tables["artifacts"].values():
+            if artifact.pop('storage_slice', None) is not None:
+                artifact['blob_id'] = str(uuid5(NAMESPACE_URL, 'quorum:logical-blob:' + artifact['sha256']))
+            identity = artifact['blob_id']
+            blobs[identity] = {'id': identity, 'sha256': artifact['sha256'], 'size_bytes': artifact['size_bytes']}
+            sources[identity] = artifact['id']
+        tables['blobs'] = blobs
         operation_ids = {c["operation_id"] for c in tables["run_commits"].values()}
         tables["operations"] = {id: op for id, op in tables["operations"].items() if id in operation_ids}
     validate_graph(tables)
@@ -248,7 +257,7 @@ def export_bundle(backend, path):
             for blob in blobs.values():
                 if blob["sha256"] in seen:
                     continue
-                content = backend._read_blob(blob)
+                content = backend.read_artifact(sources[blob['id']])
                 if len(content) != blob["size_bytes"] or sha256(content).hexdigest() != blob["sha256"]:
                     raise IntegrityError("Cannot export corrupt artifact bytes")
                 total += len(content)
@@ -323,9 +332,24 @@ def import_bundle(backend, path, key):
                     raise Conflict("Import would overwrite an existing record")
             if table in {"experiments", "episodes", "runs", "analyses"}:
                 owners[table] = [id for id in rows if id in state[table]]
-        mapping, intents = {}, []
+        existing_members = {}
+        for identity, artifact in tables['artifacts'].items():
+            existing = state['artifacts'].get(identity)
+            if existing is not None:
+                if not equivalent('artifacts', existing, artifact):
+                    raise Conflict('Import would overwrite an existing artifact')
+                if existing.get('storage_slice') is not None:
+                    existing_members[artifact['blob_id']] = deepcopy(existing)
+        mapping, intents, slices = {}, [], {}
         for source_id, source in tables["blobs"].items():
-            blob = next(iter(select(state, "blobs", {"sha256": {source["sha256"]}, "state": {"ready"}})), None)
+            member = existing_members.get(source_id)
+            if member is not None:
+                blob = require(state, 'blobs', member['blob_id'])
+                if blob['state'] != 'ready':
+                    raise Conflict('Existing artifact chunk is being deleted')
+                slices[source_id] = member
+            else:
+                blob = next(iter(select(state, "blobs", {"sha256": {source["sha256"]}, "state": {"ready"}})), None)
             if blob is None:
                 id = uid()
                 blob = {**source, "id": id, "state": "reserved", "object_key": f"blobs/{id}/{source['sha256']}",
@@ -337,7 +361,7 @@ def import_bundle(backend, path, key):
                 "state": "pending", "started_at": time.time(), "spec": {"owner": {"kind": "analysis", "id": op["id"]}}}
             intents.append(id)
         op["state"] = "pending"
-        return {"mapping": mapping, "intents": intents, "owners": owners}
+        return {"mapping": mapping, "intents": intents, "owners": owners, "slices": slices}
     receipt = backend._mutation("import", digest(manifest), key, reserve,
                                 transaction=lambda: backend._import_transaction(key))
     if receipt.state == "succeeded":
@@ -348,6 +372,12 @@ def import_bundle(backend, path, key):
     for source_id, blob_id in receipt.result["mapping"].items():
         with backend._transaction() as state:
             blob = deepcopy(require(state, "blobs", blob_id))
+        member = receipt.result.get('slices', {}).get(source_id)
+        if member is not None:
+            if backend.read_artifact(member['id']) != contents[source_id]:
+                raise IntegrityError('Existing chunk member differs from imported evidence')
+            versions[blob_id] = blob.get('version_id')
+            continue
         metadata, encoded = physical[source_id]
         if blob.get("encoding", "identity") != metadata["encoding"]:
             encoded = encode_blob(contents[source_id], blob.get("encoding", "identity"))
@@ -358,6 +388,9 @@ def import_bundle(backend, path, key):
         versions[blob_id] = version
     imported = {t: deepcopy(rows) for t, rows in tables.items() if t != "blobs"}
     for row in imported["artifacts"].values():
+        member = receipt.result.get('slices', {}).get(row['blob_id'])
+        if member is not None:
+            row['storage_slice'] = member['storage_slice']
         row["blob_id"] = receipt.result["mapping"][row["blob_id"]]
     with backend._import_transaction(key) as state:
         op = require(state, "operations", receipt.operation_id)

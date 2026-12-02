@@ -282,6 +282,24 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         except (BotoCoreError, ClientError) as exc:
             raise Unavailable("Object read unavailable") from exc
 
+    def _read_blob_range(self, blob, offset, length):
+        from botocore.exceptions import BotoCoreError, ClientError
+        config = self.config.postgres_minio.minio
+        args = {'Bucket': config.bucket, 'Key': self._key(blob), 'Range': f'bytes={offset}-{offset + length - 1}'}
+        if blob.get('version_id'):
+            args['VersionId'] = blob['version_id']
+        try:
+            result = self._client.get_object(**args)
+            try:
+                expected = f"bytes {offset}-{offset + length - 1}/{blob['size_bytes']}"
+                if result.get('ContentRange') != expected or result.get('ContentLength') != length:
+                    raise IntegrityError('Object server returned an invalid artifact range')
+                return result['Body'].read(length + 1)
+            finally:
+                result['Body'].close()
+        except (BotoCoreError, ClientError) as exc:
+            raise Unavailable('Artifact chunk read unavailable') from exc
+
     def _delete_blob(self, blob):
         from botocore.exceptions import BotoCoreError, ClientError
         config = self.config.postgres_minio.minio

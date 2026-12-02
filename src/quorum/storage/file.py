@@ -346,6 +346,17 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
         except FileNotFoundError:
             raise IntegrityError("Artifact bytes are missing") from None
 
+    def _read_blob_range(self, blob, offset, length):
+        try:
+            path = self._blob_path(blob)
+            if path.stat().st_size != blob['size_bytes']:
+                raise IntegrityError('Stored artifact chunk size differs')
+            with path.open('rb') as stream:
+                stream.seek(offset)
+                return stream.read(length)
+        except FileNotFoundError:
+            raise IntegrityError('Artifact chunk bytes are missing') from None
+
     def _delete_blob(self, blob):
         with self._locked():
             state, _ = self._load()

@@ -31,6 +31,10 @@ storage:
   artifacts:
     max_upload_bytes: 1073741824
     max_bundle_bytes: 2147483648
+    chunk_enabled: true
+    chunk_target_bytes: 8388608
+    chunk_member_bytes: 1048576
+    chunk_max_artifacts: 512
   maintenance:
     orphan_grace_seconds: 86400
     retry_initial_seconds: 1
