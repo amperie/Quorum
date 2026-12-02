@@ -45,6 +45,23 @@ def test_state_projection_uses_snapshots_and_pack_facts(recorded):
     assert (seller_cash["before"], seller_cash["after"], seller_cash["changed"]) == ("$0.00 USD", "$400.00 USD", True)
 
 
+@pytest.mark.parametrize("method", ["agent_state_history", "state_summary"])
+def test_inventory_extraction_uses_bounded_source_budget(recorded, method):
+    from quorum.storage.errors import InvalidQuery
+
+    service, run, view = recorded
+    read = getattr(service, method)
+    expected = read(run, view)["data"]
+    source = service.inspector.rows("state", run, view, filters={"kind": "engine_snapshot"})[0]
+    service.store.config.query.max_artifact_bytes = 1
+    with pytest.raises(InvalidQuery, match="inspection read limit"):
+        service.store.read_view_artifact(source["artifact_id"], view)
+    assert read(run, view)["data"] == expected
+    service.store.config.query.max_series_source_bytes = 1
+    with pytest.raises(InvalidQuery, match="series read limit"):
+        read(run, view)
+
+
 def test_agent_inventory_history_uses_delivered_inputs_and_view_cutoff(recorded, monkeypatch):
     service, run, view = recorded
     history = service.agent_state_history(run, view)["data"]

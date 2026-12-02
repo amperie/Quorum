@@ -1,11 +1,18 @@
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import expect
 
 from tests.test_activity_browser import learning_run
 from tests.test_explorer_browser import browser_app as browser_app
 from tests.test_explorer_browser import login
-from tests.test_explorer_storage import explorer_store as explorer_store
+from tests.test_explorer_storage import explorer_store as base_store  # noqa: F401
+
+
+@pytest.fixture
+def explorer_store(base_store):  # noqa: F811
+    base_store.config.query.max_artifact_bytes = 1024
+    return base_store
 
 
 def test_overall_inventory_charts_overlay_agents(browser_app, explorer_store):

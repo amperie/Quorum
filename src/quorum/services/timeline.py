@@ -214,7 +214,7 @@ class TimelineService:
             for state in self.inspector.rows("state", source, view, through_commit_seq=cutoff, filters={"kind": "engine_snapshot"}):
                 if state.get("base_state_id") or state.get("subject_id"):
                     continue
-                append(self.inspector.json_artifact(state["artifact_id"], view), config, plugin, source,
+                append(self.inspector.json_artifact(state["artifact_id"], view, purpose="series"), config, plugin, source,
                        state["sim_time_us"], state["commit_seq"], None, "researcher")
         return self.inspector.envelope(rows, view)
 
@@ -228,7 +228,7 @@ class TimelineService:
         initial = commits[0].get("record_json", {}).get("engine_initial") if commits else None
         states = self.store.query_evidence(EvidenceQuery(kind="state", run_id=run_id, view=view,
             filters={"kind": "engine_snapshot"}, descending=True, limit=1)).items
-        latest = self.inspector.json_artifact(states[0]["artifact_id"], view) if states else None
+        latest = self.inspector.json_artifact(states[0]["artifact_id"], view, purpose="series") if states else None
         try:
             before = {f.key: f for f in plugin.state_facts(initial, run["config_json"])} if initial else {}
             after = {f.key: f for f in plugin.state_facts(latest, run["config_json"])} if latest else {}
@@ -241,7 +241,7 @@ class TimelineService:
             for snapshot in self.inspector.rows("state", run_id, view, filters={"kind": "engine_snapshot"}):
                 if snapshot.get("base_state_id"):
                     continue
-                facts = {f.key: f for f in plugin.state_facts(self.inspector.json_artifact(snapshot["artifact_id"], view), run["config_json"])}
+                facts = {f.key: f for f in plugin.state_facts(self.inspector.json_artifact(snapshot["artifact_id"], view, purpose="series"), run["config_json"])}
                 for key, fact in facts.items():
                     if key in previous and fact.value != previous[key].value:
                         changed_at[key] = snapshot["sim_time_us"]
