@@ -47,6 +47,7 @@ from quorum.packs.market.types import (
     CyclePrivateValueSetup,
     MarketSetup,
     MarketState,
+    PortfolioSetup,
     PrivateValueSetup,
     SignalSpec,
     SpaceMarketSetup,
@@ -62,11 +63,11 @@ EFFICIENCY_METRICS = (
 )
 EFFICIENCY_DESCRIPTIONS = {
     "executed_volume_efficiency_percent": "Cumulative realized gains divided by the best gains achievable at the same executed quantity of each asset, times 100. Uses all initial private values, not only submitted orders. Undefined before trading or without a positive benchmark; losses are retained.",
-    "allocative_efficiency_percent": "Realized gains divided by maximum potential gains, times 100. Undefined when maximum gains are zero.",
+    "allocative_efficiency_percent": "Realized allocation gains divided by available gains, times 100. Portfolio markets sum gains and opportunities across valuation periods, excluding revaluation; fixed-value markets use their initial schedules. Undefined without positive opportunity.",
     "buyer_surplus_minor": "Private buyer values minus actual execution payments, summed over traded quantities.",
     "seller_surplus_minor": "Actual execution payments minus private seller costs, summed over traded quantities.",
-    "realized_surplus_minor": "Buyer plus seller surplus from executed trades. Losses are retained; transaction prices cancel in this total.",
-    "maximum_surplus_minor": "Potential gains from all profitable private-value matches, including opportunities that did not trade.",
+    "realized_surplus_minor": "Realized allocation gains. Portfolio markets sum inventory-welfare improvements within each period; fixed-value markets sum buyer and seller surplus. Prices cancel and losses remain.",
+    "maximum_surplus_minor": "Available allocation gains under the scenario benchmark, including unrealized opportunities. Portfolio markets sum optimal-minus-starting welfare over periods, excluding financing constraints.",
 }
 
 
@@ -110,6 +111,11 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
     if any(a.time_us < config.engine.start_time_us for a in params.fundamental_shocks):
         raise ValueError("fundamental shock precedes simulation start")
     validate_feeds(config, params)
+    if params.portfolio:
+        from quorum.packs.market.portfolio_events import validate
+        validate(config, params)
+        if any(a.policy == "model" and not a.params.get("negotiation") for a in config.actors):
+            raise ValueError("portfolio model agents require negotiation prompts")
     if params.customer_demand:
         demand = params.customer_demand
         rounds = (config.engine.end_time_us - config.engine.start_time_us + config.engine.decision_interval_us - 1) // config.engine.decision_interval_us
@@ -127,7 +133,7 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
 def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> Engine:
     params = randomize(validate_scenario(config), config.engine.seed, config.episode_id)
     registry = core_registry()
-    market.register(registry, ContinuousMarketSetup if params.customer_demand else CyclePrivateValueSetup if params.trading_cycle_us else PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
+    market.register(registry, PortfolioSetup if params.portfolio else ContinuousMarketSetup if params.customer_demand else CyclePrivateValueSetup if params.trading_cycle_us else PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
     space_ids = validate_feeds(config, params) if params.information_space_feeds else None
     registry.codec.register(MarketDecision)
     registry.codec.register(NegotiationDecision)
@@ -285,6 +291,10 @@ class MarketPlugin(ScenarioPlugin):
                 explanation=f"Latest received market snapshot was recorded at {public.time_us / 1_000_000:g} seconds. Proposed actions have not executed at this boundary." if public else "No public market snapshot was present in this agent's recorded input.",
                 missing_reason=None if public else "No received market snapshot"))
         welfare = efficiency(state)
+        from quorum.packs.market.types import PortfolioState
+        if isinstance(state, PortfolioState):
+            from quorum.packs.market.portfolio_presentation import round_metrics
+            samples.extend(round_metrics(state, time_us))
         from quorum.packs.market.types import ContinuousMarketState
         if isinstance(state, ContinuousMarketState):
             from quorum.packs.market.demand import measures
@@ -347,6 +357,9 @@ class MarketPlugin(ScenarioPlugin):
         return series_points(snapshot, key)
 
     def metric_unavailability(self, config: dict[str, Any]) -> dict[str, str]:
+        if config.get("scenario_params", {}).get("portfolio"):
+            return {key: "Not applicable to two-sided portfolio allocation; use opportunity-weighted and current-period allocative efficiency."
+                for key in ("executed_volume_efficiency_percent", "buyer_surplus_minor", "seller_surplus_minor")}
         if config.get("scenario_params", {}).get("customer_demand"):
             return {key: "No dynamic welfare benchmark is defined. Customer fulfillment and rewards are reported separately from trading gains."
                     for key, _, _ in EFFICIENCY_METRICS}
@@ -364,9 +377,10 @@ class MarketPlugin(ScenarioPlugin):
     def presentation(self) -> ScenarioPresentation:
         from quorum.core.presentation import MetricDescription, ScenarioPresentation
         from quorum.packs.market.demand_presentation import MEASUREMENTS
+        from quorum.packs.market.portfolio_presentation import DESCRIPTION, METRICS
         return ScenarioPresentation(title="How did this market evolve?",
             headline_metric="allocative_efficiency_percent",
-            featured_series=("market.allocative_efficiency_percent", "market.surplus_per_cycle_minor"),
+            featured_series=("market.allocative_efficiency_percent", "market.period_allocative_efficiency_percent", "market.remaining_gains_minor", "market.surplus_per_cycle_minor"),
             state_history_label="Agent inventories",
             analysis_label="Executed trades", dimension_label="Trading symbol",
             attention_change_percent=1, attention_label="Trade price moved at least 1%",
@@ -379,6 +393,9 @@ class MarketPlugin(ScenarioPlugin):
                 tuple(MetricDescription(key=key, label=label, units=units, scope="Full run",
                     description=EFFICIENCY_DESCRIPTIONS[key])
                     for key, label, units in EFFICIENCY_METRICS) +
+                tuple(MetricDescription(key=key, label=label, units=units, scope="Portfolio allocation",
+                    metric_version="portfolio-v1", description=DESCRIPTION)
+                    for key, (label, units) in METRICS.items() if key not in {k for k, _, _ in EFFICIENCY_METRICS}) +
                 tuple(MetricDescription(key=key, label=label, units=units, scope="Full run",
                     description="Customer economy measurement; external rewards and endowments are not trading profit. Fulfillment rate uses resolved orders only.")
                     for key, (label, units) in MEASUREMENTS.items() if key != "trading_cash_flow_minor"),
@@ -402,6 +419,10 @@ class MarketPlugin(ScenarioPlugin):
         if not isinstance(engine.state, MarketState):
             raise TypeError("market artifacts require MarketState")
         result = market_artifacts(engine.state, engine.events, engine.registry.codec)
+        from quorum.packs.market.types import PortfolioState
+        if isinstance(engine.state, PortfolioState):
+            from quorum.packs.market.portfolio_presentation import artifact
+            result["portfolio_allocation.json"] = canonical_json(artifact(engine.state, engine.config.end_time_us)) + "\n"
         if any(isinstance(b.policy, MarketPolicy) and isinstance(b.policy.params, ModelOptions)
                and b.policy.params.negotiation for b in engine.actors):
             from quorum.packs.market.behavior import report

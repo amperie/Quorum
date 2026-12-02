@@ -12,7 +12,7 @@ from quorum.core.presentation import (
 
 def latest_observation(items: list[dict[str, Any]], name: str) -> dict[str, Any]:
     records = [v.get("fields", {}).get("payload", {}) if v.get("type") == "quorum.core.spaces.SpaceItem" else v for v in items]
-    names = {name, "DemandSnapshot"} if name == "PrivateSnapshot" else {name}
+    names = {name, "DemandSnapshot", "PortfolioSnapshot"} if name == "PrivateSnapshot" else {name}
     return max((v.get("fields", {}) for v in reversed(records) if v.get("type") in {"quorum.packs.market.types." + n for n in names}),
                key=lambda v: (v.get("time_us", 0), v.get("revision", 0)), default={})
 
@@ -21,15 +21,18 @@ def state_facts(snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateF
     domain = snapshot.get("fields", {}).get("state", {})
     observed_at = None
     customer_orders = []
+    portfolio_values = []
     if snapshot.get("type") == "quorum.core.contracts.AgentView" and snapshot.get("version") == 1:
         observations = snapshot.get("fields", {}).get("private_data", {}).get("tuple", [])
         latest = latest_observation(observations, "PrivateSnapshot")
         observed_at = latest.get("time_us")
         accounts = [latest["account"]] if latest.get("account") else []
         customer_orders = latest.get("customer_orders", {}).get("tuple", [])
-    elif domain.get("type") in {"quorum.packs.market.types.MarketState", "quorum.packs.market.types.ContinuousMarketState"} and domain.get("version") == 1:
+        portfolio_values = latest.get("values", {}).get("tuple", [])
+    elif domain.get("type") in {"quorum.packs.market.types.MarketState", "quorum.packs.market.types.ContinuousMarketState", "quorum.packs.market.types.PortfolioState"} and domain.get("version") == 1:
         accounts = domain.get("fields", {}).get("accounts", {}).get("tuple", [])
         customer_orders = domain.get("fields", {}).get("customer_orders", {}).get("tuple", [])
+        portfolio_values = domain.get("fields", {}).get("values", {}).get("tuple", [])
     else:
         return []
     result = []
@@ -52,12 +55,18 @@ def state_facts(snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateF
                 result.append(StateFact(key=f"{actor}:{position['symbol']}:{key}", chart_key=f"market.inventory.{position['symbol']}:{key}", label=f"{position['symbol']} · {label}", subject=actor,
                     value=str(position.get(key, 0)), number=position.get(key, 0), units="shares", observed_at_us=observed_at))
     from quorum.packs.market.demand_presentation import facts
-    return result + facts(customer_orders, observed_at)
+    from quorum.packs.market.portfolio_presentation import value_facts
+    return result + facts(customer_orders, observed_at) + value_facts(portfolio_values, observed_at)
 
 
 def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
     """Market semantics and significant fields belong to this pack."""
     from quorum.packs.market.demand_presentation import event, orders_section
+    from quorum.packs.market.portfolio_presentation import event as portfolio_event
+    from quorum.packs.market.portfolio_presentation import value_section
+    portfolio_summary = portfolio_event(kind, payload)
+    if portfolio_summary is not None:
+        return portfolio_summary
     demand_event = event(kind, payload, config)
     if demand_event is not None:
         return demand_event
@@ -103,6 +112,12 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
                 quotes.append(f"best {side[:-1]} {price(first.get('price'), a.get('asset_id'))} × {first.get('quantity')} shares" if first else f"no {side}")
             items.append(f"{a.get('ticker') or a.get('asset_id')}: " + "; ".join(quotes))
         sections = []
+        if "values" in private_snapshot:
+            sections.append(value_section(private_snapshot["values"].get("tuple", [])))
+        news = [item.get("fields", {}).get("payload", {}) for item in public + private]
+        messages = [item["fields"]["text"] for item in news if item.get("type") == "quorum.packs.market.types.PortfolioNews"]
+        if messages:
+            sections.append(EventSection(title="News actually delivered through information spaces", items=tuple(messages[-12:])))
         if "customer_orders" in private_snapshot:
             sections.append(orders_section(private_snapshot["customer_orders"].get("tuple", []), config))
         orders = private_snapshot.get("orders", {}).get("tuple", [])
@@ -197,7 +212,7 @@ def series(config: dict[str, Any]) -> list[MetricDescription]:
 
 def series_points(snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
     domain = snapshot.get("fields", {}).get("state", {})
-    if domain.get("type") not in {"quorum.packs.market.types.MarketState", "quorum.packs.market.types.ContinuousMarketState"} or domain.get("version") != 1:
+    if domain.get("type") not in {"quorum.packs.market.types.MarketState", "quorum.packs.market.types.ContinuousMarketState", "quorum.packs.market.types.PortfolioState"} or domain.get("version") != 1:
         return None
     if key == "market.surplus_per_cycle_minor":
         from quorum.bootstrap import core_registry

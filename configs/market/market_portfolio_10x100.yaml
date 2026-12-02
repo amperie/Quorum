@@ -1,0 +1,42 @@
+schema_version: '1'
+workflow: experiment
+name: Two-sided stock market — 10 runs × 100 rounds × allocative efficiency
+description: Ten seeded Ray runs with configurable public information, private portfolio
+  preferences and opportunity-weighted allocative efficiency.
+base_config: market_portfolio.yaml
+seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9
+execution:
+  backend: ray
+  mode: local
+  max_parallel_runs: 10
+  task_timeout_seconds: 21600
+arms:
+- arm_id: portfolio
+  overrides:
+    engine:
+      end_time_us: 100000000
+      model_budget:
+        max_calls: 3000
+        max_tokens: 61440000
+    scenario_params:
+      model_profiles:
+        nova_micro:
+          requests_per_minute: 12
+        nova_lite:
+          requests_per_minute: 12
+        gpt_oss_20b:
+          requests_per_minute: 6
+        llama_8b:
+          requests_per_minute: 6
+        gemini_flash_lite:
+          requests_per_minute: 6

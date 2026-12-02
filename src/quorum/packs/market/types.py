@@ -698,3 +698,82 @@ class DemandMetrics(MarketMetrics):
     rewards_minor: int
     endowed_quantity: int
     consumed_quantity: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class PortfolioValue(Record):
+    account_id: str
+    symbol: str
+    intercept_minor: int
+    slope_minor: int
+    max_shares: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class PortfolioSetup(SpaceMarketSetup):
+    values: tuple[PortfolioValue, ...]
+    events_json: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class AllocationPeriod(Record):
+    index: int
+    start_time_us: int
+    end_time_us: int
+    starting_welfare_minor: int
+    actual_welfare_minor: int
+    optimal_welfare_minor: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class PortfolioState(MarketState):
+    values: tuple[PortfolioValue, ...]
+    period_index: int = 0
+    period_start_us: int = 0
+    starting_welfare_minor: int = 0
+    optimal_welfare_minor: int = 0
+    periods: tuple[AllocationPeriod, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
+class PortfolioSnapshot(PrivateSnapshot):
+    values: tuple[PortfolioValue, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PortfolioEvent(Record):
+    event_id: str
+    kind: str
+    symbol: str
+    agents: tuple[str, ...]
+    delta: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class PortfolioNews(Record):
+    event_id: str
+    text: str
+    occurred_at_us: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class PortfolioNewsWrite(Record):
+    space_id: str
+    news: PortfolioNews
+
+
+@dataclass(frozen=True, kw_only=True)
+class PortfolioChange(Record):
+    effects: tuple[PortfolioEvent, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PortfolioMetrics(MarketMetrics):
+    allocative_efficiency_percent: float | None
+    period_allocative_efficiency_percent: float | None
+    realized_surplus_minor: int
+    maximum_surplus_minor: int
+    remaining_gains_minor: int
+    period_realized_surplus_minor: int
+    period_maximum_surplus_minor: int
+    valuation_period: int

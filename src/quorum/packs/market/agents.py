@@ -316,7 +316,7 @@ class MarketPolicy:
             key=RequestKey(run_id=self.run_id, actor_id=view.actor_id,
                            decision_index=context.decision_index, purpose="market_decision"),
             provider=m.provider, model=m.model,
-            prompt_version="market-negotiation-v5" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2",
+            prompt_version="market-portfolio-v1" if negotiating and hasattr(private, "values") else "market-negotiation-v5" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2",
             prompt=text,
             output_type="market_negotiation" if negotiating else "market_decision", input_token_limit=m.input_token_limit,
             max_output_tokens=m.max_output_tokens, **extra))

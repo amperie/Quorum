@@ -1,4 +1,5 @@
 """Market pack adapter; execution remains owned by the generic engine."""
+import json
 from dataclasses import fields, replace
 from typing import Any, cast
 
@@ -92,6 +93,10 @@ def setup(config: MarketConfig, interval_us: int, actor_ids: tuple[str, ...] = (
                 cash=config.customer_demand.treasury_cash,
                 positions=tuple(Position(symbol=i.symbol, quantity=0) for i in base.instruments)),),
             customer_demand=types.CustomerDemand(**config.customer_demand.model_dump()))
+    if config.portfolio:
+        return types.PortfolioSetup(**{f.name: getattr(base, f.name) for f in fields(base)},
+            values=tuple(types.PortfolioValue(**v.model_dump()) for v in config.portfolio.values),
+            events_json=json.dumps([e.model_dump() for e in config.portfolio.events], sort_keys=True))
     if config.private_values:
         setup_type = types.CyclePrivateValueSetup if config.trading_cycle_us else types.PrivateValueSetup
         cycle: dict[str, Any] = {"trading_cycle_us": config.trading_cycle_us} if config.trading_cycle_us else {}
@@ -106,20 +111,33 @@ class MarketScenario:
         self.context = context
         params = replace(cast(MarketSetup, config), start_time_us=context.start_time_us)
         state_type = types.ContinuousMarketState if isinstance(params, types.ContinuousMarketSetup) else MarketState
-        return state_type(setup=params, instruments=params.instruments, accounts=params.accounts,
+        state = state_type(setup=params, instruments=params.instruments, accounts=params.accounts,
                            fundamentals=params.fundamentals,
                            private_revisions=tuple(types.PrivateRevision(actor_id=a) for a in params.actor_ids),
                            statuses=tuple(types.MarketStatus(symbol=i.symbol, reference_price=i.reference_price, last_price=i.reference_price,
                                phase="continuous" if params.calendar.mode == "continuous" else "closed" if 0 in params.calendar.nontrading_days else "pre_open")
                                for i in params.instruments))
+        if isinstance(params, types.PortfolioSetup):
+            from quorum.packs.market.portfolio import baseline
+            return baseline(types.PortfolioState(**{f.name: getattr(state, f.name) for f in fields(state)},
+                values=params.values), context.start_time_us)
+        return state
 
     def initial_schedule(self, state: Record) -> tuple[ScheduledRequest, ...]:
         current = cast(MarketState, state)
         interval = current.setup.sample_interval_us
+        portfolio_requests: tuple[ScheduledRequest, ...] = ()
+        if isinstance(current.setup, types.PortfolioSetup):
+            from quorum.packs.market.portfolio_config import PortfolioEventConfig
+            from quorum.packs.market.portfolio_events import schedule
+            portfolio_requests = schedule([PortfolioEventConfig.model_validate(e) for e in json.loads(current.setup.events_json)],
+                seed=self.context.seed, episode=current.setup.episode_id, start=self.context.start_time_us,
+                end=self.context.end_time_us, interval=interval, public_source=current.setup.public_source,
+                private_sources=dict(current.setup.private_sources))
         demand_ticks = tuple(ScheduledRequest(due_time_us=t, phase=Phase.CONTROL,
             kind="market.demand", payload=types.DemandTick(index=i))
             for i, t in enumerate(range(self.context.start_time_us, self.context.end_time_us, interval))) if isinstance(current, types.ContinuousMarketState) else ()
-        return demand_ticks + tuple(ScheduledRequest(due_time_us=t, phase=Phase.METRICS, kind="market.sample",
+        return portfolio_requests + demand_ticks + tuple(ScheduledRequest(due_time_us=t, phase=Phase.METRICS, kind="market.sample",
                      payload=Sample(index=i))
                      for i, t in enumerate(range(self.context.start_time_us + interval - 1,
                                                  self.context.end_time_us, interval))) + sessions.schedule(current, self.context.start_time_us, self.context.end_time_us) + tuple(
@@ -137,6 +155,9 @@ class MarketScenario:
         return AgentView(actor_id=actor_id, as_of_time_us=as_of)
 
     def validate(self, state: Record, command: CommandEnvelope) -> ValidationResult:
+        if command.kind in {"market.portfolio_change", "market.portfolio_news"}:
+            return ValidationResult(accepted=command.actor_id is None and isinstance(state, types.PortfolioState),
+                                    reason_code="invalid_environment_command")
         if command.kind == "market.demand":
             return ValidationResult(accepted=command.actor_id is None and isinstance(state, types.ContinuousMarketState),
                                     reason_code="invalid_environment_command")
@@ -209,7 +230,18 @@ class MarketScenario:
         events: list[DomainEvent] = []
         updated: MarketState
         extra_requests: tuple[ScheduledRequest, ...] = ()
-        if command.kind == "market.demand":
+        if command.kind == "market.portfolio_change":
+            from quorum.packs.market.portfolio_events import apply
+            updated, effects = apply(cast(types.PortfolioState, current), cast(types.PortfolioChange, command.payload), command.due_time_us)
+            events.extend(effects)
+        elif command.kind == "market.portfolio_news":
+            from quorum.core.spaces import SpaceWrite
+            publication = cast(types.PortfolioNewsWrite, command.payload)
+            updated = current
+            events.extend((DomainEvent(kind="market.news_published", payload=publication),
+                DomainEvent(kind="core.space_write", payload=SpaceWrite(space_id=publication.space_id,
+                    kind="market.news", payload=publication.news))))
+        elif command.kind == "market.demand":
             from quorum.packs.market.demand import tick
             updated, arrivals = tick(cast(types.ContinuousMarketState, current),
                 cast(types.DemandTick, command.payload).index, command.due_time_us, self.context.seed, self.context.end_time_us)
@@ -372,6 +404,10 @@ class MarketScenario:
         clearing.assert_obligations(current)
         assert_journal(current)
         broker.assert_reservations(current)
+        if isinstance(current, types.PortfolioState):
+            holdings = {(a.account_id, p.symbol): p.quantity for a in current.accounts for p in a.positions}
+            if any(v.slope_minor < 0 or holdings[v.account_id, v.symbol] > v.max_shares for v in current.values):
+                raise ValueError("invalid portfolio slope or holdings")
 
     def metrics(self, state: Record, events: tuple[EventEnvelope, ...]) -> Record:
         from quorum.packs.market.efficiency import measure
@@ -379,6 +415,9 @@ class MarketScenario:
         base = MarketMetrics(sample_count=len(current.samples), traded_volume=sum(t.quantity for t in current.trades),
                              no_trade_samples=sum(s.volume == 0 for s in current.samples),
                              total_cash=sum(a.cash for a in current.accounts))
+        if isinstance(current, types.PortfolioState):
+            from quorum.packs.market.portfolio import measures as portfolio_measures
+            return types.PortfolioMetrics(**{f.name: getattr(base, f.name) for f in fields(base)}, **portfolio_measures(current))
         if isinstance(current, types.ContinuousMarketState):
             from quorum.packs.market.demand import measures
             values = measures(current)
@@ -441,6 +480,11 @@ def register(registry: Registry, setup_type: type[MarketSetup] = MarketSetup) ->
     registry.action("market.shock", types.FundamentalShock)
     registry.action("market.reenter", types.Reenter)
     registry.action("market.demand", types.DemandTick)
+    registry.action("market.portfolio_change", types.PortfolioChange)
+    registry.action("market.portfolio_news", types.PortfolioNewsWrite)
+    registry.event("market.portfolio_effect", types.PortfolioEvent)
+    registry.event("market.news_published", types.PortfolioNewsWrite)
+    registry.event("market.allocation_period", types.AllocationPeriod)
     for kind in ("customer_arrived", "customer_fulfilled", "customer_expired"):
         registry.event("market." + kind, types.CustomerOrder)
     for kind in ("endowment", "consumption_reward"):

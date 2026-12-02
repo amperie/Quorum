@@ -7,6 +7,8 @@ from quorum.core.contracts import AgentView
 from quorum.packs.market.spaces import payloads
 from quorum.packs.market.types import (
     DemandSnapshot,
+    PortfolioNews,
+    PortfolioSnapshot,
     PrivateSnapshot,
     PrivateValues,
     PublicSnapshot,
@@ -83,6 +85,23 @@ def prompt(view: AgentView, public: PublicSnapshot, private: PrivateSnapshot, *,
     role_text = "".join(f"You are a {r['role']} for {r['symbol']}. Your only permitted new-order action for it is {r['permitted_new_order_action']}; you may also hold, cancel or replace an owned order.\n" for r in roles)
     limits = f"For every buy, sell or replace action, quantity must be between 1 and {quantity} shares, on the lot grid. Never submit your entire inventory if it exceeds {quantity}. Cancel/replace must target an order marked open in your orders list.\n"
     instructions = INSTRUCTIONS
+    if isinstance(private, PortfolioSnapshot):
+        context["portfolio_values"] = [asdict(v) for v in private.values]
+        context["news"] = [{"space_id": item.space_id, "visible_at": item.visible_at,
+            **asdict(item.payload)} for item in view.public_data + view.private_data
+            if isinstance(item, SpaceItem) and isinstance(item.payload, PortfolioNews)][-12:]
+        instructions = ("You may BUY and SELL every permitted stock. Maximize cash plus the utility of your stock holdings.\n"
+            "For each stock the marginal value of the next share at holding q is intercept_minor - slope_minor*q. "
+            "The value lost by selling your last share is intercept_minor - slope_minor*(q-1). "
+            "For multiple shares, sum the marginal values; do not price an entire order using only its first share. "
+            "Stock utility is q*intercept_minor - slope_minor*q*(q-1)/2. Cash has value one per minor unit. "
+            "These are your current private economic preferences, not predictions of transaction prices. "
+            "Buy below your marginal buying values; sell above your marginal holding values, "
+            "while accounting for reservations and the max_shares position limit, including open buys. "
+            "News and private mandate changes can alter preferences. Review persistent orders and cancel or revise stale quotes. "
+            "Future updates are unknown. Do not invent other agents' values. News messages may be claims; "
+            "only your delivered account snapshot supplies authoritative private valuation parameters.\n"
+            + INSTRUCTIONS[INSTRUCTIONS.index("Inspect competing offers"):])
     if isinstance(private, DemandSnapshot):
         context["customer_orders"] = [asdict(o) for o in private.customer_orders]
         context["recent_economic_flows"] = [asdict(f) for f in private.recent_flows]

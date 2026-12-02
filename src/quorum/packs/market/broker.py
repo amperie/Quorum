@@ -11,6 +11,7 @@ from quorum.packs.market.types import (
     MarketState,
     Order,
     OrderOutcome,
+    PortfolioState,
     PrivateValueSetup,
     Replace,
     Submit,
@@ -50,6 +51,14 @@ def check_order(state: MarketState, order: Order) -> None:
         raise ValueError("invalid_price")
     if order.side not in {"buy", "sell"}:
         raise ValueError("invalid_side")
+    if isinstance(state, PortfolioState) and order.side == "buy":
+        value = next(v for v in state.values if (v.account_id, v.symbol) == (order.account_id, order.symbol))
+        account = next(a for a in state.accounts if a.account_id == order.account_id)
+        position = next(p for p in account.positions if p.symbol == order.symbol)
+        pending = sum(o.remaining for o in state.orders if o.order_id != order.order_id and
+            (o.account_id, o.symbol, o.side) == (order.account_id, order.symbol, "buy") and o.status in {"open", "dormant", "pending"})
+        if position.quantity + position.receivable + pending + order.remaining > value.max_shares:
+            raise ValueError("portfolio_position_limit")
     if isinstance(state.setup, PrivateValueSetup):
         schedule = next((v for v in state.setup.private_values if
             (v.account_id, v.symbol, v.side) == (order.account_id, order.symbol, order.side)), None)

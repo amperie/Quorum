@@ -14,6 +14,8 @@ from quorum.packs.market.types import (
     MarketState,
     OwnOrder,
     OwnVolume,
+    PortfolioSnapshot,
+    PortfolioState,
     PrivateRevision,
     PrivateSnapshot,
     PrivateValues,
@@ -70,6 +72,9 @@ def private_snapshot(state: MarketState, actor: str, time: int = 0, revision: in
             customer_orders=tuple(o for o in own_demand if o.status == "active") +
                 tuple(o for o in own_demand if o.status != "active")[-state.setup.data.history_limit:],
             recent_flows=tuple(f for f in state.economic_flows if f.account_id == actor)[-state.setup.data.history_limit:])
+    if isinstance(state, PortfolioState):
+        return PortfolioSnapshot(**{f.name: getattr(snapshot, f.name) for f in fields(snapshot)},
+            values=tuple(v for v in state.values if v.account_id == actor))
     return snapshot
 
 

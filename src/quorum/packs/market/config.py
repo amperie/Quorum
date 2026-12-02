@@ -5,6 +5,7 @@ from pydantic import Field, model_validator
 
 from quorum.core.config import Identifier, NonnegativeInt, PositiveInt, StrictConfig
 from quorum.core.models import ModelAdapter
+from quorum.packs.market.portfolio_config import PortfolioConfig
 
 
 class InstrumentConfig(StrictConfig):
@@ -245,6 +246,7 @@ class CustomerDemandConfig(StrictConfig):
         return self
 
 
+
 class MarketConfig(StrictConfig):
     schema_version: Literal["1"] = "1"
     pack_version: Literal["0.1"] = "0.1"
@@ -264,9 +266,29 @@ class MarketConfig(StrictConfig):
     private_value_randomization: PrivateValueRandomization = Field(default_factory=PrivateValueRandomization)
     information_space_feeds: MarketSpaceFeeds | None = None
     customer_demand: CustomerDemandConfig | None = None
+    portfolio: PortfolioConfig | None = None
 
     @model_validator(mode="after")
     def reconcile(self) -> Self:
+        if self.portfolio:
+            if (not self.information_space_feeds or self.customer_demand or self.private_values
+                    or self.corporate_actions or self.fundamental_shocks or self.broker.margin_enabled
+                    or self.calendar.mode != "continuous" or any(a.lending_enabled for a in self.accounts)
+                    or any((self.clearing.maker_fee_bps, self.clearing.taker_fee_bps,
+                            self.clearing.auction_fee_bps, self.clearing.settlement_lag_sessions))):
+                raise ValueError("portfolio markets require information spaces, fixed assets, continuous cash trading, immediate settlement and zero fees")
+            portfolio_keys = {(v.account_id, v.symbol) for v in self.portfolio.values}
+            if portfolio_keys != {(a.account_id, i.symbol) for a in self.accounts for i in self.instruments}:
+                raise ValueError("portfolio values must cover every account and asset exactly once")
+            for portfolio_value in self.portfolio.values:
+                asset = next(i for i in self.instruments if i.symbol == portfolio_value.symbol)
+                account = next(a for a in self.accounts if a.account_id == portfolio_value.account_id)
+                if portfolio_value.max_shares % asset.lot_size or account.positions.get(portfolio_value.symbol, 0) > portfolio_value.max_shares:
+                    raise ValueError("portfolio capacity must fit initial holdings and the lot grid")
+            for event in self.portfolio.events:
+                for effect in event.effects:
+                    if effect.symbol not in {i.symbol for i in self.instruments} or not set(effect.agents) <= {a.account_id for a in self.accounts}:
+                        raise ValueError("unknown portfolio effect agent or asset")
         if self.customer_demand:
             if not self.information_space_feeds:
                 raise ValueError("customer demand requires information_space_feeds")
