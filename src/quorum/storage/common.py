@@ -115,11 +115,17 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
     def _find_operation(self, state, key):
         return next((op for op in state["operations"].values() if op["key"] == key), None)
 
+    def _request_hash(self, value):
+        return digest(value)
+
+    def _commit_hash(self, request):
+        return canonical_commit_hash(request)
+
     def _mutation(self, kind, request, key, change, *, transaction=None):
         self._researcher()
         if not isinstance(key, str) or not key or len(key) > 200:
             raise ValueError("Provide a stable idempotency key of 1-200 characters")
-        fingerprint = digest({"kind": kind, "request": request})
+        fingerprint = self._request_hash({"kind": kind, "request": request})
         with (transaction() if transaction else self._transaction(write=True)) as state:
             existing = self._find_operation(state, key)
             if existing:
@@ -267,7 +273,7 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                     raise DependencyConflict("Model call belongs to another run")
             record = {**request, "id": uid(), "operation_id": op["id"]}
             # IDs/timestamps of storage envelopes do not change scientific hashes.
-            record["record_hash"] = canonical_commit_hash(request)
+            record["record_hash"] = self._commit_hash(request)
             self._insert(state, "run_commits", record)
             seq, previous_order = self._event_position(state, batch.run_id)
             for event in batch.events:

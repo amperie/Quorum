@@ -2,12 +2,13 @@
 
 import gzip
 from contextlib import contextmanager
+from copy import deepcopy
 from hashlib import sha256
 from tempfile import TemporaryFile
 
 from .common import TransactionalBackend
 from .errors import Conflict, IntegrityError
-from .models import ArtifactSpec, now, uid
+from .models import ArtifactSpec, canonical_commit_hash, now, uid
 
 
 class IngestProjection(TransactionalBackend):
@@ -24,6 +25,33 @@ class IngestProjection(TransactionalBackend):
         self.positions = {}
         from .chunks import ChunkWriter
         self.chunks = ChunkWriter(self)
+        self.graph = None
+
+    def apply_record(self, record, graph):
+        from .raw import apply_record
+        self.graph = graph
+        try:
+            return apply_record(self, record)
+        finally:
+            self.graph = None
+
+    def _request_hash(self, value):
+        return self.graph.digest(value) if self.graph is not None else super()._request_hash(value)
+
+    def _commit_hash(self, request):
+        return canonical_commit_hash(request, hash_value=self._request_hash)
+
+    def _insert(self, state, table, row):
+        if self.graph is None or table not in {"run_commits", "events"}:
+            return super()._insert(state, table, row)
+        if row["id"] in state[table]:
+            raise Conflict("Record ID already exists")
+        field = "record_json" if table == "run_commits" else "payload_json"
+        self.graph.persist(state["record_payloads"], row[field])
+        packed = {**row, "record_encoding": 1}
+        if table == "run_commits":
+            packed["events"] = [event["id"] for event in row["events"]]
+        state[table][row["id"]] = deepcopy(packed)
 
     def open(self):
         return self

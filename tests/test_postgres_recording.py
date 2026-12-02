@@ -62,7 +62,7 @@ def test_remote_recording_has_no_database_or_object_calls_during_execution(remot
     _, _, run = seed(store)
     with store.recording_session(run.id) as writer:
         with monkeypatch.context() as patch:
-            patch.setattr(store, "_connect", lambda: pytest.fail("database accessed during simulation"))
+            patch.setattr(store, "_connection", lambda: pytest.fail("database accessed during simulation"))
             patch.setattr(store, "_client", None)
             engine = build_engine(load_config(Path("configs/toy.yaml")))
             recorder = BackendRecorder(writer, run.id, engine)
@@ -106,7 +106,7 @@ def test_remote_failed_ingestion_retains_raw_and_publishes_no_partial_rows(remot
 def test_remote_single_run_read_does_not_scan_unrelated_tables(remote_backend, monkeypatch):
     store = remote_backend
     _, _, run = seed(store)
-    connect = store._connect
+    connect = store._connection
     statements = []
     class Connection:
         def __init__(self, conn):
@@ -120,7 +120,7 @@ def test_remote_single_run_read_does_not_scan_unrelated_tables(remote_backend, m
     def traced():
         with connect() as conn:
             yield Connection(conn)
-    monkeypatch.setattr(store, "_connect", traced)
+    monkeypatch.setattr(store, "_connection", traced)
     assert store.get_run(run.id)["id"] == run.id
     data_reads = [sql for sql in statements if "SELECT data FROM" in sql]
     assert len(data_reads) == 1 and '"runs" WHERE id=' in data_reads[0]

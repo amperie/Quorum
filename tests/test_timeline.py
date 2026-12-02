@@ -54,6 +54,11 @@ def test_agent_inventory_history_uses_delivered_inputs_and_view_cutoff(recorded,
         assert all(f["observed_at_us"] <= row["time_us"] for f in row["facts"])
         cash = next(f for f in row["facts"] if f["label"] == "Cash")
         assert cash["units"] == "USD cents" and type(cash["number"]) is int
+        assert cash["chart_key"] == "market.inventory.cash"
+        available = next(f for f in row["facts"] if f["label"] == "Available cash")
+        reserved = next(f for f in row["facts"] if f["label"] == "Reserved cash")
+        assert available["number"] == cash["number"] - reserved["number"]
+        assert available["chart_key"] == "market.inventory.available_cash"
     buyer = [r for r in history if r["actor_id"] == "ai_buyer" and r["perspective"] == "agent"]
     assert buyer
     assert any(f["label"] == "ACME · Settled shares" for f in buyer[-1]["facts"])

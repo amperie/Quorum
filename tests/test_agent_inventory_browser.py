@@ -8,6 +8,35 @@ from tests.test_explorer_browser import login
 from tests.test_explorer_storage import explorer_store as explorer_store
 
 
+def test_overall_inventory_charts_overlay_agents(browser_app, explorer_store):
+    page, _, errors = browser_app
+    login(page)
+    run = learning_run(explorer_store)
+    page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
+    page.get_by_role("button", name="Charts", exact=True).click()
+    charts = page.locator(".run-charts")
+    charts.get_by_role("button", name="Show recorded charts").click()
+    series = charts.get_by_label("Chart series", exact=True)
+    series.select_option(label="Agent inventories · Available cash · Researcher snapshots")
+    expect(charts.locator('polyline[data-agent="seller"]')).to_have_count(1)
+    expect(charts.locator('polyline[data-agent="ai_buyer"]')).to_have_count(1)
+    assert "$400.00 USD" in charts.locator('circle[data-agent="seller"]').last.get_attribute("aria-label")
+    charts.get_by_role("checkbox", name="seller (seller)", exact=True).uncheck()
+    expect(charts.locator('polyline[data-agent="seller"]')).to_have_count(0)
+    series.select_option(label="Agent inventories · ACME · Available shares · Researcher snapshots")
+    expect(charts.locator('polyline[data-agent="ai_buyer"]')).to_have_count(1)
+    expect(charts.get_by_role("checkbox", name="seller (seller)", exact=True)).not_to_be_checked()
+    series.select_option(label="Agent inventories · Available cash · Agent observations")
+    expect(charts).to_contain_text("Recorded agent inputs")
+    dot = charts.locator('circle[data-agent="ai_buyer"]').last
+    dot.focus()
+    dot.press("Enter")
+    expect(charts.locator(".metric-explanation").first).to_contain_text("Available cash")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert errors == []
+
+
 def test_inventory_history_and_timeline_navigation(browser_app, explorer_store):
     page, _, errors = browser_app
     login(page)

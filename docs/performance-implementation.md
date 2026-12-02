@@ -117,3 +117,64 @@ local variance; no matching pre-change 100-round timing was captured.
   guarantees; it is not a new immutable-generation disk format. Very large or
   concurrently written installations should use PostgreSQL. Full canonical
   recording serialization and validation still scale with growing state.
+
+## Compact ingestion follow-up (2026-12-01)
+
+Ingestion now retains the raw log's verified record references through commit
+validation and query-table insertion. A private ingestion graph verifies new
+definitions once, enforces reference depth and redefinition checks, streams the
+original canonical logical bytes into the existing scientific/idempotency hashes,
+and copies only reachable nodes into storage. SQL lookups for existing nodes are
+batched. The extra encoded-node cache is capped at 16 MiB, with a 64 KiB per-node
+limit and least-recently-used eviction. Large logical nodes are streamed; public reads still return detached data.
+Legacy raw logs, storage encoding, scientific hash definitions, ownership checks,
+commit order, and atomic publication remain unchanged. No migration is needed.
+
+The same 4,480,306-byte, 10-round recording (285 commits, 729 events) took
+4.667 seconds before and 2.345 seconds after: about 50% less wall time. These are
+single local file-store samples, not a PostgreSQL throughput claim. Separate
+cProfile runs fell from 12.944 to 6.513 seconds and from 14.4 million to 7.2 million
+calls. Row packing fell from 6.605 to 0.003 profiled seconds. Artifact decoding and
+verification now account for 2.471 profiled seconds and remain unchanged. Profiled
+times include instrumentation overhead and cumulative timings overlap.
+
+Validation was phased, with two distinct bug sweeps per implementation phase:
+
+1. Graph helper: logical-byte/hash equivalence and bounded cache behavior;
+   malformed definitions, escapes, missing references, redefinition, and cached
+   depth-limit enforcement.
+2. Integration: field-for-field commit/event equivalence, normal-write idempotent
+   retries, legacy compatibility and detached reads; corruption/ownership/source
+   failures, atomic rollback, retained raw logs and crash recovery.
+3. Acceptance: file and real PostgreSQL/MinIO tests, exact replay with both state
+   identity formats, checkpoint replay, and large-recording data comparison;
+   final review of hashing, cache ownership, reachable-node persistence, SQL
+   lookup batching, and unchanged public storage behavior.
+
+The large-run sweep identified two follow-up corrections: the bounded cache now
+evicts old entries rather than permanently retaining the first entries, and the
+benchmark's event comparison advances `after_seq` rather than looking for a
+cursor (the event API uses sequence pagination). Cache-eviction tests check both
+the memory bound and unchanged logical hashes after eviction.
+
+Final acceptance suites passed: 37 ingestion/graph/replay tests with real
+PostgreSQL/MinIO available, plus 26 storage-contract/graph/query tests in the
+preceding sweep. The disposable-service migration checks also passed (13 tests).
+The 100-round ingestion measured 28.548 seconds with LRU eviction, compared with
+139.425 seconds for the intermediate non-evicting compact implementation. That
+comparison isolates the cache correction; it is not a pre-optimization baseline.
+The final large-run comparison passed for all 2,374 commits and 5,872 event rows,
+model calls, and every artifact ingested from the raw log. Comparison time is
+excluded from ingestion timing. The source's separately added post-run projection
+is intentionally not part of raw-log ingestion.
+
+The database query-count test was also corrected to trace `_connection` (the
+pooled path), rather than `_connect` (administrative connections). Its single-row
+read assertion is unchanged.
+
+The reusable `python -m tests.profile_ingestion` harness copies an existing raw
+artifact into a fresh store, times ingestion alone, then compares commit content,
+events, model calls and artifact bytes against the source. It never overwrites a
+benchmark destination. `--profile` writes cProfile output; `--expanded` selects
+the original expand/repack route for controlled comparisons. Local evidence is
+under `data/ingestion-audit/` (ignored generated data).

@@ -371,8 +371,8 @@ class DeletePlan(Model):
     fingerprint: str
 
 
-def canonical_commit_hash(record):
+def canonical_commit_hash(record, *, hash_value=digest):
     scientific = {k: record[k] for k in CommitBatch.model_fields if k not in {"run_id", "expected_revision"}}
     scientific["events"] = [{k: v for k, v in event.items() if k not in {"id", "created_at"}}
                             for event in scientific["events"]]
-    return digest(scientific)
+    return hash_value(scientific)

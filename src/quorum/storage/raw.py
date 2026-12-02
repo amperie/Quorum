@@ -21,11 +21,11 @@ from .models import (
 from .references import RecordPool
 
 
-def records(stream):
+def records(stream, *, ingest_graph=None):
     """Yield verified frames; a torn final line is an explicitly incomplete tail."""
     previous = None
     sealed = False
-    pool = RecordPool()
+    pool = ingest_graph if ingest_graph is not None else RecordPool()
     for line in stream:
         if sealed:
             raise IntegrityError("Data follows raw recording seal")
@@ -44,7 +44,14 @@ def records(stream):
                 if set(record) != {"format", "records", "value"}:
                     raise IntegrityError("Invalid reference frame")
                 pool.add(record["records"])
-                record = pool.decode(record["value"])
+                value = record["value"]
+                if (ingest_graph is not None and isinstance(value, dict)
+                        and value.get("type") == "operation" and value.get("method") == "commit_transition"):
+                    from .ingest_graph import PackedCommit
+                    pool.prepare(value)
+                    record = PackedCommit(value)
+                else:
+                    record = pool.decode(value)
             if not isinstance(record, dict):
                 raise IntegrityError("Invalid logical raw record")
             sealed = record.get("type") == "seal"

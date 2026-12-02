@@ -297,6 +297,7 @@ class InspectionService:
         for key, data in self.round_series(run_id, view).items():
             series[key] = {"key": key, **data["definition"]}
         return self.envelope({"featured_series": plugin.presentation().featured_series if plugin and plugin.presentation() else (),
+                              "state_history_label": plugin.presentation().state_history_label if plugin and plugin.presentation() else "Agent state",
                               "series": list(series.values()), "state_kinds": ["engine_snapshot", "json"],
                               "restore": False, "restore_reason": "Checkpoint execution restore is not implemented",
                               "renderer": "recorded-json-v1", "series_codec": "quorum.metric-series.v1",

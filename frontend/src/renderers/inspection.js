@@ -1,5 +1,6 @@
 "use strict";
 import { formatNumber } from "../format";
+import { stateChartChoices, drawStateChart } from "./state-charts";
 export default function register(q, panels) {
   const runColors = new Map();
   const {state, $, node, api, post, query, failure, limit, timeValue, timeMicros, formatTimeNumber, timeText} = q;
@@ -71,6 +72,8 @@ export default function register(q, panels) {
 
   async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}, onChartTime = null, fixedSeries = null, initialRange = null) {
     const seriesRequests = new Map();
+    let inventoryRows = [], inventoryChoices = new Map();
+    const hiddenAgents = new Set();
     const current = () => state.detailEpoch === epoch && state.view === view;
     let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, chartNavigation = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
     const formatTime = value => q.seconds(value, horizon);
@@ -235,6 +238,14 @@ export default function register(q, panels) {
       const start=timeMicros(chartFrom.value),end=timeMicros(chartThrough.value);
       if(end<start)throw new Error("Chart end time must follow start time.");
       const key = seriesSelect.value;
+      if (inventoryChoices.has(key)) {
+        drawStateChart(q, chart, inventoryRows, inventoryChoices.get(key), start, end, runs[0], hiddenAgents,
+          () => draw().catch(failure), async (selected, label) => {
+            chartInfo.textContent = label; time = BigInt(selected); chartNavigation++;
+            try {await onChartTime(selected);} finally {chartNavigation--;}
+          });
+        return;
+      }
       const results = await Promise.all(runs.map(r => {
         const path = `/runs/${r.id}/metric-series?${query({view, metric_key:key, start_us:String(start), end_us:String(end), points:Math.min(500,state.context.limits.max_points)})}`;
         if (!seriesRequests.has(path)) {
@@ -343,10 +354,19 @@ export default function register(q, panels) {
       const descriptors = await Promise.all(runs.map(r => api(`/runs/${r.id}/views?${query({view})}`)));
       if (!current()) return;
       const keys = new Map(descriptors.flatMap(d => d.data.series).map(s => [s.key, s.label]));
+      let inventoryError = "";
+      if (onChartTime && runs.length === 1 && !fixedSeries) {
+        try {
+          inventoryRows = (await api(`/runs/${runs[0].id}/agent-state-history?${query({view})}`)).data;
+          if (!current()) return;
+          inventoryChoices = stateChartChoices(inventoryRows, descriptors[0].data.state_history_label);
+          for (const [key, choice] of inventoryChoices) keys.set(key, choice.label);
+        } catch (error) {inventoryError = ` Agent state charts unavailable: ${error.message}. Refresh to retry.`;}
+      }
       while(seriesSelect.options.length>1)seriesSelect.remove(1);
       for (const [key, text] of keys) {const o = node("option", text); o.value = key; seriesSelect.append(o);}
       seriesSelect.hidden = false;
-      chartInfo.textContent = keys.size ? "Choose a recorded series. A chart is not the horizon-averaged primary outcome." : "No recorded series for these runs.";
+      chartInfo.textContent = (keys.size ? "Choose a recorded series. A chart is not the horizon-averaged primary outcome." : "No recorded series for these runs.") + inventoryError;
       if(onChartTime&&!fixedSeries){
         mount.querySelectorAll(".featured-chart").forEach(child=>child.remove());
         const featured=(descriptors[0].data.featured_series||[]).filter(key=>keys.has(key));

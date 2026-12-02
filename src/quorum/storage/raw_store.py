@@ -75,14 +75,16 @@ class RawRecordingStore:
 
     def _ingest_recording(self, run_id, *, recover=False):
         from .ingest import IngestProjection
-        from .raw import apply_record, records
+        from .ingest_graph import IngestGraph, PackedCommit
+        from .raw import records
 
         path = self._raw_path(run_id)
         size, limit = path.stat().st_size, self.config.artifacts.max_upload_bytes
         if size > limit:
             raise ValueError(f"Raw recording for run {run_id} is {size} bytes; upload limit is {limit} bytes")
         with path.open("rb") as stream, self._transaction(write=True) as state:
-            frames = records(stream)
+            graph = IngestGraph()
+            frames = records(stream, ingest_graph=graph)
             header = next(frames, None)
             run = require(state, "runs", run_id)
             if (not header or header.get("type") != "header" or header.get("format") != 1
@@ -105,7 +107,7 @@ class RawRecordingStore:
                         same_run = frame.get("batch", frame.get("call", {})).get("run_id") == run_id
                     if not same_run:
                         raise IntegrityError("Raw operation belongs to another run")
-                    apply_record(projection, frame)
+                    projection.apply_record(frame, graph if isinstance(frame, PackedCommit) else None)
                     count += 1
                 else:
                     raise IntegrityError("Unexpected raw recording frame")
