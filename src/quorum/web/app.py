@@ -359,11 +359,12 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
 
     @app.get("/assets/{name}", include_in_schema=False)
     def asset(name: str) -> FileResponse:
-        if not name.endswith((".js", ".css")) or Path(name).name != name or "\\" in name:
+        media_types = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
+        if Path(name).suffix not in media_types or Path(name).name != name or "\\" in name:
             raise HTTPException(404, "Asset not found")
         target = assets / "dist" / name
         if not target.is_file():
             raise HTTPException(404, "Asset not found")
-        return FileResponse(target, media_type="text/javascript" if name.endswith(".js") else "text/css")
+        return FileResponse(target, media_type=media_types[Path(name).suffix])
 
     return app

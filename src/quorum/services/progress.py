@@ -10,6 +10,7 @@ from time import monotonic
 from rich.console import Console, Group
 from rich.live import Live
 from rich.panel import Panel
+from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
@@ -79,11 +80,11 @@ class Dashboard(logging.Handler):
                 header.append("\n" + self.eta)
                 if len(shown) < len(self.runs):
                     header.append(f"\nShowing {len(shown)}/{len(self.runs)} runs; active runs first. Full detail is in logs.")
-            height = max(1, self.console.size.height - 9 - (len(shown) + 2 if self.runs else 0))
+            height = max(1, self.console.size.height - 9 - (len(shown) + 3 if self.runs else 0))
             lines = list(self.lines)[-height:]
         # Text treats model/run identifiers as literal text, never terminal markup.
         return Group(Panel(header, title="Quorum", border_style="cyan"), *([table] if self.runs else []),
-                     *([Text("Rounds = committed decisions; calls/errors/retries = recorded attempts. Last activity is not a heartbeat.", style="dim")] if self.runs else []),
+                     *([Text("Rounds = committed decisions; calls/errors/retries = recorded attempts. Last activity is not a heartbeat.", style="dim"), Rule(style="cyan")] if self.runs else []),
                      Text("\n".join(lines), overflow="ellipsis", no_wrap=True))
 
 
