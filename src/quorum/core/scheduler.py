@@ -4,6 +4,7 @@ from copy import copy, deepcopy
 from dataclasses import dataclass
 from typing import Protocol
 
+from quorum.core.composition import compose
 from quorum.core.config import EngineConfig
 from quorum.core.contracts import CommandEnvelope, Phase, Record, ScheduledRequest
 
@@ -76,7 +77,7 @@ class Scheduler:
     def snapshot(self) -> SchedulerSnapshot:
         if self._pending is None:
             self._pending = tuple(entry[3] for entry in sorted(self._queue))
-        return SchedulerSnapshot(
+        return compose(SchedulerSnapshot,
             time_us=self.time_us, phase=self.phase, next_sequence=self.next_sequence,
             processed_events=self.processed_events,
             pending=self._pending,

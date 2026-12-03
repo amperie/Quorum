@@ -176,17 +176,24 @@ def apply(state: MarketState, command: CommandEnvelope, *, liquidation: bool = F
 
 
 def assert_reservations(state: MarketState) -> None:
+    from collections import Counter
     ids = [o.order_id for o in state.orders]
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate order ID")
+    owners = {a.account_id for a in state.accounts}
+    open_counts = Counter(o.account_id for o in state.orders if o.status in {"open", "dormant", "pending"})
+    fills: Counter[str] = Counter()
+    for trade in state.trades:
+        for order_id in {trade.buy_order_id, trade.sell_order_id}:
+            fills[order_id] += trade.quantity
     for a in state.accounts:
-        if sum(o.status in {"open", "dormant", "pending"} and o.account_id == a.account_id for o in state.orders) > state.setup.max_open_orders:
+        if open_counts[a.account_id] > state.setup.max_open_orders:
             raise ValueError("too many open orders")
     for o in state.orders:
-        filled = sum(t.quantity for t in state.trades if o.order_id in {t.buy_order_id, t.sell_order_id})
+        filled = fills[o.order_id]
         if o.original_quantity <= 0 or o.filled_quantity != filled or not 0 <= o.filled_quantity + o.remaining <= o.authorized_quantity:
             raise ValueError("order fill quantities do not reconcile")
-        if o.account_id not in {a.account_id for a in state.accounts}:
+        if o.account_id not in owners:
             raise ValueError("unknown order owner")
         if o.status in {"open", "dormant", "pending"}:
             check_order(state, o)

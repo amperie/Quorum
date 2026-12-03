@@ -87,12 +87,13 @@ def test_cancelled_allocation_artifact_ends_at_recorded_boundary():
 
 
 def test_internal_composition_preserves_exact_market_commits(monkeypatch):
-    from quorum.core import engine as core_engine, delivery, space_runtime
+    from quorum.core import delivery, scheduler, space_runtime
+    from quorum.core import engine as core_engine
     data = config(4).model_dump()
     data['engine']['state_identity'] = 'merkle-v1'
     first = build_engine(RunConfig.model_validate(data))
     assert first.run().status == 'completed'
-    for module in (core_engine, delivery, space_runtime):
+    for module in (core_engine, delivery, scheduler, space_runtime):
         monkeypatch.setattr(module, 'compose', lambda cls, **fields: cls(**fields))
     reference = build_engine(RunConfig.model_validate(data))
     assert reference.run() == first.run()

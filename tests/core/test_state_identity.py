@@ -50,6 +50,7 @@ def test_identity_version_changes_hashes_but_not_scientific_results():
 
 def test_default_cache_keeps_live_history_and_releases_dead_records(monkeypatch):
     import gc
+
     from quorum.core.agents import DecisionTick
     engine = build_engine(load_config(Path("configs/toy.yaml")))
     identity = StateIdentity(engine.registry.codec)
@@ -62,3 +63,30 @@ def test_default_cache_keeps_live_history_and_releases_dead_records(monkeypatch)
     del history
     gc.collect()
     assert not identity.cache
+
+
+def test_scalar_cache_preserves_hash_bytes_types_and_negative_zero(monkeypatch):
+    from hashlib import sha256
+
+    from quorum.core.codec import canonical_json
+    from quorum.core.contracts import Phase
+    engine = build_engine(load_config(Path('configs/toy.yaml')))
+    identity = StateIdentity(engine.registry.codec)
+    for value in (None, True, False, 0, 1, 0.0, -0.0, 1.0, 'command', Phase.ACTION):
+        expected = sha256(canonical_json(['quorum.state.merkle.v1', ['scalar', engine.registry.codec.encode(value)]]).encode()).hexdigest()
+        assert identity._hash(value) == expected
+        assert identity._hash(value) == expected
+    assert identity._hash(0.0) != identity._hash(-0.0)
+    assert identity._hash(1) != identity._hash(True)
+    monkeypatch.setattr(identity.codec, 'encode', lambda _: pytest.fail('cached scalar re-encoded'))
+    assert identity._hash('command')
+
+
+def test_scalar_cache_is_bounded_and_eviction_does_not_change_identity():
+    engine = build_engine(load_config(Path('configs/toy.yaml')))
+    identity = StateIdentity(engine.registry.codec)
+    original = identity._hash(0)
+    for number in range(65540):
+        identity._hash(number)
+    assert len(identity.scalars) == 65536
+    assert identity._hash(0) == original

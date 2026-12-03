@@ -48,6 +48,9 @@ def update_accounts(state: MarketState, accounts: tuple[Account, ...], transacti
 
 def assert_journal(state: MarketState) -> None:
     expected = balances(state.setup.accounts, state.setup.instruments)
+    def invalid(key: tuple[str, str, str], value: int) -> bool:
+        return value > 0 if key[2] in {"payable", "issued", "debt", "borrowed"} else value < 0
+    negative = {key for key, value in expected.items() if invalid(key, value)}
     seen = set()
     for entry in state.journal:
         if entry.transaction_id in seen or not entry.postings:
@@ -61,7 +64,11 @@ def assert_journal(state: MarketState) -> None:
             if key not in expected:
                 raise ValueError("unknown journal account or asset")
             expected[key] += p.amount
-        if any(v > 0 if key[2] in {"payable", "issued", "debt", "borrowed"} else v < 0 for key, v in expected.items()):
+            if invalid(key, expected[key]):
+                negative.add(key)
+            else:
+                negative.discard(key)
+        if negative:
             raise ValueError("journal implies negative availability")
     if expected != balances(state.accounts, state.instruments):
         raise ValueError("journal does not reconcile to accounts")

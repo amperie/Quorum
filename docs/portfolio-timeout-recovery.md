@@ -59,6 +59,13 @@ graph. Legacy literal payloads, mixed encoding, event bindings, checksums and
 dependency checks remain enforced. This reduces temporary expansion without
 changing the bundle format or weakening integrity requirements.
 
+A late-round profile also found repeated scalar encoding, journal balance scans,
+and per-order scans of every trade. A bounded scalar cache preserves exact hash
+bytes (including bool/int identity and negative zero). Journal validation updates
+the set of invalid balances only for touched postings; order validation indexes
+fill totals and open-order counts once. All original invariant checks still run.
+Unchanged framework transitions and scheduler snapshots reuse validated records.
+
 ## Timeout and recovery semantics
 
 `execution.task_timeout_seconds` now supplies a worker-side cooperative deadline.
@@ -115,3 +122,18 @@ actions. This is connectivity/reliability evidence, not an efficiency gate.
 All ten recovery bundles have been verified and exported; production import was
 explicitly approved by the user and preserves incomplete status. Three recovery
 tests cover torn records, partial charts and retry after ingestion/export failure.
+
+Production import completed for all ten runs using stable per-run idempotency
+keys. The live experiment chart API returns ten available allocative-efficiency
+series, all marked incomplete; their last samples match the table above.
+The durable import report is `data/recovery-929844bd/imported-results.json` on
+z440. The original timeout report is retained unchanged.
+
+Final runtime sweep A checks scalar identity/eviction and exact commit/snapshot
+equivalence with ordinary constructors, including scheduler snapshots. Sweep B
+passes 743 core, market and Ray tests (one real-storage variant skipped here;
+the earlier real-service suite covers it), including partial model-call recording
+and exact cancelled-run replay. Ruff and mypy pass for the changed modules.
+A live browser check confirms all ten recovered efficiency curves and the
+incomplete labels. Initial chart loading remains slow; runtime improvements do
+not establish that UI read performance is solved.

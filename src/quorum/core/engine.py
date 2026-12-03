@@ -203,7 +203,8 @@ class Engine:
                 raise TypeError("scenario must return TransitionResult")
             failure_reason = transition.failure_reason
             next_state = transition.next_state
-            self.registry.codec.dumps(next_state)
+            if next_state is not self.state:
+                self.registry.codec.dumps(next_state)
             self.scenario.assert_invariants(deepcopy(next_state))
             domain_events = transition.events
             for request in transition.scheduled_requests:
@@ -340,7 +341,7 @@ class Engine:
 
     def _transition(self, command: CommandEnvelope) -> TransitionResult:
         if command.kind == "space.write":
-            return TransitionResult(next_state=self.state,
+            return self._unchanged(
                 events=(DomainEvent(kind="core.space_write", payload=command.payload),))
         if command.kind == "core.observe":
             if not isinstance(command.payload, Observe):
@@ -350,7 +351,7 @@ class Engine:
             if not isinstance(command.payload, HoldRequest):
                 raise TypeError("invalid hold command")
             result = hold(self.delivery, command.payload.message_id)
-            return TransitionResult(next_state=self.state, events=(DomainEvent(
+            return self._unchanged(events=(DomainEvent(
                 kind="core.held", payload=HoldOutcome(message_id=command.payload.message_id,
                     applied=result.applied, reason_code=result.reason_code)),))
         if command.kind == "core.deliver":
@@ -359,7 +360,7 @@ class Engine:
             target = next(e for e in self.delivery.entries
                           if e.message.message_id == command.payload.message_id)
             actual = target.status == "pending"
-            return TransitionResult(next_state=self.state, events=(DomainEvent(
+            return self._unchanged(events=(DomainEvent(
                 kind="core.delivered" if actual else "core.delivery_skipped",
                 payload=DeliveryOutcome(message_id=command.payload.message_id, delivered=actual,
                     reason_code="delivered" if actual else target.status)),))
@@ -398,8 +399,13 @@ class Engine:
             raise TypeError("Round metric hooks must return an immutable tuple")
         metrics = (DomainEvent(kind="core.round_metrics", payload=RoundMetrics(
             round_index=command.payload.decision_index, samples=samples)),) if samples else ()
-        return TransitionResult(next_state=self.state, scheduled_requests=pending,
+        return self._unchanged(scheduled_requests=pending,
             events=(DomainEvent(kind="core.decided", payload=batch),) + batch.events + metrics)
+
+    def _unchanged(self, *, events: tuple[DomainEvent, ...] = (),
+                   scheduled_requests: tuple[ScheduledRequest, ...] = ()) -> TransitionResult:
+        return compose(TransitionResult, next_state=self.state, events=events,
+                       scheduled_requests=scheduled_requests, failure_reason=None)
 
     @property
     def events(self) -> tuple[EventEnvelope, ...]:

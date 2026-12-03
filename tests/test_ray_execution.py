@@ -364,11 +364,18 @@ def test_one_expired_task_does_not_cancel_a_younger_worker(monkeypatch):
 
 
 def test_worker_deadline_exports_cancelled_evidence(tmp_path, monkeypatch):
+    from quorum.core.models import ModelGateway
     from quorum.services import run_worker as worker
     from quorum.services.ray_execution import ingest_result
     task = job()
-    ticks = iter([0, 2])
-    monkeypatch.setattr(worker, 'monotonic', lambda: next(ticks, 2))
+    clock = [0]
+    complete = ModelGateway.complete
+    def model_call(gateway, request):
+        result = complete(gateway, request)
+        clock[0] = 2
+        return result
+    monkeypatch.setattr(worker, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(ModelGateway, 'complete', model_call)
     result, content = run_worker(task, code_fingerprint(), environment_metadata(), 10000000,
         limits={'timeout_seconds': 1, 'recovery_root': str(tmp_path/'workers')})
     assert result['status'] == 'cancelled'
@@ -377,6 +384,9 @@ def test_worker_deadline_exports_cancelled_evidence(tmp_path, monkeypatch):
         ingest_result(store, task, result, content, 10000000)
         assert store.get_run(task['run_id'])['status'] == 'cancelled'
         assert store.read_commits(task['run_id'])
+        assert store.read_model_calls(task['run_id'])
+        from quorum.services.engine_replay import EngineReplay
+        assert EngineReplay(store).replay(task['run_id'])['status'] == 'cancelled'
 
 
 def test_worker_failure_retains_durable_recording(tmp_path, monkeypatch):
