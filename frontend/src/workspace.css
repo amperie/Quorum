@@ -649,3 +649,11 @@ dialog::backdrop {
 .run-workspace .facts {
   margin-bottom: 8px;
 }
+.analysis-bundle {
+  margin-bottom: 1rem;
+}
+.analysis-bundle input {
+  display: block;
+  width: 100%;
+  margin: 0.5rem 0;
+}

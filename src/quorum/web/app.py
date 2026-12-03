@@ -4,17 +4,19 @@ import hmac
 import json
 import secrets
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -175,6 +177,30 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         response.delete_cookie("quorum_session", path="/api/v1")
         return response
     inspector = InspectionService(service)
+    bundle_slot = BoundedSemaphore(1)
+
+    @app.get("/api/v1/experiments/{experiment_id}/analysis-bundle.zip")
+    def analysis_bundle(experiment_id: UUID) -> Response:
+        # Deliberately public: only this experiment export bypasses authenticate.
+        from quorum.services.analysis_bundle import AnalysisBundle
+        if not bundle_slot.acquire(blocking=False):
+            raise HTTPException(503, "Another analysis bundle is being prepared; retry shortly",
+                                headers={"Retry-After": "10"})
+        try:
+            stream = AnalysisBundle(service).build(str(experiment_id))
+        finally:
+            bundle_slot.release()
+
+        def chunks() -> Iterator[bytes]:
+            try:
+                while chunk := stream.read(1024 * 1024):
+                    yield chunk
+            finally:
+                stream.close()
+
+        return StreamingResponse(chunks(), media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="quorum-analysis-{experiment_id}.zip"'},
+            background=BackgroundTask(stream.close))
 
     @api.get("/runs/{run_id}/branch-options")
     def branch_options(run_id: str) -> Response:

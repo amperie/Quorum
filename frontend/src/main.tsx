@@ -6,6 +6,7 @@ import { Status, Tabs, useResource } from "./components";
 import { Experiments, Runs, Conditions } from "./discovery";
 import { Comparison, Results, RunScreen } from "./analysis";
 import { Cleanup, DeleteDialog } from "./actions";
+import { AnalysisBundle } from "./analysis-bundle";
 import type { DeleteSelection } from "./actions";
 import type { Navigation, PageState, RecordData } from "./types";
 import "./evidence.css";
@@ -74,6 +75,7 @@ function ExperimentScreen({
           </button>
         )}
       </div>
+      {data && <AnalysisBundle key={page.experiment} experiment={page.experiment!} />}
       <Tabs
         labels={["Results", "Runs", "Conditions"]}
         value={tab}
