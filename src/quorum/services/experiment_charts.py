@@ -87,12 +87,18 @@ class ExperimentCharts:
             series.append({"run_id": run["id"], "name": run["name"], "seed": run["continuation_seed"],
                            "arm": run["arm"], "status": run["status"], "group": digest(signature), **data})
         execution = None
+        pending_runs = []
         for artifact in self.store.list_artifacts(Owner(kind="experiment", id=experiment_id)) if run_id is None else []:
+            if artifact.logical_name.startswith('run-preview.') and artifact.logical_name[12:-5] not in run_ids:
+                preview = json.loads(self.store.read_artifact(artifact.id))
+                if preview['run_id'] not in run_ids:
+                    pending_runs.append(preview)
             if artifact.logical_name == "experiment.final.json":
                 manifest = json.loads(self.store.read_artifact(artifact.id))
                 execution = {"status": manifest["status"], "runs": manifest["runs"]}
         if self.store.get_public_context()["revision"] != revision:
             raise Conflict("Experiment changed while loading charts; refresh")
         return {"data": {"metrics": sorted(catalog.values(), key=lambda m: m["key"]),
-                         "series": series, "run_count": len(run_ids), "run_ids": run_ids, "revision": revision, "execution": execution},
+                         "series": series, "run_count": len(run_ids), "run_ids": run_ids, "revision": revision, "execution": execution,
+                         "pending_runs": pending_runs},
                 "meta": self.explorer.metadata()}

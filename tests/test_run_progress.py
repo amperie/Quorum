@@ -19,6 +19,12 @@ def jobs(count=2):
         "start_time_us": 0, "end_time_us": 100, "decision_interval_us": 1}}) for i in range(count)]
 
 
+def test_ready_import_never_claims_zero_seconds_remaining():
+    batch = BatchProgress(jobs(1), 1, logging.getLogger('test'))
+    batch.receive({0: dict(phase='ready for import', elapsed=100, rounds=100, worker_saving_seconds=30)})
+    assert batch.snapshot()[0][0]['eta'] == 'queued for import'
+
+
 def test_worker_counts_attempts_without_counting_retries_as_rounds(monkeypatch):
     from quorum.services import run_progress as module
     clock = [0]

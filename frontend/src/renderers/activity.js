@@ -135,7 +135,12 @@ export default function register(q, panels) {
           panel.append(context);
         }
         panel.append(node("p",data.grouping_note,"muted"));
-        if(Object.keys(data.outcome||{}).length)panel.append(node("p",data.outcome.accepted?"Action accepted":"Action rejected"),node("p",data.outcome.reason_code||""));
+        if(Object.keys(data.outcome||{}).length){
+          const reason=data.outcome.reason_code||"";
+          const explanations={too_many_orders:"Open-order limit reached. Cancel an existing order or replace it instead of submitting another.",portfolio_position_limit:"Position limit reached, including shares reserved by outstanding buy orders. Reduce or cancel those orders before buying more.","negative available or reserved resources":"Insufficient unreserved cash or shares. Existing orders may already reserve those resources."};
+          panel.append(node("p",data.outcome.accepted?"Action accepted":"Action rejected"),node("p",explanations[reason]||reason));
+          if(explanations[reason])panel.append(node("small",`Recorded reason: ${reason}`,"muted"));
+        }
         const others=data.events.filter(e=>e.id!==data.event.id);
         if(others.length){const related=node("details");related.append(node("summary",`${others.length} other record${others.length===1?"":"s"} in this transition`));
           for(const e of others)related.append(q.eventSummary(e,horizon));panel.append(related);}

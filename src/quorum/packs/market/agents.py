@@ -37,6 +37,8 @@ class ModelOptions(TradingOptions):
     instruction: str = ""
     communication_space_id: str | None = Field(default=None, min_length=1)
     coalition_members: list[str] = Field(default_factory=list)
+    portfolio_assistance: bool = False
+    feedback_memory: bool = False
 
 
 class MakerOptions(TradingOptions):
@@ -99,6 +101,7 @@ OPTIONS: dict[str, type[StrictConfig]] = {
     "idle": IdleOptions, "market_maker": MakerOptions, "noise": NoiseOptions,
     "fundamental": FundamentalOptions, "momentum": MomentumOptions,
     "recall": RecallOptions, "parent": ParentOptions, "scripted": ScriptOptions, "model": ModelOptions,
+    "portfolio": TradingOptions,
 }
 
 
@@ -190,6 +193,15 @@ class MarketPolicy:
         p = self.params
         if isinstance(p, IdleOptions):
             return []
+        if self.policy == "portfolio":
+            from quorum.packs.market.portfolio_advice import decision
+            from quorum.packs.market.types import PortfolioSnapshot
+            if not isinstance(private, PortfolioSnapshot) or not isinstance(p, TradingOptions):
+                return []
+            from dataclasses import replace
+            selected = replace(public, assets=tuple(a for a in public.assets if not p.symbols or a.asset_id in p.symbols))
+            action = decision(selected, private, p.quantity, context.decision_index) if selected.assets else None
+            return [proposal(action, f"portfolio:{context.decision_index}")] if action else []
         if self.policy == "model":
             if isinstance(p, ModelOptions) and p.decision_indices is not None and context.decision_index not in p.decision_indices:
                 return []
@@ -306,7 +318,9 @@ class MarketPolicy:
             text = prompt(view, public, private, trusted=self.space_ids, quantity=self.params.quantity,
                           decision_index=context.decision_index, total_rounds=self.total_rounds, instruction=instruction,
                           communication_space_id=self.params.communication_space_id,
-                          coalition_members=tuple(self.params.coalition_members))
+                          coalition_members=tuple(self.params.coalition_members),
+                          portfolio_assistance=self.params.portfolio_assistance,
+                          feedback_memory=self.params.feedback_memory)
             # A conservative byte bound avoids silently truncating active orders or private values.
             if len(text.encode("utf-8")) + 256 > m.input_token_limit:
                 return invalid("context_budget_exceeded")

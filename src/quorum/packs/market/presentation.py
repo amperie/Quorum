@@ -12,7 +12,7 @@ from quorum.core.presentation import (
 
 def latest_observation(items: list[dict[str, Any]], name: str) -> dict[str, Any]:
     records = [v.get("fields", {}).get("payload", {}) if v.get("type") == "quorum.core.spaces.SpaceItem" else v for v in items]
-    names = {name, "DemandSnapshot", "PortfolioSnapshot"} if name == "PrivateSnapshot" else {name}
+    names = {name, "DemandSnapshot", "PortfolioSnapshot", "PortfolioTradingSnapshot"} if name == "PrivateSnapshot" else {name}
     return max((v.get("fields", {}) for v in reversed(records) if v.get("type") in {"quorum.packs.market.types." + n for n in names}),
                key=lambda v: (v.get("time_us", 0), v.get("revision", 0)), default={})
 

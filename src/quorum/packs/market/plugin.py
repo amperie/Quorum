@@ -47,7 +47,7 @@ from quorum.packs.market.types import (
     CyclePrivateValueSetup,
     MarketSetup,
     MarketState,
-    PortfolioSetup,
+    PortfolioTradingSetup,
     PrivateValueSetup,
     SignalSpec,
     SpaceMarketSetup,
@@ -59,7 +59,7 @@ EFFICIENCY_METRICS = (
     ("buyer_surplus_minor", "Cumulative buyer surplus", "currency minor units"),
     ("seller_surplus_minor", "Cumulative seller surplus", "currency minor units"),
     ("realized_surplus_minor", "Realized gains from trade", "currency minor units"),
-    ("maximum_surplus_minor", "Maximum feasible gains", "currency minor units"),
+    ("maximum_surplus_minor", "Maximum allocation gains", "currency minor units"),
 )
 EFFICIENCY_DESCRIPTIONS = {
     "executed_volume_efficiency_percent": "Cumulative realized gains divided by the best gains achievable at the same executed quantity of each asset, times 100. Uses all initial private values, not only submitted orders. Undefined before trading or without a positive benchmark; losses are retained.",
@@ -133,7 +133,7 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
 def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None = None) -> Engine:
     params = randomize(validate_scenario(config), config.engine.seed, config.episode_id)
     registry = core_registry()
-    market.register(registry, PortfolioSetup if params.portfolio else ContinuousMarketSetup if params.customer_demand else CyclePrivateValueSetup if params.trading_cycle_us else PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
+    market.register(registry, PortfolioTradingSetup if params.portfolio else ContinuousMarketSetup if params.customer_demand else CyclePrivateValueSetup if params.trading_cycle_us else PrivateValueSetup if params.private_values else SpaceMarketSetup if params.information_space_feeds else MarketSetup)
     space_ids = validate_feeds(config, params) if params.information_space_feeds else None
     registry.codec.register(MarketDecision)
     registry.codec.register(NegotiationDecision)

@@ -37,6 +37,14 @@ export default function register(q, panels) {
     search.oninput=filter;
     const catalog = (await api(`/experiments/${id}/charts`)).data;
     if (!current()) return;
+    if(catalog.pending_runs?.length){
+      const pending=node("details");pending.append(node("summary",`${catalog.pending_runs.length} simulation summaries · full evidence not imported`));
+      for(const run of catalog.pending_runs){
+        const efficiency=run.metrics?.allocative_efficiency_percent;
+        pending.append(node("p",`Seed ${run.seed} · ${run.arm} · simulation ${run.simulation_status} · provisional allocative efficiency ${typeof efficiency==="number"?formatNumber(efficiency)+"%":"unavailable"}. Full evidence pending; excluded from charts.`));
+      }
+      root.prepend(pending);
+    }
     if (catalog.execution?.status === "failed") {
       const failures = catalog.execution.runs.filter(r => r.status !== "completed"), details = node("details");
       details.append(node("summary", `Experiment failed · ${failures.length}/${catalog.execution.runs.length} runs unsuccessful`));

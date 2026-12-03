@@ -716,6 +716,11 @@ class PortfolioSetup(SpaceMarketSetup):
 
 
 @dataclass(frozen=True, kw_only=True)
+class PortfolioTradingSetup(PortfolioSetup):
+    order_lifetime_us: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
 class AllocationPeriod(Record):
     index: int
     start_time_us: int
@@ -738,6 +743,16 @@ class PortfolioState(MarketState):
 @dataclass(frozen=True, kw_only=True)
 class PortfolioSnapshot(PrivateSnapshot):
     values: tuple[PortfolioValue, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class PortfolioTradingSnapshot(PortfolioSnapshot):
+    """Versioned delivered rules; retain the old snapshot for recorded replay."""
+    max_open_orders: int
+    max_order_quantity: int
+    hard_collar_bps: int
+    order_lifetime_us: int
+    price_bounds: tuple[tuple[str, int, int], ...]
 
 
 @dataclass(frozen=True, kw_only=True)

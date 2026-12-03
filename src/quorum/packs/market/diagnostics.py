@@ -6,6 +6,7 @@ from typing import Any
 
 from quorum.core.contracts import EventEnvelope
 from quorum.core.delivery import DeliveryEnvelope
+from quorum.core.spaces import SourceItem
 from quorum.packs.market.types import MarketState, PublicSnapshot
 
 
@@ -22,6 +23,11 @@ def correlation(x: list[float], y: list[float]) -> float | None:
 def measure(state: MarketState, events: tuple[EventEnvelope, ...]) -> dict[str, Any]:
     snapshots = [e.payload.payload for e in events if isinstance(e.payload, DeliveryEnvelope)
                  and isinstance(e.payload.payload, PublicSnapshot)]
+    # Researcher market measurements use authoritative publications, not a
+    # particular reader's delayed/dropped projection or duplicate deliveries.
+    snapshots.extend(e.payload.payload for e in events if isinstance(e.payload, SourceItem)
+                     and isinstance(e.payload.payload, PublicSnapshot))
+    snapshots.sort(key=lambda s: s.time_us)
     assets = {}
     for instrument in state.instruments:
         symbol = instrument.symbol

@@ -41,6 +41,32 @@ def test_remote_execution():
     assert ExecutionConfig().backend == "serial"
 
 
+def test_provisional_summary_survives_failed_import_without_publishing_run(tmp_path, monkeypatch):
+    from quorum.services.experiment_charts import ExperimentCharts
+    from quorum.services.explorer import ExplorerService
+    from quorum.services.ray_execution import ingest_result
+    from quorum.storage.errors import NotFound
+    task = job()
+    result, content = run_worker(task, code_fingerprint(), environment_metadata(), 10000000)
+    with create_backend(StorageConfig(file={'root':tmp_path/'target'}, recording={'root':tmp_path/'recordings'})) as store:
+        store.create_experiment(Experiment.model_validate(task['experiment']), key='experiment')
+        original = store.import_bundle
+        def fail(*args, **kwargs):
+            raise RuntimeError('interrupted import')
+        monkeypatch.setattr(store,'import_bundle',fail)
+        with pytest.raises(RuntimeError, match='interrupted'):
+            ingest_result(store,task,result,content,10000000)
+        with pytest.raises(NotFound):
+            store.get_run(task['run_id'])
+        charts = ExperimentCharts(ExplorerService(store))
+        preview = charts.read(task['experiment']['id'])['data']
+        assert preview['run_count'] == 0 and len(preview['pending_runs']) == 1
+        assert preview['pending_runs'][0]['status'] == 'evidence_importing'
+        monkeypatch.setattr(store,'import_bundle',original)
+        ingest_result(store,task,result,content,10000000)
+        assert charts.read(task['experiment']['id'])['data']['pending_runs'] == []
+
+
 def test_serial_settings_rejected_before_ray_import(monkeypatch):
     from quorum.services import ray_execution
     monkeypatch.setattr(ray_execution, "import_module", lambda _: pytest.fail("Ray imported"))

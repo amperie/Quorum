@@ -91,13 +91,14 @@ export function MarketDiagnostics({runId,view}: {runId:string;view:RecordData}) 
   const data = result.data;
   return <section className="market-diagnostics"><h2>Allocation diagnostics</h2><p>Researcher-only accounting and recorded decision evidence. Diagnostics have their own stock, period and agent filters.</p>
     <Status {...result}>{data && (data.status !== "ready" ? <p role="status">{data.message}</p> : <>
-      <div className="diagnostic-facts">{[["Efficiency",percent(data.efficiency_percent)],["Available gains",number(data.available_minor)],["Realized gains",number(data.realized_minor)],["Uncaptured gains",number(data.available_minor-data.realized_minor)]].map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div>
+      <div className="diagnostic-facts">{[["Allocative efficiency",percent(data.efficiency_percent)],["Maximum allocation gains",number(data.available_minor)],["Realized gains from trade",number(data.realized_minor)],["Uncaptured gains",number(data.available_minor-data.realized_minor)]].map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div>
       <p>Gains are in currency minor units. Aggregate efficiency weights periods by available gains. Valuation changes themselves earn no trading gains. Recorded through {number(data.end_us/1e6)} seconds · run {data.run_status}.</p>
+      <p>Maximum allocation gains are an upper bound respecting share supply, lot sizes and position limits. Financing, order-book and decision-time constraints are excluded.</p>
       <h3>Where were gains captured?</h3><p>Select a stock and period to inspect holdings and filter evidence. Green: ≥90%; amber: below 90%; red: losses; gray: no opportunity.</p>
       <Heatmap cells={data.cells} choose={setCell} selected={cell}/>
       <button disabled={!offset} onClick={()=>{setOffset(offset-100);setCell(null);}}>Previous periods</button><button disabled={data.next_offset == null} onClick={()=>{setOffset(data.next_offset);setCell(null);}}>Next periods</button>
       {cell && <><button onClick={()=>setCell(null)}>Clear stock and period</button><Holdings key={`${cell.symbol}:${cell.period}`} runId={runId} view={view} cell={cell}/></>}
-      <h3>Trading activity</h3><AgentTable agents={data.agents}/><BehaviorRates agents={data.agents}/>
+      <h3>Trading activity · full run</h3><AgentTable agents={data.agents}/><BehaviorRates agents={data.agents}/>
       <Evidence key={`${cell?.symbol}:${cell?.period}`} runId={runId} view={view} cell={cell} agents={Object.keys(data.agents)}/>
       <details><summary>Definitions and limitations</summary><ul>{data.limitations.map((s:string)=><li key={s}>{s}</li>)}</ul></details>
     </>)}</Status>

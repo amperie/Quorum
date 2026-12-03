@@ -174,11 +174,15 @@ class BatchProgress:
                     (queued if row["phase"] == "queued" else lanes).append(remaining)
                 else:
                     lanes.append(0)
+                    if row['phase'] == 'ready for import':
+                        row['eta'] = 'queued for import'
+                        continue
                     row["eta"] = "saving"
                     samples = self.import_times if row["phase"] == "importing" else saves
                     elapsed = now - row["phase_started"] if row["phase"] == "importing" else row.get("worker_saving_seconds", 0)
                     if samples:
-                        row["eta"] = seconds(max(0, statistics.median(samples) - elapsed)) + " save"
+                        remaining = statistics.median(samples) - elapsed
+                        row["eta"] = seconds(remaining) + " save" if remaining > 0 else "saving (longer than estimate)"
             if not active:
                 estimate = "finished"
             elif any(v is None for v in lanes + queued):

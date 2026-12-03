@@ -94,7 +94,8 @@ def setup(config: MarketConfig, interval_us: int, actor_ids: tuple[str, ...] = (
                 positions=tuple(Position(symbol=i.symbol, quantity=0) for i in base.instruments)),),
             customer_demand=types.CustomerDemand(**config.customer_demand.model_dump()))
     if config.portfolio:
-        return types.PortfolioSetup(**{f.name: getattr(base, f.name) for f in fields(base)},
+        return types.PortfolioTradingSetup(**{f.name: getattr(base, f.name) for f in fields(base)},
+            order_lifetime_us=config.portfolio.order_lifetime_rounds*interval_us,
             values=tuple(types.PortfolioValue(**v.model_dump()) for v in config.portfolio.values),
             events_json=json.dumps([e.model_dump() for e in config.portfolio.events], sort_keys=True))
     if config.private_values:
@@ -145,8 +146,11 @@ class MarketScenario:
                              kind=a.kind, payload=a.payload)
             for a in current.setup.corporate_actions) + risk.schedule(current, self.context.start_time_us, self.context.end_time_us) + tuple(
             ScheduledRequest(due_time_us=shock.time_us, phase=Phase.CONTROL, kind="market.shock", payload=shock.payload)
-            for shock in current.setup.shocks) + ((ScheduledRequest(due_time_us=self.context.start_time_us,
-                phase=Phase.CONTROL, kind="market.feed", payload=types.FeedTick()),) if current.setup.actor_ids else ())
+            for shock in current.setup.shocks) + (tuple(ScheduledRequest(due_time_us=t,
+                phase=Phase.CONTROL, kind="market.feed", payload=types.FeedTick()) for t in
+                (range(self.context.start_time_us, self.context.end_time_us, interval)
+                 if getattr(current.setup, 'order_lifetime_us', 0) else (self.context.start_time_us,)))
+                if current.setup.actor_ids else ())
 
     def view_for(self, state: Record, actor_id: str, as_of: int) -> AgentView:
         if actor_id not in {a.account_id for a in cast(MarketState, state).accounts}:
@@ -248,6 +252,13 @@ class MarketScenario:
             events.extend(arrivals)
         elif command.kind == "market.feed":
             updated = current
+            lifetime = getattr(current.setup, 'order_lifetime_us', 0)
+            if lifetime:
+                for order in current.orders:
+                    if order.status == 'open' and command.due_time_us-order.arrival_time_us >= lifetime:
+                        updated = book.terminal(updated, order.order_id, 'expired', command.command_id+':expire:'+order.order_id)
+                        expired = next(o for o in updated.orders if o.order_id == order.order_id)
+                        events.append(DomainEvent(kind='market.order', payload=types.OrderOutcome(order=expired, reason='quote_lifetime')))
         elif command.kind == "market.shock":
             shock = cast(types.FundamentalShock, command.payload)
             values = tuple(replace(v, price=v.price+shock.delta_minor) if v.symbol == shock.symbol else v for v in current.fundamentals)

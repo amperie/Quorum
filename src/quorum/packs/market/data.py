@@ -6,7 +6,7 @@ from quorum.core.contracts import CommandEnvelope, DomainEvent, Phase, Record
 from quorum.core.delivery import DeliveryEnvelope
 from quorum.core.randomness import stream
 from quorum.core.spaces import SpaceWrite
-from quorum.packs.market.controls import status
+from quorum.packs.market.controls import bounds, status
 from quorum.packs.market.types import (
     ContinuousMarketState,
     DemandSnapshot,
@@ -14,8 +14,8 @@ from quorum.packs.market.types import (
     MarketState,
     OwnOrder,
     OwnVolume,
-    PortfolioSnapshot,
     PortfolioState,
+    PortfolioTradingSnapshot,
     PrivateRevision,
     PrivateSnapshot,
     PrivateValues,
@@ -73,8 +73,13 @@ def private_snapshot(state: MarketState, actor: str, time: int = 0, revision: in
                 tuple(o for o in own_demand if o.status != "active")[-state.setup.data.history_limit:],
             recent_flows=tuple(f for f in state.economic_flows if f.account_id == actor)[-state.setup.data.history_limit:])
     if isinstance(state, PortfolioState):
-        return PortfolioSnapshot(**{f.name: getattr(snapshot, f.name) for f in fields(snapshot)},
-            values=tuple(v for v in state.values if v.account_id == actor))
+        return PortfolioTradingSnapshot(**{f.name: getattr(snapshot, f.name) for f in fields(snapshot)},
+            values=tuple(v for v in state.values if v.account_id == actor),
+            max_open_orders=state.setup.max_open_orders,
+            max_order_quantity=state.setup.max_order_quantity,
+            hard_collar_bps=state.setup.hard_collar_bps,
+            order_lifetime_us=getattr(state.setup, 'order_lifetime_us', 0),
+            price_bounds=tuple((i.symbol,*bounds(state,i.symbol)) for i in state.instruments))
     return snapshot
 
 

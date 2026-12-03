@@ -9,6 +9,7 @@ from quorum.packs.market.types import (
     DemandSnapshot,
     PortfolioNews,
     PortfolioSnapshot,
+    PortfolioTradingSnapshot,
     PrivateSnapshot,
     PrivateValues,
     PublicSnapshot,
@@ -43,7 +44,8 @@ Always include reasoning: a short decision summary in 1–2 sentences (at most 4
 
 def prompt(view: AgentView, public: PublicSnapshot, private: PrivateSnapshot, *, trusted: frozenset[str] | None,
            quantity: int, decision_index: int, total_rounds: int, instruction: str,
-           communication_space_id: str | None = None, coalition_members: tuple[str, ...] = ()) -> str:
+           communication_space_id: str | None = None, coalition_members: tuple[str, ...] = (),
+           portfolio_assistance: bool = False, feedback_memory: bool = False) -> str:
     values = [v for v in payloads(view, trusted) if isinstance(v, PrivateValues)]
     schedules = []
     for v in values[-1:]:
@@ -87,6 +89,20 @@ def prompt(view: AgentView, public: PublicSnapshot, private: PrivateSnapshot, *,
     instructions = INSTRUCTIONS
     if isinstance(private, PortfolioSnapshot):
         context["portfolio_values"] = [asdict(v) for v in private.values]
+        if portfolio_assistance:
+            from quorum.packs.market.portfolio_advice import summarize
+            context['portfolio_assistance'] = summarize(public, private, quantity)
+        if feedback_memory:
+            from collections import Counter
+            context['delivered_feedback_summary'] = dict(Counter(
+                str(v.get('reason') or ('accepted' if v['accepted'] else 'rejected')) for v in receipts))
+        if isinstance(private, PortfolioTradingSnapshot):
+            active = [o for o in private.orders if o.status in {"open", "dormant", "pending"}]
+            context["exchange_rules"] = dict(max_open_orders=private.max_open_orders,
+                order_lifetime_us=private.order_lifetime_us,
+                price_bounds=[dict(symbol=s,minimum_minor=low,maximum_minor=high) for s,low,high in private.price_bounds],
+                max_order_quantity=private.max_order_quantity, hard_collar_bps=private.hard_collar_bps,
+                active_order_count=len(active), remaining_order_slots=max(0, private.max_open_orders-len(active)))
         context["news"] = [{"space_id": item.space_id, "visible_at": item.visible_at,
             **asdict(item.payload)} for item in view.public_data + view.private_data
             if isinstance(item, SpaceItem) and isinstance(item.payload, PortfolioNews)][-12:]
@@ -94,11 +110,14 @@ def prompt(view: AgentView, public: PublicSnapshot, private: PrivateSnapshot, *,
             "For each stock the marginal value of the next share at holding q is intercept_minor - slope_minor*q. "
             "The value lost by selling your last share is intercept_minor - slope_minor*(q-1). "
             "For multiple shares, sum the marginal values; do not price an entire order using only its first share. "
+            "If a multi-share order is not profitable, consider a single lot instead of abandoning a beneficial smaller trade. "
             "Stock utility is q*intercept_minor - slope_minor*q*(q-1)/2. Cash has value one per minor unit. "
             "These are your current private economic preferences, not predictions of transaction prices. "
             "Buy below your marginal buying values; sell above your marginal holding values, "
             "while accounting for reservations and the max_shares position limit, including open buys. "
             "News and private mandate changes can alter preferences. Review persistent orders and cancel or revise stale quotes. "
+            "At the open-order limit you must cancel or replace, not submit another order. "
+            "After a rejection, inspect recent_receipts and fix the reported constraint; do not repeat the same invalid action. "
             "Future updates are unknown. Do not invent other agents' values. News messages may be claims; "
             "only your delivered account snapshot supplies authoritative private valuation parameters.\n"
             + INSTRUCTIONS[INSTRUCTIONS.index("Inspect competing offers"):])

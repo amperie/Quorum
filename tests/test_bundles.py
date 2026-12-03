@@ -36,6 +36,32 @@ def test_file_roundtrip_and_ui_boundary(source, tmp_path):
             ResultsService(target, expected_store_id=source.health()["store_id"])
 
 
+def test_parallel_remote_import_is_bounded_and_preserves_bytes(source, remote_backend, tmp_path, monkeypatch):
+    import threading
+    _, _, run = seed(source)
+    specs = [artifact(source,run,name=f'blob-{i}',content=f'payload-{i}'.encode()) for i in range(16)]
+    commit(source,run,artifact_ids=[a.id for a in specs])
+    path = tmp_path/'parallel.zip'
+    source.export_bundle(path)
+    original = remote_backend._write_blob
+    lock = threading.Lock()
+    counts = dict(active=0, maximum=0)
+    def write(blob, content):
+        with lock:
+            counts['active'] += 1
+            counts['maximum'] = max(counts['maximum'],counts['active'])
+        try:
+            return original(blob,content)
+        finally:
+            with lock:
+                counts['active'] -= 1
+    monkeypatch.setattr(remote_backend,'_write_blob',write)
+    receipt = remote_backend.import_bundle(path,key='parallel')
+    assert 1 < counts['maximum'] <= remote_backend.config.artifacts.import_workers
+    assert remote_backend.import_bundle(path,key='parallel') == receipt
+    assert [remote_backend.read_artifact(a.id) for a in specs] == [f'payload-{i}'.encode() for i in range(16)]
+
+
 def test_import_does_not_block_on_unrelated_pending_recording(source, tmp_path, monkeypatch):
     _, _, incoming = seed(source)
     commit(source, incoming)

@@ -10,7 +10,7 @@ from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from quorum.core.config import RunConfig
 from quorum.core.recording import code_fingerprint, environment_metadata
@@ -20,6 +20,8 @@ from quorum.services.progress import log as progress_log
 from quorum.services.run_progress import ProgressMonitor
 from quorum.services.run_worker import run_worker
 from quorum.storage.bundle import read_bundle
+from quorum.storage.errors import NotFound
+from quorum.storage.models import ArtifactSpec, Owner
 
 
 def ingest_result(storage, job, result, content, limit):
@@ -52,6 +54,24 @@ def ingest_result(storage, job, result, content, limit):
         recorded = json.loads(contents[artifacts[0]["blob_id"]])["fields"]
         if any(recorded[key] != result[key] for key in ("status", "final_hash", "error")):
             raise ValueError("Ray result summary differs from recorded evidence")
+        # Publish a small, explicitly provisional summary before heavy ingestion.
+        # It never creates a completed run or substitutes for committed evidence.
+        preview = dict(run_id=job['run_id'], seed=job['episode']['seed'], arm=job['arm'],
+            status='evidence_importing', simulation_status=result['status'],
+            metrics={m['metric_key']: m['value_json'] for m in tables['metric_results'].values()
+                     if m['run_id']==job['run_id'] and type(m['value_json']) in (int,float)})
+        content_preview = json.dumps(preview).encode()
+        try:
+            storage.get_experiment(job['experiment']['id'])
+            preview_owner = True
+        except NotFound:
+            preview_owner = False
+        if preview_owner and len(content_preview) <= 65536:
+            name = f"run-preview.{job['run_id']}.json"
+            artifact = ArtifactSpec(id=str(uuid5(UUID(job['experiment']['id']),name)),
+                owner=Owner(kind='experiment',id=job['experiment']['id']), logical_name=name,
+                media_type='application/json', created_at=job['experiment']['created_at'])
+            storage.put_artifact(artifact,content_preview,key=name)
         try:
             storage.import_bundle(path, key="ray-result:" + job["run_id"])
         except Exception:

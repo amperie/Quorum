@@ -3,6 +3,7 @@
 import json
 import os
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
@@ -369,15 +370,21 @@ def import_bundle(backend, path, key):
     if receipt.state != "pending":
         raise Conflict("Import was cancelled; cleanup before retrying with a new operation")
     versions = {}
-    for source_id, blob_id in receipt.result["mapping"].items():
-        with backend._transaction() as state:
-            blob = deepcopy(require(state, "blobs", blob_id))
+    # One metadata read, rather than one transaction/store load per artifact.
+    with backend._transaction() as state:
+        ids = set(receipt.result['mapping'].values())
+        blobs = {b['id']: deepcopy(b) for b in select(state, 'blobs', {'id': ids})}
+        if set(blobs) != ids:
+            raise IntegrityError('Import blob metadata is missing')
+
+    def transfer(item):
+        source_id, blob_id = item
+        blob = blobs[blob_id]
         member = receipt.result.get('slices', {}).get(source_id)
         if member is not None:
             if backend.read_artifact(member['id']) != contents[source_id]:
                 raise IntegrityError('Existing chunk member differs from imported evidence')
-            versions[blob_id] = blob.get('version_id')
-            continue
+            return blob_id, blob.get('version_id')
         metadata, encoded = physical[source_id]
         if blob.get("encoding", "identity") != metadata["encoding"]:
             encoded = encode_blob(contents[source_id], blob.get("encoding", "identity"))
@@ -385,7 +392,29 @@ def import_bundle(backend, path, key):
         content = backend._read_blob({**blob, "version_id": version})
         if sha256(content).hexdigest() != blob["sha256"] or len(content) != blob["size_bytes"]:
             raise IntegrityError("Imported object failed verification")
-        versions[blob_id] = version
+        return blob_id, version
+
+    # The file backend stays serial. Remote I/O has bounded work and memory;
+    # publication remains atomic, and failures leave a resumable pending import.
+    workers = backend.config.artifacts.import_workers if backend.config.backend == 'postgres_minio' else 1
+    items = iter(receipt.result['mapping'].items())
+    if workers == 1:
+        versions.update(transfer(item) for item in items)
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            pending = set()
+            while True:
+                while len(pending) < workers:
+                    item = next(items, None)
+                    if item is None:
+                        break
+                    pending.add(pool.submit(transfer, item))
+                if not pending:
+                    break
+                done, pending = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    blob_id, version = future.result()
+                    versions[blob_id] = version
     imported = {t: deepcopy(rows) for t, rows in tables.items() if t != "blobs"}
     for row in imported["artifacts"].values():
         member = receipt.result.get('slices', {}).get(row['blob_id'])

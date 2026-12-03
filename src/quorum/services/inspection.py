@@ -348,7 +348,10 @@ class InspectionService:
             except (ValueError, TypeError, KeyError) as exc:
                 raise IntegrityError("Malformed recorded round metrics") from exc
             for sample in batch.samples:
-                definition = {"label": sample.label, "units": sample.units, "version": sample.metric_version,
+                label = sample.label
+                if sample.key == "market.allocative_efficiency_percent" and sample.metric_version == "portfolio-v1":
+                    label = "Allocative efficiency"
+                definition = {"label": label, "units": sample.units, "version": sample.metric_version,
                               "description": sample.description, "participant": sample.participant,
                               "code_hash": fingerprints[event["run_id"]]}
                 series = result.setdefault(sample.key, {"definition": definition, "points": []})

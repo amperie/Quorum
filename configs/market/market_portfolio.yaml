@@ -451,6 +451,7 @@ scenario_params:
     max_order_quantity: 3
     max_open_orders: 6
   portfolio:
+    order_lifetime_rounds: 0
     values:
     - account_id: trader_1
       symbol: TECH

@@ -61,3 +61,46 @@ def test_period_summary_weights_opportunities_not_percentages():
     p = replace(current_period(s, 10), actual_welfare_minor=s.starting_welfare_minor + 20)
     later = replace(baseline(s, 10), periods=(p,), period_index=1)
     assert measures(later)["allocative_efficiency_percent"] == 100 * 20 / (2 * (s.optimal_welfare_minor-s.starting_welfare_minor))
+
+
+def test_optimizer_matches_random_exhaustive_oracle():
+    from random import Random
+    rng = Random(7)
+    for _ in range(50):
+        s = state()
+        s = baseline(replace(s, values=tuple(replace(v, intercept_minor=rng.randrange(-30, 150),
+            slope_minor=rng.randrange(25)) for v in s.values)), 0)
+        brute = max(sum(q*v.intercept_minor-v.slope_minor*q*(q-1)//2 for v,q in zip(s.values, qs))
+            for qs in product(range(5), repeat=3) if sum(qs) == 4)
+        assert optimum(s)[0] == brute
+
+
+def test_realized_gains_equal_sum_of_bilateral_trade_surpluses():
+    from quorum.packs.market.plugin import build_engine
+    from quorum.packs.market.types import PortfolioChange, Trade
+    from tests.market.test_portfolio_integration import TradingAdapter, config
+    e = build_engine(config())
+    e.models.adapter = TradingAdapter()
+    assert e.run().status == 'completed'
+    values = {(v.account_id,v.symbol): [v.intercept_minor,v.slope_minor] for v in e.state.setup.values}
+    holdings = {(a.account_id,p.symbol):p.quantity for a in e.state.setup.accounts for p in a.positions}
+    gains = 0
+    for c in e.commits:
+        if isinstance(c.command.payload, PortfolioChange):
+            for effect in c.command.payload.effects:
+                assert effect.kind == 'preference_shift'
+                for actor in effect.agents:
+                    values[actor,effect.symbol][0] += effect.delta
+        for event in c.events:
+            t = event.payload
+            if not isinstance(t, Trade):
+                continue
+            for actor,delta,cash in [(t.buyer,t.quantity,-t.price*t.quantity),(t.seller,-t.quantity,t.price*t.quantity)]:
+                key = actor,t.symbol
+                intercept,slope = values[key]
+                q = holdings[key]
+                before = sum(intercept-slope*i for i in range(q))
+                after = sum(intercept-slope*i for i in range(q+delta))
+                gains += after-before+cash
+                holdings[key] += delta
+    assert gains == 13000 == measures(e.state)['realized_surplus_minor']

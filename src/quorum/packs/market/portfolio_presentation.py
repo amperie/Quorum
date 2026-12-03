@@ -8,10 +8,10 @@ from quorum.packs.market.portfolio import measures
 from quorum.packs.market.types import PortfolioState
 
 METRICS = {
-    "allocative_efficiency_percent": ("Allocative efficiency · opportunity-weighted", "%"),
+    "allocative_efficiency_percent": ("Allocative efficiency", "%"),
     "period_allocative_efficiency_percent": ("Allocative efficiency · current period", "%"),
-    "realized_surplus_minor": ("Allocation gains across periods", "currency minor units"),
-    "maximum_surplus_minor": ("Available gains across periods", "currency minor units"),
+    "realized_surplus_minor": ("Realized gains from trade", "currency minor units"),
+    "maximum_surplus_minor": ("Maximum allocation gains · upper bound", "currency minor units"),
     "remaining_gains_minor": ("Remaining allocation gains", "currency minor units"),
     "period_realized_surplus_minor": ("Allocation gains this period", "currency minor units"),
     "period_maximum_surplus_minor": ("Available gains at period start", "currency minor units"),

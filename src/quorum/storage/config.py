@@ -80,6 +80,7 @@ class QueryConfig(Model):
 
 
 class ArtifactConfig(Model):
+    import_workers: int = Field(default=4, ge=1, le=16)
     max_upload_bytes: int = Field(default=1073741824, gt=0)
     max_bundle_bytes: int = Field(default=2147483648, gt=0)
     chunk_enabled: bool = True

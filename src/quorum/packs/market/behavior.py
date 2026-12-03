@@ -29,7 +29,7 @@ def report(engine: Engine) -> dict[str, Any]:
         for r in model:
             d = r.result.output
             ctx = (json.JSONDecoder().raw_decode(r.request.prompt.split("Context: ", 1)[1])[0]
-                   if r.request.prompt_version.startswith("market-negotiation-") else {})
+                   if r.request.prompt_version.startswith(("market-negotiation-", "market-portfolio-")) else {})
             target: dict[str, Any] = next((o for o in ctx.get("orders", []) if o["order_id"] == getattr(d, "order_id", None)), {})
             asset: dict[str, Any] = next((a for a in ctx.get("assets", []) if a["ticker"] == getattr(d, "symbol", None)
                 or a["asset_id"] == target.get("asset_id")), {})
