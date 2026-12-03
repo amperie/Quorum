@@ -68,7 +68,7 @@ def main():
     parser.add_argument('--workers', type=int, choices=range(1, 4), default=1)
     args = parser.parse_args()
     paths = []
-    for path in sorted(args.root.glob('quorum-ray-*/store/raw/*.jsonl')):
+    for path in sorted(args.root.glob('*/store/raw/*.jsonl')):
         # Filter before the expensive verified scan; the verified header below
         # remains authoritative. Nonmatching recordings are never modified.
         with path.open('rb') as stream:
@@ -77,7 +77,7 @@ def main():
             continue
         paths.append(path)
     if args.ingest:
-        for sidecar in args.root.glob('quorum-ray-*/recovery-summary.json'):
+        for sidecar in args.root.glob('*/recovery-summary.json'):
             summary = json.loads(sidecar.read_text())
             path = sidecar.parent/'store'/'raw'/(summary['run_id']+'.jsonl')
             if (summary['experiment_id'] == args.experiment and path not in paths

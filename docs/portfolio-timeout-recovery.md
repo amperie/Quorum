@@ -108,3 +108,10 @@ E2E and browser charts; all 13 migration checks passed. Recovery tests additiona
 confirm that incomplete runs retain graphable efficiency samples without fabricated
 final metrics. Type and lint checks pass for changed source files. A 100-round
 offline scale benchmark remains a separate gate before another paid batch.
+
+Deployed live smoke on z440: completed, 20 successful decisions across all five
+models, 21 total attempts (one recovered retry), five trades and no rejected
+actions. This is connectivity/reliability evidence, not an efficiency gate.
+All ten recovery bundles have been verified and exported; production import was
+explicitly approved by the user and preserves incomplete status. Three recovery
+tests cover torn records, partial charts and retry after ingestion/export failure.

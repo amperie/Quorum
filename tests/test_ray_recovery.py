@@ -59,3 +59,33 @@ def test_recovered_portfolio_keeps_partial_charts_without_final_metrics(tmp_path
         charts = ExperimentCharts(explorer).read(experiment.id, 'allocative_efficiency_percent')['data']
         assert charts['series'][0]['status'] == 'incomplete'
         assert charts['series'][0]['availability'] == 'available'
+
+
+def test_recovery_can_retry_after_ingestion_before_export(tmp_path, monkeypatch):
+    from quorum.storage import StorageConfig, create_backend
+    from quorum.storage.file import FileStorageBackend
+    from scripts.recover_ray import main, recover
+    from tests.storage_contract import seed
+    root = tmp_path/'durable-worker'
+    cfg = load_config(Path('configs/toy.yaml'))
+    with create_backend(StorageConfig(file={'root': root/'store'})) as store:
+        experiment, _, run = seed(store, config_json=cfg.model_dump())
+        with pytest.raises(RuntimeError, match='interrupted'):
+            with store.recording_session(run.id) as writer:
+                engine = build_engine(cfg)
+                BackendRecorder(writer, run.id, engine)
+                engine.step()
+                raise RuntimeError('interrupted')
+    monkeypatch.setattr('sys.argv', ['recover_ray', str(tmp_path), '--experiment', experiment.id])
+    main()
+    assert (tmp_path/'partial-results.json').exists()
+    path = root/'store'/'raw'/(run.id+'.jsonl')
+    original = FileStorageBackend.export_bundle
+    with monkeypatch.context() as patch:
+        patch.setattr(FileStorageBackend, 'export_bundle', lambda *a, **k: (_ for _ in ()).throw(OSError('export failed')))
+        with pytest.raises(OSError, match='export failed'):
+            recover(path)
+    assert not path.exists() and (root/'recovery-summary.json').exists()
+    assert FileStorageBackend.export_bundle is original
+    assert recover(path)['run_id'] == run.id
+    assert (root/'recovered.zip').exists()
