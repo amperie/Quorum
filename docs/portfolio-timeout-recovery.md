@@ -137,3 +137,16 @@ and exact cancelled-run replay. Ruff and mypy pass for the changed modules.
 A live browser check confirms all ten recovered efficiency curves and the
 incomplete labels. Initial chart loading remains slow; runtime improvements do
 not establish that UI read performance is solved.
+
+After deploying `fae96b0`, the final z440 smoke completed with 20/20 successful
+decisions (four from each of the five models), no retries, and no rejected
+actions. Its single trade reduced welfare: realized gains -2,750, maximum
+allocation gains 84,750, efficiency -3.24%. This is a connectivity check, not
+evidence that the trading strategy is efficient. The service restarted and
+returned HTTP 200. The full paid batch remains stopped.
+
+The separate trading-heavy 100-round offline benchmark was still running after
+23 minutes; no completed result or full-scale speedup is claimed. Its final
+report is written to `data/portfolio-benchmark-0-100-5-merkle-v1.json` when done.
+The completed regression suite also includes the 100-round, ten-agent diagnostic
+preprocessing test, but its hold-only policy does not exercise this trading load.
