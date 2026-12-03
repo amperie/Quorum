@@ -1,7 +1,7 @@
 """Pure space publication/routing; the engine commits and delivers the results."""
 import hashlib
-from dataclasses import replace
 
+from quorum.core.composition import compose
 from quorum.core.indexes import IdentityCache
 from quorum.core.spaces import ProjectedItem, SourceItem, SpaceItem, SpaceState, SpaceWrite, project
 
@@ -30,10 +30,12 @@ def publish(state: SpaceState, write: SpaceWrite, origin: str | None, source_id:
     root = ProjectedItem(source_id=source_id, item=SpaceItem(
         item_id="space:" + hashlib.sha256(source_id.encode()).hexdigest(), space_id=write.space_id,
         kind=write.kind, payload=write.payload, visible_at=available_at))
-    return replace(state, sources=state.sources + (source,), projections=state.projections + (root,)), source, root
+    return compose(SpaceState, topology=state.topology, sources=state.sources + (source,),
+                   projections=state.projections + (root,)), source, root
 
 
 def forward(state: SpaceState, parent: ProjectedItem, now: int) -> tuple[SpaceState, tuple[ProjectedItem, ...]]:
     children = tuple(project(parent, route, now) for route in state.topology.routes
                      if route.source == parent.item.space_id and (not route.kinds or parent.item.kind in route.kinds))
-    return replace(state, projections=state.projections + children), children
+    return (compose(SpaceState, topology=state.topology, sources=state.sources,
+                    projections=state.projections + children) if children else state), children

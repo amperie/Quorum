@@ -1,7 +1,8 @@
 """One isolated run per task, returning portable evidence to the coordinator."""
 
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import mkdtemp
+from time import monotonic
 
 from quorum.core.config import RunConfig
 from quorum.core.extensions import load_plugin
@@ -13,16 +14,16 @@ from quorum.storage import StorageConfig, create_backend
 from quorum.storage.models import Episode, Experiment
 
 
-def run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=None, progress=None):
+def run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=None, progress=None, limits=None):
     with worker_progress(progress) as reporter:
-        result, content = _run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits)
+        result, content = _run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits, limits)
         if reporter is not None:
             reporter.update({"phase": "ready for import"})
             result["_progress"] = reporter.snapshot()
         return result, content
 
 
-def _run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=None):
+def _run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=None, limits=None):
     if code_fingerprint() != fingerprint:
         raise ValueError("Ray worker code differs from the coordinator")
     actual = environment_metadata()
@@ -30,8 +31,13 @@ def _run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits
         raise ValueError("Ray worker runtime differs from the coordinator")
     if load_plugin(job["config"]["scenario"]).provenance() != job["implementation"]:
         raise ValueError("Ray worker scenario pack differs from the coordinator")
-    with TemporaryDirectory(prefix="quorum-ray-") as directory:
-        root = Path(directory)
+    limits = limits or {}
+    deadline = monotonic() + limits["timeout_seconds"] if "timeout_seconds" in limits else None
+    recovery_root = Path(limits.get("recovery_root", "data/recordings/ray-workers"))
+    recovery_root.mkdir(parents=True, exist_ok=True)
+    root = Path(mkdtemp(prefix=job['run_id'] + '-', dir=recovery_root))
+    log.info("[run %s] Durable worker evidence: %s", job['run_id'], root.resolve())
+    try:
         config = StorageConfig(file={"root": root / "store"}, recording={"root": root / "recordings"},
                                artifacts=artifact_limits or {})
         with create_backend(config) as storage:
@@ -40,10 +46,16 @@ def _run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits
             storage.create_experiment(experiment, key=experiment.id)
             storage.create_episode(episode, key=episode.id)
             result = EngineRuns(storage).execute(RunConfig.model_validate(job["config"]),
-                run_id=job["run_id"], experiment_id=experiment.id, episode_id=episode.id, arm=job["arm"])
+                run_id=job["run_id"], experiment_id=experiment.id, episode_id=episode.id, arm=job["arm"],
+                should_stop=(lambda: monotonic() >= deadline) if deadline is not None else None)
             path = root / "result.zip"
             log.info("Recording: exporting result bundle", extra={"execution_progress": {"phase": "exporting"}})
             storage.export_bundle(path)
             if path.stat().st_size > max_result_bytes:
                 raise ValueError(f"Ray result is {path.stat().st_size} bytes; transfer limit is {max_result_bytes} bytes")
             return result, path.read_bytes()
+    except BaseException:
+        log.exception("[run %s] Interrupted; recover evidence from %s", job['run_id'], root.resolve())
+        raise
+    # Retain successful bundles too: a coordinator/transport failure can happen
+    # after this function returns. Explicit cleanup follows verified publication.

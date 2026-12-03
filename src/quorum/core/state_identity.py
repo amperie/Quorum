@@ -13,7 +13,7 @@ from quorum.core.contracts import Record, record_fields
 
 
 class StateIdentity:
-    def __init__(self, codec: Codec, capacity: int = 16384) -> None:
+    def __init__(self, codec: Codec, capacity: int | None = None) -> None:
         self.codec, self.capacity = codec, capacity
         self.cache: OrderedDict[int, tuple[ReferenceType[Record], str]] = OrderedDict()
 
@@ -47,6 +47,9 @@ class StateIdentity:
                 if current is not None and current[0] is reference:
                     del self.cache[key]
             self.cache[key] = (ref(value, discard), result)
-            while len(self.cache) > self.capacity:
+            # A fixed LRU smaller than the live snapshot thrashes: walking old
+            # history evicts the newer nodes before reaching them on every commit.
+            # Weak entries follow live records without retaining their payloads.
+            while self.capacity is not None and len(self.cache) > self.capacity:
                 self.cache.popitem(last=False)
         return result

@@ -4,6 +4,7 @@ from dataclasses import dataclass, fields
 from typing import Any, Callable, Protocol
 
 from quorum.core.agents import ActorBinding, CommandReceipt, DecisionTick, TurnContext, decide_all
+from quorum.core.composition import compose
 from quorum.core.config import EngineConfig
 from quorum.core.contracts import (
     AgentView,
@@ -297,7 +298,7 @@ class Engine:
         seen_actions = self._seen_actions
         if command.actor_id is not None and command.client_action_id is not None:
             seen_actions = seen_actions | {(command.actor_id, command.client_action_id)}
-        candidate = (EngineSnapshot if spaces is None else SpaceEngineSnapshot)(
+        candidate = compose(EngineSnapshot if spaces is None else SpaceEngineSnapshot,
             **({"spaces": spaces} if spaces is not None else {}),
             state=next_state, delivery=delivery,
             model_calls=tuple(self.models.records) if self.models else (),

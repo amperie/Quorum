@@ -76,3 +76,25 @@ def test_deterministic_policy_uses_same_routes_and_has_no_model_calls():
     incremental = build_engine(RunConfig.model_validate(data))
     assert incremental.run().status == 'completed'
     assert incremental.state == engine.state
+
+
+def test_cancelled_allocation_artifact_ends_at_recorded_boundary():
+    from quorum.core.extensions import load_plugin
+    engine = build_engine(config())
+    assert engine.run(lambda: engine.scheduler.time_us > 0).status == 'cancelled'
+    artifact = json.loads(load_plugin('market').artifacts(engine)['portfolio_allocation.json'])
+    assert artifact['periods'][-1]['end_time_us'] == engine.scheduler.time_us
+
+
+def test_internal_composition_preserves_exact_market_commits(monkeypatch):
+    from quorum.core import engine as core_engine, delivery, space_runtime
+    data = config(4).model_dump()
+    data['engine']['state_identity'] = 'merkle-v1'
+    first = build_engine(RunConfig.model_validate(data))
+    assert first.run().status == 'completed'
+    for module in (core_engine, delivery, space_runtime):
+        monkeypatch.setattr(module, 'compose', lambda cls, **fields: cls(**fields))
+    reference = build_engine(RunConfig.model_validate(data))
+    assert reference.run() == first.run()
+    assert reference.commits == first.commits
+    assert reference.snapshot() == first.snapshot()

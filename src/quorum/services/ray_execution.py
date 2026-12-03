@@ -27,7 +27,7 @@ from quorum.storage.models import ArtifactSpec, Owner
 def ingest_result(storage, job, result, content, limit):
     if not isinstance(content, bytes) or len(content) > limit:
         raise ValueError("Ray result exceeds configured transfer limit")
-    if result["run_id"] != job["run_id"] or result["status"] not in {"completed", "failed"}:
+    if result["run_id"] != job["run_id"] or result["status"] not in {"completed", "failed", "cancelled"}:
         raise ValueError("Ray result identity or status differs")
     with TemporaryDirectory(prefix="quorum-ingest-") as directory:
         path = Path(directory) / "result.zip"
@@ -177,7 +177,9 @@ def execute_jobs(storage, jobs, execution):
                 try:
                     ref = remote.remote(jobs[index], fingerprint, environment, execution.max_result_bytes,
                                         storage.config.artifacts.model_dump(),
-                                        (monitor.mailbox, index) if monitor else None)
+                                        (monitor.mailbox, index) if monitor else None,
+                                        {"timeout_seconds": execution.task_timeout_seconds,
+                                         "recovery_root": str(storage.config.recording.root / "ray-workers")})
                     pending[ref] = (index, monotonic())
                     if monitor:
                         monitor.batch.phase(index, "starting")
@@ -209,15 +211,17 @@ def execute_jobs(storage, jobs, execution):
             if monotonic() - last_update >= 10:
                 progress()
             expired = [ref for ref, (_, start) in pending.items()
-                       if monotonic() - start > execution.task_timeout_seconds]
+                       if monotonic() - start > execution.task_timeout_seconds + execution.shutdown_grace_seconds]
             if expired:
                 # Imports can take minutes. Drain results that became ready while
                 # importing before treating pending references as running tasks.
                 completed, _ = ray.wait(list(pending), num_returns=len(pending), timeout=0)
                 if completed:
                     continue
-                # Stop the batch rather than replace calls that may still be running remotely.
-                for ref, (index, _) in list(pending.items()):
+                # Workers first stop at a commit boundary and publish partial evidence.
+                # Hard cancellation is only a last resort after their saving grace.
+                for ref in expired:
+                    index, _ = pending[ref]
                     with suppress(Exception):
                         ray.cancel(ref, force=True)
                     pending.pop(ref)
@@ -226,7 +230,6 @@ def execute_jobs(storage, jobs, execution):
                     index = next_index
                     next_index += 1
                     yield finish(index, error="RayBatchStopped")
-                break
     except Exception as exc:
         log.exception("Ray execution stopped: %s", type(exc).__name__)
         raise

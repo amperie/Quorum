@@ -46,3 +46,19 @@ def test_identity_version_changes_hashes_but_not_scientific_results():
     assert canonical.events == structural.events
     assert canonical.metrics_result == structural.metrics_result
     assert canonical.commits[-1].state_hash != structural.commits[-1].state_hash
+
+
+def test_default_cache_keeps_live_history_and_releases_dead_records(monkeypatch):
+    import gc
+    from quorum.core.agents import DecisionTick
+    engine = build_engine(load_config(Path("configs/toy.yaml")))
+    identity = StateIdentity(engine.registry.codec)
+    history = tuple(DecisionTick(decision_index=i) for i in range(17000))
+    first = identity._hash(history)
+    assert len(identity.cache) == len(history)
+    # Scalar encoding is only needed on cache misses, not for old live history.
+    monkeypatch.setattr(identity.codec, 'encode', lambda _: pytest.fail('live record rehashed'))
+    assert identity._hash(history) == first
+    del history
+    gc.collect()
+    assert not identity.cache

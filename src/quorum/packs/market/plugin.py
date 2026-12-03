@@ -423,11 +423,13 @@ class MarketPlugin(ScenarioPlugin):
         from quorum.packs.market.types import PortfolioState
         if isinstance(engine.state, PortfolioState):
             from quorum.packs.market.portfolio_presentation import artifact
-            result["portfolio_allocation.json"] = canonical_json(artifact(engine.state, engine.config.end_time_us)) + "\n"
+            measured_until = (engine.config.end_time_us if engine._result and engine._result.status == "completed"
+                              else engine.scheduler.time_us)
+            result["portfolio_allocation.json"] = canonical_json(artifact(engine.state, measured_until)) + "\n"
             from quorum.packs.market.allocation_diagnostics import build
             if not hasattr(engine, "branch_origin"):
                 result.update(build(engine.state, engine.commits, engine.models.records if engine.models else (),
-                    engine.config.end_time_us if engine._result and engine._result.status == "completed" else engine.scheduler.time_us,
+                    measured_until,
                     engine.spaces.topology if engine.spaces else None))
         if any(isinstance(b.policy, MarketPolicy) and isinstance(b.policy.params, ModelOptions)
                and b.policy.params.negotiation for b in engine.actors):

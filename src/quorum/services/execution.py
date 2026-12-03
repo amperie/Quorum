@@ -17,6 +17,7 @@ class ExecutionConfig(StrictConfig):
     namespace: str = "quorum"
     max_result_bytes: int = Field(default=268435456, ge=1)
     task_timeout_seconds: int = Field(default=3600, ge=1)
+    shutdown_grace_seconds: int = Field(default=1800, ge=0)
 
     @model_validator(mode="after")
     def connection(self) -> Self:

@@ -14,6 +14,7 @@ from .blob_codec import encode as encode_blob
 from .blob_codec import prepare as prepare_blob
 from .common import TABLES, require
 from .errors import Conflict, DependencyConflict, IntegrityError
+from .ingest_graph import IngestGraph
 from .models import (
     Analysis,
     Artifact,
@@ -36,7 +37,7 @@ from .models import (
     validate_artifact_bytes,
     validate_scientific_config,
 )
-from .references import reachable, unpack_rows
+from .references import reachable
 from .selection import select
 
 TRANSFER = tuple(t for t in TABLES if t not in {"schema_migrations", "upload_intents", "object_jobs"})
@@ -62,8 +63,28 @@ def validate_graph(tables):
                 model.model_validate({k: v for k, v in row.items() if k in fields})
     if reachable(tables) != set(tables["record_payloads"]):
         raise IntegrityError("Bundle contains unreferenced record payloads")
-    tables = {**tables, **{table: {row["id"]: row for row in unpack_rows(tables, table, list(tables[table].values()))}
-                          for table in ("run_commits", "events")}}
+    # Verify canonical logical bytes without expanding every shared payload into
+    # every event and commit. The expanded history can be gigabytes larger than
+    # its portable reference graph. No integrity/dependency checks are omitted.
+    graph = IngestGraph()
+    graph.add(tables['record_payloads'])
+    for table in ('run_commits', 'events'):
+        if any(row.get('record_encoding', 1) != 1 for row in tables[table].values()):
+            raise IntegrityError('Unsupported record reference encoding')
+
+    def commit_events(commit):
+        if 'record_encoding' not in commit:
+            return commit['events']
+        events = []
+        for identity in commit['events']:
+            event = require(tables, 'events', identity)
+            if event['run_id'] != commit['run_id'] or event['commit_seq'] != commit['seq']:
+                raise IntegrityError('Missing or foreign committed event reference')
+            fields = {field: event[field] for field in Event.model_fields}
+            if 'record_encoding' not in event:
+                fields['payload_json'] = graph.encode(fields['payload_json'])
+            events.append(fields)
+        return events
     for episode in tables["episodes"].values():
         require(tables, "experiments", episode["experiment_id"])
     for run in tables["runs"].values():
@@ -79,8 +100,10 @@ def validate_graph(tables):
         commits = sorted((c for c in tables["run_commits"].values() if c["run_id"] == run["id"]), key=lambda c: c["seq"])
         previous = None
         for seq, commit in enumerate(commits, 1):
-            CommitBatch.model_validate({k: commit[k] for k in CommitBatch.model_fields})
-            if commit["seq"] != seq or commit["previous_hash"] != previous or canonical_commit_hash(commit) != commit["record_hash"]:
+            logical = {**commit, 'events': commit_events(commit)}
+            CommitBatch.model_validate({k: logical[k] for k in CommitBatch.model_fields})
+            hash_value = graph.digest if 'record_encoding' in commit else digest
+            if commit["seq"] != seq or commit["previous_hash"] != previous or canonical_commit_hash(logical, hash_value=hash_value) != commit["record_hash"]:
                 raise IntegrityError("Broken canonical commit chain")
             require(tables, "operations", commit["operation_id"])
             for id in commit["artifact_ids"]:
@@ -94,12 +117,14 @@ def validate_graph(tables):
         if len(commits) != run["last_commit_seq"] or previous != run["last_commit_hash"]:
             raise IntegrityError("Run boundary disagrees with its journal")
         events = sorted((e for e in tables["events"].values() if e["run_id"] == run["id"]), key=lambda e: e["seq"])
-        expected_events = [(c["seq"], event) for c in commits for event in c["events"]]
+        expected_events = [(c["seq"], event, 'record_encoding' in c) for c in commits for event in commit_events(c)]
         if len(events) != len(expected_events):
             raise IntegrityError("Event index disagrees with commits")
         event_fields = set(Event.model_fields)
-        for seq, (event, (commit_seq, expected)) in enumerate(zip(events, expected_events), 1):
-            if event["seq"] != seq or event["commit_seq"] != commit_seq or {k: event[k] for k in event_fields} != expected:
+        for seq, (event, (commit_seq, expected, packed)) in enumerate(zip(events, expected_events), 1):
+            actual_hash = (graph.digest if 'record_encoding' in event else digest)({k: event[k] for k in event_fields})
+            expected_hash = (graph.digest if packed else digest)(expected)
+            if event["seq"] != seq or event["commit_seq"] != commit_seq or actual_hash != expected_hash:
                 raise IntegrityError("Event index payload differs from the canonical record")
     for experiment in tables["experiments"].values():
         validate_scientific_config(experiment["config_json"])

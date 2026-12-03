@@ -36,6 +36,33 @@ def test_file_roundtrip_and_ui_boundary(source, tmp_path):
             ResultsService(target, expected_store_id=source.health()["store_id"])
 
 
+def test_graph_validation_streams_shared_payloads_and_preserves_legacy_literals(source, tmp_path, monkeypatch):
+    from copy import deepcopy
+
+    from quorum.storage.bundle import validate_graph
+    from quorum.storage.models import CommitBatch, Event
+    from quorum.storage.references import REF, RecordPool, unpack_rows
+    _, _, run = seed(source)
+    payload = {'type': 'example', 'version': 1,
+               'fields': {'literal': {REF: 'literal'}, 'padding': 'x'*1000}}
+    source.commit_transition(CommitBatch(run_id=run.id, seq=1, expected_revision=1,
+        sim_time_us=0, state_hash='state', record_json={'shared': payload},
+        events=[Event(sim_time_us=0, type='example', payload_json=payload)]), key='shared')
+    path = tmp_path/'shared.zip'
+    source.export_bundle(path)
+    with ZipFile(path) as archive:
+        packed = json.loads(archive.read('manifest.json'))['tables']
+    legacy = deepcopy(packed)
+    for table in ('run_commits', 'events'):
+        legacy[table] = {r['id']: r for r in unpack_rows(packed, table, list(packed[table].values()))}
+    legacy['record_payloads'] = {}
+    validate_graph(legacy)
+    monkeypatch.setattr(RecordPool, 'decode', lambda *a, **k: pytest.fail('expanded shared history'))
+    validate_graph(packed)
+    mixed = {**packed, 'events': legacy['events']}
+    validate_graph(mixed)
+
+
 def test_parallel_remote_import_is_bounded_and_preserves_bytes(source, remote_backend, tmp_path, monkeypatch):
     import threading
     _, _, run = seed(source)

@@ -2,6 +2,7 @@
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from quorum.core.composition import compose
 from quorum.core.contracts import AgentView, Record
 from quorum.core.indexes import IdentityCache
 
@@ -62,7 +63,7 @@ class DeliveryStore:
             raise ValueError("private delivery must have exactly one recipient")
         if message.message_id in _INDEX.get(state)[0]:
             raise ValueError("duplicate message ID")
-        return DeliveryState(entries=state.entries + (DeliveryEntry(message=message),))
+        return compose(DeliveryState, entries=state.entries + (DeliveryEntry(message=message),))
 
     @staticmethod
     def deliver(state: DeliveryState, message_id: str, now: int) -> DeliveryState:
@@ -73,7 +74,7 @@ class DeliveryStore:
             raise ValueError("early delivery")
         if target.status != "pending":
             return state
-        return DeliveryState(entries=tuple(
+        return compose(DeliveryState, entries=tuple(
             replace(e, status="delivered", delivered_at=now) if e.message.message_id == message_id else e
             for e in state.entries
         ))

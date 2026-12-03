@@ -304,7 +304,7 @@ def test_timeout_stops_dispatch_and_cancels(monkeypatch, cancel_fails):
     monkeypatch.setattr(ray, "wait", wait)
     monkeypatch.setattr(module, "monotonic", lambda: clock[0])
     outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 4,
-        ExecutionConfig(backend="ray", task_timeout_seconds=1)))
+        ExecutionConfig(backend="ray", task_timeout_seconds=1, shutdown_grace_seconds=0)))
     assert [row[2] for row in outcomes] == ["RayTaskTimeout"] * 2 + ["RayBatchStopped"] * 2
     assert ray.cancelled == [0, 1] and ray.next == 2 and ray.stopped
 
@@ -322,6 +322,71 @@ def test_slow_import_does_not_cancel_ready_results(monkeypatch):
         ExecutionConfig(backend="ray", max_parallel_runs=3, task_timeout_seconds=10)))
     assert len(outcomes) == 3 and all(error is None for _, _, error in outcomes)
     assert ray.cancelled == [] and ray.stopped
+
+
+def test_timeout_grace_allows_worker_to_return_partial_bundle(monkeypatch):
+    from quorum.services import ray_execution as module
+    ray, clock = FakeRay(), [0]
+    monkeypatch.setattr(module, 'import_module', lambda _: ray)
+    monkeypatch.setattr(module, 'monotonic', lambda: clock[0])
+    def wait(refs, **kwargs):
+        clock[0] += 2
+        return ([], refs) if clock[0] == 2 else ([max(refs)], [])
+    monkeypatch.setattr(ray, 'wait', wait)
+    monkeypatch.setattr(module, 'ingest_result', lambda *args: {'status': 'cancelled'})
+    outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}],
+        ExecutionConfig(backend='ray', task_timeout_seconds=1, shutdown_grace_seconds=10)))
+    assert outcomes == [(0, {'status': 'cancelled'}, None)]
+    assert not ray.cancelled
+
+
+def test_one_expired_task_does_not_cancel_a_younger_worker(monkeypatch):
+    from quorum.services import ray_execution as module
+    ray, clock, waits = FakeRay(), [0], [0]
+    original = ray.submit
+    def submit(*args):
+        ref = original(*args)
+        clock[0] = ref * 10
+        return ref
+    def wait(refs, **kwargs):
+        waits[0] += 1
+        clock[0] = 12
+        return ([], refs) if waits[0] <= 2 else ([max(refs)], [])
+    monkeypatch.setattr(ray, 'submit', submit)
+    monkeypatch.setattr(ray, 'wait', wait)
+    monkeypatch.setattr(module, 'import_module', lambda _: ray)
+    monkeypatch.setattr(module, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(module, 'ingest_result', lambda *args: {'status': 'completed'})
+    outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}]*2,
+        ExecutionConfig(backend='ray', task_timeout_seconds=1, shutdown_grace_seconds=10)))
+    assert outcomes == [(0, None, 'RayTaskTimeout'), (1, {'status': 'completed'}, None)]
+    assert ray.cancelled == [0]
+
+
+def test_worker_deadline_exports_cancelled_evidence(tmp_path, monkeypatch):
+    from quorum.services import run_worker as worker
+    from quorum.services.ray_execution import ingest_result
+    task = job()
+    ticks = iter([0, 2])
+    monkeypatch.setattr(worker, 'monotonic', lambda: next(ticks, 2))
+    result, content = run_worker(task, code_fingerprint(), environment_metadata(), 10000000,
+        limits={'timeout_seconds': 1, 'recovery_root': str(tmp_path/'workers')})
+    assert result['status'] == 'cancelled'
+    assert len(list((tmp_path/'workers').glob('*/result.zip'))) == 1
+    with create_backend(StorageConfig(file={'root': tmp_path/'target'})) as store:
+        ingest_result(store, task, result, content, 10000000)
+        assert store.get_run(task['run_id'])['status'] == 'cancelled'
+        assert store.read_commits(task['run_id'])
+
+
+def test_worker_failure_retains_durable_recording(tmp_path, monkeypatch):
+    from quorum.services import run_worker as worker
+    task = job()
+    monkeypatch.setattr(worker.EngineRuns, 'execute', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('test crash')))
+    with pytest.raises(RuntimeError, match='test crash'):
+        run_worker(task, code_fingerprint(), environment_metadata(), 10000000,
+            limits={'recovery_root': str(tmp_path/'workers')})
+    assert len(list((tmp_path/'workers').glob('*/store/snapshot.json'))) == 1
 
 
 def test_ray_progress_heartbeat_and_completion_on_stderr(monkeypatch, capsys):
