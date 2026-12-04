@@ -29,5 +29,13 @@ class PacedAdapter:
                 raise ProviderFailure("local_rate_limit", retryable=True)
             _next[self.key] = due + 60 / self.rpm
         if wait:
-            time.sleep(wait)
+            from quorum.core.model_timing import current_attempt
+            timing = current_attempt.get()
+            if timing:
+                timing.switch("rate_limit")
+            try:
+                time.sleep(wait)
+            finally:
+                if timing:
+                    timing.switch("provider")
         return self.adapter.complete(request, max(1, int(timeout_seconds - wait)))

@@ -380,6 +380,8 @@ def test_worker_deadline_exports_cancelled_evidence(tmp_path, monkeypatch):
         limits={'timeout_seconds': 1, 'recovery_root': str(tmp_path/'workers')})
     assert result['status'] == 'cancelled'
     assert len(list((tmp_path/'workers').glob('*/result.zip'))) == 1
+    assert result['worker_timing']['bundle_export_seconds'] >= 0
+    assert len(list((tmp_path/'workers').glob('*/worker-timing.json'))) == 1
     with create_backend(StorageConfig(file={'root': tmp_path/'target'})) as store:
         ingest_result(store, task, result, content, 10000000)
         assert store.get_run(task['run_id'])['status'] == 'cancelled'

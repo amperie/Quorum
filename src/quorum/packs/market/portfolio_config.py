@@ -79,6 +79,7 @@ class PortfolioEventConfig(StrictConfig):
 
 class PortfolioConfig(StrictConfig):
     order_lifetime_rounds: NonnegativeInt = 0
+    cancel_on_value_change: bool = False
     values: list[PortfolioValueConfig] = Field(min_length=1, max_length=1000)
     events: list[PortfolioEventConfig] = Field(default_factory=list, max_length=1000)
 

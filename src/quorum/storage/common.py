@@ -446,7 +446,21 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
         owner = data(Owner.model_validate(owner))
         with self._transaction() as state:
             self._owner(state, owner)
-            return [Artifact.model_validate(deepcopy(a)) for a in state["artifacts"].values() if a["owner"] == owner and self._visible(a)]
+            return [Artifact.model_validate(deepcopy(a)) for a in select(state, "artifacts",
+                {"owner.kind": {owner["kind"]}, "owner.id": {owner["id"]}}) if self._visible(a)]
+
+    def get_record_payloads(self, ids):
+        self._researcher()
+        if len(ids) > self.config.query.max_page_size:
+            raise InvalidQuery("Too many record payloads")
+        with self._transaction() as state:
+            table = state["record_payloads"]
+            rows = table.read_ids(ids) if hasattr(table, "read_ids") else [require(state, "record_payloads", key) for key in ids]
+            if {row["id"] for row in rows} != set(ids):
+                raise IntegrityError("Missing record payload")
+            if any(digest(row["payload"]) != row["sha256"] for row in rows):
+                raise IntegrityError("Record payload checksum differs")
+            return deepcopy(rows)
 
     def list_runs(self, query):
         self._researcher()

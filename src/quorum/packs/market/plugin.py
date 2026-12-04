@@ -163,7 +163,7 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
                                      for a in config.actors)),
                   actors=tuple(ActorBinding(a.actor_id, MarketPolicy(a.policy, p, config.run_id, m, space_ids,
                       (config.engine.end_time_us - config.engine.start_time_us + config.engine.decision_interval_us - 1)
-                      // config.engine.decision_interval_us),
+                      // config.engine.decision_interval_us, config.engine.decision_interval_us),
                       latency_us=params.broker.gateway_latency_us if a.latency_us is None else a.latency_us,
                       feedback_latency_us=params.data.private_latency_us,
                       feedback_space_id=params.information_space_feeds.private_sources[a.actor_id]

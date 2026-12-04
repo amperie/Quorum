@@ -31,6 +31,11 @@ def test_timing_is_separate_from_exact_replay_evidence(tmp_path, caplog):
         result = EngineRuns(storage).execute(load_config(Path("configs/toy.yaml")))
         timing = result["timing"]
         assert timing["storage_operations"]["commit_transition"]["calls"] > 0
+        assert timing["simulation_recording_seconds"] >= 0
+        assert timing["simulation_compute_seconds"] >= 0
+        assert timing["rate_limit_wait_seconds"] == 0
+        assert timing["provider_request_seconds"] >= 0
+        assert timing["finalization_seconds"] >= 0
         assert timing["total_seconds"] == pytest.approx(sum(timing[k] for k in
             ("storage_seconds", "model_seconds", "retry_wait_seconds", "other_seconds")))
         artifact = next(a for a in storage.list_artifacts(Owner(kind="run", id=result["run_id"]))

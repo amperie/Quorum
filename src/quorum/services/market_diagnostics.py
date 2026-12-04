@@ -3,13 +3,15 @@
 import json
 from collections import defaultdict
 from functools import lru_cache
+from typing import Any
 from uuid import UUID, uuid5
 
 from quorum.packs.market.allocation_diagnostics import NAME, VERSION, ratio
+from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import InspectionService
 from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import IntegrityError, InvalidQuery
-from quorum.storage.queries import DiscoveryQuery, EvidenceQuery, ViewRequest
+from quorum.storage.queries import DiscoveryQuery, EvidenceQuery, ReadView, ViewRequest
 
 
 @lru_cache(maxsize=16)
@@ -19,7 +21,7 @@ def decode(content):
 
 
 class MarketDiagnostics:
-    def __init__(self, explorer):
+    def __init__(self, explorer: ExplorerService) -> None:
         self.explorer, self.store = explorer, explorer.storage
         self.inspector = InspectionService(explorer)
 
@@ -55,16 +57,16 @@ class MarketDiagnostics:
     @read_snapshot
     def read(
         self,
-        run_id,
-        view,
+        run_id: str,
+        view: ReadView,
         *,
-        section="summary",
-        offset=0,
-        period=None,
-        symbol=None,
-        agent=None,
-        kind=None,
-    ):
+        section: str = "summary",
+        offset: int = 0,
+        period: int | None = None,
+        symbol: str | None = None,
+        agent: str | None = None,
+        kind: str | None = None,
+    ) -> dict[str, Any]:
         if section not in {"summary", "events", "holdings"} or offset < 0:
             raise InvalidQuery("Invalid diagnostic page")
         saved = self.summary(run_id, view)
@@ -125,13 +127,15 @@ class MarketDiagnostics:
         return self.inspector.envelope(data, view)
 
     @read_snapshot
-    def experiment(self, experiment_id, cursor=None):
+    def experiment(self, experiment_id: str, cursor: str | None = None) -> dict[str, Any]:
         self.store.get_experiment(experiment_id)
         page = self.store.discover(
             DiscoveryQuery(filters={"experiment_id": experiment_id}, limit=20, cursor=cursor)
         )
-        rows, groups = [], defaultdict(lambda: dict(available_minor=0, realized_minor=0, runs=0,contributors=[]))
-        models = defaultdict(lambda: defaultdict(int))
+        rows = []
+        groups: dict[tuple[str, int], dict[str, Any]] = defaultdict(
+            lambda: dict(available_minor=0, realized_minor=0, runs=0, contributors=[]))
+        models: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
         for run in page.items:
             view = self.explorer.capture(ViewRequest(run_ids=[run["id"]]))
             saved = self.summary(run["id"], view)

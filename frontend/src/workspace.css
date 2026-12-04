@@ -657,3 +657,10 @@ dialog::backdrop {
   width: 100%;
   margin: 0.5rem 0;
 }
+.analysis-bundle progress {
+  display: block;
+  width: min(100%, 32rem);
+  height: 16px;
+  margin: 0.5rem 0;
+  accent-color: var(--blue);
+}

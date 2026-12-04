@@ -10,6 +10,7 @@ from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import Conflict, InvalidQuery
 from quorum.storage.models import Owner, canonical, now
 from quorum.storage.queries import DiscoveryQuery, EvidenceQuery, LineageQuery, ViewRequest
+from quorum.storage.references import references
 
 README = """# Quorum experiment analysis bundle
 
@@ -29,6 +30,8 @@ Empty JSONL files mean no records were available, not that a behavior was imposs
 - runs/<id>/lineage.jsonl: recorded ancestor relationships (up to 100 levels). Ancestor runs outside
   this experiment are NOT included; do not assume their history is present.
 - metric_definitions.jsonl: metric descriptions, versions and units.
+- record_payloads.jsonl: shared evidence values, stored once instead of repeating
+  entire histories inside every event and commit. See decoding below.
 - artifacts.jsonl: artifact ID, owner, logical name, media type, access class,
   subject, dependencies, SHA-256 and local path. Resolve artifact references here.
 - artifacts/<sha256>: original artifact bytes, deduplicated by content hash.
@@ -47,6 +50,19 @@ just creation time. Information-space artifacts can contain shared transaction
 lists or other memory; distinguish what was available from what a prompt used.
 If observations, deliveries or memory contents were not recorded, state that gap.
 Never assume every agent saw the full order book, every trade, or every message.
+
+## Decoding compact evidence (quorum-analysis-v2)
+Events and commits with record_encoding=1 use lossless shared values. Index
+record_payloads.jsonl by id. In an encoded event's payload_json or a commit's
+record_json, recursively replace an object whose ONLY key is $quorum_record
+with the referenced row's payload. References can be nested. An object whose
+ONLY key is $quorum_literal escapes a literal dictionary: unwrap it and decode
+its child values without interpreting the unwrapped dictionary as a reference.
+Encoded commits list event IDs in events; resolve those from that run's
+events.jsonl. Rows without record_encoding are already inline; do not decode
+their literal dictionaries. Artifacts remain their original, unchanged bytes.
+Do not expand the entire archive at once: resolve only the evidence needed for
+analysis. The fully expanded histories can be many gigabytes larger than this ZIP.
 
 ## Interpretation and completeness
 Preserve raw units: *_minor values are minor currency units and *_us times are
@@ -106,13 +122,16 @@ class AnalysisBundle:
         self.store = explorer.storage
 
     @read_snapshot
-    def build(self, experiment_id: str) -> BinaryIO:
+    def build(self, experiment_id: str, progress=None) -> BinaryIO:
+        report = progress or (lambda *args: None)
+        report('Preparing snapshot', 0, None)
         context = self.store.get_public_context()
         experiment = self.store.get_experiment(experiment_id)
         limit = min(1000, context['limits']['max_page_size'])
         budget = self.store.config.artifacts.max_bundle_bytes
         stream = cast(BinaryIO, TemporaryFile(mode='w+b'))
         inventory, boundaries, definitions, seen = {}, {}, set(), set()
+        pending = set()
         total = 0
 
         def pages(query, read):
@@ -131,6 +150,7 @@ class AnalysisBundle:
                     with archive.open(path, 'w', force_zip64=True) as target:
                         for chunk in chunks:
                             total += len(chunk)
+                            report(None, total, None)
                             if total > budget:
                                 raise InvalidQuery('Analysis bundle exceeds configured byte budget')
                             checksum.update(chunk)
@@ -159,9 +179,10 @@ class AnalysisBundle:
                     filters={'experiment_id': experiment_id}, limit=limit), self.store.discover))
                 # Discover only the selected experiment; never export the whole store.
                 runs = list(pages(DiscoveryQuery(filters={'experiment_id': experiment_id}, limit=limit), self.store.discover))
+                report('Collecting run evidence', 0, len(runs))
                 jsonl('runs.jsonl', runs)
                 artifact_index = list(artifacts(Owner(kind='experiment', id=experiment_id)))
-                for run in runs:
+                for number, run in enumerate(runs, 1):
                     run_id = run['id']
                     prefix = f'runs/{run_id}/'
                     view = self.store.capture_read_view(ViewRequest(run_ids=[run_id], include_ancestors=False))
@@ -171,7 +192,10 @@ class AnalysisBundle:
                     for kind in ('events', 'commits', 'state', 'metrics', 'models', 'checkpoints', 'links', 'dependencies'):
                         def rows(kind=kind):
                             query = EvidenceQuery(kind=kind, run_id=run_id, view=view, limit=limit)
-                            for row in pages(query, self.store.query_evidence):
+                            for row in pages(query, lambda q: self.store.query_evidence(q, compact=True)):
+                                if row.get('record_encoding') == 1:
+                                    field = 'payload_json' if kind == 'events' else 'record_json'
+                                    pending.update(references(row[field]))
                                 if kind == 'metrics':
                                     definitions.add(row['definition_id'])
                                 yield row
@@ -179,13 +203,27 @@ class AnalysisBundle:
                     lineage = LineageQuery(run_id=run_id, view=view, limit=limit, depth=100)
                     jsonl(prefix + 'lineage.jsonl', pages(lineage, self.store.query_lineage))
                     artifact_index.extend(artifacts(Owner(kind='run', id=run_id)))
+                    report('Collecting run evidence', number, len(runs))
+                def payloads():
+                    emitted = set()
+                    report('Writing shared records', 0, None)
+                    while pending:
+                        ids = sorted(pending)[:limit]
+                        pending.difference_update(ids)
+                        emitted.update(ids)
+                        for row in self.store.get_record_payloads(ids):
+                            pending.update(set(references(row['payload'])) - emitted)
+                            yield row
+                        report('Writing shared records', len(emitted), None)
+                jsonl('record_payloads.jsonl', payloads())
+                report('Finalizing ZIP', 0, None)
                 jsonl('artifacts.jsonl', artifact_index)
                 ids = sorted(definitions)
                 jsonl('metric_definitions.jsonl', (row for offset in range(0, len(ids), limit)
                     for row in self.store.get_metric_definitions(ids[offset:offset + limit])))
                 if self.store.get_public_context()['revision'] != context['revision']:
                     raise Conflict('Experiment changed during export; retry the download')
-                manifest = {'format': 'quorum-analysis-v1', 'created_at': now(),
+                manifest = {'format': 'quorum-analysis-v2', 'created_at': now(),
                     'experiment_id': experiment_id, 'store_id': context['store_id'],
                     'revision': context['revision'], 'run_count': len(runs), 'boundaries': boundaries,
                     'files': dict(inventory), 'scope': 'Recorded runs in this experiment; external ancestors excluded'}

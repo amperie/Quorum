@@ -63,6 +63,7 @@ class BrokerConfig(StrictConfig):
 
 
 class ExchangeConfig(StrictConfig):
+    reject_outside_collar: bool = False
     protection_bps: PositiveInt = 1000
     hard_collar_bps: PositiveInt = 2000
 

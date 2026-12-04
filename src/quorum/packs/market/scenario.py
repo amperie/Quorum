@@ -69,6 +69,7 @@ def setup(config: MarketConfig, interval_us: int, actor_ids: tuple[str, ...] = (
         max_open_orders=config.broker.max_open_orders,
         protection_bps=config.exchange.protection_bps,
         hard_collar_bps=config.exchange.hard_collar_bps,
+        reject_outside_collar=config.exchange.reject_outside_collar,
         gateway_latency_us=config.broker.gateway_latency_us,
         calendar=types.Calendar(**{**config.calendar.model_dump(), "nontrading_days": tuple(config.calendar.nontrading_days)}),
         clearing=types.Clearing(**config.clearing.model_dump()),
@@ -96,6 +97,7 @@ def setup(config: MarketConfig, interval_us: int, actor_ids: tuple[str, ...] = (
     if config.portfolio:
         return types.PortfolioTradingSetup(**{f.name: getattr(base, f.name) for f in fields(base)},
             order_lifetime_us=config.portfolio.order_lifetime_rounds*interval_us,
+            cancel_on_value_change=config.portfolio.cancel_on_value_change,
             values=tuple(types.PortfolioValue(**v.model_dump()) for v in config.portfolio.values),
             events_json=json.dumps([e.model_dump() for e in config.portfolio.events], sort_keys=True))
     if config.private_values:
@@ -238,6 +240,15 @@ class MarketScenario:
             from quorum.packs.market.portfolio_events import apply
             updated, effects = apply(cast(types.PortfolioState, current), cast(types.PortfolioChange, command.payload), command.due_time_us)
             events.extend(effects)
+            if (getattr(current.setup, "cancel_on_value_change", False)
+                    and updated.values != cast(types.PortfolioState, current).values):
+                for order in current.orders:
+                    if order.status in {"open", "pending", "dormant"}:
+                        updated = book.terminal(updated, order.order_id, "cancelled",
+                                                command.command_id + ":value-change:" + order.order_id)
+                        cancelled = next(o for o in updated.orders if o.order_id == order.order_id)
+                        events.append(DomainEvent(kind="market.order", payload=types.OrderOutcome(
+                            order=cancelled, reason="value_change")))
         elif command.kind == "market.portfolio_news":
             from quorum.core.spaces import SpaceWrite
             publication = cast(types.PortfolioNewsWrite, command.payload)

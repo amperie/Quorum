@@ -69,6 +69,8 @@ def complete_batch(gateway: ModelGateway, requests: tuple[ModelRequest, ...]) ->
             else:
                 for child, item in zip(children, wave, strict=True):
                     child.complete(item[1])
+            gateway.rate_limit_wait_seconds += sum(c.rate_limit_wait_seconds for c in children)
+            gateway.provider_request_seconds += sum(c.provider_request_seconds for c in children)
             records: list[ModelCallRecord] = [child.records[0] for child in children]
             # All dispatched work is charged even if a later durable recording fails.
             gateway.calls += sum(int(r.dispatched) for r in records)

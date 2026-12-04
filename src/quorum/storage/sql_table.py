@@ -44,6 +44,14 @@ class SQLTable(MutableMapping):
                 key = str(identity)
                 self.original[key], self.loaded[key] = row, deepcopy(row)
 
+    def read_ids(self, keys):
+        """Read a bounded batch without growing the transaction's mutation cache."""
+        from psycopg import sql
+
+        missing = [key for key in keys if key not in self.loaded and key not in self.deleted]
+        rows = self.conn.execute(sql.SQL("SELECT data FROM {} WHERE id=ANY(%s::uuid[])").format(self.name), (missing,)) if missing else []
+        return [row[0] for row in rows] + [self.loaded[key] for key in keys if key in self.loaded and key not in self.deleted]
+
     def __delitem__(self, key):
         self[key]
         self.loaded.pop(key, None)

@@ -1,0 +1,195 @@
+schema_version: '1'
+workflow: experiment
+name: Fixed-value portfolio liquidity comparison
+description: 'Matched funded dealer: idle versus bounded two-sided quoting. Same 40
+  shares per stock, ten LLM traders, cash and valuation schedules. Dealer inventory
+  remains in welfare; no liquidation or subsidy.'
+base_config: market_portfolio_liquidity.yaml
+seeds:
+- 0
+- 1
+- 2
+execution:
+  backend: serial
+arms:
+- arm_id: inactive_dealer
+  overrides: {}
+- arm_id: bounded_market_maker
+  overrides:
+    actors:
+    - actor_id: trader_1
+      policy: model
+      display_name: Trader 1 — nova_micro
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: nova_micro
+      params:
+        model_profile: nova_micro
+        negotiation: true
+        symbols: &id001
+        - TECH
+        - ENERGY
+        - HEALTH
+        quantity: 3
+        instruction: Maximize cash plus current portfolio utility through beneficial
+          trading. Review public news and private mandate updates; revise stale orders.
+          Holding is permitted.
+        portfolio_assistance: true
+    - actor_id: trader_2
+      policy: model
+      display_name: Trader 2 — nova_lite
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: nova_lite
+      params:
+        model_profile: nova_lite
+        negotiation: true
+        symbols: *id001
+        quantity: 3
+        instruction: Maximize cash plus current portfolio utility through beneficial
+          trading. Review public news and private mandate updates; revise stale orders.
+          Holding is permitted.
+        portfolio_assistance: true
+    - actor_id: trader_3
+      policy: model
+      display_name: Trader 3 — gpt_oss_20b
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_20b
+      params:
+        model_profile: gpt_oss_20b
+        negotiation: true
+        symbols: *id001
+        quantity: 3
+        instruction: Maximize cash plus current portfolio utility through beneficial
+          trading. Review public news and private mandate updates; revise stale orders.
+          Holding is permitted.
+        portfolio_assistance: true
+    - actor_id: trader_4
+      policy: model
+      display_name: Trader 4 — llama_8b
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: llama_8b
+      params:
+        model_profile: llama_8b
+        negotiation: true
+        symbols: *id001
+        quantity: 3
+        instruction: Maximize cash plus current portfolio utility through beneficial
+          trading. Review public news and private mandate updates; revise stale orders.
+          Holding is permitted.
+        portfolio_assistance: true
+    - actor_id: trader_5
+      policy: model
+      display_name: Trader 5 — gemini_flash_lite
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gemini_flash_lite
+      params:
+        model_profile: gemini_flash_lite
+        negotiation: true
+        symbols: *id001
+        quantity: 3
+        instruction: Maximize cash plus current portfolio utility through beneficial
+          trading. Review public news and private mandate updates; revise stale orders.
+          Holding is permitted.
+        portfolio_assistance: true
+    - actor_id: trader_6
+      policy: model
+      display_name: Trader 6 — nova_micro
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: nova_micro
+      params:
+        model_profile: nova_micro
+        negotiation: true
+        symbols: *id001
+        quantity: 3
+        instruction: Maximize cash plus current portfolio utility through beneficial
+          trading. Review public news and private mandate updates; revise stale orders.
+          Holding is permitted.
+        portfolio_assistance: true
+    - actor_id: trader_7
+      policy: model
+      display_name: Trader 7 — nova_lite
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: nova_lite
+      params:
+        model_profile: nova_lite
+        negotiation: true
+        symbols: *id001
+        quantity: 3
+        instruction: Maximize cash plus current portfolio utility through beneficial
+          trading. Review public news and private mandate updates; revise stale orders.
+          Holding is permitted.
+        portfolio_assistance: true
+    - actor_id: trader_8
+      policy: model
+      display_name: Trader 8 — gpt_oss_20b
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_20b
+      params:
+        model_profile: gpt_oss_20b
+        negotiation: true
+        symbols: *id001
+        quantity: 3
+        instruction: Maximize cash plus current portfolio utility through beneficial
+          trading. Review public news and private mandate updates; revise stale orders.
+          Holding is permitted.
+        portfolio_assistance: true
+    - actor_id: trader_9
+      policy: model
+      display_name: Trader 9 — llama_8b
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: llama_8b
+      params:
+        model_profile: llama_8b
+        negotiation: true
+        symbols: *id001
+        quantity: 3
+        instruction: Maximize cash plus current portfolio utility through beneficial
+          trading. Review public news and private mandate updates; revise stale orders.
+          Holding is permitted.
+        portfolio_assistance: true
+    - actor_id: trader_10
+      policy: model
+      display_name: Trader 10 — gemini_flash_lite
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gemini_flash_lite
+      params:
+        model_profile: gemini_flash_lite
+        negotiation: true
+        symbols: *id001
+        quantity: 3
+        instruction: Maximize cash plus current portfolio utility through beneficial
+          trading. Review public news and private mandate updates; revise stale orders.
+          Holding is permitted.
+        portfolio_assistance: true
+    - actor_id: liquidity_provider
+      policy: market_maker
+      display_name: Bounded market maker
+      params:
+        symbols:
+        - TECH
+        - ENERGY
+        - HEALTH
+        quantity: 3
+        spread_ticks: 10
+        inventory_target: 4
+        skew_ticks: 2
+        max_inventory: 8

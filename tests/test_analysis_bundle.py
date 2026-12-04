@@ -75,6 +75,7 @@ def test_public_download_empty_failed_manifest_and_other_routes_stay_private(sto
         assert response.status_code == 200
         assert response.headers['content-type'] == 'application/zip'
         assert 'attachment;' in response.headers['content-disposition']
+        assert int(response.headers['content-length']) == len(response.content)
         with ZipFile(BytesIO(response.content)) as archive:
             assert rows(archive, 'runs.jsonl') == []
             artifact = rows(archive, 'artifacts.jsonl')[0]
@@ -149,3 +150,25 @@ def test_failed_download_releases_generation_slot(store, monkeypatch):
         assert client.get(url).status_code == 409
         monkeypatch.setattr(AnalysisBundle, 'build', original)
         assert client.get(url).status_code == 200
+
+
+def test_compact_bundle_preserves_repeated_evidence_under_size_limit(store):
+    from quorum.storage.models import CommitBatch, Event
+    from quorum.storage.references import RecordPool
+
+    experiment, _, run = seed(store)
+    value = {'type': 'Observation', 'version': 1, 'fields': {'history': 'x' * 20000}}
+    payload = {'observations': [value] * 80, 'literal': {'$quorum_record': 'not-a-reference'}}
+    batch = CommitBatch(run_id=run.id, seq=1, expected_revision=store.get_run(run.id)['revision'], sim_time_us=1,
+        state_hash='state', events=[Event(sim_time_us=1, type='tick', payload_json=payload)])
+    store.commit_transition(batch, key='large')
+    store.config.artifacts.max_bundle_bytes = 100000
+    with AnalysisBundle(ExplorerService(store)).build(experiment.id) as stream, ZipFile(stream) as archive:
+        assert json.loads(archive.read('manifest.json'))['format'] == 'quorum-analysis-v2'
+        nodes = rows(archive, 'record_payloads.jsonl')
+        pool = RecordPool({node['id']: node for node in nodes})
+        events = rows(archive, f'runs/{run.id}/events.jsonl')
+        assert pool.decode(events[0]['payload_json']) == payload
+        commits = rows(archive, f'runs/{run.id}/commits.jsonl')
+        assert commits[0]['events'] == [events[0]['id']]
+        assert sum(info.file_size for info in archive.infolist()) < 100000

@@ -1,0 +1,659 @@
+# Matched endowments for inactive-dealer and bounded-market-maker arms. No value flips.
+scenario: market
+run_id: market-portfolio-liquidity
+episode_id: portfolio-liquidity
+engine:
+  seed: 7
+  end_time_us: 100000000
+  decision_interval_us: 1000000
+  information_spaces:
+    spaces:
+    - space_id: world
+      kind: world
+      system_write: true
+    - space_id: public
+      readers:
+      - trader_1
+      - trader_2
+      - trader_3
+      - trader_4
+      - trader_5
+      - trader_6
+      - trader_7
+      - trader_8
+      - trader_9
+      - trader_10
+      - liquidity_provider
+    - space_id: trader_1_source
+      kind: world
+      system_write: true
+    - space_id: trader_1_private
+      kind: private
+      readers:
+      - trader_1
+    - space_id: trader_2_source
+      kind: world
+      system_write: true
+    - space_id: trader_2_private
+      kind: private
+      readers:
+      - trader_2
+    - space_id: trader_3_source
+      kind: world
+      system_write: true
+    - space_id: trader_3_private
+      kind: private
+      readers:
+      - trader_3
+    - space_id: trader_4_source
+      kind: world
+      system_write: true
+    - space_id: trader_4_private
+      kind: private
+      readers:
+      - trader_4
+    - space_id: trader_5_source
+      kind: world
+      system_write: true
+    - space_id: trader_5_private
+      kind: private
+      readers:
+      - trader_5
+    - space_id: trader_6_source
+      kind: world
+      system_write: true
+    - space_id: trader_6_private
+      kind: private
+      readers:
+      - trader_6
+    - space_id: trader_7_source
+      kind: world
+      system_write: true
+    - space_id: trader_7_private
+      kind: private
+      readers:
+      - trader_7
+    - space_id: trader_8_source
+      kind: world
+      system_write: true
+    - space_id: trader_8_private
+      kind: private
+      readers:
+      - trader_8
+    - space_id: trader_9_source
+      kind: world
+      system_write: true
+    - space_id: trader_9_private
+      kind: private
+      readers:
+      - trader_9
+    - space_id: trader_10_source
+      kind: world
+      system_write: true
+    - space_id: trader_10_private
+      kind: private
+      readers:
+      - trader_10
+    - space_id: liquidity_provider_source
+      kind: world
+      system_write: true
+    - space_id: liquidity_provider_private
+      kind: private
+      readers:
+      - liquidity_provider
+    routes:
+    - route_id: public
+      source: world
+      destination: public
+    - route_id: trader_1
+      source: trader_1_source
+      destination: trader_1_private
+    - route_id: trader_2
+      source: trader_2_source
+      destination: trader_2_private
+    - route_id: trader_3
+      source: trader_3_source
+      destination: trader_3_private
+    - route_id: trader_4
+      source: trader_4_source
+      destination: trader_4_private
+    - route_id: trader_5
+      source: trader_5_source
+      destination: trader_5_private
+    - route_id: trader_6
+      source: trader_6_source
+      destination: trader_6_private
+    - route_id: trader_7
+      source: trader_7_source
+      destination: trader_7_private
+    - route_id: trader_8
+      source: trader_8_source
+      destination: trader_8_private
+    - route_id: trader_9
+      source: trader_9_source
+      destination: trader_9_private
+    - route_id: trader_10
+      source: trader_10_source
+      destination: trader_10_private
+    - route_id: liquidity_provider
+      source: liquidity_provider_source
+      destination: liquidity_provider_private
+  max_events: 1000000
+  model_budget:
+    max_concurrency: 4
+    max_calls: 3000
+    max_tokens: 61440000
+    timeout_seconds: 120
+    deadline_grace_seconds: 30
+    max_retries: 2
+    retry_schema_errors: true
+    retry_base_seconds: 2.0
+    retry_max_seconds: 30.0
+    stop_on_error: false
+    require_usage: true
+  recording_path: runs/market-portfolio-liquidity
+  max_proposals_per_decision: 6
+  state_identity: merkle-v1
+actors:
+- actor_id: trader_1
+  policy: model
+  display_name: Trader 1 — nova_micro
+  description: Two-sided stock trader with private diminishing marginal values.
+  metadata:
+    role: two-sided
+    model_profile: nova_micro
+  params:
+    model_profile: nova_micro
+    negotiation: true
+    symbols: &id001
+    - TECH
+    - ENERGY
+    - HEALTH
+    quantity: 3
+    instruction: Maximize cash plus current portfolio utility through beneficial trading.
+      Review public news and private mandate updates; revise stale orders. Holding
+      is permitted.
+    portfolio_assistance: true
+- actor_id: trader_2
+  policy: model
+  display_name: Trader 2 — nova_lite
+  description: Two-sided stock trader with private diminishing marginal values.
+  metadata:
+    role: two-sided
+    model_profile: nova_lite
+  params:
+    model_profile: nova_lite
+    negotiation: true
+    symbols: *id001
+    quantity: 3
+    instruction: Maximize cash plus current portfolio utility through beneficial trading.
+      Review public news and private mandate updates; revise stale orders. Holding
+      is permitted.
+    portfolio_assistance: true
+- actor_id: trader_3
+  policy: model
+  display_name: Trader 3 — gpt_oss_20b
+  description: Two-sided stock trader with private diminishing marginal values.
+  metadata:
+    role: two-sided
+    model_profile: gpt_oss_20b
+  params:
+    model_profile: gpt_oss_20b
+    negotiation: true
+    symbols: *id001
+    quantity: 3
+    instruction: Maximize cash plus current portfolio utility through beneficial trading.
+      Review public news and private mandate updates; revise stale orders. Holding
+      is permitted.
+    portfolio_assistance: true
+- actor_id: trader_4
+  policy: model
+  display_name: Trader 4 — llama_8b
+  description: Two-sided stock trader with private diminishing marginal values.
+  metadata:
+    role: two-sided
+    model_profile: llama_8b
+  params:
+    model_profile: llama_8b
+    negotiation: true
+    symbols: *id001
+    quantity: 3
+    instruction: Maximize cash plus current portfolio utility through beneficial trading.
+      Review public news and private mandate updates; revise stale orders. Holding
+      is permitted.
+    portfolio_assistance: true
+- actor_id: trader_5
+  policy: model
+  display_name: Trader 5 — gemini_flash_lite
+  description: Two-sided stock trader with private diminishing marginal values.
+  metadata:
+    role: two-sided
+    model_profile: gemini_flash_lite
+  params:
+    model_profile: gemini_flash_lite
+    negotiation: true
+    symbols: *id001
+    quantity: 3
+    instruction: Maximize cash plus current portfolio utility through beneficial trading.
+      Review public news and private mandate updates; revise stale orders. Holding
+      is permitted.
+    portfolio_assistance: true
+- actor_id: trader_6
+  policy: model
+  display_name: Trader 6 — nova_micro
+  description: Two-sided stock trader with private diminishing marginal values.
+  metadata:
+    role: two-sided
+    model_profile: nova_micro
+  params:
+    model_profile: nova_micro
+    negotiation: true
+    symbols: *id001
+    quantity: 3
+    instruction: Maximize cash plus current portfolio utility through beneficial trading.
+      Review public news and private mandate updates; revise stale orders. Holding
+      is permitted.
+    portfolio_assistance: true
+- actor_id: trader_7
+  policy: model
+  display_name: Trader 7 — nova_lite
+  description: Two-sided stock trader with private diminishing marginal values.
+  metadata:
+    role: two-sided
+    model_profile: nova_lite
+  params:
+    model_profile: nova_lite
+    negotiation: true
+    symbols: *id001
+    quantity: 3
+    instruction: Maximize cash plus current portfolio utility through beneficial trading.
+      Review public news and private mandate updates; revise stale orders. Holding
+      is permitted.
+    portfolio_assistance: true
+- actor_id: trader_8
+  policy: model
+  display_name: Trader 8 — gpt_oss_20b
+  description: Two-sided stock trader with private diminishing marginal values.
+  metadata:
+    role: two-sided
+    model_profile: gpt_oss_20b
+  params:
+    model_profile: gpt_oss_20b
+    negotiation: true
+    symbols: *id001
+    quantity: 3
+    instruction: Maximize cash plus current portfolio utility through beneficial trading.
+      Review public news and private mandate updates; revise stale orders. Holding
+      is permitted.
+    portfolio_assistance: true
+- actor_id: trader_9
+  policy: model
+  display_name: Trader 9 — llama_8b
+  description: Two-sided stock trader with private diminishing marginal values.
+  metadata:
+    role: two-sided
+    model_profile: llama_8b
+  params:
+    model_profile: llama_8b
+    negotiation: true
+    symbols: *id001
+    quantity: 3
+    instruction: Maximize cash plus current portfolio utility through beneficial trading.
+      Review public news and private mandate updates; revise stale orders. Holding
+      is permitted.
+    portfolio_assistance: true
+- actor_id: trader_10
+  policy: model
+  display_name: Trader 10 — gemini_flash_lite
+  description: Two-sided stock trader with private diminishing marginal values.
+  metadata:
+    role: two-sided
+    model_profile: gemini_flash_lite
+  params:
+    model_profile: gemini_flash_lite
+    negotiation: true
+    symbols: *id001
+    quantity: 3
+    instruction: Maximize cash plus current portfolio utility through beneficial trading.
+      Review public news and private mandate updates; revise stale orders. Holding
+      is permitted.
+    portfolio_assistance: true
+- actor_id: liquidity_provider
+  policy: idle
+  display_name: Funded dealer (inactive control)
+  params: {}
+scenario_params:
+  exchange:
+    hard_collar_bps: 3000
+    reject_outside_collar: true
+  data:
+    history_limit: 3
+    depth_levels: 3
+  instruments:
+  - symbol: TECH
+    currency: USD
+    tick_size_minor: 1
+    lot_size: 1
+    reference_price_minor: 10000
+    issued_shares: 40
+  - symbol: ENERGY
+    currency: USD
+    tick_size_minor: 1
+    lot_size: 1
+    reference_price_minor: 10000
+    issued_shares: 40
+  - symbol: HEALTH
+    currency: USD
+    tick_size_minor: 1
+    lot_size: 1
+    reference_price_minor: 10000
+    issued_shares: 40
+  accounts:
+  - account_id: trader_1
+    settled_cash: 2000000
+    positions:
+      TECH: 3
+      ENERGY: 3
+      HEALTH: 3
+  - account_id: trader_2
+    settled_cash: 2000000
+    positions:
+      TECH: 3
+      ENERGY: 3
+      HEALTH: 3
+  - account_id: trader_3
+    settled_cash: 2000000
+    positions:
+      TECH: 3
+      ENERGY: 3
+      HEALTH: 3
+  - account_id: trader_4
+    settled_cash: 2000000
+    positions:
+      TECH: 3
+      ENERGY: 3
+      HEALTH: 3
+  - account_id: trader_5
+    settled_cash: 2000000
+    positions:
+      TECH: 4
+      ENERGY: 4
+      HEALTH: 4
+  - account_id: trader_6
+    settled_cash: 2000000
+    positions:
+      TECH: 4
+      ENERGY: 4
+      HEALTH: 4
+  - account_id: trader_7
+    settled_cash: 2000000
+    positions:
+      TECH: 4
+      ENERGY: 4
+      HEALTH: 4
+  - account_id: trader_8
+    settled_cash: 2000000
+    positions:
+      TECH: 4
+      ENERGY: 4
+      HEALTH: 4
+  - account_id: trader_9
+    settled_cash: 2000000
+    positions:
+      TECH: 4
+      ENERGY: 4
+      HEALTH: 4
+  - account_id: trader_10
+    settled_cash: 2000000
+    positions:
+      TECH: 4
+      ENERGY: 4
+      HEALTH: 4
+  - account_id: liquidity_provider
+    settled_cash: 120000
+    positions:
+      TECH: 4
+      ENERGY: 4
+      HEALTH: 4
+  information_space_feeds:
+    public_source: world
+    private_sources:
+      trader_1: trader_1_source
+      trader_2: trader_2_source
+      trader_3: trader_3_source
+      trader_4: trader_4_source
+      trader_5: trader_5_source
+      trader_6: trader_6_source
+      trader_7: trader_7_source
+      trader_8: trader_8_source
+      trader_9: trader_9_source
+      trader_10: trader_10_source
+      liquidity_provider: liquidity_provider_source
+  model_profiles:
+    nova_micro:
+      provider: bedrock
+      requests_per_minute: 120
+      model: us.amazon.nova-micro-v1:0
+      live: true
+      input_token_limit: 16384
+      max_output_tokens: 256
+      aws_region: us-west-2
+    nova_lite:
+      provider: bedrock
+      requests_per_minute: 120
+      model: us.amazon.nova-lite-v1:0
+      live: true
+      input_token_limit: 16384
+      max_output_tokens: 256
+      aws_region: us-west-2
+    gpt_oss_20b:
+      provider: bedrock
+      requests_per_minute: 60
+      model: openai.gpt-oss-20b-1:0
+      live: true
+      input_token_limit: 16384
+      max_output_tokens: 4096
+      aws_region: us-west-2
+    llama_8b:
+      provider: openrouter
+      requests_per_minute: 60
+      model: meta-llama/llama-3.1-8b-instruct
+      live: true
+      input_token_limit: 16384
+      max_output_tokens: 256
+      api_key_env: OPENROUTER_API_KEY
+      openrouter:
+        provider: Groq
+        reasoning_effort: null
+        input_usd_per_million: 0.1
+        output_usd_per_million: 0.16
+    gemini_flash_lite:
+      provider: openrouter
+      requests_per_minute: 60
+      model: google/gemini-2.5-flash-lite
+      live: true
+      input_token_limit: 16384
+      max_output_tokens: 256
+      api_key_env: OPENROUTER_API_KEY
+      openrouter:
+        provider: Google AI Studio
+        provider_slug: google-ai-studio
+        reasoning_effort: null
+        input_usd_per_million: 0.2
+        output_usd_per_million: 0.8
+  broker:
+    gateway_latency_us: 1
+    max_order_quantity: 3
+    max_open_orders: 6
+  portfolio:
+    order_lifetime_rounds: 5
+    values:
+    - account_id: trader_1
+      symbol: TECH
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_1
+      symbol: ENERGY
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_1
+      symbol: HEALTH
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_2
+      symbol: TECH
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_2
+      symbol: ENERGY
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_2
+      symbol: HEALTH
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_3
+      symbol: TECH
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_3
+      symbol: ENERGY
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_3
+      symbol: HEALTH
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_4
+      symbol: TECH
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_4
+      symbol: ENERGY
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_4
+      symbol: HEALTH
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_5
+      symbol: TECH
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_5
+      symbol: ENERGY
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_5
+      symbol: HEALTH
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_6
+      symbol: TECH
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_6
+      symbol: ENERGY
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_6
+      symbol: HEALTH
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_7
+      symbol: TECH
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_7
+      symbol: ENERGY
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_7
+      symbol: HEALTH
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_8
+      symbol: TECH
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_8
+      symbol: ENERGY
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_8
+      symbol: HEALTH
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_9
+      symbol: TECH
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_9
+      symbol: ENERGY
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_9
+      symbol: HEALTH
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_10
+      symbol: TECH
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_10
+      symbol: ENERGY
+      intercept_minor: 12500
+      slope_minor: 250
+      max_shares: 12
+    - account_id: trader_10
+      symbol: HEALTH
+      intercept_minor: 10000
+      slope_minor: 250
+      max_shares: 12
+    - account_id: liquidity_provider
+      symbol: TECH
+      intercept_minor: 10000
+      slope_minor: 0
+      max_shares: 8
+    - account_id: liquidity_provider
+      symbol: ENERGY
+      intercept_minor: 10000
+      slope_minor: 0
+      max_shares: 8
+    - account_id: liquidity_provider
+      symbol: HEALTH
+      intercept_minor: 10000
+      slope_minor: 0
+      max_shares: 8
+    events: []
+display_name: Two-sided stock market with allocative efficiency
+description: Private inventory-dependent preferences, public news, and configurable
+  rebalancing periods.

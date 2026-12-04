@@ -1,0 +1,1257 @@
+schema_version: '1'
+workflow: experiment
+name: Rule-based cfsim reconstruction in Quorum
+description: No LLM calls. Described greedy-taker/midpoint-maker policy and matched
+  ablations; original cfsim.py unavailable, no numerical reproduction claimed. Actual
+  Quorum matching and accounting.
+base_config: market_portfolio_simple.yaml
+seeds:
+- 0
+- 1
+- 2
+- 3
+- 4
+- 5
+- 6
+- 7
+- 8
+- 9
+- 10
+- 11
+- 12
+- 13
+- 14
+- 15
+- 16
+- 17
+- 18
+- 19
+arms:
+- arm_id: simple
+  overrides: {}
+- arm_id: one_share
+  overrides:
+    actors:
+    - actor_id: trader_1
+      policy: portfolio_simple
+      display_name: trader_1
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 1
+        actions_per_round: 1
+    - actor_id: trader_2
+      policy: portfolio_simple
+      display_name: trader_2
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 1
+        actions_per_round: 1
+    - actor_id: trader_3
+      policy: portfolio_simple
+      display_name: trader_3
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 1
+        actions_per_round: 1
+    - actor_id: trader_4
+      policy: portfolio_simple
+      display_name: trader_4
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 1
+        actions_per_round: 1
+    - actor_id: trader_5
+      policy: portfolio_simple
+      display_name: trader_5
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 1
+        actions_per_round: 1
+    - actor_id: trader_6
+      policy: portfolio_simple
+      display_name: trader_6
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 1
+        actions_per_round: 1
+    - actor_id: trader_7
+      policy: portfolio_simple
+      display_name: trader_7
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 1
+        actions_per_round: 1
+    - actor_id: trader_8
+      policy: portfolio_simple
+      display_name: trader_8
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 1
+        actions_per_round: 1
+    - actor_id: trader_9
+      policy: portfolio_simple
+      display_name: trader_9
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 1
+        actions_per_round: 1
+    - actor_id: trader_10
+      policy: portfolio_simple
+      display_name: trader_10
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 1
+        actions_per_round: 1
+    scenario_params:
+      broker:
+        max_order_quantity: 1
+- arm_id: two_actions
+  overrides:
+    actors:
+    - actor_id: trader_1
+      policy: portfolio_simple
+      display_name: trader_1
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 2
+    - actor_id: trader_2
+      policy: portfolio_simple
+      display_name: trader_2
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 2
+    - actor_id: trader_3
+      policy: portfolio_simple
+      display_name: trader_3
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 2
+    - actor_id: trader_4
+      policy: portfolio_simple
+      display_name: trader_4
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 2
+    - actor_id: trader_5
+      policy: portfolio_simple
+      display_name: trader_5
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 2
+    - actor_id: trader_6
+      policy: portfolio_simple
+      display_name: trader_6
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 2
+    - actor_id: trader_7
+      policy: portfolio_simple
+      display_name: trader_7
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 2
+    - actor_id: trader_8
+      policy: portfolio_simple
+      display_name: trader_8
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 2
+    - actor_id: trader_9
+      policy: portfolio_simple
+      display_name: trader_9
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 2
+    - actor_id: trader_10
+      policy: portfolio_simple
+      display_name: trader_10
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 2
+    scenario_params:
+      broker:
+        max_order_quantity: 3
+- arm_id: large_three_actions
+  overrides:
+    actors:
+    - actor_id: trader_1
+      policy: portfolio_simple
+      display_name: trader_1
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 8
+        actions_per_round: 3
+    - actor_id: trader_2
+      policy: portfolio_simple
+      display_name: trader_2
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 8
+        actions_per_round: 3
+    - actor_id: trader_3
+      policy: portfolio_simple
+      display_name: trader_3
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 8
+        actions_per_round: 3
+    - actor_id: trader_4
+      policy: portfolio_simple
+      display_name: trader_4
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 8
+        actions_per_round: 3
+    - actor_id: trader_5
+      policy: portfolio_simple
+      display_name: trader_5
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 8
+        actions_per_round: 3
+    - actor_id: trader_6
+      policy: portfolio_simple
+      display_name: trader_6
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 8
+        actions_per_round: 3
+    - actor_id: trader_7
+      policy: portfolio_simple
+      display_name: trader_7
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 8
+        actions_per_round: 3
+    - actor_id: trader_8
+      policy: portfolio_simple
+      display_name: trader_8
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 8
+        actions_per_round: 3
+    - actor_id: trader_9
+      policy: portfolio_simple
+      display_name: trader_9
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 8
+        actions_per_round: 3
+    - actor_id: trader_10
+      policy: portfolio_simple
+      display_name: trader_10
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 8
+        actions_per_round: 3
+    scenario_params:
+      broker:
+        max_order_quantity: 8
+- arm_id: four_idle
+  overrides:
+    actors:
+    - actor_id: trader_1
+      policy: portfolio_simple
+      display_name: trader_1
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 1
+    - actor_id: trader_2
+      policy: portfolio_simple
+      display_name: trader_2
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 1
+    - actor_id: trader_3
+      policy: portfolio_simple
+      display_name: trader_3
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 1
+    - actor_id: trader_4
+      policy: portfolio_simple
+      display_name: trader_4
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 1
+    - actor_id: trader_5
+      policy: portfolio_simple
+      display_name: trader_5
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 1
+    - actor_id: trader_6
+      policy: portfolio_simple
+      display_name: trader_6
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params:
+        quantity: 3
+        actions_per_round: 1
+    - actor_id: trader_7
+      policy: idle
+      display_name: trader_7
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params: {}
+    - actor_id: trader_8
+      policy: idle
+      display_name: trader_8
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params: {}
+    - actor_id: trader_9
+      policy: idle
+      display_name: trader_9
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params: {}
+    - actor_id: trader_10
+      policy: idle
+      display_name: trader_10
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+      params: {}
+- arm_id: cancel_on_flip
+  overrides:
+    scenario_params:
+      portfolio:
+        order_lifetime_rounds: 5
+        values:
+        - account_id: trader_1
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_1
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_1
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_2
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_2
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_2
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_3
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_3
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_3
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_4
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_4
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_4
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_5
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_5
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_5
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_6
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_6
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_6
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_7
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_7
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_7
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_8
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_8
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_8
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_9
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_9
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_9
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_10
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_10
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_10
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        events:
+        - event_id: rotation
+          every_rounds: 20
+          starting_round: 10
+          effects:
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: -2500
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: 2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: -2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: 2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: -2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: 2500
+          publications: []
+        - event_id: reversal
+          every_rounds: 20
+          starting_round: 20
+          effects:
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: 2500
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: -2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: 2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: -2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: 2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: -2500
+          publications: []
+        cancel_on_value_change: true
+- arm_id: flip20
+  overrides:
+    scenario_params:
+      portfolio:
+        order_lifetime_rounds: 5
+        values:
+        - account_id: trader_1
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_1
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_1
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_2
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_2
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_2
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_3
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_3
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_3
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_4
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_4
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_4
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_5
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_5
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_5
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_6
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_6
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_6
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_7
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_7
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_7
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_8
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_8
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_8
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_9
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_9
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_9
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_10
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_10
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_10
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        events:
+        - event_id: rotation
+          every_rounds: 40
+          starting_round: 20
+          effects:
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: -2500
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: 2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: -2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: 2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: -2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: 2500
+          publications: []
+        - event_id: reversal
+          every_rounds: 40
+          starting_round: 40
+          effects:
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: 2500
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: -2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: 2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: -2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: 2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: -2500
+          publications: []
+        cancel_on_value_change: false
+- arm_id: historical_tech_shift
+  overrides:
+    scenario_params:
+      portfolio:
+        order_lifetime_rounds: 5
+        values:
+        - account_id: trader_1
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_1
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_1
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_2
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_2
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_2
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_3
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_3
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_3
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_4
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_4
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_4
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_5
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_5
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_5
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_6
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_6
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_6
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_7
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_7
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_7
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_8
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_8
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_8
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_9
+          symbol: TECH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_9
+          symbol: ENERGY
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_9
+          symbol: HEALTH
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_10
+          symbol: TECH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_10
+          symbol: ENERGY
+          intercept_minor: 12500
+          slope_minor: 250
+          max_shares: 12
+        - account_id: trader_10
+          symbol: HEALTH
+          intercept_minor: 10000
+          slope_minor: 250
+          max_shares: 12
+        events:
+        - event_id: rotation
+          every_rounds: 20
+          starting_round: 10
+          effects:
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: -2500
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: 2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: -2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: 2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: -2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: 2500
+          - kind: fundamental_shift
+            symbol: TECH
+            delta: 400
+          publications:
+          - audience: public
+            text: TECH earnings outlook improves. Portfolio mandates also change this
+              round ({round}); inspect your private valuation update.
+        - event_id: reversal
+          every_rounds: 20
+          starting_round: 20
+          effects:
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: 2500
+          - kind: preference_shift
+            symbol: TECH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: -2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: 2500
+          - kind: preference_shift
+            symbol: ENERGY
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: -2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_1
+            - trader_3
+            - trader_5
+            - trader_7
+            - trader_9
+            delta: 2500
+          - kind: preference_shift
+            symbol: HEALTH
+            agents:
+            - trader_2
+            - trader_4
+            - trader_6
+            - trader_8
+            - trader_10
+            delta: -2500
+          - kind: fundamental_shift
+            symbol: TECH
+            delta: -400
+          publications:
+          - audience: public
+            text: TECH earnings outlook normalizes. Portfolio mandates also change
+              this round ({round}); inspect your private valuation update.
+        - event_id: commentary
+          every_rounds: 10
+          starting_round: 5
+          publications:
+          - audience: public
+            text: 'Market commentary at round {round}: traders are reviewing sector
+              exposure. This commentary makes no change to valuation parameters.'
+        cancel_on_value_change: false
+execution:
+  backend: ray
+  mode: local
+  max_parallel_runs: 3
+  task_timeout_seconds: 86400
+  shutdown_grace_seconds: 3600

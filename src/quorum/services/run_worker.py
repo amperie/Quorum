@@ -6,7 +6,7 @@ from time import monotonic
 
 from quorum.core.config import RunConfig
 from quorum.core.extensions import load_plugin
-from quorum.core.recording import code_fingerprint, environment_metadata
+from quorum.core.recording import code_fingerprint, durable_json, environment_metadata
 from quorum.services.engine_runs import EngineRuns
 from quorum.services.progress import log
 from quorum.services.run_progress import worker_progress
@@ -50,7 +50,10 @@ def _run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits
                 should_stop=(lambda: monotonic() >= deadline) if deadline is not None else None)
             path = root / "result.zip"
             log.info("Recording: exporting result bundle", extra={"execution_progress": {"phase": "exporting"}})
+            export_started = monotonic()
             storage.export_bundle(path)
+            result["worker_timing"] = {"bundle_export_seconds": monotonic() - export_started}
+            durable_json(root / "worker-timing.json", result["worker_timing"])
             if path.stat().st_size > max_result_bytes:
                 raise ValueError(f"Ray result is {path.stat().st_size} bytes; transfer limit is {max_result_bytes} bytes")
             return result, path.read_bytes()

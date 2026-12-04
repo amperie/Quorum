@@ -163,7 +163,7 @@ class ExplorerReads:
             self._check_view(state, view)
             return [deepcopy(self._run(state, id)) for id in view.runs]
 
-    def query_evidence(self, query, *, shared_payloads=False):
+    def query_evidence(self, query, *, shared_payloads=False, compact=False):
         self._researcher()
         query = EvidenceQuery.model_validate(query)
         if set(query.filters) - FILTERS[query.kind]:
@@ -202,7 +202,8 @@ class ExplorerReads:
             rows.sort(key=lambda r: (r.get("sim_time_us", 0), r.get("phase", 0), r.get("seq", r.get("decision_index", 0)), r["id"]), reverse=query.descending)
             page = self._read_page(state, query, rows)
             from .references import unpack_rows
-            page.items = unpack_rows(state, TABLE.get(query.kind, query.kind), page.items, shared_payloads=shared_payloads)
+            if not compact:
+                page.items = unpack_rows(state, TABLE.get(query.kind, query.kind), page.items, shared_payloads=shared_payloads)
             return page
 
     def query_lineage(self, query):

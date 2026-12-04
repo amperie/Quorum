@@ -5,7 +5,15 @@ import pytest
 
 from quorum.storage import StorageConfig, create_backend
 from quorum.storage.errors import Conflict, IntegrityError, NotFound
-from quorum.storage.models import CommitBatch, Event, EventQuery, canonical, canonical_commit_hash, digest, uid
+from quorum.storage.models import (
+    CommitBatch,
+    Event,
+    EventQuery,
+    canonical,
+    canonical_commit_hash,
+    digest,
+    uid,
+)
 from quorum.storage.raw import RawRunWriter, records
 from quorum.storage.references import LITERAL, REF
 from tests.storage_contract import seed

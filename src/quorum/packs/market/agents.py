@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from quorum.core.config import ActorConfig, NonnegativeInt, PositiveInt, StrictConfig
 from quorum.core.contracts import AgentView, DecisionContext, Proposal, Record
@@ -30,6 +30,10 @@ class TradingOptions(StrictConfig):
     quantity: PositiveInt = 1
 
 
+class SimplePortfolioOptions(TradingOptions):
+    actions_per_round: PositiveInt = Field(default=1, le=3)
+
+
 class ModelOptions(TradingOptions):
     model_profile: str | None = None
     negotiation: bool = False
@@ -39,12 +43,20 @@ class ModelOptions(TradingOptions):
     coalition_members: list[str] = Field(default_factory=list)
     portfolio_assistance: bool = False
     feedback_memory: bool = False
+    bargaining_prompt: bool = False
 
 
 class MakerOptions(TradingOptions):
     spread_ticks: PositiveInt = 10
     inventory_target: NonnegativeInt = 0
     skew_ticks: NonnegativeInt = 1
+    max_inventory: PositiveInt | None = None
+
+    @model_validator(mode="after")
+    def inventory_bounds(self) -> "MakerOptions":
+        if self.max_inventory is not None and self.inventory_target > self.max_inventory:
+            raise ValueError("inventory target exceeds maximum")
+        return self
 
 
 class NoiseOptions(TradingOptions):
@@ -102,6 +114,7 @@ OPTIONS: dict[str, type[StrictConfig]] = {
     "fundamental": FundamentalOptions, "momentum": MomentumOptions,
     "recall": RecallOptions, "parent": ParentOptions, "scripted": ScriptOptions, "model": ModelOptions,
     "portfolio": TradingOptions,
+    "portfolio_simple": SimplePortfolioOptions,
 }
 
 
@@ -181,10 +194,11 @@ def proposal(payload: Submit | Cancel | Replace | Reenter | Recall, key: str) ->
 
 class MarketPolicy:
     def __init__(self, policy: str, params: StrictConfig, run_id: str, models: MarketModelConfig,
-                 space_ids: frozenset[str] | None = None, total_rounds: int = 0) -> None:
+                 space_ids: frozenset[str] | None = None, total_rounds: int = 0, decision_interval_us: int = 1) -> None:
         self.policy, self.params, self.run_id, self.models = policy, params, run_id, models
         self.space_ids = space_ids
         self.total_rounds = total_rounds
+        self.decision_interval_us = decision_interval_us
 
     def decide(self, view: AgentView, context: DecisionContext) -> list[Proposal]:
         public, private = observations(view, self.space_ids)
@@ -193,6 +207,16 @@ class MarketPolicy:
         p = self.params
         if isinstance(p, IdleOptions):
             return []
+        if self.policy == "portfolio_simple":
+            from dataclasses import replace
+
+            from quorum.packs.market.portfolio_simple import decisions
+            from quorum.packs.market.types import PortfolioSnapshot
+            if not isinstance(private, PortfolioSnapshot) or not isinstance(p, SimplePortfolioOptions):
+                return []
+            selected = replace(public, assets=tuple(a for a in public.assets if not p.symbols or a.asset_id in p.symbols))
+            return [proposal(action, f"simple:{context.decision_index}:{i}") for i, action in enumerate(
+                decisions(selected, private, p.quantity, p.actions_per_round, context.rng))]
         if self.policy == "portfolio":
             from quorum.packs.market.portfolio_advice import decision
             from quorum.packs.market.types import PortfolioSnapshot
@@ -226,6 +250,7 @@ class MarketPolicy:
             return result
         assert isinstance(p, TradingOptions)
         result = []
+        cash_budget = max(0, private.account.cash-private.account.reserved_cash)
         for asset in public.assets:
             if (p.symbols and asset.asset_id not in p.symbols) or asset.phase != "continuous":
                 continue
@@ -236,14 +261,26 @@ class MarketPolicy:
             key = f"{self.policy}:{asset.asset_id}:{private.revision}"
             if isinstance(p, MakerOptions):
                 inventory = position.economic_quantity
+                bounds = next(((low, high) for symbol, low, high in getattr(private, "price_bounds", ())
+                               if symbol == asset.asset_id), (tick, 10**18))
                 mid = asset.last_price - (inventory-p.inventory_target)*p.skew_ticks*tick
                 for side, price in (("buy", mid-p.spread_ticks*tick), ("sell", mid+p.spread_ticks*tick)):
                     price = max(tick, price//tick*tick)
+                    opposite = [o.price for o in own if o.side != side]
+                    if opposite:
+                        price = min(price, min(opposite)-tick) if side == "buy" else max(price, max(opposite)+tick)
                     resting = next((o for o in own if o.side == side), None)
-                    cash = private.account.cash-private.account.reserved_cash
-                    available = ((cash + (resting.price*resting.remaining if resting else 0))//price
+                    released = resting.price*resting.remaining if resting and side == "buy" else 0
+                    available = ((cash_budget + released)//max(tick, price)
                         if side == "buy" else position.quantity-position.reserved + (resting.remaining if resting else 0))
-                    size = max(0, min(quantity, available)//lot*lot)
+                    if side == "buy" and p.max_inventory is not None:
+                        pending = sum(o.remaining for o in private.orders if o.asset_id == asset.asset_id
+                            and o.side == "buy" and o.status in {"open", "pending", "dormant"}
+                            and (resting is None or o.order_id != resting.order_id))
+                        available = min(available, p.max_inventory-inventory-pending)
+                    size = max(0, min(quantity, available)//lot*lot) if bounds[0] <= price <= bounds[1] else 0
+                    if side == "buy":
+                        cash_budget = max(0, cash_budget + released - price*size)
                     if not size:
                         if resting:
                             result.append(proposal(Cancel(order_id=resting.order_id), key+":"+side))
@@ -320,7 +357,8 @@ class MarketPolicy:
                           communication_space_id=self.params.communication_space_id,
                           coalition_members=tuple(self.params.coalition_members),
                           portfolio_assistance=self.params.portfolio_assistance,
-                          feedback_memory=self.params.feedback_memory)
+                          feedback_memory=self.params.feedback_memory, decision_interval_us=self.decision_interval_us,
+                          bargaining_prompt=self.params.bargaining_prompt)
             # A conservative byte bound avoids silently truncating active orders or private values.
             if len(text.encode("utf-8")) + 256 > m.input_token_limit:
                 return invalid("context_budget_exceeded")
@@ -330,7 +368,7 @@ class MarketPolicy:
             key=RequestKey(run_id=self.run_id, actor_id=view.actor_id,
                            decision_index=context.decision_index, purpose="market_decision"),
             provider=m.provider, model=m.model,
-            prompt_version="market-portfolio-v1" if negotiating and hasattr(private, "values") else "market-negotiation-v5" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2",
+            prompt_version="market-portfolio-bargaining-v1" if negotiating and isinstance(self.params, ModelOptions) and self.params.bargaining_prompt and hasattr(private, "values") else "market-portfolio-v2" if negotiating and hasattr(private, "values") else "market-negotiation-v5" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2",
             prompt=text,
             output_type="market_negotiation" if negotiating else "market_decision", input_token_limit=m.input_token_limit,
             max_output_tokens=m.max_output_tokens, **extra))

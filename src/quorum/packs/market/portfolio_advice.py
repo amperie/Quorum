@@ -23,7 +23,11 @@ def summarize(public: PublicSnapshot, private: PortfolioSnapshot, quantity: int)
             sell_values_minor=[sell+v.slope_minor*i for i in range(min(quantity,p.quantity))],
             buy_capacity=max(0, min(quantity, v.max_shares-p.quantity-pending))//asset.lot_size*asset.lot_size,
             sell_capacity=max(0, min(quantity, p.quantity-p.reserved))//asset.lot_size*asset.lot_size,
-            unsafe_order_ids=stale, pending_buy_shares=pending))
+            unsafe_order_ids=stale, pending_buy_shares=pending,
+            next_buy_value_after_open_buys_minor=buy-v.slope_minor*pending,
+            buy_values_after_open_buys_minor=[buy-v.slope_minor*(pending+i)
+                for i in range(min(quantity, max(0, v.max_shares-p.quantity-pending)))],
+            value_basis="Current holdings; conditional values assume all open buys fill and no intervening sales"))
     return result
 
 

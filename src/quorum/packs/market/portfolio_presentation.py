@@ -77,5 +77,11 @@ def artifact(state: PortfolioState, time_us: int) -> dict[str, Any]:
     optimal, allocation = optimum(state)
     return dict(benchmark="portfolio-allocation-v1", description=DESCRIPTION, summary=measures(state),
         periods=[asdict(p) for p in (*state.periods, current_period(state, time_us))],
+        accounts=[dict(account_id=a.account_id, cash_minor=a.cash,
+            initial_cash_minor=next(initial.cash for initial in state.setup.accounts if initial.account_id == a.account_id),
+            positions=[dict(symbol=p.symbol, quantity=p.economic_quantity,
+                initial_quantity=next(p0.quantity for a0 in state.setup.accounts for p0 in a0.positions
+                    if a0.account_id == a.account_id and p0.symbol == p.symbol)) for p in a.positions])
+            for a in state.accounts],
         current_values=[asdict(v) for v in state.values], optimal_welfare_minor=optimal,
         optimal_holdings=[dict(account_id=a, symbol=s, quantity=q) for (a,s), q in allocation.items()])

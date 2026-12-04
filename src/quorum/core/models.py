@@ -280,6 +280,8 @@ class ModelGateway:
         self._failed = False
         self._halted = False
         self._blocked_actors: set[str] = set()
+        self.rate_limit_wait_seconds = 0.0
+        self.provider_request_seconds = 0.0
         self.provider_wait_seconds = 0.0
         self.retry_wait_seconds = 0.0
 
@@ -413,7 +415,11 @@ class ModelGateway:
             raise ValueError("a model adapter must be configured")
         responses: queue.Queue[AdapterResponse | Exception] = queue.Queue(maxsize=1)
         adapter = self.adapter
+        from quorum.core.model_timing import AttemptTiming, current_attempt
+        attempt_timing = AttemptTiming()
         def invoke() -> None:
+            token = current_attempt.set(attempt_timing)
+            attempt_timing.switch("provider")
             try:
                 responses.put(adapter.complete(request, self.budget.timeout_seconds))
             except Exception as exc:
@@ -421,6 +427,9 @@ class ModelGateway:
                     # Error bodies can block too; keep their reads inside the deadline.
                     exc = ProviderFailure(**classify_error(exc))
                 responses.put(exc)
+            finally:
+                attempt_timing.switch(None)
+                current_attempt.reset(token)
         threading.Thread(target=invoke, daemon=True).start()
         charged = reserved
         response: AdapterResponse | Exception | None = None
@@ -431,6 +440,9 @@ class ModelGateway:
                 response = responses.get(timeout=self.budget.timeout_seconds + self.budget.deadline_grace_seconds)
             finally:
                 self.provider_wait_seconds += time.perf_counter() - wait_started
+                measured = attempt_timing.snapshot()
+                self.rate_limit_wait_seconds += measured["rate_limit"]
+                self.provider_request_seconds += measured["provider"]
             if isinstance(response, Exception):
                 details = classify_error(response)
                 details["duration_ms"] = round((time.monotonic() - started) * 1000)

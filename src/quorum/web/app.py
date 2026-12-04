@@ -20,6 +20,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from quorum.services.analysis_bundle_jobs import AnalysisBundleJobs
 from quorum.services.branch_jobs import BranchJobs, BranchSummary, LaunchBranches
 from quorum.services.deletion import (
     ExperimentDeletion,
@@ -83,6 +84,8 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         raise ValueError("Configure a random explorer token of at least 32 characters")
     branch_jobs = BranchJobs(service.storage)
     deletion_jobs = DeletionJobs(service.storage)
+    bundle_slot = BoundedSemaphore(1)
+    bundle_jobs = AnalysisBundleJobs(service, bundle_slot)
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         deletion_jobs.start()
@@ -91,6 +94,7 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         finally:
             deletion_jobs.close()
             branch_jobs.close()
+            bundle_jobs.close()
     app = FastAPI(title="Quorum Explorer", version="1", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts if allowed_hosts is not None
                        else ["localhost", "127.0.0.1", "[::1]"])
@@ -177,30 +181,45 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         response.delete_cookie("quorum_session", path="/api/v1")
         return response
     inspector = InspectionService(service)
-    bundle_slot = BoundedSemaphore(1)
+
+    @api.post("/experiments/{experiment_id}/analysis-bundle")
+    def build_analysis_bundle(experiment_id: UUID) -> Response:
+        return JSONResponse({"data": bundle_jobs.start(str(experiment_id)), "meta": {"api_version": "1"}})
+
+    @api.get("/experiments/{experiment_id}/analysis-bundle")
+    def analysis_bundle_status(experiment_id: UUID) -> Response:
+        # Progress must not wait for the export's storage read snapshot.
+        return JSONResponse({"data": bundle_jobs.status(str(experiment_id)), "meta": {"api_version": "1"}})
 
     @app.get("/api/v1/experiments/{experiment_id}/analysis-bundle.zip")
-    def analysis_bundle(experiment_id: UUID) -> Response:
+    def analysis_bundle(experiment_id: UUID, job_id: UUID | None = None) -> Response:
         # Deliberately public: only this experiment export bypasses authenticate.
         from quorum.services.analysis_bundle import AnalysisBundle
-        if not bundle_slot.acquire(blocking=False):
-            raise HTTPException(503, "Another analysis bundle is being prepared; retry shortly",
-                                headers={"Retry-After": "10"})
-        try:
-            stream = AnalysisBundle(service).build(str(experiment_id))
-        finally:
-            bundle_slot.release()
+        if job_id is not None:
+            stream, close = bundle_jobs.download(str(experiment_id), str(job_id))
+        else:
+            if not bundle_slot.acquire(blocking=False):
+                raise HTTPException(503, "Another analysis bundle is being prepared; retry shortly",
+                                    headers={"Retry-After": "10"})
+            try:
+                stream = AnalysisBundle(service).build(str(experiment_id))
+                close = stream.close
+            finally:
+                bundle_slot.release()
 
         def chunks() -> Iterator[bytes]:
             try:
                 while chunk := stream.read(1024 * 1024):
                     yield chunk
             finally:
-                stream.close()
+                close()
 
+        size = stream.seek(0, 2)
+        stream.seek(0)
         return StreamingResponse(chunks(), media_type="application/zip",
-            headers={"Content-Disposition": f'attachment; filename="quorum-analysis-{experiment_id}.zip"'},
-            background=BackgroundTask(stream.close))
+            headers={"Content-Disposition": f'attachment; filename="quorum-analysis-{experiment_id}.zip"',
+                     "Content-Length": str(size)},
+            background=BackgroundTask(close))
 
     @api.get("/runs/{run_id}/branch-options")
     def branch_options(run_id: str) -> Response:

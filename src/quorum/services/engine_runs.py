@@ -83,12 +83,15 @@ class EngineRuns:
                 if branch:
                     manifest["branch"] = branch
                 manifest_id = recorder.artifact("manifest.initial.json", canonical(manifest))
+                storage_before_simulation = self.storage.report()["storage_seconds"]
                 simulation_started = perf_counter()
                 log.info("Simulation: starting", extra={"execution_progress": {"phase": "simulating"}})
                 result = engine.run(should_stop)
                 log.info("Simulation: %s; writing final artifacts", result.status,
                          extra={"execution_progress": {"phase": "finalizing"}})
                 simulation_seconds = perf_counter() - simulation_started
+                simulation_recording_seconds = self.storage.report()["storage_seconds"] - storage_before_simulation
+                finalization_started = perf_counter()
                 if not recorder.failed:
                     artifacts = {"result.json": recorder.codec.dumps(result),
                                  "metrics.json": recorder.codec.dumps(engine.metrics_result),
@@ -135,7 +138,16 @@ class EngineRuns:
             timing = self.storage.report()
             timing.update(total_seconds=perf_counter() - started, simulation_seconds=simulation_seconds,
                           model_seconds=engine.models.provider_wait_seconds if engine.models else 0.0,
-                          retry_wait_seconds=engine.models.retry_wait_seconds if engine.models else 0.0)
+                          retry_wait_seconds=engine.models.retry_wait_seconds if engine.models else 0.0,
+                          rate_limit_wait_seconds=engine.models.rate_limit_wait_seconds if engine.models else 0.0,
+                          provider_request_seconds=engine.models.provider_request_seconds if engine.models else 0.0)
+            timing["simulation_recording_seconds"] = simulation_recording_seconds
+            timing["simulation_compute_seconds"] = max(0, simulation_seconds - simulation_recording_seconds
+                - timing["model_seconds"] - timing["retry_wait_seconds"])
+            timing["finalization_seconds"] = perf_counter() - finalization_started
+            timing["timing_note"] = ("Rate-limit and provider-request seconds sum attempt durations, capped at gateway return; "
+                "concurrent attempts overlap. Model seconds are wall time including pacing. Simulation includes model and recording time. "
+                "Total excludes subsequent bundle export/import and this timing artifact write.")
             timing["other_seconds"] = max(0, timing["total_seconds"] - timing["storage_seconds"]
                                           - timing["model_seconds"] - timing["retry_wait_seconds"])
             recorder.artifact("timing.json", canonical(timing))

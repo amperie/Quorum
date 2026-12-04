@@ -327,6 +327,7 @@ class MarketSetup(Record):
     max_open_orders: int = 100
     protection_bps: int = 1000
     hard_collar_bps: int = 2000
+    reject_outside_collar: bool = False
     gateway_latency_us: int = 0
     calendar: Calendar = Calendar()
     clearing: Clearing = Clearing()
@@ -718,6 +719,7 @@ class PortfolioSetup(SpaceMarketSetup):
 @dataclass(frozen=True, kw_only=True)
 class PortfolioTradingSetup(PortfolioSetup):
     order_lifetime_us: int = 0
+    cancel_on_value_change: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)

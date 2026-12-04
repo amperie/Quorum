@@ -49,6 +49,10 @@ def check_order(state: MarketState, order: Order) -> None:
         raise ValueError("invalid_quantity")
     if order.price <= 0 or order.price % instrument.tick_size:
         raise ValueError("invalid_price")
+    if state.setup.reject_outside_collar:
+        from quorum.packs.market.controls import allowed
+        if not allowed(state, order.symbol, order.price):
+            raise ValueError("price_outside_collar")
     if order.side not in {"buy", "sell"}:
         raise ValueError("invalid_side")
     if isinstance(state, PortfolioState) and order.side == "buy":
