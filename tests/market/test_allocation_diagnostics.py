@@ -16,6 +16,13 @@ def test_accounting_reconciles_and_is_deterministic(monkeypatch):
     assert report["efficiency_percent"] == 81.25
     assert [c["efficiency_percent"] for c in report["cells"]] == [100, 80]
     assert sum(c["realized_minor"] for c in report["cells"]) == 13000
+    timeline = report["time_cells"]
+    assert len(timeline) == 10
+    assert [c["end_us"] for c in timeline] == list(range(60, 601, 60))
+    assert [c["realized_minor"] for c in timeline] == [0, 1000, 1000, 1000, 1000, 1000, 13000, 13000, 13000, 13000]
+    assert timeline[4]["available_minor"] == 1000  # Value flip at 300 belongs to the next box.
+    assert timeline[5]["available_minor"] == 16000
+    assert timeline[-1]["efficiency_percent"] == report["efficiency_percent"]
     assert files == build(engine.state, engine.commits, engine.models.records, 600)
     events = [r for p in report["pages"] for r in json.loads(files[p["name"]])]
     assert sum(e["kind"] == "execution" for e in events) == 4
@@ -72,6 +79,10 @@ def test_zero_opportunity_is_missing():
     result = json.loads(build(state, [], [], 600)[NAME])
     assert result["efficiency_percent"] is None
     assert result["cells"][0]["remaining_minor"] == 0
+    assert len(result["time_cells"]) == 10
+    assert all(c["efficiency_percent"] is None for c in result["time_cells"])
+    instant = json.loads(build(state, [], [], 0)[NAME])
+    assert len(instant["time_cells"]) == 1
 
 
 def test_retry_suffix_and_information_space_delivery_provenance():
@@ -106,6 +117,7 @@ def test_harmful_execution_retains_negative_gains(monkeypatch):
     files = build(engine.state,engine.commits,engine.models.records,600)
     report = json.loads(files[NAME])
     assert report["cells"][0]["realized_minor"] < 0
+    assert any(c["realized_minor"] < 0 for c in report["time_cells"])
     events = [r for p in report["pages"] for r in json.loads(files[p["name"]])]
     assert any(e["kind"] == "harmful_execution" and e["private_gain_minor"] < 0 for e in events)
 
@@ -127,6 +139,7 @@ def test_ten_agent_hundred_round_preprocessing_budget(monkeypatch):
     print(f"100 rounds / 10 agents preprocessing: {elapsed:.3f}s; summary {len(files[NAME])} bytes; total {sum(len(v) for v in files.values())} bytes")
     assert elapsed < 10  # Generous regression guard, measured separately from simulation.
     assert len(summary["cells"]) == 30
+    assert len(summary["time_cells"]) == 30
     assert len(files[NAME]) < 100000
     assert max(len(v) for v in files.values()) < 200000
     assert all(p["count"] <= 50 for p in summary["pages"])

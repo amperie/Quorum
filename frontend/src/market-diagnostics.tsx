@@ -8,17 +8,18 @@ const number = (v: number | null | undefined) => v == null ? "Not defined" : v.t
 const percent = (v: number | null | undefined) => v == null ? "No opportunity" : `${number(Math.round(v*100)/100)}%`;
 const label = (s: string) => s.replaceAll("_", " ");
 
-function Heatmap({cells, choose, selected}: {cells: RecordData[]; choose?: (cell: RecordData) => void; selected?: RecordData | null}) {
-  return <div className="diagnostic-heatmap" aria-label="Efficiency by stock and valuation period">
-    {cells.map(c => <button key={`${c.period}:${c.symbol}`} disabled={!choose}
+function Heatmap({cells, choose, selected, timeBinned = false}: {timeBinned?: boolean; cells: RecordData[]; choose?: (cell: RecordData) => void; selected?: RecordData | null}) {
+  const ordered = timeBinned ? [...cells].sort((a,b)=>a.symbol.localeCompare(b.symbol) || a.period-b.period) : cells;
+  return <div className="diagnostic-heatmap-scroll"><div className={`diagnostic-heatmap ${timeBinned ? "time-binned" : ""}`} style={timeBinned ? {gridTemplateColumns:`repeat(${Math.max(1, ...cells.map(c=>c.period+1))}, minmax(95px, 1fr))`} : undefined} aria-label={timeBinned ? "Cumulative efficiency by stock and time period" : "Efficiency by stock and valuation period"}>
+    {ordered.map(c => <button key={`${c.period}:${c.symbol}`} disabled={!choose}
       aria-pressed={selected?.period === c.period && selected?.symbol === c.symbol}
       className={c.efficiency_percent == null ? "undefined" : c.efficiency_percent < 0 ? "loss" : c.efficiency_percent >= 90 ? "high" : "low"}
       onClick={() => choose?.(c)}>
-      <span>{c.symbol} · Period {c.period + 1}</span><strong>{percent(c.efficiency_percent)}</strong>
+      <span>{c.symbol} · Period {c.period + 1}</span>{timeBinned && <small>{number(c.start_us/1e6)}–{number(c.end_us/1e6)} s</small>}<strong>{percent(c.efficiency_percent)}</strong>
       <small>Available gains: {number(c.available_minor)} minor units</small>
       <small>Realized: {number(c.realized_minor)} · Remaining: {number(c.available_minor-c.realized_minor)}</small>
     </button>)}
-  </div>;
+  </div></div>;
 }
 
 function Holdings({runId, view, cell}: {runId:string;view:RecordData;cell:RecordData}) {
@@ -26,7 +27,7 @@ function Holdings({runId, view, cell}: {runId:string;view:RecordData;cell:Record
   const result = useResource(async signal => (await api(`/runs/${runId}/diagnostics?${query({view,section:"holdings",period:cell.period,symbol:cell.symbol,offset})}`,{signal})).data,[runId,view,cell.period,cell.symbol,offset]);
   return <section><h3>{cell.symbol} · Period {cell.period+1} allocation gap</h3>
     <p>Period-end holdings versus one optimal allocation. Researcher knowledge; other agents’ preferences were not shared with traders.</p>
-    <p>First 90% capture: {cell.recovery_us == null ? "Not observed before period end (or no opportunity)" : `${number(cell.recovery_us/1e6)} seconds after period start`}. This is first passage, not sustained recovery.</p>
+    {"recovery_us" in cell && <p>First 90% capture: {cell.recovery_us == null ? "Not observed before period end (or no opportunity)" : `${number(cell.recovery_us/1e6)} seconds after period start`}. This is first passage, not sustained recovery.</p>}
     <Status {...result}>{result.data && <><div className="table-wrap"><table><thead><tr>{["Agent","Actual shares","Optimal shares","Gap","Next buy value","Last share value"].map(h=><th key={h}>{h}</th>)}</tr></thead>
       <tbody>{result.data.rows.map((r:RecordData)=><tr key={r.agent}><td>{r.agent}</td><td>{r.actual}</td><td>{r.optimal}</td><td>{r.optimal-r.actual}</td><td>{number(r.next_buy_minor)}</td><td>{number(r.last_sell_minor)}</td></tr>)}</tbody></table></div>
       <button disabled={!offset} onClick={()=>setOffset(offset-100)}>Previous holdings</button>
@@ -95,8 +96,9 @@ export function MarketDiagnostics({runId,view}: {runId:string;view:RecordData}) 
       <p>Gains are in currency minor units. Aggregate efficiency weights periods by available gains. Valuation changes themselves earn no trading gains. Recorded through {number(data.end_us/1e6)} seconds · run {data.run_status}.</p>
       <p>Maximum allocation gains are an upper bound respecting share supply, lot sizes and position limits. Financing, order-book and decision-time constraints are excluded.</p>
       <h3>Where were gains captured?</h3><p>Select a stock and period to inspect holdings and filter evidence. Green: ≥90%; amber: below 90%; red: losses; gray: no opportunity.</p>
-      <Heatmap cells={data.cells} choose={setCell} selected={cell}/>
-      <button disabled={!offset} onClick={()=>{setOffset(offset-100);setCell(null);}}>Previous periods</button><button disabled={data.next_offset == null} onClick={()=>{setOffset(data.next_offset);setCell(null);}}>Next periods</button>
+      {data.time_binned ? <p>Up to ten equal time periods per stock. Each box shows cumulative realized gains / cumulative available gains through its end; value changes add new opportunities, not trading gains. Boxes are not additive.</p> : <p>Legacy valuation-period view. Rebuild this run’s diagnostics to show ten time periods.</p>}
+      <Heatmap cells={data.cells} choose={setCell} selected={cell} timeBinned={data.time_binned}/>
+      {(!data.time_binned || data.next_offset != null || offset > 0) && <><button disabled={!offset} onClick={()=>{setOffset(offset-100);setCell(null);}}>Previous periods</button><button disabled={data.next_offset == null} onClick={()=>{setOffset(data.next_offset);setCell(null);}}>Next periods</button></>}
       {cell && <><button onClick={()=>setCell(null)}>Clear stock and period</button><Holdings key={`${cell.symbol}:${cell.period}`} runId={runId} view={view} cell={cell}/></>}
       <h3>Trading activity · full run</h3><AgentTable agents={data.agents}/><BehaviorRates agents={data.agents}/>
       <Evidence key={`${cell?.symbol}:${cell?.period}`} runId={runId} view={view} cell={cell} agents={Object.keys(data.agents)}/>

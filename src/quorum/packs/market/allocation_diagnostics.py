@@ -24,8 +24,8 @@ from quorum.packs.market.types import (
     Trade,
 )
 
-VERSION = 1
-PREFIX = "market.diagnostics.v1"
+VERSION = 2
+PREFIX = "market.diagnostics.v2"
 NAME = PREFIX + ".json"
 PAGE_SIZE = 50
 
@@ -78,6 +78,31 @@ def build(final_state: Any, commits: Sequence[Commit], records: list[ModelCallRe
     order_birth: dict[str, int] = {}
     news_items: dict[str, Any] = {}
     period = 0
+    time_cells: list[dict[str, Any]] = []
+    duration = max(0, end_time - start)
+    bins = min(10, max(1, duration))
+    boundaries = [start + duration * i // bins for i in range(bins + 1)]
+    next_bin = 0
+
+    def snapshot_until(time: int, *, final: bool = False) -> None:
+        nonlocal next_bin
+        while next_bin < bins and (final or boundaries[next_bin + 1] <= time):
+            # Interior boundaries exclude events at that timestamp; the last includes all fills.
+            if next_bin == bins - 1 and not final:
+                break
+            current, holdings = accounting(state)
+            for symbol, (actual, optimal) in current.items():
+                completed = [c for c in cells if c["symbol"] == symbol]
+                gain = sum(c["realized_minor"] for c in completed) + actual - initial[symbol][0]
+                opportunity = sum(c["available_minor"] for c in completed) + optimal - initial[symbol][0]
+                time_cells.append(dict(
+                    period=next_bin, symbol=symbol, start_us=boundaries[next_bin],
+                    end_us=boundaries[next_bin + 1], available_minor=opportunity,
+                    realized_minor=gain, remaining_minor=opportunity-gain,
+                    efficiency_percent=ratio(gain, opportunity),
+                    holdings=[r for r in holdings if r["symbol"] == symbol],
+                ))
+            next_bin += 1
 
     def close(end: int) -> None:
         current, holdings = accounting(state)
@@ -102,6 +127,7 @@ def build(final_state: Any, commits: Sequence[Commit], records: list[ModelCallRe
 
     for commit in commits:
         command = commit.command
+        snapshot_until(command.due_time_us)
         actor = command.actor_id
         if actor in setup.actor_ids and command.kind.startswith("market."):
             counters[actor][
@@ -146,6 +172,7 @@ def build(final_state: Any, commits: Sequence[Commit], records: list[ModelCallRe
                 initial, _ = accounting(state)
                 current_welfare = {s: v[0] for s, v in initial.items()}
         for event in commit.events:
+            snapshot_until(event.time_us)
             payload = event.payload
             if isinstance(payload, PortfolioNewsWrite):
                 evidence.append(dict(kind="news_published",agent="Environment",period=period,symbol="",
@@ -221,6 +248,7 @@ def build(final_state: Any, commits: Sequence[Commit], records: list[ModelCallRe
             )
             if pct is not None and pct >= 90:
                 recovery.setdefault((period, symbol), event.time_us - start)
+    snapshot_until(end_time, final=True)
     close(end_time)
     news_seen = set()
     for record in final_attempts(records):
@@ -355,10 +383,12 @@ def build(final_state: Any, commits: Sequence[Commit], records: list[ModelCallRe
                 symbols=sorted({r["symbol"] for r in rows}),
                 agents=sorted({r["agent"] for r in rows}),
                 kinds=sorted({r["kind"] for r in rows}),
+                start_us=rows[0]["time_us"],
+                end_us=rows[-1]["time_us"],
             )
         )
     # Holdings are loaded only for a selected cell, never in the summary.
-    for cell in cells:
+    for cell in cells + time_cells:
         name = f"{PREFIX}.cell.{cell['period']}.{len(artifacts)}.json"
         artifacts[name] = json.dumps(cell.pop("holdings"), allow_nan=False)
         cell["holdings_artifact"] = name
@@ -372,6 +402,7 @@ def build(final_state: Any, commits: Sequence[Commit], records: list[ModelCallRe
             realized_minor=realized,
             efficiency_percent=ratio(realized, available),
             cells=cells,
+            time_cells=time_cells,
             agents=dict(counters),
             pages=pages,
             limitations=[

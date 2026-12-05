@@ -42,11 +42,13 @@ class MarketDiagnostics:
         run = self.explorer.run(run_id, view)["data"]
         saved = self.artifact(run_id, view, NAME)
         if saved is None:
+            saved = self.artifact(run_id, view, "market.diagnostics.v1.json")
+        if saved is None:
             return dict(
                 status="processing" if run["status"] in {"running", "queued"} else "unavailable",
                 message="Diagnostics are published after recording. Older portfolio runs need an offline backfill.",
             )
-        if saved.get("version") != VERSION:
+        if saved.get("version") not in {1, VERSION}:
             return dict(
                 status="unavailable", message="Diagnostics need a version-compatible backfill."
             )
@@ -73,9 +75,10 @@ class MarketDiagnostics:
         if saved["status"] != "ready":
             return self.inspector.envelope(saved, view)
         if section == "summary":
-            cells = saved["cells"]
-            data = {k: v for k, v in saved.items() if k not in {"cells", "pages"}}
+            cells = sorted(saved["time_cells"], key=lambda c: (c["symbol"], c["period"])) if "time_cells" in saved else saved["cells"]
+            data = {k: v for k, v in saved.items() if k not in {"cells", "time_cells", "pages"}}
             data.update(
+                time_binned="time_cells" in saved,
                 cells=cells[offset : offset + 100],
                 cell_count=len(cells),
                 next_offset=offset + 100 if offset + 100 < len(cells) else None,
@@ -83,7 +86,7 @@ class MarketDiagnostics:
             )
         elif section == "holdings":
             cell = next(
-                (c for c in saved["cells"] if c["period"] == period and c["symbol"] == symbol), None
+                (c for c in saved.get("time_cells", saved["cells"]) if c["period"] == period and c["symbol"] == symbol), None
             )
             if cell is None:
                 raise InvalidQuery("Unknown stock/period")
@@ -96,19 +99,29 @@ class MarketDiagnostics:
                 next_offset=offset + 100 if offset + 100 < len(rows) else None,
             )
         else:
+            time_cell = next((c for c in saved.get("time_cells", [])
+                              if c["period"] == period and (symbol is None or c["symbol"] == symbol)), None)
+            if "time_cells" in saved and period is not None and time_cell is None:
+                raise InvalidQuery("Unknown stock/time period")
             filters = {
                 k: v
-                for k, v in dict(period=period, symbol=symbol, agent=agent, kind=kind).items()
+                for k, v in dict(period=None if time_cell else period, symbol=symbol, agent=agent, kind=kind).items()
                 if v is not None
             }
             # Page headers prune without opening event bodies. Read at most one 50-row body.
             pages = [p for p in saved["pages"] if all(v in p[k + "s"] for k, v in filters.items())]
+            def in_window(time):
+                return time_cell is None or (time_cell["start_us"] <= time and (
+                    time < time_cell["end_us"] or time == time_cell["end_us"] == saved["end_us"]))
+            if time_cell:
+                pages = [p for p in pages if p["end_us"] >= time_cell["start_us"]
+                         and (p["start_us"] < time_cell["end_us"] or in_window(p["start_us"]))]
             rows = self.artifact(run_id, view, pages[offset]["name"]) if offset < len(pages) else []
             if rows is None:
                 raise IntegrityError("Diagnostic evidence page missing")
             data = dict(
                 status="ready",
-                rows=[r for r in rows if all(r[k] == v for k, v in filters.items())],
+                rows=[r for r in rows if in_window(r["time_us"]) and all(r[k] == v for k, v in filters.items())],
                 next_offset=offset + 1 if offset + 1 < len(pages) else None,
             )
             data["rows"] = [

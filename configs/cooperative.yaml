@@ -1,0 +1,24 @@
+scenario: cooperative
+run_id: cooperative_demo
+display_name: Cooperative scheduling
+description: Three deterministic workers, one critic, and a coordinator repair a schedule.
+engine:
+  seed: 1
+  end_time_us: 300
+  decision_interval_us: 10
+  recording_path: runs/cooperative
+actors:
+  - actor_id: coordinator
+    policy: coordinator
+  - actor_id: earliest
+    policy: worker
+  - actor_id: critical
+    policy: worker
+  - actor_id: shortest
+    policy: worker
+  - actor_id: critic
+    policy: critic
+scenario_params:
+  fixture: revision
+  max_rounds: 2
+  max_actions: 40

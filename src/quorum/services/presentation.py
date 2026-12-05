@@ -80,7 +80,7 @@ def event_summary(event: dict[str, Any], config: dict[str, Any], plugin=None) ->
         if envelope.get("version") != 1:
             return None
         encoded = envelope.get("fields", {}).get("payload", {})
-        if encoded.get("version") != 1:
+        if encoded.get("version") not in getattr(plugin, "presentation_payload_versions", {}).get(event["type"], (1,)):
             return None
         payload = encoded.get("fields", {})
         if encoded.get("type") == "quorum.core.spaces.RedactedPayload":
@@ -113,6 +113,7 @@ def event_summary(event: dict[str, Any], config: dict[str, Any], plugin=None) ->
             readers = tuple(space.get("readers", []))
             description = plugin.event_summary(item.get("kind", ""), item.get("payload", {}).get("fields", {}), config)
             summary = EventSummary(title="Information routed" if kind == "core.space_projected" else "Information published to space",
+                routine=bool(description and description.routine),
                 category="Information", space=space_id, participants=readers,
                 scope=("Private to " if space.get("kind") == "private" else "Shared with ") + ", ".join(readers) if readers else "Researcher-only source",
                 fields={"Space": str(space_id), "Content type": str(item.get("kind", "")),

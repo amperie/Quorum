@@ -12,7 +12,7 @@ export default function register(q, panels) {
     const saved=state.page?.overview?.run===run.id?state.page.overview:{};
     const from=node("input"),to=node("input"),group=select("Group by policy"),cohort=select("All cohorts"),agent=select("All agents"),symbol=select("All subjects"),space=select("All spaces"),routine=node("input"),search=node("input");
     group.append(new Option("Group by information access","information"));group.value=saved.group_by||"";
-    category=saved.category||"";routine.type="checkbox";routine.checked=saved.routine!==false;
+    category=saved.category||"";routine.type="checkbox";routine.checked=saved.routine ?? run.presentation?.show_routine_by_default ?? true;
     from.value=timeValue(saved.start_us||0);to.value=timeValue(saved.end_us||run.horizon);search.type="search";search.placeholder="Search names, IDs, descriptions or metadata";
     const bubbles=node("div",undefined,"category-bubbles");
     const scope=node("strong", "Full run", "range-scope"), controls=node("div",undefined,"activity-controls"),status=node("p","Loading overview…","muted"),histogram=node("div",undefined,"overview-bins"),groups=node("div",undefined,"run-outcomes"),agents=node("div"),signals=node("details"),note=node("p",undefined,"muted");
@@ -65,7 +65,7 @@ export default function register(q, panels) {
       populate(agent,data.agents.map(a=>a.id),chosen.participant);populate(cohort,data.cohorts.map(c=>c.name),chosen.cohort);populate(symbol,data.symbols,chosen.symbol);populate(space,data.spaces,chosen.space);
       filterSummary.textContent="Participant filters · "+[chosen.participant||chosen.cohort||"all agents",chosen.symbol,chosen.space].filter(Boolean).join(" · ");
       bubbles.replaceChildren();for(const [name,count] of [["",Object.values(data.category_counts).reduce((a,b)=>a+b,0)],...Object.entries(data.category_counts)]){const b=button(`${name||"All events"} · ${count}`,()=>{category=name;return load();});b.setAttribute("aria-pressed",String(category===name));bubbles.append(b);}
-      scope.textContent=start===0n&&end===BigInt(run.horizon)?`Full run · 0–${timeValue(run.horizon)} seconds`:`Selected window · ${timeValue(start)}–${timeValue(end)} seconds · full run ends at ${timeValue(run.horizon)} seconds`;
+      scope.textContent=start===0n&&end===BigInt(run.horizon)?`Full run · 0–${seconds(run.horizon,run.horizon)}`:`Selected window · ${seconds(start,run.horizon)}–${seconds(end,run.horizon)} · full run ends at ${seconds(run.horizon,run.horizon)}`;
       symbol.parentElement.firstChild.textContent=data.presentation?.dimension_label||"Subject";
       symbol.setAttribute("aria-label",data.presentation?.dimension_label||"Subject");
       status.textContent=`${data.total} events · ${data.attention_count} attention records. Select a band to zoom; activity and charts follow the time window.`;

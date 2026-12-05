@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { formatNumber, formatOutcome } from "./format";
+import { formatNumber, formatOutcome, formatSimTime } from "./format";
+
+it("preserves short simulated event times instead of rounding them to zero", () => {
+  expect(formatSimTime(91, 300)).toBe("91 µs");
+  expect(formatSimTime(91, 3000)).toBe("0.091 ms");
+  expect(formatSimTime(5250000, 6000000)).toBe("5.3 seconds");
+  expect(formatSimTime(30000000, 120000000)).toBe("0.5 min");
+});
 
 it("caps displayed numbers at two decimals without changing values", () => {
   for (const [value, text] of [

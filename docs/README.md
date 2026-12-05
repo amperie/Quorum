@@ -5,6 +5,9 @@ design documents, plans, and proposals. The [agent-memory proposal](specs/propos
 records the deferred design for information-space artifacts and private notebooks.
 Usage guides and validation evidence remain in this documentation directory.
 
+Cooperative agents: [deterministic scheduling pack](cooperative.md) and
+[staged implementation evidence](cooperative-progress.md).
+
 Storage: [design](specs/design/storage-design.md), [raw recording and deferred ingestion](raw-recording.md), [usage](storage-usage.md), [implementation evidence](storage-implementation.md), and [database migrations](../db/README.md).
 
 UI: [current usage](ui-usage.md), [run branching](run-branching.md), [pack presentation contract](specs/contracts/scenario-presentation.md), [design iterations and latest validation](ui-design-review.md), and [target design specification](specs/design/ui.md). Outcome cards and summaries are pack-owned; inspection and comparisons read recorded evidence, while explicit branch launches create independent continuations. The design API catalog includes proposals, not only implemented routes.

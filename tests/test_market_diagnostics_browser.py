@@ -23,8 +23,9 @@ def test_diagnostic_drilldown_and_experiment(browser_app,explorer_store,monkeypa
     page.get_by_role("button",name="Diagnostics",exact=True).click()
     root = page.locator(".market-diagnostics").first
     expect(root).to_contain_text("81.25%",timeout=30000)
-    root.get_by_role("button",name="X · Period 1",exact=False).click()
-    expect(root.get_by_role("heading",name="X · Period 1 allocation gap")).to_be_visible()
+    expect(root.locator(".time-binned button")).to_have_count(10)
+    root.get_by_role("button",name="X · Period 2",exact=False).click()
+    expect(root.get_by_role("heading",name="X · Period 2 allocation gap")).to_be_visible()
     expect(root).to_contain_text("Actual shares")
     root.get_by_label("Diagnostic type",exact=True).select_option("execution")
     root.get_by_role("button",name="Inspect evidence 1",exact=True).click()

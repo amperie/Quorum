@@ -83,6 +83,8 @@ class Engine:
                  scheduler: SchedulerProtocol | None = None) -> None:
         registration = registry.scenarios.get(scenario_name)
         self.round_metrics: Callable[[Record, tuple[AgentView, ...], int, int], tuple[RoundMetric, ...]] | None = None
+        # Optional pack-owned terminal condition; queued actions/deliveries still drain.
+        self.continue_decisions: Callable[[Record], bool] | None = None
         if registration is None or type(scenario_config) is not registration.config_type:
             raise ValueError("unknown scenario or incompatible configuration")
         registry.codec.dumps(scenario_config)
@@ -387,7 +389,10 @@ class Engine:
             overrides=self.decision_overrides.get(command.payload.decision_index))
         pending = batch.requests
         next_time = command.due_time_us + self.config.decision_interval_us
-        if next_time < self.config.end_time_us:
+        continuing = self.continue_decisions(deepcopy(self.state)) if self.continue_decisions else True
+        if type(continuing) is not bool:
+            raise TypeError("Decision continuation hook must return bool")
+        if next_time < self.config.end_time_us and continuing:
             pending += (ScheduledRequest(
                 due_time_us=next_time, phase=Phase.DECISION, kind="core.decide",
                 payload=DecisionTick(decision_index=command.payload.decision_index + 1),

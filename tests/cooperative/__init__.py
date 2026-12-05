@@ -1,0 +1,1 @@
+"""Cooperative pack acceptance tests."""

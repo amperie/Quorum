@@ -53,9 +53,12 @@ def test_api_bounded_reads_and_aggregation(recorded, monkeypatch):
     assert len(queries) == 1
     assert data["efficiency_percent"] == 81.25
     assert len(json.dumps(data)) < 20000
-    assert len(data["cells"]) == 2 and data["cell_count"] == 2
-    holdings = svc.read(run_id, view, section="holdings", period=0, symbol="X")["data"]["rows"]
+    assert data["time_binned"] and len(data["cells"]) == data["cell_count"] == 10
+    holdings = svc.read(run_id, view, section="holdings", period=1, symbol="X")["data"]["rows"]
     assert {r["agent"]: r["actual"] for r in holdings} == {"A": 3, "B": 1}
+    assert svc.read(run_id, view, section="events", period=0, symbol="X", kind="execution")["data"]["rows"] == []
+    window = svc.read(run_id, view, section="events", period=1, symbol="X", kind="execution")["data"]["rows"]
+    assert window and all(60 <= row["time_us"] < 120 for row in window)
     events = svc.read(run_id, view, section="events", agent="A", kind="decision")["data"]["rows"]
     assert events and all(r["agent"] == "A" and r["kind"] == "decision" for r in events)
     assert all(store.read_view_artifact(r["source_artifact_id"], view) for r in events)
@@ -66,6 +69,15 @@ def test_api_bounded_reads_and_aggregation(recorded, monkeypatch):
     assert experiment["ready"] == 2 and experiment["cells"][0]["efficiency_percent"] == 100
     assert experiment["cells"][0]["runs"] == 2
     assert backfill(store, run_id)["status"] == "already_available"
+    legacy = dict(svc.summary(run_id, view), version=1)
+    del legacy["time_cells"]
+    artifact = svc.artifact
+    monkeypatch.setattr(svc, "artifact", lambda run, boundary, name:
+                        None if name == NAME else legacy if name == "market.diagnostics.v1.json"
+                        else artifact(run, boundary, name))
+    old = svc.read(run_id, view)["data"]
+    assert not old["time_binned"] and len(old["cells"]) == 2
+    assert old["efficiency_percent"] == data["efficiency_percent"]
 
 
 def test_backfill_without_live_calls(recorded, monkeypatch):

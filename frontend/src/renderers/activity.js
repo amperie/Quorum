@@ -1,4 +1,5 @@
 "use strict";
+import { drawTimelineMap } from "./timeline-map";
 export default function register(q, panels) {
   const {node, api, post, query, state, failure, timeMicros, timeValue, seconds} = q;
   const button = (text, fn) => {const b=node("button",text);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(failure);return b;};
@@ -33,6 +34,8 @@ export default function register(q, panels) {
     for(const a of run.config_json?.actors||[]) actor.append(new Option(a.actor_id,a.actor_id));
     const status=node("p","Loading recorded activity…","muted"), feed=node(analysisOnly?"div":"ol",undefined,"activity-feed"), panel=node("aside",undefined,"activity-panel");
     const overview=node("div",undefined,"activity-overview");overview.setAttribute("aria-label","Loaded activity overview");
+    const visual=node("div",undefined,"timeline-map");
+    let progress=null,highlight=()=>{};
     const snapshots=node("section",undefined,"snapshot-markers");snapshots.setAttribute("aria-label","Recorded world snapshots");
     overview.hidden=true;
     panel.setAttribute("aria-label","Interaction detail");panel.hidden=true;
@@ -40,11 +43,13 @@ export default function register(q, panels) {
     column.append(feed,more,button("First activity page",()=>load(false)));layout.append(column,panel);
     controls.append(field("Participant activity",actor),field("Event category",category),field("Timeline information space",space),field("Timeline routine events",routine),
       field("From · seconds",from),field("Through · seconds",to),button("Apply time range",()=>load(false)),field("Jump to · seconds",jump),button("Jump to time",async()=>{from.value=jump.value;await load(false);}));
-    root.replaceChildren(node("h3",analysisOnly?"Recorded outcomes over time":"Run timeline"),node("p","Read from top to bottom. Select an interaction to inspect its recorded actions and evidence. Participant filters show involvement, not everything that participant knew.","muted"),controls,snapshots,status,overview,layout);
+    root.replaceChildren(node("h3",analysisOnly?"Recorded outcomes over time":"Run timeline"),node("p","Read from top to bottom. Select an interaction to inspect its recorded actions and evidence. Participant filters show involvement, not everything that participant knew.","muted"),controls,snapshots,status,visual,overview,layout);
     snapshots.hidden=analysisOnly;
     if(initialSelection)controls.hidden=true;
     function addOption(control,value){if(value&&![...control.options].some(o=>o.value===value))control.append(new Option(value,value));}
     function draw(){
+      highlight=drawTimelineMap(visual,[...rows.values()],appliedRange||[0,horizon],progress,q,event=>choose(event).catch(failure));
+      if(progress?.error)visual.append(node("p",`Progress unavailable: ${progress.error}`,"muted"));
       let shown=0;
       overview.replaceChildren(node("small","Loaded activity · select a time band to scroll"));
       const bands=new Map();
@@ -60,6 +65,7 @@ export default function register(q, panels) {
         if(group.events.length>1)group.preview.append(node("small",`${group.events.length} linked records in this interaction`));
         if(primary.inherited)group.preview.append(node("small","Recorded in an ancestor run"));
         summary.onclick=()=>choose(primary,summary).catch(failure);
+        summary.onmouseenter=summary.onfocus=()=>highlight(primary);
         const band=Number(BigInt(primary.sim_time_us)*20n/(BigInt(horizon)||1n));
         if(!bands.has(band))bands.set(band,{first:summary,time:primary.sim_time_us,count:0});bands.get(band).count++;
       }
@@ -83,6 +89,7 @@ export default function register(q, panels) {
       try{
         const response=await api(`/runs/${run.id}/activity?${query({view,filters,start_us:String(low),end_us:String(high),limit:50,cursor:append?cursor:null})}`);
         if(!current()||request!==generation)return;
+        progress=response.page.progress;
         rows.clear();groups.clear();feed.replaceChildren();
         if(!append){++picked;panel.hidden=true;q.savePage({event:null});cursor=null;loaded=false;}
         appliedRange=[low,high];

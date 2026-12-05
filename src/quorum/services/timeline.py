@@ -82,6 +82,17 @@ class TimelineService:
                             "total_matches": count, "total_events": total,
                             "facets": {key: sorted(values) for key, values in facets.items()},
                             "snapshots": self.snapshots(query.run_id, query.view)}
+        plugin = self.plugin(config)
+        presentation = plugin.presentation() if plugin else None
+        if presentation and presentation.timeline_progress_series:
+            try:
+                if query.through_commit_seq is not None:
+                    raise InvalidQuery("Progress is unavailable for a partial commit selection")
+                response["page"]["progress"] = self.inspector.series(query.run_id, query.view,
+                    presentation.timeline_progress_series, query.start_us, query.end_us,
+                    points=min(500, self.inspector.limits["max_points"]))["data"]
+            except InvalidQuery as error:
+                response["page"]["progress"] = {"error": str(error)}
         return response
 
     def snapshots(self, run_id: str, view: ReadView) -> list[dict[str, Any]]:

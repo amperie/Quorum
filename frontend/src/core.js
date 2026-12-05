@@ -1,5 +1,5 @@
 "use strict";
-import { formatNumber } from "./format";
+import { formatNumber, formatSimTime } from "./format";
 const $ = id => document.getElementById(id);
 const state = {token: "", context: null, experiment: "", arm: "", cursor: null, runs: [], selected: new Set(), active: null, view: null, listEpoch: 0, detailEpoch: 0, pages: {}};
 function savePage(update){state.page={...state.page,...update};history.replaceState(null,"",location.pathname+location.search+"#"+encodeURIComponent(JSON.stringify(state.page)));}
@@ -47,11 +47,7 @@ function runEfficiency(run) {
   return badge;
 }
 const timeValue = value => {const n = BigInt(value), fraction = String(n % 1000000n).padStart(6,"0").replace(/0+$/,""); return `${n / 1000000n}${fraction ? "." + fraction : ""}`;};
-const seconds = (value, horizon = value) => {
-  const span = BigInt(horizon), scale = span >= 3600000000n ? 3600000000n : span >= 60000000n ? 60000000n : 1000000n;
-  const tenths = (BigInt(value)*10n + scale/2n)/scale;
-  return `${tenths === 0n ? "0" : `${tenths/10n}.${tenths%10n}`} ${scale === 3600000000n ? "h" : scale === 60000000n ? "min" : "seconds"}`;
-};
+const seconds = formatSimTime;
 const timeMicros = value => {if (!/^\d+(\.\d{1,6})?$/.test(value)) throw new Error("Enter nonnegative seconds with at most six decimal places."); const [whole, fraction=""] = value.split("."); return BigInt(whole)*1000000n + BigInt(fraction.padEnd(6,"0"));};
 function query(values) { const params = new URLSearchParams(); for (const [key, value] of Object.entries(values)) { if (value === null || value === undefined || value === "") continue; if (Array.isArray(value)) value.forEach(v => params.append(key, v)); else params.set(key, typeof value === "object" ? JSON.stringify(value) : String(value)); } return params.toString(); }
 const inFlight = new Map();

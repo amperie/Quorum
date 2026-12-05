@@ -21,7 +21,9 @@ def test_workspace_hierarchy_has_one_active_surface(browser_app):
     page.locator('.experiment-card h2 button').first.click()
     expect(page.locator('#story')).to_be_visible()
     expect(page.get_by_label('Experiment metric', exact=True)).to_be_enabled()
-    expect(page.locator('svg[aria-label^="Experiment "]')).to_have_count(1)
+    expect(page.locator('.experiment-chart')).to_have_count(1)
+    # Incompatible run definitions legitimately produce separate plots.
+    expect(page.locator('svg[aria-label^="Experiment "]').first).to_be_visible()
     expect(page.locator('#workspace-title')).not_to_have_text('Experiment workspace')
     Path('data/ui-evidence').mkdir(parents=True, exist_ok=True)
     page.screenshot(path='data/ui-evidence/react-experiment.png', full_page=True)

@@ -1,5 +1,14 @@
 import type { RecordData } from "./types";
 
+export function formatSimTime(value: string | number | bigint, horizon = value): string {
+  const time = BigInt(value), span = BigInt(horizon);
+  if (span < 1000n) return `${time} µs`;
+  if (span < 1000000n) return `${Number(time) / 1000} ms`;
+  const scale = span >= 3600000000n ? 3600000000n : span >= 60000000n ? 60000000n : 1000000n;
+  const tenths = (time * 10n + scale / 2n) / scale;
+  return `${tenths === 0n ? "0" : `${tenths / 10n}.${tenths % 10n}`} ${scale === 3600000000n ? "h" : scale === 60000000n ? "min" : "seconds"}`;
+}
+
 export function formatNumber(value: unknown): string {
   if (typeof value !== "number") return String(value);
   return (Math.abs(value) < 0.005 ? 0 : value).toLocaleString("en-US", {

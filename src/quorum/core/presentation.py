@@ -6,6 +6,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 def readable_time(value: int, horizon: int) -> str:
+    if horizon < 1_000:
+        return f"{value} µs"
+    if horizon < 1_000_000:
+        return f"{Decimal(value) / 1000:g} ms"
     scale, unit = (3_600_000_000, "h") if horizon >= 3_600_000_000 else (60_000_000, "min") if horizon >= 60_000_000 else (1_000_000, "s")
     number = (Decimal(value) / Decimal(scale)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
     return f"{number} {'seconds' if unit == 's' else unit}"
@@ -78,6 +82,8 @@ class ScenarioPresentation(BaseModel):
     featured_series: tuple[str, ...] = ()
     metric_series: dict[str, str] = Field(default_factory=dict)
     analysis_label: str = "Outcomes"
+    show_routine_by_default: bool = True
+    timeline_progress_series: str | None = None
     state_history_label: str = "Agent state"
     dimension_label: str = "Subject"
     attention_change_percent: float | None = Field(default=None, gt=0)

@@ -38,6 +38,7 @@ class ScenarioPlugin(ABC):
 
     _entry_point: dict[str, Any] | None = None
     replay_checkpoints = False
+    presentation_payload_versions: dict[str, tuple[int, ...]] = {}
 
     def branch_namespace(self, engine: Engine, namespace: str) -> None:
         """Opt-in packs must rebind any policy-owned run identity after prefix replay."""

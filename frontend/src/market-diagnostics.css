@@ -21,3 +21,7 @@
 .market-diagnostics table caption { text-align:left; padding:.5rem; white-space:normal; }
 .market-diagnostics .table-wrap + .table-wrap { margin-top:.75rem; }
 @media (max-width:600px) { .diagnostic-evidence dl>div { display:block; } .diagnostic-evidence dt { font-weight:600; } }
+
+.diagnostic-heatmap-scroll { overflow-x: auto; }
+.diagnostic-heatmap.time-binned { gap: .35rem; }
+.diagnostic-heatmap.time-binned button { padding: .5rem; font-size: .8rem; }

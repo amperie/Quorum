@@ -80,7 +80,7 @@ export function RunView({
       once("activity", async () => {
         activityControl = await panels.mountActivity(
           activity.current,
-          run,
+          { ...run, presentation: data.presentation },
           view,
           epoch,
           selection,
@@ -91,7 +91,7 @@ export function RunView({
       once("outcomes", async () => {
         decisionControl = await panels.mountActivity(
           outcomes.current,
-          run,
+          { ...run, presentation: data.presentation },
           view,
           epoch,
           selection,
@@ -156,7 +156,7 @@ export function RunView({
     const loadOverview = once("overview", async () => {
       overviewControl = await panels.mountOverview(
         overview.current,
-        run,
+        { ...run, presentation: data.presentation },
         view,
         epoch,
         async (chosen: RecordData) => {

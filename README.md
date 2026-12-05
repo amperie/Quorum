@@ -52,6 +52,7 @@ The engine is written in Python. The UI uses React and TypeScript, served by Fas
 - [Explorer capabilities](docs/ui-usage.md)
 - [Run branching and replay](docs/run-branching.md)
 - [Market metrics and interpretation](docs/market-efficiency.md)
+- [Deterministic cooperative scheduling](docs/cooperative.md)
 - [Writing a scenario pack](docs/specs/contracts/creating-a-pack.md)
 - [Information spaces](docs/specs/contracts/information-spaces.md)
 - [Specifications](docs/specs/README.md) and [documentation index](docs/README.md)
