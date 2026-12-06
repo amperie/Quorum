@@ -92,3 +92,18 @@ verifying commits, events, model records and artifact bytes against the source.
 
 All evidence paths above are relative to `data/cooperative-audit/` (ignored local
 artifacts). The production bundle is rebuilt and committed with the source.
+
+## Original/final transformation follow-up
+
+Transfer cards now name source/destination spaces and configured redaction/delay.
+The detail panel shows original publication, immediate pre-route input and final
+content at the selected event. Source identity is matched separately from parent
+identity, so chained transformations do not mislabel the intermediate payload as
+original. Each lookup remains bounded and missing originals are explicitly shown.
+
+Validation: 22 timeline/compact-query/lineage tests and one rebuilt-browser E2E
+passed (`original-final.xml`, `original-final-browser.xml`). The chained redaction
+case verifies world → tape → digest, original secret retention, intermediate
+redaction and final payload changes; delivery cards retain transfer callouts.
+TypeScript, ESLint, Ruff, production build and diff checks passed. Fresh information
+queries measured 48 ms cold and 18–19 ms warm (`versions-final/report.json`).

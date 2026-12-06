@@ -69,6 +69,14 @@ def identities(row):
 def compact_event(row, config, plugin, publications):
     row["presentation"] = event_summary(row, config, plugin)
     payload = fields(fields(row.get("payload_json", {}).get("engine_event")).get("payload"))
+    if row["type"] == "core.space_projected" and row["presentation"] and payload.get("route_id"):
+        route = next((r for r in (config.get("engine", {}).get("information_spaces") or {}).get("routes", [])
+                      if r["route_id"] == payload["route_id"] and r.get("version", 1) == payload.get("route_version")), None)
+        if route:
+            changes = ["Removed fields: " + ", ".join(t["fields"]) if t["kind"] == "redact"
+                       else f"Delay: {t['delay_us']} µs" for t in route.get("transforms", []) if t["kind"] != "identity"]
+            row["presentation"]["fields"].update({"Transfer": f"{route['source']} → {route['destination']}",
+                "Transformation": "; ".join(changes) or "Contents unchanged (identity route)"})
     if row["type"] in {"core.publish", "core.space_projected"}:
         message = payload.get("message_id", fields(payload.get("item")).get("item_id"))
         if message:

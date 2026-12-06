@@ -270,9 +270,23 @@ def test_space_inspection_surfaces_access_and_recorded_contents(recorded, instal
     assert 'classified' in str(flow['before']['payload'])
     assert 'classified' not in str(flow['after']['payload'])
     assert flow['after']['visible_at'] == 3
+    assert flow['original']['space_id'] == 'world'
+    assert flow['original']['payload'] == flow['before']['payload']
+    assert routed[0]['presentation']['fields']['Transfer'] == 'world → tape'
+    assert 'Removed fields: secret' in routed[0]['presentation']['fields']['Transformation']
+    digest = service.activity(EvidenceQuery(kind='events', run_id=run, view=view,
+        filters={'information_stage': 'routed', 'space': 'digest'}, limit=10))['data'][0]
+    chained = service.interaction(run, digest['id'], view)['data']['information_flow']
+    assert chained['original']['space_id'] == 'world'
+    assert chained['before']['space_id'] == 'tape'
+    assert chained['after']['space_id'] == 'digest'
+    assert 'classified' in str(chained['original']['payload'])
+    assert 'classified' not in str(chained['before']['payload'])
+    assert chained['after']['payload'] != chained['before']['payload']
     delivered = service.activity(EvidenceQuery(kind='events', run_id=run, view=view,
         filters={'information_stage': 'delivered', 'space': 'tape'}, limit=10))['data']
     assert delivered
+    assert delivered[0]['presentation']['fields']['Transfer'] == 'world → tape'
     assert service.interaction(run, delivered[0]['id'], view)['data']['information_flow'] == flow
     held = service.activity(EvidenceQuery(kind='events', run_id=run, view=view,
         filters={'information_stage': 'issue', 'space': 'held'}, limit=10))['data']

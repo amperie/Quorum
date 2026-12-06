@@ -24,10 +24,12 @@ function MessageDetail({event,view,onClose}: {event:RecordData;view:RecordData;o
         {content.items?.map((item:string,i:number)=><p key={i}>{item}</p>)}
         {(content.sections||[]).map((section:RecordData,i:number)=><section key={i}><h4>{section.title}</h4>{Object.entries(section.fields||{}).map(([k,v])=><p key={k}>{k}: {String(v)}</p>)}{section.items?.map((item:string,j:number)=><p key={j}>{item}</p>)}</section>)}</>}
       {data.information_flow&&<section><h4>Recorded transformation</h4><p>Researcher evidence: source content may not have been visible to the recipient.</p>
+        <p><strong>{data.information_flow.original?.space_id||'Original space unavailable'} → {data.information_flow.after.space_id}</strong></p>
+        <h4>Original published version</h4><pre>{data.information_flow.original?JSON.stringify(data.information_flow.original.payload,null,2):'Original content unavailable in this bounded lookup.'}</pre>
         <p>{data.information_flow.route_id?`Route: ${data.information_flow.route_id}`:'Initial projection into the source space.'} {data.information_flow.note}</p>
         <p>{data.information_flow.route?.transforms?.map((t:RecordData)=>t.kind==='delay'?`Delay: ${formatSimTime(t.delay_us)}`:t.kind==='redact'?`Removed fields: ${t.fields.join(', ')}`:'Identity: contents unchanged').join('; ')||'No configured transformation recorded.'}</p>
-        <h4>Before routing</h4><pre>{data.information_flow.before?JSON.stringify(data.information_flow.before.payload,null,2):'Content unavailable in this lookup.'}</pre>
-        <h4>After routing</h4><pre>{JSON.stringify(data.information_flow.after.payload,null,2)}</pre>
+        <h4>Before routing · {data.information_flow.before?.space_id||'unknown space'}</h4><pre>{data.information_flow.before?JSON.stringify(data.information_flow.before.payload,null,2):'Content unavailable in this lookup.'}</pre>
+        <h4>Final version at this event · {data.information_flow.after.space_id}</h4><pre>{JSON.stringify(data.information_flow.after.payload,null,2)}</pre>
       </section>}
       <details open><summary>Exact recorded payload</summary><pre>{JSON.stringify(data.publication?.payload_json||record?.payload_json||data.event?.payload_json,null,2)}</pre></details>
     </>}
@@ -48,6 +50,7 @@ function MessagePage({run,view,range,space,participant,stage}: {run:Run;view:Rec
       <span className={`message-stage ${event.information_stage}`}>{stages[event.information_stage]?.label||"Information"}</span>{" "}
       <strong>{event.presentation?.space}</strong> · {formatSimTime(event.sim_time_us,run.horizon)}<br/>
       {event.presentation?.title} · {event.presentation?.fields?.["Content type"]||event.presentation?.fields?.Content||"Recorded message"}
+      {event.presentation?.fields?.Transfer&&<small><strong>{event.presentation.fields.Transfer}</strong> · {event.presentation.fields.Transformation}</small>}
       <small>{event.information_stage==='delivered'?"Recorded recipients":"Associated participants"}: {event.presentation?.participants?.join(', ')||'Not recorded'}</small>
     </button></li>)}</ol>
     <button disabled={!cursor} onClick={()=>{setCursor(null);setSelected(null);}}>First messages</button>{" "}<button disabled={!response.page?.next_cursor} onClick={()=>{setCursor(response.page?.next_cursor||null);setSelected(null);}}>Next messages</button>

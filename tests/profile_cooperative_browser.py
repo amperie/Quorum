@@ -62,6 +62,8 @@ def inspect(store, run_id, output, *, verify=False):
                 started = time.perf_counter()
                 page.locator('.message-dot.routed').first.click()
                 expect(page.locator('.space-message-detail')).to_contain_text('Before routing')
+                expect(page.locator('.space-message-detail')).to_contain_text('Original published version')
+                expect(page.locator('.space-message-detail')).to_contain_text('Final version at this event')
                 expect(page.locator('.space-message-detail')).to_contain_text('Parent matched by recorded identity.')
                 timings['information_detail_seconds'] = time.perf_counter() - started
                 page.screenshot(path=str(output / 'message-detail.png'), full_page=True)

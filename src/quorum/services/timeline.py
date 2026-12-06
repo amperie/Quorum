@@ -199,7 +199,25 @@ class TimelineService:
                 lookup.cursor = page.next_cursor
             route = next((r for r in (config.get("engine", {}).get("information_spaces") or {}).get("routes", [])
                           if r["route_id"] == projected.get("route_id") and r.get("version", 1) == projected.get("route_version")), None)
+            original = before if not parent_id else None
+            if parent_id:
+                lookup = EvidenceQuery(kind="events", run_id=run_id, view=view, filters={"type": "core.space_source"},
+                    end_us=projection["sim_time_us"], through_commit_seq=projection["commit_seq"],
+                    descending=True, limit=min(200, self.inspector.limits["max_page_size"]))
+                scanned = 0
+                while scanned < 1000:
+                    page = self.store.query_evidence(lookup)
+                    scanned += len(page.items)
+                    for candidate in page.items:
+                        payload = fields(fields(candidate["payload_json"].get("engine_event")).get("payload"))
+                        if payload.get("source_id") == projected.get("source_id"):
+                            original = payload
+                            break
+                    if original is not None or not page.next_cursor:
+                        break
+                    lookup.cursor = page.next_cursor
             flow = {"before": before, "after": fields(projected.get("item")), "route": route,
+                    "original": original,
                     "route_id": projected.get("route_id"),
                     "note": "Parent matched by recorded identity." if before is not None else "Parent content not located in the bounded lookup."}
         return self.inspector.envelope({"event": selected, "events": related,

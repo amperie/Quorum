@@ -314,3 +314,12 @@ evidence and may not have been visible to the recipient. Missing parent evidence
 is explicitly marked; the lookup is bounded to 1,000 candidate records. Close or
 Escape returns focus to the initiating dot/card. Lists contain at most 25 events
 per page; details load only when selected. Small screens stack the graph and flow.
+
+Transformed transfers are called out on their event cards with source/destination
+spaces, removed fields and delays. Details distinguish the original published
+version from the immediate input to the selected routing step and the final version
+at that event. For chained routes, the original is matched by source identity,
+not assumed to be the previous space's already-transformed content. Original and
+immediate-parent lookups each inspect at most 1,000 candidates; missing content is
+explicitly marked. The final version means the selected event's destination, not
+an inferred last destination elsewhere in the run.
