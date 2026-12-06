@@ -332,3 +332,11 @@ Potential readers are not inferred to have received a published/routed message.
 Closing the detail, changing the round/stage, or clearing the event highlight
 restores the configured-access view. Raw payloads and Original/Before/Final version
 contents are expandable, with readable pack explanations shown first.
+
+Initial projections into their own source space are labeled **Published**, not
+Routed. **Routed** is reserved for recorded space-to-space routes. Selecting a
+system publication reveals a **System** source node with a blue arrow to the
+space. If the recorded transition names an initiating agent, a separate dashed
+agent → System link identifies the triggering action; it is not a direct-write
+permission or a delivery. Direct agent writes retain their agent → space arrow.
+Missing publisher evidence remains explicit rather than being assigned to System.

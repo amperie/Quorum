@@ -88,7 +88,8 @@ def compact_event(row, config, plugin, publications):
     compact = {k: v for k, v in row.items() if k != "payload_json"}
     if (row.get("presentation") or {}).get("space"):
         stage = {"core.space_source": "published", "core.space_write": "published",
-                 "core.space_projected": "routed", "core.delivery_skipped": "issue", "core.held": "issue"}.get(row["type"])
+                 "core.space_projected": "routed" if payload.get("route_id") else "published",
+                 "core.delivery_skipped": "issue", "core.held": "issue"}.get(row["type"])
         if row["type"] == "core.delivered":
             stage = "delivered" if payload.get("delivered") is True else "issue"
         if stage:

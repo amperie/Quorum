@@ -36,7 +36,8 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
   const layout=arrangeTopology([...aIds],[...sIds],shownEdges);
   const drawnEdges=(focus?focus.edges.filter(e=>aIds.has(e.agent)&&sIds.has(e.space)):shownEdges.filter(e=>agent?e.agent===agent.id:!space||e.space===space.space_id)).slice(0,200);
   const ay=new Map(layout.agents.map((id,i)=>[id,60+i*90])),sy=new Map(layout.spaces.map((id,i)=>[id,60+i*90]));
-  const height=Math.max(190,Math.max(ay.size,sy.size)*90+50);
+  const systemY=60+ay.size*90;
+  const height=Math.max(190,Math.max(ay.size+Number(Boolean(focus?.system)),sy.size)*90+50);
   const active=(kind:string,id:string)=>focus?(kind==='agent'?eventAgents.has(id):eventSpaces.has(id)):!selected||(kind==="agent"?(agent?id===agent.id:relatedAgents.has(id)):relatedSpaces.has(id));
   const node=(kind:string,id:string,label:string,sub:string,x:number,y:number)=> <g key={`${kind}:${id}`} role="button" tabIndex={0}
     aria-label={`${kind==='agent'?'Agent':'Space'} ${id}`} aria-pressed={selected===`${kind}:${id}`} className={active(kind,id)?"topology-node":"topology-node dim"}
@@ -58,7 +59,7 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
     <p>{agents.length} agents · {spaces.length} spaces · {edges.length} access connections · {routes.length} configured routes.</p>
     {focus&&<div className="event-graph-focus" role="status"><strong>Selected event: {focus.label}</strong><p>{focus.note}</p><button onClick={clearEvent}>Clear event highlight</button></div>}
     {!spaces.length?<p>No named information spaces were recorded. This run may use legacy delivery channels; their topology is not inferred.</p>:<>
-      <p className="muted">{focus?'Event view: green arrows show confirmed delivery, blue arrows show publication, and purple arrows show routing. Other connections are hidden.':'Blue arrow: space → reader. Orange arrow: writer → space. Purple arrows: both. Select an agent to see only its connections, or a space to see all its connected agents. System publication is labeled on each space.'}</p>
+      <p className="muted">{focus?'Event view: green arrows show confirmed delivery, blue arrows show publication, and purple arrows show routing. A dashed link to System shows the recorded triggering action. Other connections are hidden.':'Blue arrow: space → reader. Orange arrow: writer → space. Purple arrows: both. Select an agent to see only its connections, or a space to see all its connected agents. System publication is labeled on each space.'}</p>
       <div className="topology-scroll" tabIndex={0} aria-label="Access graph; scroll to explore">
         <svg viewBox={`0 0 850 ${height}`} width={850} height={height} aria-label={focus?'Selected information event':'Configured information access'} role="group">
           <defs><marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
@@ -68,11 +69,14 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
             markerStart={e.read?`url(#${arrow})`:undefined} markerEnd={e.write?`url(#${arrow})`:undefined}>
             <title>{e.agent} · {focus?(e.read?'received':'published'):e.read&&e.write?'reads and writes':e.read?'reads':'writes'} · {e.space}</title></path>)}
           {focus?.source&&sy.has(focus.source)&&sy.has(focus.destination)&&<path className="event-route" d={`M820 ${sy.get(focus.source)} C845 ${sy.get(focus.source)},845 ${sy.get(focus.destination)},820 ${sy.get(focus.destination)}`} fill="none" stroke="#66348b" strokeWidth={3} markerEnd={`url(#${arrow})`}><title>{focus.source} → {focus.destination} · recorded route</title></path>}
+          {focus?.system&&sy.has(focus.destination)&&<><path className="system-publication-edge" d={`M270 ${systemY} C390 ${systemY},450 ${sy.get(focus.destination)},570 ${sy.get(focus.destination)}`} fill="none" stroke="#194d90" strokeWidth={3} markerEnd={`url(#${arrow})`}><title>System → {focus.destination} · published</title></path>
+            {focus.initiator&&ay.has(focus.initiator)&&<path className="system-trigger-edge" d={`M270 ${ay.get(focus.initiator)} C330 ${ay.get(focus.initiator)},330 ${systemY},270 ${systemY}`} fill="none" stroke="#526174" strokeWidth={2} strokeDasharray="6 4" markerEnd={`url(#${arrow})`}><title>{focus.initiator} → System · recorded triggering action</title></path>}
+            <g role="img" aria-label="System publication source" className="topology-node"><rect x={20} y={systemY-27} width={250} height={58} rx={9}/><text x={32} y={systemY-4}>System</text><text className="node-note" x={32} y={systemY+16}>Simulation source · not an agent</text></g></>}
           {visibleAgents.map(a=>node('agent',a.id,a.label,a.policy||'Policy not recorded',20,ay.get(a.id)!))}
           {visibleSpaces.map(s=>node('space',s.space_id,s.space_id,`${s.kind} · ${s.readers.length} readers · ${s.system_write?'system writes':`${s.writers.length} writers`}`,570,sy.get(s.space_id)!))}
         </svg>
       </div>
-      <p className="muted">Showing {visibleAgents.length}/{agents.length} agents, {visibleSpaces.length}/{spaces.length} spaces and {focus?`${drawnEdges.length} recorded agent connections`:`${drawnEdges.length}/${shownEdges.length} visible access connections`}. Graph limit: 40 nodes per column and 200 edges. Search or focus a node to inspect a crowded graph. Layout is automatic; distance has no semantic meaning.</p>
+      <p className="muted">Showing {visibleAgents.length}/{agents.length} agents, {visibleSpaces.length}/{spaces.length} spaces{focus?.system?' + System':''} and {focus?`${drawnEdges.length+Number(focus.system)+Number(Boolean(focus.initiator))+Number(Boolean(focus.source))} recorded connections`:`${drawnEdges.length}/${shownEdges.length} visible access connections`}. Graph limit: 40 nodes per column and 200 edges, plus the System source when applicable. Search or focus a node to inspect a crowded graph. Layout is automatic; distance has no semantic meaning.</p>
     </>}
     <section className="topology-detail" aria-live="polite"><h3>{space?`Space: ${space.space_id}`:agent?`Agent: ${agent.label}`:'Select a node to inspect access and overlaps'}</h3>
       {space&&<><p>{space.kind} · System writes: {space.system_write?'allowed':'not allowed'}</p><p>Readers: {space.readers.join(', ')||'None'}</p><p>Writers: {space.writers.join(', ')||'None'}</p></>}

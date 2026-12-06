@@ -79,7 +79,7 @@ def test_information_stages_and_recorded_route_lineage(recorded):
     explorer = ExplorerService(store)
     view = explorer.capture(ViewRequest(run_ids=[run]))
     timeline = TimelineService(InspectionService(explorer))
-    for stage in ('published', 'routed', 'delivered'):
+    for stage in ('published', 'delivered'):
         space = '' if stage == 'published' else 'worker_earliest'
         response = timeline.activity(EvidenceQuery(kind='events', run_id=run, view=view,
             filters={'information_stage': stage, 'space': space, 'routine': 'true'}, limit=2))
@@ -92,12 +92,19 @@ def test_information_stages_and_recorded_route_lineage(recorded):
                 cursor=response['page']['next_cursor']))
             assert {e['id'] for e in following['data']}.isdisjoint(e['id'] for e in response['data'])
             assert all(e['information_stage'] == stage for e in following['data'])
-        if stage in ('routed', 'delivered'):
+        if stage == 'delivered':
             detail = timeline.interaction(run, response['data'][0]['id'], view)['data']
             flow = detail['information_flow']
             assert flow['before'] is not None
             assert flow['after']['space_id'] == 'worker_earliest'
             assert flow['before']['payload'] == flow['after']['payload']
+    assert not timeline.activity(EvidenceQuery(kind='events', run_id=run, view=view,
+        filters={'information_stage': 'routed', 'routine': 'true'}))['data']
+    publications = timeline.activity(EvidenceQuery(kind='events', run_id=run, view=view,
+        filters={'information_stage': 'published', 'routine': 'true'}, limit=100))['data']
+    initial = next(e for e in publications if e['type'] == 'core.space_projected')
+    assert initial['presentation']['title'] == 'Information published to space'
+    assert timeline.interaction(run, initial['id'], view)['data']['information_flow']['original']['origin'] is None
     window = timeline.activity(EvidenceQuery(kind='events', run_id=run, view=view,
         filters={'information_stage': 'all', 'routine': 'true'}, start_us=60, end_us=110, limit=100))
     assert window['data'] and all(60 <= e['sim_time_us'] <= 110 for e in window['data'])

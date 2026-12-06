@@ -23,6 +23,16 @@ it("lays out connections deterministically without dropping isolated nodes or mu
 it("highlights recorded transfers without treating readable membership as delivery",()=>{
   const event={type:'core.space_source',information_stage:'published',presentation:{space:'a',participants:['reader']}};
   expect(informationFocus(event).agents).toEqual([]);
+  expect(informationFocus(event).system).toBe(false);
+  const system=informationFocus(event,{event:{payload_json:{engine_event:{fields:{payload:{fields:{origin:null}}}}}},command:{actor_id:'critical'}});
+  expect(system.system).toBe(true);
+  expect(system.initiator).toBe('critical');
+  expect(system.agents).toEqual(['critical']);
+  expect(system.edges).toEqual([]);
+  const initial=informationFocus({...event,type:'core.space_projected'},
+    {information_flow:{original:{origin:null},after:{space_id:'a'}}});
+  expect(initial.system).toBe(true);
+  expect(initial.initiator).toBeUndefined();
   expect(informationFocus(event,{event:{payload_json:{engine_event:{fields:{payload:{fields:{origin:'writer'}}}}}}}).edges)
     .toEqual([{agent:'writer',space:'a',read:false,write:true}]);
   const detail={information_flow:{before:{space_id:'a'},after:{space_id:'b'}}};

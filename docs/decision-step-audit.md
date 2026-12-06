@@ -126,3 +126,22 @@ activity request count when clearing, readable narrative and closed-raw assertio
 TypeScript, ESLint, build, Ruff, targeted strict typing and diff checks passed.
 Fresh compact information queries: 51 ms cold and 18–21 ms warm. Evidence:
 `event-graph-final.xml`, `event-graph-final/report.json`, `event-graph-browser/`.
+
+## System publications and stage-label correction
+
+Initial projections with no route ID are Published; only actual space-to-space
+routes are Routed. The title and stage filter agree. System-originated writes and
+initial projections show a System → space publication arrow. A recorded transition
+actor appears separately as an agent → System dashed triggering-action link; this
+does not fabricate direct write permission. Missing origin evidence is not treated
+as System. System is an event-specific source, not an added simulation agent.
+
+Correctness sweep: 22 backend regression tests, including compact-query reads,
+initial projection identity, actual routed redactions and deliveries; 20 frontend
+tests including missing origin and system/agent distinction. Usability sweep:
+fresh-recording browser E2E and existing-recording browser workflow passed, covering
+publication dots, System arrows, triggering worker, focus restoration, stage
+changes and mobile overflow. Screenshots visually checked. TypeScript, ESLint,
+Ruff, production build and diff checks passed. Evidence: `system-backend.xml`,
+`system-browser.xml`, `system-existing-recording/`. Existing recordings need no
+simulation rerun; incompatible compact projections use the recorded evidence.

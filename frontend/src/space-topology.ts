@@ -7,17 +7,21 @@ export function informationFocus(event: RecordData, detail?: RecordData) {
   const flow=detail?.information_flow,space=flow?.after?.space_id||event.presentation?.space;
   const payload=detail?.event?.payload_json?.engine_event?.fields?.payload?.fields||{};
   const source=event.information_stage==='routed'?(flow?.before?.space_id||flow?.route?.source):null;
-  const writer=event.type==='core.space_source'?payload.origin:
-    event.type==='core.space_write'&&detail?.command?.kind==='space.write'?detail.command.actor_id:null;
+  const origin=event.type==='core.space_source'?payload.origin:
+    event.type==='core.space_projected'?flow?.original?.origin:
+    event.type==='core.space_write'&&detail?.command?.kind?(detail.command.kind==='space.write'?detail.command.actor_id:null):undefined;
+  const writer=event.information_stage==='published'?origin:null;
+  const system=event.information_stage==='published'&&origin===null;
+  const initiator=system?detail?.command?.actor_id:null;
   const recipients=event.information_stage==='delivered'?(event.presentation?.participants||[]):[];
   const edges:AccessEdge[]=space?[...recipients.map((id:string)=>({agent:id,space,read:true,write:false})),
     ...(writer?[{agent:writer,space,read:false,write:true}]:[])]:[];
-  return {spaces:[...new Set<string>([space,source].filter(Boolean))],agents:edges.map(e=>e.agent),edges,
+  return {spaces:[...new Set<string>([space,source].filter(Boolean))],agents:[...new Set([...edges.map(e=>e.agent),...(initiator?[initiator]:[])])],edges,system,initiator,
     source:event.information_stage==='routed'&&source!==space?source:null,destination:space,
     label:`${event.presentation?.title||'Information event'} · ${space||'Space not recorded'}`,
     note:event.information_stage==='delivered'?'Arrows show recorded delivery recipients.':
       event.information_stage==='routed'?'Routing between spaces does not establish agent receipt.':
-      event.information_stage==='published'?(writer?'Arrow shows the recorded writer.':'System publication or writer not recorded; no agent receipt inferred.'):
+      event.information_stage==='published'?(writer?'Arrow shows the recorded writer.':system?`${initiator?`${initiator} triggered the recorded System publication. `:''}System → space: publication, not agent receipt.`:'Publisher evidence is loading or unavailable; no sender is inferred.'):
       'Delivery was not confirmed; no recipient arrows are inferred.'};
 }
 export function spaceTopology(config: RecordData) {
