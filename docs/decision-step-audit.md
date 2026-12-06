@@ -1,0 +1,94 @@
+# Decision-step axis and unified timeline — 2026-12-05
+
+The run workspace defaults to one-based recorded engine decision steps. Shared
+range inputs, overview bins, timeline labels, metric charts and agent-state charts
+use the selected axis. Simulation time remains available through a shared toggle;
+queries, range history and saved links retain exact timestamp boundaries. Full-run
+summary metrics, technical evidence and cross-run comparisons keep their units.
+
+Task rounds are optional pack-owned boundaries (`EventSummary.task_round`), emitted
+on the accepted event starting a round. Cooperative scheduling declares two rounds;
+other packs need no changes to use decision steps. Group buttons navigate to exact
+round boundaries, and cards/charts label the groups. Steps come from recorded
+`core.decided` events, never from planned duration. Missing or overlapping decisions
+have explicit time-axis fallback. Large timestamps remain strings on the wire.
+
+The side-chat request is integrated: a single rail now accompanies the event cards.
+There is no separate map or green violations plot in the timeline. A marker or
+card opens evidence directly. Card spacing follows content, not time.
+The violations metric remains in Charts. Removed the unused activity progress read,
+old map renderer, clustering tests and map stylesheet.
+
+## Two review passes
+
+1. Correctness and boundary review: exact ranges through axis toggles, nonzero
+   starts, large integer timestamps, sparse and missing decisions, pack-neutral
+   bins, filtered views and task-round boundaries. Fixed range expansion from
+   rounded step inputs; saved canonical ranges survive filtering/toggling.
+2. UI, usability and performance review: generic non-cooperative controls, keyboard
+   focus, mobile marker bounds, 50-card pagination bound, chart marker coordinates,
+   redraw caching and compact projection reads. Fixed the chart selection marker
+   to use the same coordinates as the plotted points. The combined timeline avoids
+   duplicating cards and removes the unused progress query.
+
+Evidence is under `data/cooperative-audit/steps-*` and `data/unified-timeline/`.
+The browser harness verifies both axes, exact ranges, task-round selection,
+keyboard evidence navigation, chart labels and mobile page width. A separate chart
+test uses uneven decision timestamps to verify equal step spacing, unequal time
+spacing, exact point selection and cached redraw without another series request.
+
+Earlier progress-map audit results are historical; this document describes the
+replacement interface. Performance measurements use fresh runs because updated
+pack presentation provenance invalidates older compact projections.
+
+## Information-space and dot-detail sweeps
+
+The framework now provides an automatically arranged access graph beside a
+round/decision-step event selector. Read/write overlap remains distinct from actual
+flow. Published, routed, delivered and held/skipped stages have both colors and
+text descriptions. A dot or event card opens evidence directly, and Close/Escape
+restores focus. Paging bounds the information list to 25 events; only selected
+message details are fetched. Graph drawing is bounded to 40 nodes per column and
+200 edges, with focus/search for larger configurations.
+
+Correctness sweep: verified recorded stage classification, filtering before
+pagination, interval boundaries, stage-specific cursors, rejection of unknown
+stages, immediate-parent identity, route version, redaction, delay and held
+messages. Fixed redaction labels to say removed fields. Original source content is
+explicitly researcher evidence; it is not attributed to recipient knowledge.
+Parent lookup is bounded to 1,000 candidates and reports missing evidence.
+
+Usability/UI sweep: exercised one-click dots, keyboard activation, close/focus,
+round and space combinations, stage changes, the generic no-space fallback and
+390-pixel layout. Fixed desktop graph clipping by scaling it to its column; narrow
+screens retain an independently scrollable graph. Screenshots were visually
+inspected. Full-page captures include the existing sticky navigation at the scroll
+position used by the browser; this is not duplicated navigation in the app.
+
+Performance sweep: reviewed compact projections, cache reuse, lazy detail requests,
+bounded graph/list rendering and fresh-store ingestion. Fresh query timings were
+50 ms cold / 19–21 ms warm for information events. Two serial browser passes loaded
+the first information page in 157–172 ms, the access graph in 91–97 ms and selected
+evidence in 870–877 ms, with no browser errors. The final layout E2E repeated the
+workflow successfully (160 ms first page, 876 ms evidence). These are local small-run
+measurements, not guarantees for large recordings or remote connections.
+
+Two fresh ingestion passes took 0.480 s and 0.430 s for 73 commits / 229 events,
+verifying commits, events, model records and artifact bytes against the source.
+
+## Validation evidence
+
+- Earlier decision-axis regression gate: 470 passed (`steps-regressions.xml`).
+- Latest timeline/transform regression suite: 20 passed (`flow-timeline.xml`).
+- Latest local UI/integration gate: 9 passed (`flow-final-ui.xml`); its four remote
+  variants were subsequently run explicitly against PostgreSQL/MinIO.
+- Remote cooperative replay/browser and generic workspace checks: 5 passed
+  (`flow-remote.xml`), plus 13 database migration checks.
+- Frontend: 19 tests passed; TypeScript, ESLint and production build passed.
+- Ruff, targeted strict typing, and diff checks passed.
+- Three fresh browser end-to-end passes passed with zero page errors. Final
+  screenshots/timings: `flow-ui-final-layout/`; ingestion: `flow-ingestion-*.json`;
+  fresh recorded benchmark: `flow-final/report.json`.
+
+All evidence paths above are relative to `data/cooperative-audit/` (ignored local
+artifacts). The production bundle is rebuilt and committed with the source.

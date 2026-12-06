@@ -79,17 +79,16 @@ Validation evidence: [staged progress](cooperative-progress.md).
 
 ## Timeline and progress
 
-The explorer timeline includes a vertical time rail, a recorded progress line and
-event markers. Hover or focus an event card or marker to reveal its connected
-explanation; click or press Enter to inspect the evidence. Nearby events share a
-marker with a selector. Markers cover the current page (50 events); shared filters
-search the entire selected time range. Progress describes the run, independently
-of participant/category filters. Routine publication/routing records are hidden
-by default and remain available through the routine-events filter.
+The explorer defaults to recorded decision steps, with task-round groups and a
+shared toggle for simulation time. The timeline combines its rail and event cards
+in one view. Markers cover the current page (50 events); shared filters search the
+entire selected range. Round buttons jump to exact recorded task-round boundaries.
+Routine publication/routing records are hidden by default and remain available
+through the routine-events filter. Exact timestamps remain in recorded evidence.
 
-Progress is the latest independently evaluated candidate's remaining constraint
+The progress chart shows the latest independently evaluated candidate's remaining constraint
 violations, not an invented completion percentage. It can increase between
-attempts. Missing evaluations are gaps, not zero. Charts also show best verified
+attempts. It is separate from the event rail. Missing evaluations are gaps, not zero. Charts also show best verified
 schedule makespan. The candidate report supports worker, round and evaluation
 filters and uses one task-time scale across candidates.
 

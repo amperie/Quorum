@@ -261,6 +261,22 @@ def test_space_inspection_surfaces_access_and_recorded_contents(recorded, instal
     assert "Information space · fast" in titles
     assert "Information space · forum" in titles
     assert "Information space · tape" not in titles
+    routed = service.activity(EvidenceQuery(kind='events', run_id=run, view=view,
+        filters={'information_stage': 'routed', 'space': 'tape'}, limit=10))['data']
+    assert len(routed) == 1
+    flow = service.interaction(run, routed[0]['id'], view)['data']['information_flow']
+    assert flow['route']['version'] == 2
+    assert flow['before']['space_id'] == 'world'
+    assert 'classified' in str(flow['before']['payload'])
+    assert 'classified' not in str(flow['after']['payload'])
+    assert flow['after']['visible_at'] == 3
+    delivered = service.activity(EvidenceQuery(kind='events', run_id=run, view=view,
+        filters={'information_stage': 'delivered', 'space': 'tape'}, limit=10))['data']
+    assert delivered
+    assert service.interaction(run, delivered[0]['id'], view)['data']['information_flow'] == flow
+    held = service.activity(EvidenceQuery(kind='events', run_id=run, view=view,
+        filters={'information_stage': 'issue', 'space': 'held'}, limit=10))['data']
+    assert held and all(e['information_stage'] == 'issue' for e in held)
 
 
 @pytest.mark.parametrize("response,status", [('{"action":"hold"}', "success"), ("invalid JSON", "schema_error")])

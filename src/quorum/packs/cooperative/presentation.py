@@ -21,7 +21,6 @@ def presentation() -> ScenarioPresentation:
         headline_metric="time_to_solution_us", state_history_label="Cooperative workflow",
         analysis_label="Candidates & evaluations", dimension_label="Round",
         show_routine_by_default=False,
-        timeline_progress_series="cooperative.remaining_violations",
         featured_series=("cooperative.remaining_violations", "cooperative.best_feasible_makespan"),
         metric_series={"remaining_violations": "cooperative.remaining_violations",
                        "time_to_solution_us": "cooperative.time_to_solution_us"},
@@ -99,6 +98,7 @@ def event_summary(kind: str, payload: dict[str, Any]) -> EventSummary | None:
         routine=name == "progress" or raw_name[0].isupper(),
         participants=tuple(sorted(set(participants) - {""})), analysis=analysis,
         dimension=f"Round {round_number}" if round_number is not None else "",
+        task_round=f"Task round {round_number}" if raw_name == "assign" else None,
         priority=20 if name == "checked" else 10 if analysis else 0,
         scope="Recorded researcher evidence; participant involvement does not imply visibility")
 

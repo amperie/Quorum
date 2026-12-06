@@ -30,8 +30,10 @@ class TimelineService:
     @read_snapshot
     def activity(self, query: EvidenceQuery) -> dict[str, Any]:
         """Filter interpreted evidence before pagination, never just the loaded page."""
-        if set(query.filters) - {"participant", "category", "space", "routine", "cohort", "group_by", "symbol", "analysis"}:
+        if set(query.filters) - {"participant", "category", "space", "routine", "cohort", "group_by", "symbol", "analysis", "information_stage"}:
             raise InvalidQuery("Unknown activity filter")
+        if query.filters.get("information_stage", "all") not in {"all", "published", "routed", "delivered", "issue"}:
+            raise InvalidQuery("Unknown information stage")
         if query.limit > self.inspector.limits["max_page_size"]:
             raise InvalidQuery("Activity page exceeds configured limit")
         fingerprint = digest(query.model_dump(exclude={"cursor"}))
@@ -67,6 +69,7 @@ class TimelineService:
                 facets["space"].add(space)
             f = query.filters
             if (f.get("participant") and f["participant"] not in actors or f.get("category") and f["category"] != category
+                    or f.get("information_stage") and (not row.get("information_stage") or f["information_stage"] not in {"all", row["information_stage"]})
                     or f.get("analysis") == "true" and not p.get("analysis")
                     or f.get("space") and f["space"] != space or f.get("routine") != "true" and p.get("routine")
                     or f.get("symbol") and f["symbol"] != symbol
@@ -82,17 +85,6 @@ class TimelineService:
                             "total_matches": count, "total_events": total,
                             "facets": {key: sorted(values) for key, values in facets.items()},
                             "snapshots": self.snapshots(query.run_id, query.view)}
-        plugin = self.plugin(config)
-        presentation = plugin.presentation() if plugin else None
-        if presentation and presentation.timeline_progress_series:
-            try:
-                if query.through_commit_seq is not None:
-                    raise InvalidQuery("Progress is unavailable for a partial commit selection")
-                response["page"]["progress"] = self.inspector.series(query.run_id, query.view,
-                    presentation.timeline_progress_series, query.start_us, query.end_us,
-                    points=min(500, self.inspector.limits["max_points"]))["data"]
-            except InvalidQuery as error:
-                response["page"]["progress"] = {"error": str(error)}
         return response
 
     def snapshots(self, run_id: str, view: ReadView) -> list[dict[str, Any]]:
@@ -182,10 +174,38 @@ class TimelineService:
                             {"title": "Action acknowledged · " + description["title"],
                              "fields": description["fields"], "items": description.get("items", ())}]
             selected = {**selected, "presentation": delivery_summary(selected, publication)}
+        projection = publication or selected
+        flow = None
+        if projection["type"] == "core.space_projected":
+            projected = fields(fields(projection["payload_json"].get("engine_event")).get("payload"))
+            parent_id = projected.get("parent_id")
+            kind = "core.space_projected" if parent_id else "core.space_source"
+            lookup = EvidenceQuery(kind="events", run_id=run_id, view=view, filters={"type": kind},
+                end_us=projection["sim_time_us"], through_commit_seq=projection["commit_seq"],
+                descending=True, limit=min(200, self.inspector.limits["max_page_size"]))
+            before = None
+            scanned = 0
+            while scanned < 1000:
+                page = self.store.query_evidence(lookup)
+                scanned += len(page.items)
+                for candidate in page.items:
+                    payload = fields(fields(candidate["payload_json"].get("engine_event")).get("payload"))
+                    identity = fields(payload.get("item")).get("item_id") if parent_id else payload.get("source_id")
+                    if identity == (parent_id or projected.get("source_id")):
+                        before = fields(payload.get("item")) if parent_id else payload
+                        break
+                if before is not None or not page.next_cursor:
+                    break
+                lookup.cursor = page.next_cursor
+            route = next((r for r in (config.get("engine", {}).get("information_spaces") or {}).get("routes", [])
+                          if r["route_id"] == projected.get("route_id") and r.get("version", 1) == projected.get("route_version")), None)
+            flow = {"before": before, "after": fields(projected.get("item")), "route": route,
+                    "route_id": projected.get("route_id"),
+                    "note": "Parent matched by recorded identity." if before is not None else "Parent content not located in the bounded lookup."}
         return self.inspector.envelope({"event": selected, "events": related,
             "command": command, "outcome": outcome, "models": models,
             "previous_decision": previous[0] if previous else None,
-            "publication": publication,
+            "publication": publication, "information_flow": flow,
             "publication_note": "Matched by recorded message identity." if publication else "Original publication not located in the bounded lookup." if message else None,
             "grouping_note": "Events below were recorded in the same committed transition. This does not infer intent.",
             "raw_commit": commit}, view)

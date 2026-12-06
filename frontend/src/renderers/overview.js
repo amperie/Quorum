@@ -1,10 +1,17 @@
 "use strict";
+import { decisionAxis } from "../decision-axis";
 export default function register(q, panels) {
-  const {node, post, query, api, state, failure, seconds, timeValue, timeMicros} = q;
+  const {node, post, query, api, state, failure, seconds} = q;
   const button=(text,fn)=>{const b=node("button",text);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(failure);return b;};
   const field=(text,input)=>{const label=node("label",text);input.setAttribute("aria-label",text);label.append(input);return label;};
   const select=(label)=>{const s=node("select");s.append(new Option(label,""));return s;};
   panels.mountOverview = async (root,run,view,epoch,onSelection,onEvent,filterRoot=root) => {
+    const axisMode=select("Decision steps");axisMode.options[0].value="steps";axisMode.append(new Option("Simulation time","time"));
+    axisMode.value=state.page?.axis_mode||"steps";
+    let axis=decisionAxis(null,run.horizon,axisMode.value);
+    const seconds=value=>axis.label(value,q.seconds);
+    const timeValue=value=>axis.enabled?axis.input(value):q.timeValue(value);
+    const timeMicros=(value,upper=false)=>axis.enabled?axis.boundary(value,upper):q.timeMicros(value);
     const current=()=>state.detailEpoch===epoch&&state.view===view;
     let generation=0,data=null,page=0,applied=null,sortKey="id",sortDirection=1;
     const history=[];
@@ -14,19 +21,21 @@ export default function register(q, panels) {
     group.append(new Option("Group by information access","information"));group.value=saved.group_by||"";
     category=saved.category||"";routine.type="checkbox";routine.checked=saved.routine ?? run.presentation?.show_routine_by_default ?? true;
     from.value=timeValue(saved.start_us||0);to.value=timeValue(saved.end_us||run.horizon);search.type="search";search.placeholder="Search names, IDs, descriptions or metadata";
+    for(const control of [from,to])control.oninput=()=>{delete control.dataset.display;};
     const bubbles=node("div",undefined,"category-bubbles");
     const scope=node("strong", "Full run", "range-scope"), controls=node("div",undefined,"activity-controls"),status=node("p","Loading overview…","muted"),histogram=node("div",undefined,"overview-bins"),groups=node("div",undefined,"run-outcomes"),agents=node("div"),signals=node("details"),note=node("p",undefined,"muted");
     histogram.setAttribute("aria-label","Aggregated event timeline");
-    controls.append(field("Overview from · seconds",from),field("Overview through · seconds",to),button("Apply overview range",()=>load()),button("Full run",()=>{from.value="0";to.value=timeValue(run.horizon);return load();}));
+    controls.append(field("Timeline axis",axisMode),field("Overview from · seconds",from),field("Overview through · seconds",to),button("Apply overview range",()=>load()),button("Full run",()=>load(true,[0,run.horizon])));
+    const roundGroups=node("div",undefined,"task-round-groups");
     const filters=node("div",undefined,"activity-controls");filters.append(field("Group agents",group),field("Agent cohort",cohort),field("Selected agent",agent),field("Subject",symbol),field("Information space",space));
     const participantFilters=node("details",undefined,"participant-filters"),filterSummary=node("summary","Participant filters · all agents");
     participantFilters.append(filterSummary,filters);participantFilters.open=Boolean(saved.participant||saved.cohort||saved.symbol||saved.space);
     controls.append(field("Show routine events",routine));
     root.replaceChildren(field("Search agents",search),agents,signals,note);
-    filterRoot.replaceChildren(scope,controls,participantFilters,status,bubbles,histogram);
+    filterRoot.replaceChildren(scope,controls,participantFilters,status,roundGroups,bubbles,histogram);
     root.prepend(groups);
     if(filterRoot===root)root.append(field("Search agents",search),agents,signals,note);
-    controls.append(button("Zoom out",()=>{if(!applied)return;const low=BigInt(applied.start_us),high=BigInt(applied.end_us),width=high-low+2n,horizon=BigInt(run.horizon);from.value=timeValue(low>horizon?0n:low>width/2n?low-width/2n:0n);to.value=timeValue(high+width/2n<horizon?high+width/2n:horizon);return load();}),button("Previous range",()=>{const previous=history.pop();if(!previous)return;from.value=timeValue(previous.start_us);to.value=timeValue(previous.end_us);return load(false);}));
+    controls.append(button("Zoom out",()=>{if(!applied)return;const low=BigInt(applied.start_us),high=BigInt(applied.end_us),width=high-low+2n,horizon=BigInt(run.horizon);return load(true,[low>horizon?0n:low>width/2n?low-width/2n:0n,high+width/2n<horizon?high+width/2n:horizon]);}),button("Previous range",()=>{const previous=history.pop();if(!previous)return;return load(false,[previous.start_us,previous.end_us]);}));
     function populate(control,values,chosen){while(control.options.length>1)control.remove(1);for(const value of new Set([...values,...(chosen?[chosen]:[])]))control.append(new Option(value,value));control.value=chosen;}
     function inspectAgent(a){
       const dialog=node("dialog",undefined,"agent-profile"),title=node("h2",a.display_name||a.id),facts=node("dl",undefined,"event-facts");
@@ -53,39 +62,51 @@ export default function register(q, panels) {
       agents.replaceChildren(node("p",`${filtered.length} agents · page ${page+1} · up to 20 shown`),table,button("Previous agents",()=>{page=Math.max(0,page-1);drawAgents();}),button("Next agents",()=>{page++;drawAgents();}));
       agents.className="table-wrap";
     }
-    async function load(remember=true){
-      const start=timeMicros(from.value),end=timeMicros(to.value);if(end<start)throw new Error("Overview end must follow start.");
+    async function load(remember=true,range=null){
+      const read=(control,upper=false)=>control.value===control.dataset.display?BigInt(control.dataset.time):timeMicros(control.value,upper);
+      const start=range?BigInt(range[0]):read(from),end=range?BigInt(range[1]):read(to,true);if(end<start)throw new Error("Overview end must follow start.");
       const request=++generation;
       const chosen={participant:agent.value||(!data?saved.participant:"")||"",cohort:cohort.value||(!data?saved.cohort:"")||"",symbol:symbol.value||(!data?saved.symbol:"")||"",category,space:space.value||(!data?saved.space:"")||"",routine:routine.checked};
       filterRoot.dispatchEvent(new CustomEvent("quorum:filtering",{detail:true}));
       try{
       status.textContent="Summarizing recorded evidence…";
-      const response=await post("/run-overview",{run_id:run.id,view,start_us:String(start),end_us:String(end),bins:40,group_by:group.value||"policy",...chosen});
+      const response=await post("/run-overview",{run_id:run.id,view,start_us:String(start),end_us:String(end),axis_mode:axisMode.value,bins:40,group_by:group.value||"policy",...chosen});
       if(!current()||request!==generation)return;data=response.data;root.dataset.analysisLabel=data.presentation?.analysis_label||"Outcomes";
+      axis=decisionAxis(data.decision_axis,run.horizon,axisMode.value);
+      from.value=timeValue(start);to.value=timeValue(end);
+      for(const [control,time] of [[from,start],[to,end]]){control.dataset.time=String(time);control.dataset.display=control.value;}
+      for(const [control,name] of [[from,"Overview from"],[to,"Overview through"]]){const label=`${name} · ${axis.enabled?"decision step":"seconds"}`;control.setAttribute("aria-label",label);control.parentElement.firstChild.textContent=label;}
+      roundGroups.replaceChildren();
+      if(axis.count)roundGroups.append(node("p",`${axis.count} recorded decision steps${axis.groups.length?` · ${axis.groups.length} task rounds`:""}. Events between decisions belong to the preceding step; exact times remain in evidence.`,"muted"));
+      else roundGroups.append(node("p","No recorded decisions; showing simulation time.","muted"));
+      if(axis.count&&axisMode.value==="steps"&&!axis.enabled)roundGroups.append(node("p","Decision timestamps overlap; showing time to avoid ambiguous step positions.","muted"));
+      for(const group of axis.groups)roundGroups.append(button(group.label,()=>load(true,[group.start_us,group.end_us])));
       populate(agent,data.agents.map(a=>a.id),chosen.participant);populate(cohort,data.cohorts.map(c=>c.name),chosen.cohort);populate(symbol,data.symbols,chosen.symbol);populate(space,data.spaces,chosen.space);
       filterSummary.textContent="Participant filters · "+[chosen.participant||chosen.cohort||"all agents",chosen.symbol,chosen.space].filter(Boolean).join(" · ");
       bubbles.replaceChildren();for(const [name,count] of [["",Object.values(data.category_counts).reduce((a,b)=>a+b,0)],...Object.entries(data.category_counts)]){const b=button(`${name||"All events"} · ${count}`,()=>{category=name;return load();});b.setAttribute("aria-pressed",String(category===name));bubbles.append(b);}
-      scope.textContent=start===0n&&end===BigInt(run.horizon)?`Full run · 0–${seconds(run.horizon,run.horizon)}`:`Selected window · ${seconds(start,run.horizon)}–${seconds(end,run.horizon)} · full run ends at ${seconds(run.horizon,run.horizon)}`;
+      scope.textContent=start===0n&&end===BigInt(run.horizon)?`Full run · ${seconds(0)}–${seconds(run.horizon)}`:`Selected window · ${seconds(start)}–${seconds(end)} · full run ends at ${seconds(run.horizon)}`;
       symbol.parentElement.firstChild.textContent=data.presentation?.dimension_label||"Subject";
       symbol.setAttribute("aria-label",data.presentation?.dimension_label||"Subject");
       status.textContent=`${data.total} events · ${data.attention_count} attention records. Select a band to zoom; activity and charts follow the time window.`;
       histogram.replaceChildren();const histogramTooltip=q.chartTooltip(histogram);const max=Math.max(1,...data.bins.map(b=>b.count));
-      for(const band of data.bins){const title=`${seconds(band.start_us,run.horizon)} to ${seconds(band.end_us,run.horizon)}: ${band.count} events, ${band.attention} attention records`,b=button("",()=>{from.value=timeValue(band.start_us);to.value=timeValue(band.end_us);return load();}),bar=node("progress");bar.max=max;bar.value=band.count;b.setAttribute("aria-label",title);histogramTooltip(b,[`Series: ${category||"All events"}`,`X · Time: ${seconds(band.start_us,run.horizon)} – ${seconds(band.end_us,run.horizon)}`,`Y · Count: ${band.count} events`,`Attention records: ${band.attention}`,"Select to zoom into this interval."]);b.append(bar,node("small",band.count),node("span",band.attention?"!":""));histogram.append(b);}
+      for(const band of data.bins){const title=`${seconds(band.start_us,run.horizon)} to ${seconds(band.end_us,run.horizon)}: ${band.count} events, ${band.attention} attention records`,b=button("",()=>{return load(true,[band.start_us,band.end_us]);}),bar=node("progress");bar.max=max;bar.value=band.count;b.setAttribute("aria-label",title);histogramTooltip(b,[`Series: ${category||"All events"}`,`X · Time: ${seconds(band.start_us,run.horizon)} – ${seconds(band.end_us,run.horizon)}`,`Y · Count: ${band.count} events`,`Attention records: ${band.attention}`,"Select to zoom into this interval."]);b.append(bar,node("small",band.count),node("span",band.attention?"!":""));histogram.append(b);}
       groups.replaceChildren();for(const c of data.cohorts)groups.append(button(`${c.name} · ${c.agents} agents · ${c.events} involvements · range ${c.min_events}–${c.max_events}`,()=>{cohort.value=c.name;agent.value="";return load();}));
       drawAgents();signals.replaceChildren(node("summary",`Needs inspection · ${data.attention_count} records`));
       for(const signal of data.signals)signals.append(button(`${seconds(signal.sim_time_us,run.horizon)} · ${signal.label}`,async()=>{if(signal.id){const e=(await api(`/runs/${signal.source_run_id}/events/${signal.id}?${query({view})}`)).data;if(current())await onEvent(e);}else{from.value=timeValue(signal.sim_time_us);await load();}}));
       if(!data.signals.length)signals.append(node("p","No records match the declared attention rules in this selection."));note.textContent=data.note;
-      const selection={start_us:String(start),end_us:String(end),group_by:group.value||"policy",...chosen};
+      const selection={start_us:String(start),end_us:String(end),axis_mode:axisMode.value,decision_axis:data.decision_axis,group_by:group.value||"policy",...chosen};
       if(remember&&applied&&(applied.start_us!==selection.start_us||applied.end_us!==selection.end_us))history.push(applied);
       applied=selection;
-      q.savePage({overview:{run:run.id,...selection}});
+      const savedSelection={...selection};delete savedSelection.decision_axis;
+      q.savePage({overview:{run:run.id,...savedSelection},axis_mode:axisMode.value});
       await onSelection(selection);
       }finally{if(current()&&request===generation)filterRoot.dispatchEvent(new CustomEvent("quorum:filtering",{detail:false}));}
     }
     search.oninput=()=>{page=0;if(data)drawAgents();};
+    axisMode.onchange=()=>{load(false,[applied?.start_us||0,applied?.end_us||run.horizon]).catch(failure);};
     group.onchange=()=>{cohort.value="";load().catch(failure);};cohort.onchange=()=>{agent.value="";load().catch(failure);};agent.onchange=symbol.onchange=space.onchange=routine.onchange=()=>load().catch(failure);
     await load();
-    return {jump:async time=>{const start=BigInt(time),interval=BigInt(run.config_json?.engine?.decision_interval_us||1000000),end=start+interval-1n,horizon=BigInt(run.horizon);from.value=timeValue(start);to.value=timeValue(end<horizon?end:horizon);await load();}};
+    return {jump:async time=>{const start=BigInt(time),interval=BigInt(run.config_json?.engine?.decision_interval_us||1000000),end=start+interval-1n,horizon=BigInt(run.horizon);await load(true,[start,end<horizon?end:horizon]);}};
   };
   panels.mountExperimentOverview = async (root,id,current) => {
     root.replaceChildren(node("p","Summarizing arms across recorded seeds…","muted"));

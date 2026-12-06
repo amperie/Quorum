@@ -1,4 +1,5 @@
 """Bounded summaries of recorded evidence; no simulation or provider execution."""
+from bisect import bisect_right
 from collections import Counter
 from typing import Any, Literal
 
@@ -28,6 +29,7 @@ class OverviewRequest(Model):
     space: str = ""
     routine: bool = True
     group_by: Literal["policy", "information"] = "policy"
+    axis_mode: Literal["steps", "time"] = "time"
 
 
 def records(inspector, kind, run_id, view, **kwargs):
@@ -76,6 +78,13 @@ def compact_event(row, config, plugin, publications):
         if publication:
             row["presentation"] = delivery_summary(row, publication)
     compact = {k: v for k, v in row.items() if k != "payload_json"}
+    if (row.get("presentation") or {}).get("space"):
+        stage = {"core.space_source": "published", "core.space_write": "published",
+                 "core.space_projected": "routed", "core.delivery_skipped": "issue", "core.held": "issue"}.get(row["type"])
+        if row["type"] == "core.delivered":
+            stage = "delivered" if payload.get("delivered") is True else "issue"
+        if stage:
+            compact["information_stage"] = stage
     if compact["presentation"]:
         compact["presentation"] = {k: v for k, v in compact["presentation"].items() if k not in {"items", "sections"}}
     return compact
@@ -171,11 +180,21 @@ class OverviewService:
         config = run["config_json"]
         _, presentation = presentation_for(i.store.get_experiment(run["experiment_id"]), [run])
         memberships = cohorts(config, request.group_by)
+        rows = tuple(interpreted(i, request.run_id, request.view))
+        steps = [row["sim_time_us"] for row in rows if row["type"] == "core.decided"]
+        task_rounds = [{"label": row["presentation"]["task_round"], "start_us": row["sim_time_us"]}
+                       for row in rows if (row.get("presentation") or {}).get("task_round")]
         span = end - request.start_us + 1
         count = min(request.bins, span)
         bins: list[dict[str, Any]] = [{"start_us": request.start_us + span*b//count,
                  "end_us": request.start_us + span*(b+1)//count-1,
                  "count": 0, "categories": {}, "attention": 0} for b in range(count)]
+        if request.axis_mode == "steps" and steps:
+            boundaries = sorted({request.start_us, *(t for t in steps if request.start_us < t <= end)})
+            count = min(request.bins, len(boundaries))
+            selected = [boundaries[n * len(boundaries) // count] for n in range(count)] + [end + 1]
+            bins = [{"start_us": a, "end_us": b - 1, "count": 0, "categories": {}, "attention": 0}
+                    for a, b in zip(selected, selected[1:])]
         counts: Counter[str] = Counter()
         actors: dict[str, Any] = {}
         symbols = set()
@@ -185,7 +204,8 @@ class OverviewService:
         total = 0
         last_values: dict[str, int] = {}
         decision_events = {}
-        for row in interpreted(i, request.run_id, request.view):
+        boundaries = [band["start_us"] for band in bins]
+        for row in rows:
             source = row["source_run_id"]
             if not request.start_us <= row["sim_time_us"] <= end:
                 continue
@@ -216,7 +236,7 @@ class OverviewService:
                 entry["categories"][category] += 1
                 entry["first_event_us"] = min(entry.get("first_event_us", row["sim_time_us"]), row["sim_time_us"])
                 entry["last_event_us"] = max(entry.get("last_event_us", row["sim_time_us"]), row["sim_time_us"])
-            band = bins[min(count-1, ((row["sim_time_us"]-request.start_us+1)*count-1)//span)]
+            band = bins[bisect_right(boundaries, row["sim_time_us"]) - 1]
             band["count"] += 1
             band["categories"][category] = band["categories"].get(category, 0) + 1
             jump = False
@@ -257,7 +277,10 @@ class OverviewService:
             group["events"] += actor["events"]
             group["min_events"] = min(group["min_events"] if group["min_events"] is not None else actor["events"], actor["events"])
             group["max_events"] = max(group["max_events"], actor["events"])
+        for index, task_round in enumerate(task_rounds):
+            task_round["end_us"] = task_rounds[index + 1]["start_us"] - 1 if index + 1 < len(task_rounds) else run["horizon"]
         return i.envelope({"bins": [b for b in bins if b["end_us"] >= b["start_us"]], "total": total,
+            "decision_axis": {"steps": [str(t) for t in steps], "groups": task_rounds},
             "presentation": presentation.model_dump() if presentation else {},
             "categories": dict(counts), "category_counts": dict(facets), "spaces": sorted(spaces),
             "agents": sorted(actors.values(), key=lambda a: a["id"]),

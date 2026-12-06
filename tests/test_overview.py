@@ -62,6 +62,21 @@ def test_overview_ranges_and_pinned_revision(recorded):
         service.run(OverviewRequest(run_id=run, view=view))
 
 
+def test_step_bins_are_pack_neutral_and_missing_decisions_are_explicit(recorded, monkeypatch):
+    timeline, run, view = recorded
+    service = OverviewService(timeline.explorer)
+    request = OverviewRequest(run_id=run, view=view, axis_mode="steps", bins=3)
+    result = service.run(request)["data"]
+    assert result["decision_axis"]["steps"]
+    assert result["decision_axis"]["groups"] == []
+    assert len(result["bins"]) <= 3
+    assert sum(b["count"] for b in result["bins"]) == result["total"]
+    monkeypatch.setattr("quorum.services.overview.interpreted", lambda *args: iter(()))
+    empty = service.run(request)["data"]
+    assert empty["decision_axis"] == {"steps": [], "groups": []}
+    assert empty["total"] == 0
+
+
 def test_activity_descending_and_pagination(recorded):
     service, run, view = recorded
     query = EvidenceQuery(kind="events", run_id=run, view=view, filters={"category": "Trade"}, limit=1, descending=True)

@@ -27,7 +27,7 @@ def main():
         result = EngineRuns(store).execute(config)
         report = {"execute_seconds": perf_counter() - started, "run": result, "queries": {}}
         run_id = result["run_id"]
-        for name in ("overview", "activity", "charts"):
+        for name in ("overview", "activity", "information", "charts"):
             explorer = ExplorerService(store)
             view = explorer.capture(ViewRequest(run_ids=[run_id]))
             inspector = InspectionService(explorer)
@@ -35,6 +35,8 @@ def main():
                 "overview": lambda: OverviewService(explorer).run(OverviewRequest(run_id=run_id, view=view)),
                 "activity": lambda: TimelineService(inspector).activity(EvidenceQuery(kind="events", run_id=run_id, view=view,
                     filters={"routine": "false"}, limit=50)),
+                "information": lambda: TimelineService(inspector).activity(EvidenceQuery(kind="events", run_id=run_id, view=view,
+                    filters={"information_stage": "all", "routine": "true"}, limit=25)),
                 "charts": lambda: inspector.descriptors(run_id, view),
             }
             samples = []

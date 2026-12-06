@@ -5,6 +5,7 @@ import { listPage } from "./navigation";
 import { formatOutcome } from "./format";
 import { AgentState } from "./agent-state";
 import { MarketDiagnostics } from "./market-diagnostics";
+import { AgentsSpaces } from "./agents-spaces";
 
 export function RunView({
   run,
@@ -18,9 +19,10 @@ export function RunView({
   navigate: (page: PageState) => void;
 }) {
   const [tab, setTab] = useState<number>(
-    [0, 1, 2, 3, 4, 5, 6].includes(q.state.page?.tab) ? q.state.page.tab : 0,
+    [0, 1, 2, 3, 4, 5, 6, 7].includes(q.state.page?.tab) ? q.state.page.tab : 0,
   );
   const [outcomeLabel, setOutcomeLabel] = useState("Outcomes");
+  const [decisionAxis, setDecisionAxis] = useState<RecordData|null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const tabs = useRef<HTMLElement>(null);
@@ -104,7 +106,7 @@ export function RunView({
         panels
           .mountRunCharts(
             charts.current,
-            run,
+            { ...run, decision_axis: selection?.decision_axis, axis_mode: selection?.axis_mode },
             view,
             epoch,
             async (time: string) => {
@@ -162,6 +164,7 @@ export function RunView({
         async (chosen: RecordData) => {
           selection = chosen;
           if (!current()) return;
+          setDecisionAxis(chosen.decision_axis);
           setOutcomeLabel(
             overview.current!.dataset.analysisLabel || "Outcomes",
           );
@@ -326,6 +329,7 @@ export function RunView({
         {[
           [0, "Overview"],
           [1, "Timeline & decisions"],
+          [7, "Agents & spaces"],
           [5, data.presentation?.state_history_label || "Agent state"],
           [3, "Charts"],
           [4, outcomeLabel],
@@ -344,8 +348,9 @@ export function RunView({
       </nav>
       <div ref={branch} />
       {tab === 6 && <MarketDiagnostics runId={run.id} view={view} />}
-      <div ref={filters} className="shared-filters" />
-      <p className="scope-note">
+      {tab === 7 && <AgentsSpaces key={run.id} run={run} view={view} axis={decisionAxis} />}
+      <div ref={filters} className="shared-filters" hidden={tab === 7} />
+      <p className="scope-note" hidden={tab === 7}>
         Time and participant filters apply to activity and participant
         summaries. Charts use the time window and their declared series scope.
         Full-run results and technical evidence remain unchanged.

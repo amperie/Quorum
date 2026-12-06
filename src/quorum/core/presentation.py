@@ -43,6 +43,7 @@ class EventSummary(EventSection):
     dimension: str = ""
     analysis: bool = False
     attention_value: int | None = None
+    task_round: str | None = None  # Marks the start of a pack-owned task round.
 
 
 class StateFact(BaseModel):

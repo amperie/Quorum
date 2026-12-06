@@ -1,6 +1,0 @@
-.timeline-map{border:1px solid #d9e2ef;border-radius:10px;padding:14px;margin:12px 0;background:#f8fafc}
-.timeline-map-scroll{overflow-x:auto}.timeline-map-canvas{position:relative;min-width:650px;max-width:1000px}
-.timeline-map-canvas>svg{display:block;width:100%}.timeline-marker{fill:#245ca6;stroke:white;stroke-width:2;cursor:pointer;transition:r .12s}
-.timeline-marker:hover,.timeline-marker:focus,.timeline-marker.active{r:9;fill:#087f8c;stroke:#102f55;outline:none}
-.timeline-callout{position:absolute;left:51%;width:46%;box-sizing:border-box;background:white;border:1px solid #9bb4d4;border-radius:8px;padding:12px;box-shadow:0 3px 12px #19334b1a;font-size:13px}
-.timeline-callout p{margin:6px 0}.timeline-callout select{width:100%;margin-top:8px}.timeline-callout button{white-space:normal}

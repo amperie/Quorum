@@ -1,5 +1,6 @@
 "use strict";
 import { formatNumber } from "../format";
+import { decisionAxis } from "../decision-axis";
 import { stateChartChoices, drawStateChart } from "./state-charts";
 export default function register(q, panels) {
   const runColors = new Map();
@@ -76,7 +77,8 @@ export default function register(q, panels) {
     const hiddenAgents = new Set();
     const current = () => state.detailEpoch === epoch && state.view === view;
     let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, chartNavigation = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
-    const formatTime = value => q.seconds(value, horizon);
+    let chartAxis=decisionAxis(runs[0].decision_axis,time,runs[0].axis_mode||"time");
+    const formatTime = value => onChartTime?chartAxis.label(value,q.seconds):q.seconds(value, horizon);
     const horizon = time, clock = input("Selected simulation time in seconds", timeValue(time)); clock.inputMode = "decimal";
     const scrub = input("Simulation time scrubber"); scrub.type = "range"; scrub.min = "0"; scrub.max = "1000"; scrub.value = "1000";
     const perspective = select("Recorded perspective", [["researcher", "Researcher-only world state"], ["agent", "Recorded agent view"], ["monitor", "Recorded monitor view"]]);
@@ -229,7 +231,7 @@ export default function register(q, panels) {
       svg.querySelector(".time-marker")?.remove();
       const low = BigInt(svg.dataset.minTime), high = BigInt(svg.dataset.maxTime);
       if (time < low || time > high) return;
-      const x = 90 + Number((time - low) * 680000n / (high - low || 1n)) / 1000;
+      const x = 90 + Number((chartAxis.position(time) - chartAxis.position(low)) * 680000n / (chartAxis.position(high) - chartAxis.position(low) || 1n)) / 1000;
       const marker = document.createElementNS(svg.namespaceURI, "line"); marker.setAttribute("class", "time-marker"); marker.setAttribute("x1", x); marker.setAttribute("x2", x); marker.setAttribute("y1", "20"); marker.setAttribute("y2", "220"); marker.setAttribute("stroke", "#111"); marker.setAttribute("stroke-dasharray", "4"); marker.setAttribute("pointer-events", "none"); svg.append(marker);
     }
     async function draw(keepExplanation = false) {
@@ -268,12 +270,15 @@ export default function register(q, panels) {
       if (available.some(r => r.definition.participant !== available[0].definition.participant || r.definition.units !== available[0].definition.units || r.definition.version !== available[0].definition.version || r.definition.description !== available[0].definition.description || r.definition.code_hash !== available[0].definition.code_hash)) {chartInfo.textContent = "Series definitions are incompatible; overlay unavailable."; return;}
       const all = available.flatMap(r => r.points), minT = all.reduce((n, p) => BigInt(p.time_us) < n ? BigInt(p.time_us) : n, BigInt(all[0].time_us)), maxT = all.reduce((n, p) => BigInt(p.time_us) > n ? BigInt(p.time_us) : n, minT);
       const ys = all.flatMap(p => [p.value,p.expected_low,p.expected_high].filter(v=>v!=null).map(Number));
-      const minY = ys.length?Math.min(...ys):0, maxY = ys.length?Math.max(...ys):1, rangeT = maxT - minT || 1n;
+      const minY = ys.length?Math.min(...ys):0, maxY = ys.length?Math.max(...ys):1, rangeT = chartAxis.position(maxT) - chartAxis.position(minT) || 1n;
       if (!ys.every(Number.isFinite) || !Number.isFinite(maxY - minY)) {chartInfo.textContent = "Values exceed browser plotting range. Download the recorded artifact for exact values."; return;}
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 800 260"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", key + " · " + available[0].definition.units);
       svg.dataset.minTime = String(minT); svg.dataset.maxTime = String(maxT);
-      const x = p => 90 + Number((BigInt(p.time_us) - minT) * 680000n / rangeT) / 1000, y = p => 210 - (Number(p.value) - minY) / (maxY - minY || 1) * 180;
+      const x = p => 90 + Number((chartAxis.position(p.time_us) - chartAxis.position(minT)) * 680000n / rangeT) / 1000, y = p => 210 - (Number(p.value) - minY) / (maxY - minY || 1) * 180;
       const axisText=(text,x,y,anchor="start")=>{const label=document.createElementNS(svg.namespaceURI,"text");label.textContent=text;label.setAttribute("x",x);label.setAttribute("y",y);label.setAttribute("text-anchor",anchor);label.setAttribute("font-size","13");label.setAttribute("fill","#465469");svg.append(label);};
+      if(onChartTime)for(const group of chartAxis.groups){if(BigInt(group.end_us)<minT||BigInt(group.start_us)>maxT)continue;
+        const at=x({time_us:BigInt(group.start_us)<minT?minT:group.start_us});axisText(group.label,at+3,32);
+        const line=document.createElementNS(svg.namespaceURI,"line");for(const [k,v] of Object.entries({x1:at,x2:at,y1:36,y2:215,stroke:"#8193ad","stroke-dasharray":"3 4"}))line.setAttribute(k,String(v));svg.append(line);}
       for(const value of new Set([minY,minY+(maxY-minY)/2,maxY])){
         const height=y({value}),grid=document.createElementNS(svg.namespaceURI,"line");
         for(const [key,value] of Object.entries({x1:90,x2:770,y1:height,y2:height,stroke:"#dce3ec"}))grid.setAttribute(key,value);
@@ -290,7 +295,7 @@ export default function register(q, panels) {
         const pointInfo=p=>[
           `Series: ${seriesSelect.selectedOptions[0]?.textContent||key}`,
           `Run: ${runs[index].name}${runs.length>1?index?" (treatment)":" (baseline)":""}`,
-          `X · Time: ${formatTime(p.time_us)}`,`Y · Value: ${value(p.value)}`,
+          `X · ${chartAxis.enabled?"Decision step":"Time"}: ${formatTime(p.time_us)}`,`Recorded time: ${q.seconds(p.time_us,horizon)}`,`Y · Value: ${value(p.value)}`,
           p.expected_low!=null?`Expected: ${value(p.expected_low)} – ${value(p.expected_high)}`:"",
           p.status?`Status: ${p.status}`:"",p.missing_reason,p.explanation,
           `${result.returned_count}/${result.original_count} recorded points · ${result.method}`];
@@ -347,7 +352,7 @@ export default function register(q, panels) {
       if(!keepExplanation)chartInfo.textContent = (fixedSeries ? available[0].definition.description + " " : "") + available.map(r => `${r.returned_count}/${r.original_count} recorded points · ${r.method}`).join(" | ");
     }
     seriesSelect.onchange = () => draw().catch(failure);
-    if(onChartTime)mount.addEventListener("quorum:range",event=>{if(!current())return;chartFrom.value=timeValue(event.detail.start_us);chartThrough.value=timeValue(event.detail.end_us);draw(chartNavigation>0&&BigInt(event.detail.start_us)===time).catch(failure);
+    if(onChartTime)mount.addEventListener("quorum:range",event=>{if(!current())return;runs[0].decision_axis=event.detail.decision_axis;runs[0].axis_mode=event.detail.axis_mode;chartAxis=decisionAxis(event.detail.decision_axis,horizon,event.detail.axis_mode);chartFrom.value=timeValue(event.detail.start_us);chartThrough.value=timeValue(event.detail.end_us);draw(chartNavigation>0&&BigInt(event.detail.start_us)===time).catch(failure);
       for(const child of mount.querySelectorAll(".featured-chart"))child.dispatchEvent(new CustomEvent("quorum:range",{detail:event.detail}));});
     async function loadSeries() {
       chartInfo.textContent = "Reading recorded series…";

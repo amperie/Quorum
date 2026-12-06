@@ -47,6 +47,10 @@ Additional optional pack metadata (all defaults retain generic behavior):
 - `EventSummary.dimension`: subject-filter value, e.g. an instrument or sensor.
   The HTTP `symbol` parameter is retained for compatibility but matches this
   generic projection; shared services no longer decode domain payload fields.
+- `EventSummary.task_round`: optional label marking the start of a task round.
+  Emit it only on the accepted domain event that starts the round, not on message
+  copies. The shared run explorer groups events from that boundary until the next
+  declared round. Packs without it simply omit task-round grouping.
 - `EventSummary.attention_value` with the presentation's optional
   `attention_change_percent` and `attention_label`: compare successive declared
   integer values per dimension within the selected window. The pack owns the

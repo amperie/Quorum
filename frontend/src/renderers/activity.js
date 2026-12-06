@@ -1,5 +1,6 @@
 "use strict";
-import { drawTimelineMap } from "./timeline-map";
+import { connectTimeline } from "./unified-timeline";
+import { decisionAxis } from "../decision-axis";
 export default function register(q, panels) {
   const {node, api, post, query, state, failure, timeMicros, timeValue, seconds} = q;
   const button = (text, fn) => {const b=node("button",text);b.type="button";b.onclick=()=>Promise.resolve().then(fn).catch(failure);return b;};
@@ -26,7 +27,8 @@ export default function register(q, panels) {
   panels.mountActivity = async (root, run, view, epoch, initialSelection = null, analysisOnly = false) => {
     const current=()=>state.detailEpoch===epoch&&state.view===view;
     let generation=0, picked=0, observationSelection=0, cursor=null, loaded=false, busy=false, anchor=null, savedScroll=0, appliedRange=null, appliedFilters={}, totalMatches=0, totalEvents=0, linked=analysisOnly?{analysis:"true"}:{};
-    const rows=new Map(), groups=new Map(), horizon=run.horizon, format=t=>seconds(t,horizon);
+    let axis=decisionAxis(initialSelection?.decision_axis,run.horizon,initialSelection?.axis_mode);
+    const rows=new Map(), groups=new Map(), horizon=run.horizon, format=t=>axis.label(t,seconds);
     const controls=node("div",undefined,"activity-controls"), actor=select("All participants"), category=select("All categories"), space=select("All spaces");
     const routine=node("input"), from=node("input"), to=node("input"), jump=node("input");
     routine.type="checkbox";from.value="0";to.value=timeValue(horizon);jump.value="0";
@@ -34,8 +36,6 @@ export default function register(q, panels) {
     for(const a of run.config_json?.actors||[]) actor.append(new Option(a.actor_id,a.actor_id));
     const status=node("p","Loading recorded activity…","muted"), feed=node(analysisOnly?"div":"ol",undefined,"activity-feed"), panel=node("aside",undefined,"activity-panel");
     const overview=node("div",undefined,"activity-overview");overview.setAttribute("aria-label","Loaded activity overview");
-    const visual=node("div",undefined,"timeline-map");
-    let progress=null,highlight=()=>{};
     const snapshots=node("section",undefined,"snapshot-markers");snapshots.setAttribute("aria-label","Recorded world snapshots");
     overview.hidden=true;
     panel.setAttribute("aria-label","Interaction detail");panel.hidden=true;
@@ -43,14 +43,12 @@ export default function register(q, panels) {
     column.append(feed,more,button("First activity page",()=>load(false)));layout.append(column,panel);
     controls.append(field("Participant activity",actor),field("Event category",category),field("Timeline information space",space),field("Timeline routine events",routine),
       field("From · seconds",from),field("Through · seconds",to),button("Apply time range",()=>load(false)),field("Jump to · seconds",jump),button("Jump to time",async()=>{from.value=jump.value;await load(false);}));
-    root.replaceChildren(node("h3",analysisOnly?"Recorded outcomes over time":"Run timeline"),node("p","Read from top to bottom. Select an interaction to inspect its recorded actions and evidence. Participant filters show involvement, not everything that participant knew.","muted"),controls,snapshots,status,visual,overview,layout);
+    root.replaceChildren(node("h3",analysisOnly?"Recorded outcomes over time":"Run timeline"),node("p",analysisOnly?"Select an outcome to inspect its recorded evidence.":"Follow the rail from top to bottom. Hover or focus a marker to highlight its event card; click it to focus the card. Select a card to inspect recorded evidence. Spacing follows card content, not elapsed time. Participant filters show involvement, not everything that participant knew.","muted"),controls,snapshots,status,overview,layout);
     snapshots.hidden=analysisOnly;
     if(initialSelection)controls.hidden=true;
     function addOption(control,value){if(value&&![...control.options].some(o=>o.value===value))control.append(new Option(value,value));}
     function draw(){
-      highlight=drawTimelineMap(visual,[...rows.values()],appliedRange||[0,horizon],progress,q,event=>choose(event).catch(failure));
-      if(progress?.error)visual.append(node("p",`Progress unavailable: ${progress.error}`,"muted"));
-      let shown=0;
+      let shown=0,lastRound=null;
       overview.replaceChildren(node("small","Loaded activity · select a time band to scroll"));
       const bands=new Map();
       for(const group of groups.values()){
@@ -59,19 +57,22 @@ export default function register(q, panels) {
         const primary=[...matching].sort((a,b)=>(b.presentation?.priority||0)-(a.presentation?.priority||0))[0];
         const p=primary.presentation, summary=group.summary;
         summary.replaceChildren(node("time",format(primary.sim_time_us)),node("strong",p?.title||primary.type));
+        summary.title=`Recorded time: ${seconds(primary.sim_time_us,horizon)}`;
         group.preview.replaceChildren(node("span",p?.category||"Other","activity-category"),node("span",p?.scope||"Researcher evidence","muted"));
         const facts=Object.entries(p?.fields||{}).slice(0,4).map(([k,v])=>`${k}: ${v}`).join(" · ");
         if(facts)group.preview.append(node("p",facts));
+        const round=axis.groups.find(r=>BigInt(primary.sim_time_us)>=BigInt(r.start_us)&&BigInt(primary.sim_time_us)<=BigInt(r.end_us));
+        if(round&&round!==lastRound){group.preview.prepend(node("h4",round.label));lastRound=round;}
         if(group.events.length>1)group.preview.append(node("small",`${group.events.length} linked records in this interaction`));
         if(primary.inherited)group.preview.append(node("small","Recorded in an ancestor run"));
         summary.onclick=()=>choose(primary,summary).catch(failure);
-        summary.onmouseenter=summary.onfocus=()=>highlight(primary);
         const band=Number(BigInt(primary.sim_time_us)*20n/(BigInt(horizon)||1n));
         if(!bands.has(band))bands.set(band,{first:summary,time:primary.sim_time_us,count:0});bands.get(band).count++;
       }
+      if(!analysisOnly)connectTimeline(feed,groups,q);
       if(analysisOnly){
         const table=node("table"),head=node("tr"),fields=[...new Set([...rows.values()].flatMap(e=>Object.keys(e.presentation?.fields||{})))];
-        for(const title of ["Time","Recorded outcome",...fields])head.append(node("th",title));table.append(head);
+        for(const title of [axis.enabled?"Decision step":"Time","Recorded outcome",...fields])head.append(node("th",title));table.append(head);
         for(const e of rows.values()){const row=node("tr"),cell=node("td");cell.append(button(e.presentation?.title||e.type,()=>choose(e)));row.append(node("td",format(e.sim_time_us)),cell,...fields.map(k=>node("td",e.presentation?.fields?.[k]??"—")));table.append(row);}
         feed.replaceChildren(table);feed.classList.add("table-wrap");
       }
@@ -89,7 +90,6 @@ export default function register(q, panels) {
       try{
         const response=await api(`/runs/${run.id}/activity?${query({view,filters,start_us:String(low),end_us:String(high),limit:50,cursor:append?cursor:null})}`);
         if(!current()||request!==generation)return;
-        progress=response.page.progress;
         rows.clear();groups.clear();feed.replaceChildren();
         if(!append){++picked;panel.hidden=true;q.savePage({event:null});cursor=null;loaded=false;}
         appliedRange=[low,high];
@@ -235,11 +235,12 @@ export default function register(q, panels) {
     if(initialSelection){category.value="";addOption(category,initialSelection.category);category.value=initialSelection.category||"";addOption(space,initialSelection.space);space.value=initialSelection.space||"";routine.checked=initialSelection.routine!==false;from.value=timeValue(initialSelection.start_us);to.value=timeValue(initialSelection.end_us);addOption(actor,initialSelection.participant);actor.value=initialSelection.participant;linked={analysis:analysisOnly?"true":undefined,cohort:initialSelection.cohort,group_by:initialSelection.group_by,symbol:initialSelection.symbol};}
     await load(false);
     async function filter(selection){
+      axis=decisionAxis(selection.decision_axis,run.horizon,selection.axis_mode);
       addOption(category,selection.category);category.value=selection.category||"";addOption(space,selection.space);space.value=selection.space||"";routine.checked=selection.routine!==false;
       from.value=timeValue(selection.start_us);to.value=timeValue(selection.end_us);addOption(actor,selection.participant);actor.value=selection.participant;
       linked={analysis:analysisOnly?"true":undefined,cohort:selection.cohort,group_by:selection.group_by,symbol:selection.symbol};
       const desired={...linked,participant:actor.value,category:category.value,space:space.value,routine:String(routine.checked)};
-      if(loaded&&!busy&&appliedRange?.map(String).join(":")===[selection.start_us,selection.end_us].join(":")&&JSON.stringify(desired)===JSON.stringify(appliedFilters))return;
+      if(loaded&&!busy&&appliedRange?.map(String).join(":")===[selection.start_us,selection.end_us].join(":")&&JSON.stringify(desired)===JSON.stringify(appliedFilters)){draw();return;}
       await load(false);
     }
     return {choose,refresh:()=>load(false),filter,jump:async time=>{from.value=jump.value=timeValue(time);await load(false);root.scrollIntoView({block:"start"});}};

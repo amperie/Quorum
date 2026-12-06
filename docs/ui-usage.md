@@ -1,5 +1,19 @@
 # Running the Quorum explorer
 
+Run timelines and charts default to **Decision steps**. The **Timeline axis**
+selector switches to simulation time while preserving the exact selected range
+and filters. Steps are one-based recorded engine decisions, not estimates from the
+planned horizon. Events between decisions use the preceding step; chart positions
+within a step preserve relative simulation time. Timeline cards retain event order
+and use content-sized spacing. After the last decision, events are
+labeled **After step N** rather than inventing further decisions. Runs without
+decisions or with overlapping decision timestamps use time as an explicit fallback.
+
+Packs may declare task-round boundaries. Those appear as round groups and jump
+buttons; a task round can contain several decision steps. Technical evidence,
+cross-run comparisons and final summary metrics retain their original units.
+Exact timestamps remain available in evidence and chart tooltips.
+
 The explorer selects installed scenario presentation by the recorded experiment's
 scenario and version. Install third-party packs in the **UI server's** environment
 as well as the runner, then restart the server after package changes. Compatible
@@ -279,3 +293,24 @@ and reports failures instead of presenting a truncated count as complete.
 
 Chart tooltip values and expected bounds use at most two decimal places. Stored
 measurements, timestamps, selection and exports retain their original precision.
+
+## Agents, spaces and information events
+
+The **Agents & spaces** tab automatically lays out configured agents and named
+information spaces. Select a node to inspect read/write access and overlapping
+membership. Access is not proof of receipt. The graph is bounded to 40 nodes per
+column and 200 connections; search or focus a node to narrow a large graph.
+
+Beside it, choose a task round (or a recorded decision step for other packs) and
+filter by information stage. Selecting a space or agent also filters the events.
+Published is blue, routed is purple, delivered is green, and held/skipped is orange;
+text labels and a legend explain each stage. Event counts are not unique-message
+counts: one message can generate several recorded transitions.
+
+Click an event dot or card to open its recorded content. Routed and delivered
+messages show before/after payloads when the parent can be matched by recorded
+identity, plus configured redaction/delay details. Source content is researcher
+evidence and may not have been visible to the recipient. Missing parent evidence
+is explicitly marked; the lookup is bounded to 1,000 candidate records. Close or
+Escape returns focus to the initiating dot/card. Lists contain at most 25 events
+per page; details load only when selected. Small screens stack the graph and flow.
