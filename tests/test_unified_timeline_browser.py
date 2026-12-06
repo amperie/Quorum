@@ -38,7 +38,7 @@ def test_unified_rail_focus_evidence_redraw_and_mobile(page):
     markers.first.press("Enter")
     summary = cards.first.locator(":scope > button:not(.timeline-event-marker)")
     expect(summary).to_be_focused()
-    expect(page.locator(".activity-panel")).to_contain_text("Recorded transition")
+    expect(page.locator(".activity-panel")).to_contain_text("Technical record")
     assert page.evaluate("requests.length") == count + 1
     page.get_by_role("button", name="Close detail", exact=True).click()
     expect(summary).to_be_focused()

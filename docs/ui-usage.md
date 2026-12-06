@@ -340,3 +340,23 @@ space. If the recorded transition names an initiating agent, a separate dashed
 agent → System link identifies the triggering action; it is not a direct-write
 permission or a delivery. Direct agent writes retain their agent → space arrow.
 Missing publisher evidence remains explicit rather than being assigned to System.
+
+## Reading an event
+
+Timeline and information-space events now use the same detail layout. The main
+view explains the action or message, names the relevant participants, and shows
+key results or reasons supplied by the scenario pack. Repeated summaries and
+internal message types are removed from cards. Graph and stage explanations are
+available on demand instead of repeated above every event.
+
+**Message contents** contains the recorded message (readable field values for a
+structured message). **Original and transformed versions** appears for transfers
+between spaces. **Model prompt**, **Model response**, and **Structured model
+output** show the recorded inputs/results when present. All start collapsed and
+support Copy and Larger view. Large content is formatted only when opened; the
+technical record preserves the original encoding and identifiers.
+
+A separate, lazily loaded section shows model calls from the previous recorded
+decision. Its label does not imply that the earlier call caused the selected event.
+Unavailable evidence says Not recorded. Escape closes the larger view first and
+returns focus to its opener; it does not dismiss the surrounding event panel.

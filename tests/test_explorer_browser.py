@@ -369,7 +369,7 @@ def test_experiment_timeline_uses_recorded_branches_and_event_boundaries(browser
     expect(story).to_contain_text("inherited from parent")
     expect(panel).not_to_contain_text("tick · #2")
     story.get_by_role("button", name="Inspect state / agent view at this event", exact=True).click()
-    expect(page.locator(".activity-panel")).to_contain_text("Technical transition record")
+    expect(page.locator(".activity-panel")).to_contain_text("Technical record")
     page.go_back()
     expect(story.get_by_role("group", name="Recorded experiment event lanes")).to_be_visible()
     page.get_by_label("Timeline start (seconds)").fill("2")

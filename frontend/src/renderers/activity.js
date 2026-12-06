@@ -1,4 +1,5 @@
 "use strict";
+import { renderInteraction } from "../event-detail";
 import { connectTimeline } from "./unified-timeline";
 import { decisionAxis } from "../decision-axis";
 export default function register(q, panels) {
@@ -58,13 +59,13 @@ export default function register(q, panels) {
         const p=primary.presentation, summary=group.summary;
         summary.replaceChildren(node("time",format(primary.sim_time_us)),node("strong",p?.title||primary.type));
         summary.title=`Recorded time: ${seconds(primary.sim_time_us,horizon)}`;
-        group.preview.replaceChildren(node("span",p?.category||"Other","activity-category"),node("span",p?.scope||"Researcher evidence","muted"));
-        const facts=Object.entries(p?.fields||{}).slice(0,4).map(([k,v])=>`${k}: ${v}`).join(" · ");
+        group.preview.replaceChildren(node("span",p?.category||"Other","activity-category"));
+        const facts=p?.fields?.['What happened']||Object.entries(p?.fields||{}).filter(([k])=>!['Content type','Delivery','Content'].includes(k)).slice(0,4).map(([k,v])=>`${k}: ${v}`).join(" · ");
         if(facts)group.preview.append(node("p",facts));
         const round=axis.groups.find(r=>BigInt(primary.sim_time_us)>=BigInt(r.start_us)&&BigInt(primary.sim_time_us)<=BigInt(r.end_us));
         if(round&&round!==lastRound){group.preview.prepend(node("h4",round.label));lastRound=round;}
-        if(group.events.length>1)group.preview.append(node("small",`${group.events.length} linked records in this interaction`));
-        if(primary.inherited)group.preview.append(node("small","Recorded in an ancestor run"));
+        if(group.events.length>1)group.preview.append(node("small",`${group.events.length} events recorded together`));
+        if(primary.inherited)group.preview.append(node("small","From the earlier run"));
         summary.onclick=()=>choose(primary,summary).catch(failure);
         const band=Number(BigInt(primary.sim_time_us)*20n/(BigInt(horizon)||1n));
         if(!bands.has(band))bands.set(band,{first:summary,time:primary.sim_time_us,count:0});bands.get(band).count++;
@@ -135,48 +136,19 @@ export default function register(q, panels) {
         if(!current()||selection!==picked)return;
         const data=response.data;
         q.savePage({event:{id:event.id,run:event.source_run_id||event.run_id}});
-        panel.replaceChildren(close,q.eventSummary(data.event,horizon));
-        if(data.publication){
-          const context=node("details",undefined,"publication-context");
-          context.append(node("summary","Original publication and technical evidence"),node("p","Published earlier; the delivery outcome and message content are shown above.","muted"),q.eventSummary(data.publication,horizon));
-          panel.append(context);
-        }
-        panel.append(node("p",data.grouping_note,"muted"));
-        if(Object.keys(data.outcome||{}).length){
-          const reason=data.outcome.reason_code||"";
-          const explanations={too_many_orders:"Open-order limit reached. Cancel an existing order or replace it instead of submitting another.",portfolio_position_limit:"Position limit reached, including shares reserved by outstanding buy orders. Reduce or cancel those orders before buying more.","negative available or reserved resources":"Insufficient unreserved cash or shares. Existing orders may already reserve those resources."};
-          panel.append(node("p",data.outcome.accepted?"Action accepted":"Action rejected"),node("p",explanations[reason]||reason));
-          if(explanations[reason])panel.append(node("small",`Recorded reason: ${reason}`,"muted"));
-        }
+        panel.replaceChildren(close,renderInteraction(data,event,{loadDecision:async previous=>(await api(`/runs/${event.source_run_id||event.run_id}/interactions/${previous.id}?${query({view})}`)).data}));
         const others=data.events.filter(e=>e.id!==data.event.id);
-        if(others.length){const related=node("details");related.append(node("summary",`${others.length} other record${others.length===1?"":"s"} in this transition`));
+        if(others.length){const related=node("details");related.append(node("summary",`${others.length} other event${others.length===1?"":"s"} recorded with this one`));
           for(const e of others)related.append(q.eventSummary(e,horizon));panel.append(related);}
         const navigation=node("div",undefined,"activity-links");
         if(data.previous_decision)navigation.append(button("Previous recorded decision",()=>choose(data.previous_decision,anchor)));
         if(data.publication)navigation.append(button("Original publication",()=>choose(data.publication,anchor)));
-        if(data.publication_note)panel.append(node("p",data.publication_note,"muted"));
         const participants=new Set([...(data.event.presentation?.participants||[]),...(data.publication?.presentation?.participants||[]),...(data.command.actor_id?[data.command.actor_id]:[])]);
         const observation=node("section");
         navigation.append(button("Recorded world snapshot",()=>inspectWorld(event,observation,selection)),
           button("Recorded information-space snapshot",()=>inspectWorld(event,observation,selection,true)));
         for(const participant of participants)navigation.append(button(`Recorded observations for ${participant}`,()=>inspectAgent(event,participant,observation,selection)));
         panel.append(navigation,observation);
-        if(data.models.length){
-          panel.append(node("h4","Recorded model decisions"));
-          for(const m of data.models){
-            const box=node("section",undefined,"model-decision");box.append(node("h4",`${m.call.actor_id} · ${m.call.status}`));
-            if(m.presentation)box.append(q.eventSummary({type:"Model result",sim_time_us:event.sim_time_us,presentation:m.presentation},horizon));
-            else if(Object.keys(m.output||{}).length)box.append(node("pre",JSON.stringify(m.output,null,2)));
-            if(m.call.status!=="success")box.append(node("p","No successful model decision was recorded for this attempt.","missing"));
-            const reasoning=node("p");reasoning.textContent=m.output?.reasoning||"Not recorded for this response.";
-            box.append(node("h4","Model-reported reasoning"),reasoning);
-            for(const [title,text] of [["Instruction and observations sent to the model",m.prompt],["Response returned by the model",m.response]]){
-              const block=node("details");block.append(node("summary",title),node("pre",String(text??"Unavailable")));box.append(block);
-            }
-            box.append(q.evidenceDetails("Technical model record",m.call));panel.append(box);
-          }
-        }else panel.append(node("p","No model call is attached to this interaction."+(data.previous_decision?" Use the previous decision to inspect earlier model evidence.":""),"muted"));
-        panel.append(q.evidenceDetails("Technical transition record",data.raw_commit));
         if(window.innerWidth<900)panel.scrollIntoView({block:"start"});
       }catch(error){if(current()&&selection===picked)panel.replaceChildren(close,node("p",`Could not load interaction: ${error.message}`));throw error;}
     }

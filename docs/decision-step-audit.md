@@ -145,3 +145,35 @@ changes and mobile overflow. Screenshots visually checked. TypeScript, ESLint,
 Ruff, production build and diff checks passed. Evidence: `system-backend.xml`,
 `system-browser.xml`, `system-existing-recording/`. Existing recordings need no
 simulation rerun; incompatible compact projections use the recorded evidence.
+
+## Readable event details
+
+Timeline and information-flow details now share one explanation panel. The event
+description and useful results appear first; full message contents, original and
+transformed versions, model prompts/responses/output, and technical records start
+collapsed. Large content has Copy and Larger view controls and is formatted on
+first expansion. Previous-decision model calls load on demand and are explicitly
+identified as context rather than proof of causation. Missing evidence stays missing.
+
+### Bug checks
+
+22 frontend tests passed, including delivered-versus-original content and codec
+preservation. Four focused browser tests passed for large content (about 240 KB),
+safe text rendering, exact copy, modal Escape/focus, lazy loading and retry cleanup,
+and the unified timeline. Three real market browser checks passed for trade/model
+details, delivery content and action receipts. TypeScript, ESLint and build passed.
+
+### Usability checks
+
+The cooperative existing-recording workflow passed with no browser errors; desktop
+and mobile screenshots were inspected. Event cards show one narrative, expandable
+help explains stage/graph conventions, and message/model evidence remains closed
+until requested. Keyboard close and focus restoration are covered by browser tests.
+
+### Performance checks
+
+The final cooperative browser profile measured 88 ms to open topology, 182 ms for
+the information page, 530 ms for detail, and 163 ms for filtering on this machine.
+Large text formatting is deferred; previous-decision requests are cached after
+success. Ingestion and storage are unchanged. Evidence: `readable-details-final.xml`,
+`readable-market-final.xml`, and `readable-final-ui/browser.json` and screenshots.

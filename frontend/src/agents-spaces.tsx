@@ -47,7 +47,7 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
   </g>;
   return <section className="agents-spaces" aria-label="Agents and information spaces">
     <h2>Agents &amp; spaces</h2>
-    <p>Recorded configuration for this run. Connections show permission to read or write, not proof that messages were delivered or read. Shared access is not shared knowledge.</p>
+    <p>Select an agent or space to see its connections. Select a message event to see where that message went.</p>
     <div className="topology-and-flow"><div>
     <div className="activity-controls">
       <label>Find agent or space<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
@@ -59,7 +59,7 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
     <p>{agents.length} agents · {spaces.length} spaces · {edges.length} access connections · {routes.length} configured routes.</p>
     {focus&&<div className="event-graph-focus" role="status"><strong>Selected event: {focus.label}</strong><p>{focus.note}</p><button onClick={clearEvent}>Clear event highlight</button></div>}
     {!spaces.length?<p>No named information spaces were recorded. This run may use legacy delivery channels; their topology is not inferred.</p>:<>
-      <p className="muted">{focus?'Event view: green arrows show confirmed delivery, blue arrows show publication, and purple arrows show routing. A dashed link to System shows the recorded triggering action. Other connections are hidden.':'Blue arrow: space → reader. Orange arrow: writer → space. Purple arrows: both. Select an agent to see only its connections, or a space to see all its connected agents. System publication is labeled on each space.'}</p>
+      <details><summary>How to read this graph</summary><p>{focus?'Green arrows show delivery, blue arrows show publication, and purple arrows show movement between spaces. A dashed link to System shows the action that triggered publication.':'Blue: can read from this space. Orange: can write to it. Purple: both. These connections show access; select an event to see an actual exchange.'}</p><p>System means the simulation published the message. It is not another agent. The graph shows at most 40 nodes per column and 200 connections; search or select a node to narrow a large graph.</p></details>
       <div className="topology-scroll" tabIndex={0} aria-label="Access graph; scroll to explore">
         <svg viewBox={`0 0 850 ${height}`} width={850} height={height} aria-label={focus?'Selected information event':'Configured information access'} role="group">
           <defs><marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
@@ -76,7 +76,7 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
           {visibleSpaces.map(s=>node('space',s.space_id,s.space_id,`${s.kind} · ${s.readers.length} readers · ${s.system_write?'system writes':`${s.writers.length} writers`}`,570,sy.get(s.space_id)!))}
         </svg>
       </div>
-      <p className="muted">Showing {visibleAgents.length}/{agents.length} agents, {visibleSpaces.length}/{spaces.length} spaces{focus?.system?' + System':''} and {focus?`${drawnEdges.length+Number(focus.system)+Number(Boolean(focus.initiator))+Number(Boolean(focus.source))} recorded connections`:`${drawnEdges.length}/${shownEdges.length} visible access connections`}. Graph limit: 40 nodes per column and 200 edges, plus the System source when applicable. Search or focus a node to inspect a crowded graph. Layout is automatic; distance has no semantic meaning.</p>
+      <p className="muted">Showing {visibleAgents.length}/{agents.length} agents and {visibleSpaces.length}/{spaces.length} spaces{focus?.system?' + System':''}. {focus?`${drawnEdges.length+Number(focus.system)+Number(Boolean(focus.initiator))+Number(Boolean(focus.source))} connections for this event`:`${drawnEdges.length} connections shown`}.</p>
     </>}
     <section className="topology-detail" aria-live="polite"><h3>{space?`Space: ${space.space_id}`:agent?`Agent: ${agent.label}`:'Select a node to inspect access and overlaps'}</h3>
       {space&&<><p>{space.kind} · System writes: {space.system_write?'allowed':'not allowed'}</p><p>Readers: {space.readers.join(', ')||'None'}</p><p>Writers: {space.writers.join(', ')||'None'}</p></>}
