@@ -323,3 +323,12 @@ not assumed to be the previous space's already-transformed content. Original and
 immediate-parent lookups each inspect at most 1,000 candidates; missing content is
 explicitly marked. The final version means the selected event's destination, not
 an inferred last destination elsewhere in the run.
+
+Selecting an information event also switches the graph to that event's recorded
+exchange without changing the list filters. Delivery highlights its space and
+confirmed recipients; routing highlights source/destination spaces and a purple
+route arrow; publication highlights a writer only when its identity is recorded.
+Potential readers are not inferred to have received a published/routed message.
+Closing the detail, changing the round/stage, or clearing the event highlight
+restores the configured-access view. Raw payloads and Original/Before/Final version
+contents are expandable, with readable pack explanations shown first.

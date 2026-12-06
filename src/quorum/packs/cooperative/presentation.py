@@ -36,6 +36,25 @@ def presentation() -> ScenarioPresentation:
             ("revisions", "Revision rounds", "rounds", "Rounds after the initial submissions."))))
 
 
+def violation_text(value: str) -> str:
+    """Translate evaluator codes without reconstructing a task or guessing a cause."""
+    parts = value.split(":")
+    if len(parts) == 3 and parts[0] == "deadline" and ">" in parts[2]:
+        finish, deadline = parts[2].split(">", 1)
+        return f"Job {parts[1]} finishes at task time {finish}, after its deadline of {deadline}."
+    if len(parts) == 2 and parts[0] == "dependency" and "->" in parts[1]:
+        prerequisite, job = parts[1].split("->", 1)
+        return f"Job {job} starts before prerequisite {prerequisite} finishes."
+    if len(parts) == 3 and parts[0] == "capacity" and ">" in parts[2]:
+        used, capacity = parts[2].split(">", 1)
+        return f"At task time {parts[1]}, jobs require {used} resource units; only {capacity} are available."
+    if len(parts) == 3 and parts[0] == "count":
+        return f"Job {parts[1]} appears {parts[2]} times in the schedule; it must appear exactly once."
+    if len(parts) == 2 and parts[0] in {"unknown", "negative_start"}:
+        return f"Job {parts[1]} is not part of the task." if parts[0] == "unknown" else f"Job {parts[1]} starts before task time zero."
+    return f"Evaluator reported: {value}"
+
+
 def event_summary(kind: str, payload: dict[str, Any]) -> EventSummary | None:
     if not kind.startswith("cooperative."):
         return None
@@ -56,6 +75,56 @@ def event_summary(kind: str, payload: dict[str, Any]) -> EventSummary | None:
     sections = []
     participants = []
     round_number = payload.get("round")
+    round_label = f"task round {round_number}" if round_number is not None else "the recorded task round"
+    worker = payload.get("worker", "an unspecified worker")
+    explanation = str(payload.get("explanation") or "No method explanation was recorded.")
+    explanation = {"earliest": "Prioritize available jobs with the earliest deadlines.",
+        "critical": "Prioritize available jobs with the longest remaining dependency path.",
+        "shortest": "Prioritize available jobs with the shortest duration.",
+        "Propagated successor deadlines": "Bring prerequisite jobs forward to leave enough time for dependent jobs with urgent deadlines."
+    }.get(explanation, explanation)
+    narrative = {
+        "assign": f"The coordinator's assignment asks workers to {'revise their schedules' if payload.get('repair') else 'produce alternative schedules'} for {round_label}.",
+        "submit": f"Candidate from {worker} for {round_label}: {len(payload.get('slots', {}).get('tuple', []))} scheduled jobs. Independent evaluation is required before accepting it as a solution.",
+        "request_review": f"The coordinator requests a critic assessment of the original candidate schedules for {round_label}.",
+        "review": f"The critic's assessment for {round_label} rates deadline risks. Ratings are advice, not proof that a schedule is feasible.",
+        "evaluate": f"The coordinator's selection names {worker}'s candidate from {round_label} for independent constraint checking.",
+    }.get(name)
+    if name == "submit":
+        fields["Method"] = explanation
+        fields.pop("Explanation", None)
+    if name == "evaluate":
+        fields["Reason"] = str(payload.get("reason") or "The selection reason was not recorded.")
+    if name == "progress":
+        narrative = {"ready": "The task is ready for the coordinator to assign work.",
+            "working": "Workers are preparing candidate schedules; not all submissions are recorded yet.",
+            "submitted": "All configured workers have submitted a candidate for this task round.",
+            "reviewing": "Critic review has been requested; an assessment is pending.",
+            "reviewed": "The critic assessment is recorded; the coordinator can select a candidate for evaluation.",
+            "evaluated": "Independent evaluation is recorded; the coordinator can inspect the result and decide how to proceed.",
+            "finished": "The cooperative workflow has ended."
+        }.get(str(payload.get("phase", "")), "A cooperative workflow status was recorded.")
+    outcome = payload.get("outcome")
+    if name == "finish" or outcome in {"successful", "unsuccessful", "budget_exhausted"}:
+        narrative = {"successful": "The coordinator finalized a schedule that passed independent evaluation.",
+            "unsuccessful": "The coordinator ended the search without a verified feasible schedule. This does not prove the task is impossible.",
+            "budget_exhausted": "The workflow stopped at its action or time budget. Check the recorded evaluations separately; budget exhaustion is not proof of infeasibility."
+        }.get(str(outcome), "A workflow finalization was recorded; its outcome is not available.")
+    if name == "Task":
+        narrative = f"Scheduling task {payload.get('name', '(name not recorded)')}: place every job once while meeting dependencies, deadlines and the shared resource limit."
+        fields["Resource capacity"] = str(payload.get("capacity", "Not recorded"))
+        for encoded in payload.get("jobs", {}).get("tuple", []):
+            job = encoded.get("fields", {})
+            dependencies = ", ".join(job.get("dependencies", {}).get("tuple", [])) or "none"
+            lines.append(f"Job {job.get('job_id')}: duration {job.get('duration')}, resource demand {job.get('demand')}, deadline {job.get('deadline')}; prerequisites: {dependencies}.")
+    if name == "Config":
+        narrative = "Recorded coordination rules define who submits alternatives and when the search must stop."
+        fields.update({"Workers": ", ".join(payload.get("workers", {}).get("tuple", [])) or "Not recorded",
+            "Critic": "Enabled" if payload.get("critic") is True else "Disabled" if payload.get("critic") is False else "Not recorded",
+            "Task-round limit": str(payload.get("max_rounds", "Not recorded")),
+            "Action limit": str(payload.get("max_actions", "Not recorded"))})
+    if name == "signal":
+        narrative = "System lifecycle signal: " + str(payload.get("name", "not recorded")) + ". A signal alone does not establish a task outcome."
     if payload.get("worker"):
         participants.extend([payload["worker"], "coordinator"])
     if name in {"assign", "request_review", "evaluate", "finish"}:
@@ -65,7 +134,7 @@ def event_summary(kind: str, payload: dict[str, Any]) -> EventSummary | None:
     for slot in payload.get("slots", {}).get("tuple", []):
         value = slot.get("fields", {})
         lines.append(f"{value.get('job_id')}: starts at {value.get('start')}")
-    if "result" in payload:
+    if "result" in payload and "tuple" in payload["result"].get("fields", {}).get("violations", {}):
         result = payload["result"].get("fields", {})
         violations = result.get("violations", {}).get("tuple", [])
         candidate = payload.get("candidate", {}).get("fields", {})
@@ -75,27 +144,37 @@ def event_summary(kind: str, payload: dict[str, Any]) -> EventSummary | None:
         fields["Feasible"] = str(not violations)
         fields["Schedule completion time"] = f"{result.get('makespan')} task units"
         fields["Violations"] = str(len(violations))
-        lines.extend(violations)
+        narrative = (f"Independent evaluation of {candidate.get('worker', 'an unspecified worker')}'s candidate from task round {round_number} "
+            + (f"found {len(violations)} constraint violation(s)." if violations else "passed every scheduling constraint."))
+        fields = {"Result": violation_text(violations[0]) if violations else "Feasible schedule; optimality is not established.", **fields}
+        lines.extend(violation_text(v) for v in violations)
         sections.append(EventSection(title="What this establishes", items=(
             "All scheduling constraints passed. This establishes feasibility, not global optimality." if not violations
             else "This candidate failed. The coordinator may request a revision; failure does not prove the task impossible.",)))
+    elif name == "checked":
+        narrative = "This evaluation record does not include readable constraint results; feasibility cannot be established from this summary."
     for encoded in payload.get("assessments", {}).get("tuple", []):
         assessment = encoded["fields"]
         lines.append(f"{assessment['worker']}: critic rating {assessment['rating']}/100")
-        lines.extend(assessment["findings"]["tuple"])
+        lines.extend(f"Job {finding.removeprefix('Deadline risk: ')} would miss its deadline in this proposal."
+                     if finding.startswith("Deadline risk: ") else finding for finding in assessment["findings"]["tuple"])
         participants.append(assessment["worker"])
     if name == "submit":
-        sections.append(EventSection(title="How the candidate was produced", items=(str(payload.get("explanation", "Not recorded")),
+        sections.append(EventSection(title="How the candidate was produced", items=(explanation,
             "A submitted schedule is not a verified solution. Follow its independent evaluation.")))
     if name == "review":
-        lines.append(str(payload.get("recommendation", "")))
+        recommendation = str(payload.get("recommendation") or "No recommendation was recorded.")
+        lines.append("Schedule prerequisite jobs early enough for their dependent jobs to meet urgent deadlines."
+                     if recommendation == "Propagate successor deadlines to prerequisites." else recommendation)
         sections.append(EventSection(title="Critic scope", items=("Ratings use a limited deadline-risk rubric. The independent evaluator checks all constraints.",)))
     categories = {"assign": "Planning", "request_review": "Planning", "submit": "Candidates",
                   "review": "Review", "evaluate": "Selection", "checked": "Evaluation", "finish": "Completion"}
     analysis = raw_name in {"submit", "review", "evaluate", "checked", "finish"}
+    if narrative:
+        fields = {"What happened": narrative, **fields}
     return EventSummary(title=labels.get(name, name), fields=fields, items=tuple(lines),
         sections=tuple(sections), category=categories.get(name, "Workflow"),
-        routine=name == "progress" or raw_name[0].isupper(),
+        routine=name == "progress" or raw_name[:1].isupper(),
         participants=tuple(sorted(set(participants) - {""})), analysis=analysis,
         dimension=f"Round {round_number}" if round_number is not None else "",
         task_round=f"Task round {round_number}" if raw_name == "assign" else None,

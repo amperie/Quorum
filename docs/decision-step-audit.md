@@ -107,3 +107,22 @@ case verifies world → tape → digest, original secret retention, intermediate
 redaction and final payload changes; delivery cards retain transfer callouts.
 TypeScript, ESLint, Ruff, production build and diff checks passed. Fresh information
 queries measured 48 ms cold and 18–19 ms warm (`versions-final/report.json`).
+
+## Event-linked graph and readable descriptions
+
+An information-event selection now highlights its recorded spaces and participants
+without changing list filters. Delivery arrows represent recipients, publication
+arrows require a recorded writer, and routing arrows connect spaces without
+inferring receipt. Close/filter changes restore configured access; clearing a
+highlight is local and late detail responses cannot reinstate a cleared highlight.
+
+Coordinated cooperative-pack descriptions add readable assignments, strategies,
+selection reasons, constraint failures and outcomes. The generic wrapper preserves
+pack fields in compact cards. Raw versions and exact payloads are closed disclosures.
+
+Validation: 20 frontend tests; 12 combined cooperative analysis/explanation tests;
+final fresh-recording browser pass with graph selection, restoration, unchanged
+activity request count when clearing, readable narrative and closed-raw assertions.
+TypeScript, ESLint, build, Ruff, targeted strict typing and diff checks passed.
+Fresh compact information queries: 51 ms cold and 18–21 ms warm. Evidence:
+`event-graph-final.xml`, `event-graph-final/report.json`, `event-graph-browser/`.

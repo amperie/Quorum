@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { arrangeTopology, spaceTopology } from "./space-topology";
+import { arrangeTopology, informationFocus, spaceTopology } from "./space-topology";
 
 it("keeps read, write and shared access separate without adding system actors",()=>{
   const graph=spaceTopology({actors:[{actor_id:'a'},{actor_id:'idle'}],engine:{information_spaces:{spaces:[
@@ -18,4 +18,20 @@ it("lays out connections deterministically without dropping isolated nodes or mu
   expect(new Set(result.agents)).toEqual(new Set(agents));
   expect(new Set(result.spaces)).toEqual(new Set(spaces));
   expect(agents).toEqual(['c','b','a']);
+});
+
+it("highlights recorded transfers without treating readable membership as delivery",()=>{
+  const event={type:'core.space_source',information_stage:'published',presentation:{space:'a',participants:['reader']}};
+  expect(informationFocus(event).agents).toEqual([]);
+  expect(informationFocus(event,{event:{payload_json:{engine_event:{fields:{payload:{fields:{origin:'writer'}}}}}}}).edges)
+    .toEqual([{agent:'writer',space:'a',read:false,write:true}]);
+  const detail={information_flow:{before:{space_id:'a'},after:{space_id:'b'}}};
+  const routed=informationFocus({...event,information_stage:'routed'},detail);
+  expect(routed.spaces).toEqual(['b','a']);
+  expect(routed.source).toBe('a');
+  expect(routed.agents).toEqual([]);
+  const delivered=informationFocus({...event,information_stage:'delivered'},detail);
+  expect(delivered.spaces).toEqual(['b']);
+  expect(delivered.edges).toEqual([{agent:'reader',space:'b',read:true,write:false}]);
+  expect(informationFocus({...event,information_stage:'issue'},detail).edges).toEqual([]);
 });

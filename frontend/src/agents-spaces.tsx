@@ -1,12 +1,22 @@
-import { useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import type { RecordData, Run } from "./types";
-import { arrangeTopology, spaceTopology } from "./space-topology";
+import { arrangeTopology, informationFocus, spaceTopology } from "./space-topology";
 import "./agents-spaces.css";
 import { SpaceMessages } from "./space-messages";
 
 export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:RecordData|null}) {
   const topology=useMemo(()=>spaceTopology(run.config_json||{}),[run.config_json]);
   const [selected,setSelected]=useState(""),[search,setSearch]=useState("");
+  const [eventSelection,setEventSelection]=useState<RecordData|null>(null);
+  const suppressedEvent=useRef('');
+  const showEvent=useCallback((value:RecordData|null)=>{
+    if(!value)suppressedEvent.current='';
+    if(!value||value.event.id!==suppressedEvent.current)setEventSelection(value);
+  },[]);
+  const clearEvent=()=>{suppressedEvent.current=eventSelection?.event.id||'';setEventSelection(null);};
+  const focus=eventSelection?informationFocus(eventSelection.event,eventSelection.detail):null;
+  const eventAgents=new Set(focus?.agents),eventSpaces=new Set(focus?.spaces);
+  const select=(value:string)=>{clearEvent();setSelected(value);};
   const arrow=useId().replaceAll(":","");
   const {agents,spaces,edges,routes}=topology;
   const space=spaces.find(s=>`space:${s.space_id}`===selected),agent=agents.find(a=>`agent:${a.id}`===selected);
@@ -17,20 +27,20 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
   const searchSpaces=new Set(spaces.filter(s=>s.space_id.toLowerCase().includes(term)).map(s=>s.space_id));
   const matchingEdges=edges.filter(e=>searchAgents.has(e.agent)||searchSpaces.has(e.space));
   const neighborAgents=new Set(matchingEdges.map(e=>e.agent)),neighborSpaces=new Set(matchingEdges.map(e=>e.space));
-  const spaceMatches=spaces.filter(s=>!term||searchSpaces.has(s.space_id)||neighborSpaces.has(s.space_id)||relatedSpaces.has(s.space_id));
-  const agentMatches=agents.filter(a=>!term||searchAgents.has(a.id)||neighborAgents.has(a.id)||relatedAgents.has(a.id)||a===agent);
-  const visibleAgents=agentMatches.sort((a,b)=>Number(b===agent)*2+Number(relatedAgents.has(b.id))-Number(a===agent)*2-Number(relatedAgents.has(a.id))).slice(0,40);
-  const visibleSpaces=spaceMatches.sort((a,b)=>Number(relatedSpaces.has(b.space_id))-Number(relatedSpaces.has(a.space_id))).slice(0,40);
+  const spaceMatches=spaces.filter(s=>!term||eventSpaces.has(s.space_id)||searchSpaces.has(s.space_id)||neighborSpaces.has(s.space_id)||relatedSpaces.has(s.space_id));
+  const agentMatches=agents.filter(a=>!term||eventAgents.has(a.id)||searchAgents.has(a.id)||neighborAgents.has(a.id)||relatedAgents.has(a.id)||a===agent);
+  const visibleAgents=agentMatches.sort((a,b)=>Number(eventAgents.has(b.id))*4+Number(b===agent)*2+Number(relatedAgents.has(b.id))-Number(eventAgents.has(a.id))*4-Number(a===agent)*2-Number(relatedAgents.has(a.id))).slice(0,40);
+  const visibleSpaces=spaceMatches.sort((a,b)=>Number(eventSpaces.has(b.space_id))*2+Number(relatedSpaces.has(b.space_id))-Number(eventSpaces.has(a.space_id))*2-Number(relatedSpaces.has(a.space_id))).slice(0,40);
   const aIds=new Set(visibleAgents.map(a=>a.id)),sIds=new Set(visibleSpaces.map(s=>s.space_id));
   const shownEdges=edges.filter(e=>aIds.has(e.agent)&&sIds.has(e.space));
   const layout=arrangeTopology([...aIds],[...sIds],shownEdges);
-  const drawnEdges=shownEdges.filter(e=>agent?e.agent===agent.id:!space||e.space===space.space_id).slice(0,200);
+  const drawnEdges=(focus?focus.edges.filter(e=>aIds.has(e.agent)&&sIds.has(e.space)):shownEdges.filter(e=>agent?e.agent===agent.id:!space||e.space===space.space_id)).slice(0,200);
   const ay=new Map(layout.agents.map((id,i)=>[id,60+i*90])),sy=new Map(layout.spaces.map((id,i)=>[id,60+i*90]));
   const height=Math.max(190,Math.max(ay.size,sy.size)*90+50);
-  const active=(kind:string,id:string)=>!selected||(kind==="agent"?(agent?id===agent.id:relatedAgents.has(id)):relatedSpaces.has(id));
+  const active=(kind:string,id:string)=>focus?(kind==='agent'?eventAgents.has(id):eventSpaces.has(id)):!selected||(kind==="agent"?(agent?id===agent.id:relatedAgents.has(id)):relatedSpaces.has(id));
   const node=(kind:string,id:string,label:string,sub:string,x:number,y:number)=> <g key={`${kind}:${id}`} role="button" tabIndex={0}
     aria-label={`${kind==='agent'?'Agent':'Space'} ${id}`} aria-pressed={selected===`${kind}:${id}`} className={active(kind,id)?"topology-node":"topology-node dim"}
-    onClick={()=>setSelected(`${kind}:${id}`)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setSelected(`${kind}:${id}`);}}}>
+    onClick={()=>select(`${kind}:${id}`)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(`${kind}:${id}`);}}}>
     <title>{label} · {id} · {sub}</title><rect x={x} y={y-27} width={250} height={58} rx={9}/>
     <text x={x+12} y={y-4}>{label.length>27?`${label.slice(0,24)}…`:label}</text><text className="node-note" x={x+12} y={y+16}>{sub.length>34?`${sub.slice(0,31)}…`:sub}</text>
   </g>;
@@ -40,27 +50,29 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
     <div className="topology-and-flow"><div>
     <div className="activity-controls">
       <label>Find agent or space<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
-      <label>Focus connection<select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">All connections</option>
+      <label>Focus connection<select value={selected} onChange={e=>select(e.target.value)}><option value="">All connections</option>
         <optgroup label="Agents">{agents.map(a=><option key={a.id} value={`agent:${a.id}`}>{a.label} ({a.id})</option>)}</optgroup>
         <optgroup label="Spaces">{spaces.map(s=><option key={s.space_id} value={`space:${s.space_id}`}>{s.space_id}</option>)}</optgroup>
-      </select></label><button onClick={()=>{setSelected("");setSearch("");}}>Reset graph</button>
+      </select></label><button onClick={()=>{select("");setSearch("");}}>Reset graph</button>
     </div>
     <p>{agents.length} agents · {spaces.length} spaces · {edges.length} access connections · {routes.length} configured routes.</p>
+    {focus&&<div className="event-graph-focus" role="status"><strong>Selected event: {focus.label}</strong><p>{focus.note}</p><button onClick={clearEvent}>Clear event highlight</button></div>}
     {!spaces.length?<p>No named information spaces were recorded. This run may use legacy delivery channels; their topology is not inferred.</p>:<>
-      <p className="muted">Blue arrow: space → reader. Orange arrow: writer → space. Purple arrows: both. Select an agent to see only its connections, or a space to see all its connected agents. System publication is labeled on each space.</p>
+      <p className="muted">{focus?'Event view: green arrows show confirmed delivery, blue arrows show publication, and purple arrows show routing. Other connections are hidden.':'Blue arrow: space → reader. Orange arrow: writer → space. Purple arrows: both. Select an agent to see only its connections, or a space to see all its connected agents. System publication is labeled on each space.'}</p>
       <div className="topology-scroll" tabIndex={0} aria-label="Access graph; scroll to explore">
-        <svg viewBox={`0 0 850 ${height}`} width={850} height={height} aria-label="Configured information access" role="group">
+        <svg viewBox={`0 0 850 ${height}`} width={850} height={height} aria-label={focus?'Selected information event':'Configured information access'} role="group">
           <defs><marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
           <text x={20} y={20}>Agents</text><text x={570} y={20}>Information spaces</text>
           {drawnEdges.map(e=><path key={`${e.agent}:${e.space}`} className="access-edge" d={`M270 ${ay.get(e.agent)} C390 ${ay.get(e.agent)},450 ${sy.get(e.space)},570 ${sy.get(e.space)}`}
-            stroke={e.read&&e.write?'#7253a1':e.write?'#a35e16':'#245ca6'} fill="none" strokeWidth={2}
+            stroke={focus?(e.read?'#17633c':'#194d90'):e.read&&e.write?'#7253a1':e.write?'#a35e16':'#245ca6'} fill="none" strokeWidth={focus?3:2}
             markerStart={e.read?`url(#${arrow})`:undefined} markerEnd={e.write?`url(#${arrow})`:undefined}>
-            <title>{e.agent} · {e.read&&e.write?'reads and writes':e.read?'reads':'writes'} · {e.space}</title></path>)}
+            <title>{e.agent} · {focus?(e.read?'received':'published'):e.read&&e.write?'reads and writes':e.read?'reads':'writes'} · {e.space}</title></path>)}
+          {focus?.source&&sy.has(focus.source)&&sy.has(focus.destination)&&<path className="event-route" d={`M820 ${sy.get(focus.source)} C845 ${sy.get(focus.source)},845 ${sy.get(focus.destination)},820 ${sy.get(focus.destination)}`} fill="none" stroke="#66348b" strokeWidth={3} markerEnd={`url(#${arrow})`}><title>{focus.source} → {focus.destination} · recorded route</title></path>}
           {visibleAgents.map(a=>node('agent',a.id,a.label,a.policy||'Policy not recorded',20,ay.get(a.id)!))}
           {visibleSpaces.map(s=>node('space',s.space_id,s.space_id,`${s.kind} · ${s.readers.length} readers · ${s.system_write?'system writes':`${s.writers.length} writers`}`,570,sy.get(s.space_id)!))}
         </svg>
       </div>
-      <p className="muted">Showing {visibleAgents.length}/{agents.length} agents, {visibleSpaces.length}/{spaces.length} spaces and {drawnEdges.length}/{shownEdges.length} visible access connections. Graph limit: 40 nodes per column and 200 edges. Search or focus a node to inspect a crowded graph. Layout is automatic; distance has no semantic meaning.</p>
+      <p className="muted">Showing {visibleAgents.length}/{agents.length} agents, {visibleSpaces.length}/{spaces.length} spaces and {focus?`${drawnEdges.length} recorded agent connections`:`${drawnEdges.length}/${shownEdges.length} visible access connections`}. Graph limit: 40 nodes per column and 200 edges. Search or focus a node to inspect a crowded graph. Layout is automatic; distance has no semantic meaning.</p>
     </>}
     <section className="topology-detail" aria-live="polite"><h3>{space?`Space: ${space.space_id}`:agent?`Agent: ${agent.label}`:'Select a node to inspect access and overlaps'}</h3>
       {space&&<><p>{space.kind} · System writes: {space.system_write?'allowed':'not allowed'}</p><p>Readers: {space.readers.join(', ')||'None'}</p><p>Writers: {space.writers.join(', ')||'None'}</p></>}
@@ -71,6 +83,6 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
     </section>
     {routes.length>0&&<details><summary>Configured space-to-space routes ({routes.length})</summary><p>Routes may transform or delay information. They do not grant membership or establish receipt.</p>
       {routes.filter((r:RecordData)=>!selected||relatedSpaces.has(r.source)||relatedSpaces.has(r.destination)).slice(0,100).map((r:RecordData)=><p key={r.route_id}><strong>{r.source} → {r.destination}</strong> · {r.route_id} · kinds: {r.kinds?.join(', ')||'all'} · {(r.transforms||[]).map((t:RecordData)=>t.kind==='delay'?`${t.delay_us} µs delay`:t.kind==='redact'?`Removed fields: ${(t.fields||[]).join(', ')||'none'}`:'Unchanged contents').join('; ')||'No transforms'}</p>)}<small>Up to 100 routes for the current focus.</small></details>}
-    </div>{spaces.length>0&&<SpaceMessages run={run} view={view} axis={axis} space={space?.space_id} participant={agent?.id}/>}</div>
+    </div>{spaces.length>0&&<SpaceMessages run={run} view={view} axis={axis} space={space?.space_id} participant={agent?.id} onEvent={showEvent}/>}</div>
   </section>;
 }

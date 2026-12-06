@@ -1,6 +1,25 @@
 import type { RecordData } from "./types";
 
 export interface AccessEdge {agent: string; space: string; read: boolean; write: boolean}
+
+// Event participants on a publication are potential readers, not confirmed recipients.
+export function informationFocus(event: RecordData, detail?: RecordData) {
+  const flow=detail?.information_flow,space=flow?.after?.space_id||event.presentation?.space;
+  const payload=detail?.event?.payload_json?.engine_event?.fields?.payload?.fields||{};
+  const source=event.information_stage==='routed'?(flow?.before?.space_id||flow?.route?.source):null;
+  const writer=event.type==='core.space_source'?payload.origin:
+    event.type==='core.space_write'&&detail?.command?.kind==='space.write'?detail.command.actor_id:null;
+  const recipients=event.information_stage==='delivered'?(event.presentation?.participants||[]):[];
+  const edges:AccessEdge[]=space?[...recipients.map((id:string)=>({agent:id,space,read:true,write:false})),
+    ...(writer?[{agent:writer,space,read:false,write:true}]:[])]:[];
+  return {spaces:[...new Set<string>([space,source].filter(Boolean))],agents:edges.map(e=>e.agent),edges,
+    source:event.information_stage==='routed'&&source!==space?source:null,destination:space,
+    label:`${event.presentation?.title||'Information event'} · ${space||'Space not recorded'}`,
+    note:event.information_stage==='delivered'?'Arrows show recorded delivery recipients.':
+      event.information_stage==='routed'?'Routing between spaces does not establish agent receipt.':
+      event.information_stage==='published'?(writer?'Arrow shows the recorded writer.':'System publication or writer not recorded; no agent receipt inferred.'):
+      'Delivery was not confirmed; no recipient arrows are inferred.'};
+}
 export function spaceTopology(config: RecordData) {
   const spaces: RecordData[] = config.engine?.information_spaces?.spaces || [];
   const agents = new Map<string, RecordData>((config.actors || []).map((a: RecordData) => [a.actor_id, {id:a.actor_id,label:a.display_name||a.actor_id,policy:a.policy}]));

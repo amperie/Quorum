@@ -116,7 +116,7 @@ def event_summary(event: dict[str, Any], config: dict[str, Any], plugin=None) ->
                 routine=bool(description and description.routine),
                 category="Information", space=space_id, participants=readers,
                 scope=("Private to " if space.get("kind") == "private" else "Shared with ") + ", ".join(readers) if readers else "Researcher-only source",
-                fields={"Space": str(space_id), "Content type": str(item.get("kind", "")),
+                fields={**(description.fields if description else {}), "Space": str(space_id), "Content type": str(item.get("kind", "")),
                         "Delivery": "Routing/publication is not proof of receipt."},
                 sections=(EventSection(title=description.title, fields=description.fields, items=description.items),) if description else ())
         if summary is None and kind == "core.decided":
