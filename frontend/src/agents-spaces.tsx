@@ -19,15 +19,15 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
   const neighborAgents=new Set(matchingEdges.map(e=>e.agent)),neighborSpaces=new Set(matchingEdges.map(e=>e.space));
   const spaceMatches=spaces.filter(s=>!term||searchSpaces.has(s.space_id)||neighborSpaces.has(s.space_id)||relatedSpaces.has(s.space_id));
   const agentMatches=agents.filter(a=>!term||searchAgents.has(a.id)||neighborAgents.has(a.id)||relatedAgents.has(a.id)||a===agent);
-  const visibleAgents=agentMatches.sort((a,b)=>Number(relatedAgents.has(b.id)||b===agent)-Number(relatedAgents.has(a.id)||a===agent)).slice(0,40);
+  const visibleAgents=agentMatches.sort((a,b)=>Number(b===agent)*2+Number(relatedAgents.has(b.id))-Number(a===agent)*2-Number(relatedAgents.has(a.id))).slice(0,40);
   const visibleSpaces=spaceMatches.sort((a,b)=>Number(relatedSpaces.has(b.space_id))-Number(relatedSpaces.has(a.space_id))).slice(0,40);
   const aIds=new Set(visibleAgents.map(a=>a.id)),sIds=new Set(visibleSpaces.map(s=>s.space_id));
   const shownEdges=edges.filter(e=>aIds.has(e.agent)&&sIds.has(e.space));
   const layout=arrangeTopology([...aIds],[...sIds],shownEdges);
-  const drawnEdges=shownEdges.filter(e=>!selected||relatedSpaces.has(e.space)&&relatedAgents.has(e.agent)).slice(0,200);
+  const drawnEdges=shownEdges.filter(e=>agent?e.agent===agent.id:!space||e.space===space.space_id).slice(0,200);
   const ay=new Map(layout.agents.map((id,i)=>[id,60+i*90])),sy=new Map(layout.spaces.map((id,i)=>[id,60+i*90]));
   const height=Math.max(190,Math.max(ay.size,sy.size)*90+50);
-  const active=(kind:string,id:string)=>!selected||(kind==="agent"?relatedAgents.has(id)||agent?.id===id:relatedSpaces.has(id));
+  const active=(kind:string,id:string)=>!selected||(kind==="agent"?(agent?id===agent.id:relatedAgents.has(id)):relatedSpaces.has(id));
   const node=(kind:string,id:string,label:string,sub:string,x:number,y:number)=> <g key={`${kind}:${id}`} role="button" tabIndex={0}
     aria-label={`${kind==='agent'?'Agent':'Space'} ${id}`} aria-pressed={selected===`${kind}:${id}`} className={active(kind,id)?"topology-node":"topology-node dim"}
     onClick={()=>setSelected(`${kind}:${id}`)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setSelected(`${kind}:${id}`);}}}>
@@ -47,7 +47,7 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
     </div>
     <p>{agents.length} agents · {spaces.length} spaces · {edges.length} access connections · {routes.length} configured routes.</p>
     {!spaces.length?<p>No named information spaces were recorded. This run may use legacy delivery channels; their topology is not inferred.</p>:<>
-      <p className="muted">Blue arrow: space → reader. Orange arrow: writer → space. Purple arrows: both. Select an agent to see its spaces and other agents connected to them. System publication is labeled on each space.</p>
+      <p className="muted">Blue arrow: space → reader. Orange arrow: writer → space. Purple arrows: both. Select an agent to see only its connections, or a space to see all its connected agents. System publication is labeled on each space.</p>
       <div className="topology-scroll" tabIndex={0} aria-label="Access graph; scroll to explore">
         <svg viewBox={`0 0 850 ${height}`} width={850} height={height} aria-label="Configured information access" role="group">
           <defs><marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>

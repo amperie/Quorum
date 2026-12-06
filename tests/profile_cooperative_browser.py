@@ -53,7 +53,16 @@ def inspect(store, run_id, output, *, verify=False):
                 timings["topology_seconds"] = time.perf_counter() - started
                 expect(page.locator('.message-dot').first).to_be_visible()
                 timings['information_first_page_seconds'] = time.perf_counter() - started
+                page.get_by_role('button', name='Agent shortest', exact=True).click()
+                expect(page.locator('.access-edge')).to_have_count(2)
+                assert all(text.startswith('shortest ·') for text in page.locator('.access-edge title').all_text_contents())
+                expect(page.get_by_role('button', name='Agent coordinator', exact=True)).to_have_class('topology-node dim')
+                page.get_by_role('button', name='Space task', exact=True).click()
+                expect(page.locator('.access-edge')).to_have_count(5)
+                page.get_by_role('button', name='Reset graph', exact=True).click()
+                expect(page.locator('.access-edge')).to_have_count(15)
                 page.get_by_role("button", name="Space worker_earliest", exact=True).click()
+                expect(page.locator('.access-edge')).to_have_count(2)
                 expect(page.locator(".topology-detail")).to_contain_text("Readers: coordinator, earliest")
                 expect(page.locator(".topology-detail")).to_contain_text("Writers: None")
                 expect(page.locator('.message-dot').first).to_be_visible()
