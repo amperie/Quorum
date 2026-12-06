@@ -6,6 +6,7 @@ import { formatOutcome } from "./format";
 import { AgentState } from "./agent-state";
 import { MarketDiagnostics } from "./market-diagnostics";
 import { AgentsSpaces } from "./agents-spaces";
+import { TaskPanels } from "./task-panels";
 
 export function RunView({
   run,
@@ -19,7 +20,7 @@ export function RunView({
   navigate: (page: PageState) => void;
 }) {
   const [tab, setTab] = useState<number>(
-    [0, 1, 2, 3, 4, 5, 6, 7].includes(q.state.page?.tab) ? q.state.page.tab : 0,
+    [0, 1, 2, 3, 4, 5, 6, 7, 8].includes(q.state.page?.tab) ? q.state.page.tab : 0,
   );
   const [outcomeLabel, setOutcomeLabel] = useState("Outcomes");
   const [decisionAxis, setDecisionAxis] = useState<RecordData|null>(null);
@@ -333,6 +334,7 @@ export function RunView({
           [5, data.presentation?.state_history_label || "Agent state"],
           [3, "Charts"],
           [4, outcomeLabel],
+          ...(data.presentation?.panels?.length ? [[8, "Results & evidence"]] : []),
           ...(run.config_json?.scenario_params?.portfolio ? [[6, "Diagnostics"]] : []),
           [2, "Technical evidence"],
         ].map(([index, label]) => (
@@ -349,8 +351,9 @@ export function RunView({
       <div ref={branch} />
       {tab === 6 && <MarketDiagnostics runId={run.id} view={view} />}
       {tab === 7 && <AgentsSpaces key={run.id} run={run} view={view} axis={decisionAxis} />}
-      <div ref={filters} className="shared-filters" hidden={tab === 7} />
-      <p className="scope-note" hidden={tab === 7}>
+      {tab === 8 && <TaskPanels key={run.id} runId={run.id} view={view} panels={data.presentation?.panels||[]} />}
+      <div ref={filters} className="shared-filters" hidden={tab === 7 || tab === 8} />
+      <p className="scope-note" hidden={tab === 7 || tab === 8}>
         Time and participant filters apply to activity and participant
         summaries. Charts use the time window and their declared series scope.
         Full-run results and technical evidence remain unchanged.

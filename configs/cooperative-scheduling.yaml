@@ -1,0 +1,19 @@
+scenario: cooperative_scheduling
+run_id: cooperative_scheduling_demo
+display_name: Cooperative scheduling
+description: Scheduling task composed with the generic cooperative workflow.
+engine:
+  seed: 1
+  end_time_us: 300
+  decision_interval_us: 10
+  recording_path: runs/cooperative-scheduling
+actors:
+  - {actor_id: coordinator, policy: coordinator}
+  - {actor_id: earliest, policy: worker}
+  - {actor_id: critical, policy: worker}
+  - {actor_id: shortest, policy: worker}
+  - {actor_id: critic, policy: critic}
+scenario_params:
+  task: {fixture: revision}
+  max_rounds: 2
+  max_actions: 40

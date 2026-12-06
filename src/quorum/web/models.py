@@ -32,6 +32,12 @@ class ViewParams(Model):
     view: str = Field(max_length=16000)
 
 
+class PanelParams(ViewParams):
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=25, ge=1, le=50)
+    focus: str | None = Field(default=None, min_length=1, max_length=200)
+
+
 class SeriesParams(ViewParams):
     metric_key: str = Field(min_length=1, max_length=200)
     start_us: int = Field(default=0, ge=0)

@@ -14,6 +14,11 @@ a metric or decode domain state.
 
 ## Optional plugin hooks
 
+For declared artifact-backed tabs and build-time specialized viewers, see the
+[panel wire contract](cooperative-extensions.md#panel-wire-contract). This optional
+ScenarioPresentation.panels interface is available to every pack, not just
+cooperative tasks. Existing packs need no changes when they do not declare panels.
+
 For measurements computed during execution, see [Pack-owned round metrics](round-metrics.md).
 The optional `round_metrics()` hook records values, expected ranges, missingness,
 and explanations at decision boundaries. These are stored measurements, separate

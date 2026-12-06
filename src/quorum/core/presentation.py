@@ -69,6 +69,16 @@ class MetricDescription(Description):
     horizon_json: dict[str, Any] = Field(default_factory=dict)
 
 
+class PanelDescription(BaseModel):
+    """A trusted installed plugin declares a data artifact and a registered viewer."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    key: str = Field(pattern=r"^[a-z][a-z0-9_.-]*$")
+    label: str = Field(min_length=1)
+    artifact: str = Field(min_length=1)
+    viewer: str = "table"
+    schema_version: int = Field(default=1, ge=1)
+
+
 class ScenarioPresentation(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     schema_version: Literal[1] = 1
@@ -89,6 +99,7 @@ class ScenarioPresentation(BaseModel):
     dimension_label: str = "Subject"
     attention_change_percent: float | None = Field(default=None, gt=0)
     attention_label: str = "Recorded value changed"
+    panels: tuple[PanelDescription, ...] = ()
 
     @model_validator(mode="after")
     def unique_keys(self) -> "ScenarioPresentation":
@@ -96,4 +107,6 @@ class ScenarioPresentation(BaseModel):
             raise ValueError("Presentation requires supported versions and unique condition/metric keys")
         if self.headline_metric is not None and self.headline_metric not in {m.key for m in self.metrics}:
             raise ValueError("Headline metric must have a metric description")
+        if len({p.key for p in self.panels}) != len(self.panels):
+            raise ValueError("Panel keys must be unique")
         return self

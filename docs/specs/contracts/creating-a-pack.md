@@ -21,6 +21,12 @@ The executable [counter example](../../../examples/counter-pack) is a separate d
 
 ## 1. Decide whether this needs a new pack
 
+For cooperating-agent tasks, prefer composition with the
+[cooperative runtime](cooperative-extensions.md) instead of copying its lifecycle.
+Keep task rules, domain evidence, specialized presentation and experiment arms in
+the task extension. Scheduling and the deterministic coding fixture demonstrate
+this separation through distinct installed scenario entry points.
+
 Use another configuration when the existing pack already implements the necessary state, actions and rules. Add a policy to a pack when only participant decisions change. Create a new pack when the domain state or transition rules change. An experiment can wrap an existing pack, as E1 wraps the market, while exposing its own plugin. Neither the underlying pack nor framework should import the wrapper.
 
 Write down the domain invariants, legal actions, actor-visible information, event timing, termination rules and metrics before coding. Specify all units and edge cases. No framework default supplies economic or experimental semantics.

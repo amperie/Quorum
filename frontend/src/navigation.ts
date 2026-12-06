@@ -6,7 +6,7 @@ export function parsePage(hash: string): PageState {
     if (!page || typeof page !== "object" || Array.isArray(page)) return {};
     for (const key of ["run", "experiment", "arm", "screen", "experimentTab"])
       if (page[key] != null && typeof page[key] !== "string") delete page[key];
-    if (![0, 1, 2, 3, 4, 5, 6].includes(page.tab)) delete page.tab;
+    if (![0, 1, 2, 3, 4, 5, 6, 7, 8].includes(page.tab)) delete page.tab;
     if (page.filters)
       page.filters = Object.fromEntries(
         Object.entries(page.filters).filter(

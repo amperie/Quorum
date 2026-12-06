@@ -1,5 +1,9 @@
 # Deterministic cooperative scheduling
 
+This page describes the legacy `cooperative` entry point. For the separated,
+task-independent runtime and new scheduling/coding extensions, see
+[Cooperative task extensions](cooperative-extensions.md).
+
 The `cooperative` pack gives one coordinator, three workers and a critic a small
 resource-constrained job scheduling task. Workers use earliest-deadline,
 longest-remaining-path and shortest-job priority rules. They submit complete

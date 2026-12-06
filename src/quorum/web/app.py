@@ -56,6 +56,7 @@ from .models import (
     Envelope,
     EvidenceParams,
     LineageParams,
+    PanelParams,
     SeriesParams,
     ViewParams,
     wire,
@@ -383,6 +384,11 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         values = params.model_dump()
         values.update(view=json.loads(values["view"]), filters=json.loads(values["filters"]))
         return respond(TimelineService(inspector).activity(EvidenceQuery(kind="events", run_id=run_id, **values)))
+
+    @api.get("/runs/{run_id}/panels/{key}")
+    def task_panel(run_id: str, key: str, params: Annotated[PanelParams, Query()]) -> Response:
+        from quorum.services.task_panels import panel_page
+        return respond(panel_page(inspector, run_id, key, ReadView.model_validate_json(params.view), params.offset, params.limit, params.focus))
 
     @api.get("/artifacts/{id}/content")
     def download(id: str, params: Annotated[ViewParams, Query()]) -> Response:

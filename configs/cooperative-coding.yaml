@@ -1,0 +1,18 @@
+scenario: cooperative_coding
+run_id: cooperative_coding_demo
+display_name: Cooperative coding fixture
+description: Two deterministic workers repair arithmetic functions; the coordinator combines their patches.
+engine:
+  seed: 1
+  end_time_us: 300
+  decision_interval_us: 10
+  recording_path: runs/cooperative-coding
+actors:
+  - {actor_id: coordinator, policy: coordinator}
+  - {actor_id: add_fix, policy: worker}
+  - {actor_id: multiply_fix, policy: worker}
+  - {actor_id: critic, policy: critic}
+scenario_params:
+  task: {}
+  max_rounds: 2
+  max_actions: 40

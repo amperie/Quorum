@@ -51,3 +51,7 @@ describe("workspace routes", () => {
     expect(screenOf({})).toBe("experiments");
   });
 });
+// The shared spaces and task-evidence tabs must survive saved URL navigation.
+it("preserves extension and information-space tabs", () => {
+  for (const tab of [7, 8]) expect(parsePage(`#${encodeURIComponent(JSON.stringify({run:"run",tab}))}`).tab).toBe(tab);
+});
