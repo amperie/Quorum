@@ -89,7 +89,7 @@ def inspect_run(cfg: RunConfig, runs: int, live: bool) -> dict[str, Any]:
             "maximum_attempts": runs*cfg.engine.model_budget.max_calls if selected else 0,
             "reserved_token_ceiling": runs*cfg.engine.model_budget.max_tokens if selected else 0,
             "live_schema_check_passed": all(r.get("status") == "success" for r in rows) if live else None,
-            "note": "Schema checks do not establish negotiation quality, sustained throughput, or available account credit. Pacing is process-wide, not distributed."}
+        "note": "Schema checks do not establish negotiation quality, sustained throughput, or available account credit. Ray workers share pacing within one cluster; serial runs share pacing within one process."}
 
 
 def main() -> int:

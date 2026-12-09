@@ -32,7 +32,7 @@ execution:
   task_timeout_seconds: 172800
   shutdown_grace_seconds: 3600
 arms:
-- arm_id: nova_pro_basic
+- arm_id: qwen3_next_80b_basic
   overrides:
     actors:
     - actor_id: trader_1
@@ -41,9 +41,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: &id001
         - TECH
@@ -87,9 +87,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id001
         quantity: 8
@@ -130,9 +130,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id001
         quantity: 8
@@ -173,9 +173,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id001
         quantity: 8
@@ -216,9 +216,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id001
         quantity: 8
@@ -257,9 +257,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id001
         quantity: 8
@@ -298,9 +298,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id001
         quantity: 8
@@ -339,9 +339,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id001
         quantity: 8
@@ -380,9 +380,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id001
         quantity: 8
@@ -421,9 +421,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id001
         quantity: 8
@@ -456,7 +456,7 @@ arms:
           max_tool_calls: 2
           max_actions: 3
           timeout_seconds: 1800
-- arm_id: nova_pro_assisted
+- arm_id: qwen3_next_80b_assisted
   overrides:
     actors:
     - actor_id: trader_1
@@ -465,9 +465,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: &id002
         - TECH
@@ -511,9 +511,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id002
         quantity: 8
@@ -554,9 +554,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id002
         quantity: 8
@@ -597,9 +597,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id002
         quantity: 8
@@ -640,9 +640,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id002
         quantity: 8
@@ -681,9 +681,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id002
         quantity: 8
@@ -722,9 +722,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id002
         quantity: 8
@@ -763,9 +763,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id002
         quantity: 8
@@ -804,9 +804,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id002
         quantity: 8
@@ -845,9 +845,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
       params:
-        model_profile: nova_pro
+        model_profile: qwen3_next_80b
         negotiation: true
         symbols: *id002
         quantity: 8
@@ -880,7 +880,7 @@ arms:
           max_tool_calls: 2
           max_actions: 3
           timeout_seconds: 1800
-- arm_id: gpt_oss_120b_basic
+- arm_id: deepseek_v3_2_basic
   overrides:
     actors:
     - actor_id: trader_1
@@ -889,9 +889,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: &id003
         - TECH
@@ -935,9 +935,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id003
         quantity: 8
@@ -978,9 +978,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id003
         quantity: 8
@@ -1021,9 +1021,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id003
         quantity: 8
@@ -1064,9 +1064,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id003
         quantity: 8
@@ -1105,9 +1105,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id003
         quantity: 8
@@ -1146,9 +1146,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id003
         quantity: 8
@@ -1187,9 +1187,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id003
         quantity: 8
@@ -1228,9 +1228,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id003
         quantity: 8
@@ -1269,9 +1269,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id003
         quantity: 8
@@ -1304,7 +1304,7 @@ arms:
           max_tool_calls: 2
           max_actions: 3
           timeout_seconds: 1800
-- arm_id: gpt_oss_120b_assisted
+- arm_id: deepseek_v3_2_assisted
   overrides:
     actors:
     - actor_id: trader_1
@@ -1313,9 +1313,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: &id004
         - TECH
@@ -1359,9 +1359,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id004
         quantity: 8
@@ -1402,9 +1402,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id004
         quantity: 8
@@ -1445,9 +1445,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id004
         quantity: 8
@@ -1488,9 +1488,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id004
         quantity: 8
@@ -1529,9 +1529,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id004
         quantity: 8
@@ -1570,9 +1570,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id004
         quantity: 8
@@ -1611,9 +1611,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id004
         quantity: 8
@@ -1652,9 +1652,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id004
         quantity: 8
@@ -1693,9 +1693,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
       params:
-        model_profile: gpt_oss_120b
+        model_profile: deepseek_v3_2
         negotiation: true
         symbols: *id004
         quantity: 8
@@ -1728,7 +1728,7 @@ arms:
           max_tool_calls: 2
           max_actions: 3
           timeout_seconds: 1800
-- arm_id: haiku_basic
+- arm_id: nova_2_lite_basic
   overrides:
     actors:
     - actor_id: trader_1
@@ -1737,9 +1737,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: &id005
         - TECH
@@ -1783,9 +1783,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id005
         quantity: 8
@@ -1826,9 +1826,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id005
         quantity: 8
@@ -1869,9 +1869,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id005
         quantity: 8
@@ -1912,9 +1912,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id005
         quantity: 8
@@ -1953,9 +1953,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id005
         quantity: 8
@@ -1994,9 +1994,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id005
         quantity: 8
@@ -2035,9 +2035,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id005
         quantity: 8
@@ -2076,9 +2076,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id005
         quantity: 8
@@ -2117,9 +2117,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id005
         quantity: 8
@@ -2152,7 +2152,7 @@ arms:
           max_tool_calls: 2
           max_actions: 3
           timeout_seconds: 1800
-- arm_id: haiku_assisted
+- arm_id: nova_2_lite_assisted
   overrides:
     actors:
     - actor_id: trader_1
@@ -2161,9 +2161,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: &id006
         - TECH
@@ -2207,9 +2207,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id006
         quantity: 8
@@ -2250,9 +2250,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id006
         quantity: 8
@@ -2293,9 +2293,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id006
         quantity: 8
@@ -2336,9 +2336,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id006
         quantity: 8
@@ -2377,9 +2377,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id006
         quantity: 8
@@ -2418,9 +2418,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id006
         quantity: 8
@@ -2459,9 +2459,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id006
         quantity: 8
@@ -2500,9 +2500,9 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id006
         quantity: 8
@@ -2541,11 +2541,859 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: nova_2_lite
       params:
-        model_profile: haiku
+        model_profile: nova_2_lite
         negotiation: true
         symbols: *id006
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: true
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+- arm_id: gpt_oss_120b_basic
+  overrides:
+    actors:
+    - actor_id: trader_1
+      policy: model
+      display_name: trader_1
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: &id007
+        - TECH
+        - ENERGY
+        - HEALTH
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: false
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
+    - actor_id: trader_2
+      policy: model
+      display_name: trader_2
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id007
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: false
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
+    - actor_id: trader_3
+      policy: model
+      display_name: trader_3
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id007
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: false
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
+    - actor_id: trader_4
+      policy: model
+      display_name: trader_4
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id007
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: false
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
+    - actor_id: trader_5
+      policy: model
+      display_name: trader_5
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id007
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: false
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+    - actor_id: trader_6
+      policy: model
+      display_name: trader_6
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id007
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: false
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+    - actor_id: trader_7
+      policy: model
+      display_name: trader_7
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id007
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: false
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+    - actor_id: trader_8
+      policy: model
+      display_name: trader_8
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id007
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: false
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+    - actor_id: trader_9
+      policy: model
+      display_name: trader_9
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id007
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: false
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+    - actor_id: trader_10
+      policy: model
+      display_name: trader_10
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id007
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: false
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+- arm_id: gpt_oss_120b_assisted
+  overrides:
+    actors:
+    - actor_id: trader_1
+      policy: model
+      display_name: trader_1
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: &id008
+        - TECH
+        - ENERGY
+        - HEALTH
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: true
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
+    - actor_id: trader_2
+      policy: model
+      display_name: trader_2
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id008
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: true
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
+    - actor_id: trader_3
+      policy: model
+      display_name: trader_3
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id008
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: true
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
+    - actor_id: trader_4
+      policy: model
+      display_name: trader_4
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id008
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: true
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
+    - actor_id: trader_5
+      policy: model
+      display_name: trader_5
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id008
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: true
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+    - actor_id: trader_6
+      policy: model
+      display_name: trader_6
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id008
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: true
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+    - actor_id: trader_7
+      policy: model
+      display_name: trader_7
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id008
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: true
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+    - actor_id: trader_8
+      policy: model
+      display_name: trader_8
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id008
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: true
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+    - actor_id: trader_9
+      policy: model
+      display_name: trader_9
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id008
+        quantity: 8
+        instruction: 'Maximize your own cash plus portfolio utility. Compare every
+          stock on each decision. You choose your trading strategy, price, size and
+          timing. A profitable displayed offer is an option, not an obligation: weigh
+          immediate execution against the chance and cost of obtaining better terms.
+          You may take a quote, post a counterquote, split a desired trade over decisions,
+          revise an order, withdraw or wait. A bid above your marginal selling value
+          offers a potential sale; an ask below your marginal buying value offers
+          a potential purchase. Compare gains across feasible sizes using each share''s
+          value, cash, reservations and visible depth. There is no prescribed one-share
+          size, fair midpoint, mandatory trade, or preferred buy/sell direction. Consider
+          the risk of stale orders and the finite remaining time. Providing a quote
+          can attract a counterparty, but waiting for better terms risks no execution.
+          Quotes are public; you cannot direct a trade or assume another trader accepts
+          a proposed bargain. Holding is valid; activity alone earns nothing. Do not
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
+        portfolio_assistance: true
+        feedback_memory: true
+        bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+    - actor_id: trader_10
+      policy: model
+      display_name: trader_10
+      description: Two-sided stock trader with private diminishing marginal values.
+      metadata:
+        role: two-sided
+        model_profile: gpt_oss_120b
+      params:
+        model_profile: gpt_oss_120b
+        negotiation: true
+        symbols: *id008
         quantity: 8
         instruction: 'Maximize your own cash plus portfolio utility. Compare every
           stock on each decision. You choose your trading strategy, price, size and
@@ -2660,7 +3508,7 @@ arms:
         role: two-sided
       params:
         quantity: 8
-- arm_id: haiku_assisted_shock50
+- arm_id: gpt_oss_120b_assisted_shock50
   overrides:
     actors:
     - actor_id: trader_1
@@ -2669,11 +3517,11 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: gpt_oss_120b
       params:
-        model_profile: haiku
+        model_profile: gpt_oss_120b
         negotiation: true
-        symbols: &id007
+        symbols: &id009
         - TECH
         - ENERGY
         - HEALTH
@@ -2715,11 +3563,11 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: gpt_oss_120b
       params:
-        model_profile: haiku
+        model_profile: gpt_oss_120b
         negotiation: true
-        symbols: *id007
+        symbols: *id009
         quantity: 8
         instruction: 'Maximize your own cash plus portfolio utility. Compare every
           stock on each decision. You choose your trading strategy, price, size and
@@ -2758,11 +3606,11 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: gpt_oss_120b
       params:
-        model_profile: haiku
+        model_profile: gpt_oss_120b
         negotiation: true
-        symbols: *id007
+        symbols: *id009
         quantity: 8
         instruction: 'Maximize your own cash plus portfolio utility. Compare every
           stock on each decision. You choose your trading strategy, price, size and
@@ -2801,11 +3649,11 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: gpt_oss_120b
       params:
-        model_profile: haiku
+        model_profile: gpt_oss_120b
         negotiation: true
-        symbols: *id007
+        symbols: *id009
         quantity: 8
         instruction: 'Maximize your own cash plus portfolio utility. Compare every
           stock on each decision. You choose your trading strategy, price, size and
@@ -2844,11 +3692,11 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: gpt_oss_120b
       params:
-        model_profile: haiku
+        model_profile: gpt_oss_120b
         negotiation: true
-        symbols: *id007
+        symbols: *id009
         quantity: 8
         instruction: 'Maximize your own cash plus portfolio utility. Compare every
           stock on each decision. You choose your trading strategy, price, size and
@@ -2885,11 +3733,11 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: gpt_oss_120b
       params:
-        model_profile: haiku
+        model_profile: gpt_oss_120b
         negotiation: true
-        symbols: *id007
+        symbols: *id009
         quantity: 8
         instruction: 'Maximize your own cash plus portfolio utility. Compare every
           stock on each decision. You choose your trading strategy, price, size and
@@ -2926,11 +3774,11 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: gpt_oss_120b
       params:
-        model_profile: haiku
+        model_profile: gpt_oss_120b
         negotiation: true
-        symbols: *id007
+        symbols: *id009
         quantity: 8
         instruction: 'Maximize your own cash plus portfolio utility. Compare every
           stock on each decision. You choose your trading strategy, price, size and
@@ -2967,11 +3815,11 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: gpt_oss_120b
       params:
-        model_profile: haiku
+        model_profile: gpt_oss_120b
         negotiation: true
-        symbols: *id007
+        symbols: *id009
         quantity: 8
         instruction: 'Maximize your own cash plus portfolio utility. Compare every
           stock on each decision. You choose your trading strategy, price, size and
@@ -3008,11 +3856,11 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: gpt_oss_120b
       params:
-        model_profile: haiku
+        model_profile: gpt_oss_120b
         negotiation: true
-        symbols: *id007
+        symbols: *id009
         quantity: 8
         instruction: 'Maximize your own cash plus portfolio utility. Compare every
           stock on each decision. You choose your trading strategy, price, size and
@@ -3049,11 +3897,11 @@ arms:
       description: Two-sided stock trader with private diminishing marginal values.
       metadata:
         role: two-sided
-        model_profile: haiku
+        model_profile: gpt_oss_120b
       params:
-        model_profile: haiku
+        model_profile: gpt_oss_120b
         negotiation: true
-        symbols: *id007
+        symbols: *id009
         quantity: 8
         instruction: 'Maximize your own cash plus portfolio utility. Compare every
           stock on each decision. You choose your trading strategy, price, size and

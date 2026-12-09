@@ -16,9 +16,10 @@ from quorum.packs.market.study_runtime import configure_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = {
-    "nova_pro": ("us.amazon.nova-pro-v1:0", 1024),
+    "qwen3_next_80b": ("qwen.qwen3-next-80b-a3b", 4096),
+    "deepseek_v3_2": ("deepseek.v3.2", 4096),
+    "nova_2_lite": ("us.amazon.nova-2-lite-v1:0", 4096),
     "gpt_oss_120b": ("openai.gpt-oss-120b-1:0", 4096),
-    "haiku": ("us.anthropic.claude-haiku-4-5-20251001-v1:0", 2048),
 }
 HABITS = (
     "Maximize your own cash plus portfolio utility. Compare every stock on each decision. "
@@ -52,12 +53,12 @@ def generate(root: Path = ROOT) -> tuple[dict, dict]:
     params["exchange"]["reject_outside_collar"] = True
     params["model_profiles"] = {name: dict(provider="bedrock", model=model, live=True,
         aws_region="us-west-2", input_token_limit=16384, max_output_tokens=tokens,
-        requests_per_minute={"nova_pro": 6, "gpt_oss_120b": 20, "haiku": 10}[name])
+        requests_per_minute=20)
         for name, (model, tokens) in PROFILES.items()}
     for actor in base["actors"]:
-        actor["params"].update(quantity=8, model_profile="haiku", portfolio_assistance=False,
+        actor["params"].update(quantity=8, model_profile="gpt_oss_120b", portfolio_assistance=False,
                                feedback_memory=True, bargaining_prompt=True, instruction=HABITS)
-        actor["metadata"]["model_profile"] = "haiku"
+        actor["metadata"]["model_profile"] = "gpt_oss_120b"
         actor["display_name"] = actor["actor_id"]
     configure_runtime(base, (("trader_1", "trader_2"), ("trader_3", "trader_4")))
     arms = []
@@ -81,8 +82,9 @@ def generate(root: Path = ROOT) -> tuple[dict, dict]:
     rotation.pop("starting_round", None)
     rotation["at_round"] = 50
     portfolio["events"] = [rotation]
-    arms.append(dict(arm_id="haiku_assisted_shock50", overrides=dict(
-        actors=deepcopy(arms[5]["overrides"]["actors"]), scenario_params=dict(portfolio=portfolio))))
+    assisted = next(arm for arm in arms if arm["arm_id"] == "gpt_oss_120b_assisted")
+    arms.append(dict(arm_id="gpt_oss_120b_assisted_shock50", overrides=dict(
+        actors=deepcopy(assisted["overrides"]["actors"]), scenario_params=dict(portfolio=portfolio))))
     study = dict(schema_version="1", workflow="experiment", name="Stronger Bedrock traders: fixed values and assistance (paced)",
         description="20 matched seeds; homogeneous models, basic/assisted prompts, delivered-information heuristic, and one round-50 adaptation condition. No optimum inventories are revealed.",
         base_config="market_portfolio_stronger.yaml", seeds=list(range(20)),
@@ -99,7 +101,8 @@ def write_configs(root: Path = ROOT) -> None:
     for arm in study["arms"]:
         validate_scenario(RunConfig.model_validate(merge(base, arm["overrides"])))
     for name, data in [("market_portfolio_stronger.yaml", base), ("market_portfolio_stronger_comparison.yaml", study),
-                       ("market_portfolio_stronger_smoke.yaml", smoke_config(base))]:
+                       ("market_portfolio_stronger_smoke.yaml", smoke_config(base)),
+                       ("market_portfolio_stronger_smoke_comparison.yaml", smoke_comparison(study))]:
         (root / "configs/market" / name).write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
 
@@ -114,6 +117,17 @@ def smoke_config(base: dict) -> dict:
         actor["params"].update(model_profile=profile, portfolio_assistance=True)
         actor["metadata"]["model_profile"] = profile
     return base
+
+
+def smoke_comparison(study: dict) -> dict:
+    """Exercise each homogeneous model/prompt condition with two recorded rounds."""
+    smoke = deepcopy(study)
+    smoke.update(name="Four-model Bedrock compatibility smoke (basic and assisted)", seeds=[7],
+                 description="Two rounds per model/prompt condition; bounded compatibility check, not an efficiency result.",
+                 base_config="market_portfolio_stronger_smoke.yaml")
+    smoke["arms"] = [deepcopy(arm) for arm in study["arms"]
+                     if arm["arm_id"] not in {"deterministic", "gpt_oss_120b_assisted_shock50"}]
+    return smoke
 
 
 def smoke(root: Path = ROOT) -> int:

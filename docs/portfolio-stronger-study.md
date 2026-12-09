@@ -8,15 +8,15 @@ responses parsed, not that models reliably maximize surplus.
 The experiment is `configs/market/market_portfolio_stronger_comparison.yaml`:
 20 matched seeds, 100 rounds, ten agents, three stocks, 40 shares per stock,
 four initial shares per agent/stock, original cash and diminishing-value schedules.
-Nova Pro, GPT-OSS 120B and Haiku 4.5 each have homogeneous basic and assisted
+Qwen3 Next 80B, DeepSeek V3.2, Nova 2 Lite and GPT-OSS 120B each have homogeneous basic and assisted
 conditions. A delivered-information deterministic heuristic supplies a control;
-a Haiku assisted condition has one economic shock at round 50. Eight arms give
-160 runs, 140 of them model-driven: up to 140,000 decisions before retries.
+a GPT-OSS assisted condition has one economic shock at round 50. Ten arms give
+200 runs, 180 of them model-driven: up to 180,000 decisions before retries.
 Ray concurrency is 16. Shared request-rate ceilings across workers on the same
-Ray cluster are Nova Pro 6/minute, GPT-OSS 120B 20/minute and Haiku 10/minute.
-More parallel runs do not multiply these provider limits. The initial 60/minute Nova Pro
-configuration hit HTTP 429 under two concurrent workers despite passing the
-tiny compatibility smoke; that launch was interrupted and its records retained.
+Ray cluster are configured at 20/minute per model, including retries. These are
+conservative application settings, not verified account quotas. More parallel runs
+do not multiply them. Haiku, Nova Pro and all other previous model profiles are
+excluded from this study and its smoke configs; historical experiments remain unchanged.
 A 48-hour per-run
 deadline and one-hour finalization grace preserve bounded failure handling.
 These limits are not a guarantee that every run completes.
@@ -58,8 +58,8 @@ independently; its claimed toy results are not Quorum acceptance thresholds.
 
 ## Framework runtime and private rooms
 
-The checked-in comparison now carries the `(paced)` name; its per-worker model
-rates match the previously saved paced study. Run the checked-in config for new
+The checked-in comparison carries the `(paced)` name and uses shared model
+rates across its Ray workers. Run the checked-in config for new
 results; historical configs under `data/stronger-release-paced` remain unchanged.
 The generator preserves these settings. Model actors use `runtime: loop` with
 three model calls, two tool calls and three action proposals per turn. The
@@ -75,7 +75,7 @@ claims remain separate from actual routing; no deceptive transforms are enabled.
 Adding communication changes the experimental condition, so historical and new
 results must not be treated as matched replicates.
 
-The 140 model runs allow at most 420,000 logical calls and 1,260,000 attempts
+The 180 model runs allow at most 540,000 logical calls and 1,620,000 attempts
 including retries. Each model run reserves at most 626,688,000 input/output tokens;
 these are ceilings, not predictions of actual use or cost. Input reservations are
 65,536 tokens with conservative byte checks for system prompts and tool history.
@@ -87,11 +87,37 @@ From the repository directory (credentials in the ignored `.env`):
 ```powershell
 # Offline readiness inspection; includes the zero-model deterministic control.
 uv run --extra bedrock --extra postgres python -m quorum.packs.market.preflight configs/market/market_portfolio_stronger_comparison.yaml
-# Paid two-round smoke using all three profiles; recorded for UI inspection.
+# Paid two-round mixed-model smoke; recorded for UI inspection.
 uv run --extra bedrock --extra postgres q configs/market/market_portfolio_stronger_smoke.yaml --live
-# Full 160-run study, with the existing paced provider rates.
+# Paid smoke matrix: each of four models in basic and assisted conditions.
+uv run --extra bedrock --extra postgres q configs/market/market_portfolio_stronger_smoke_comparison.yaml --live --log-file data/portfolio-stronger-smoke.log
+# Full 200-run study, up to 16 parallel workers.
 uv run --extra bedrock --extra postgres q configs/market/market_portfolio_stronger_comparison.yaml --live --log-level INFO --log-file data/portfolio-stronger-runtime.log
 ```
 
 `q --live` displays terminal progress; profile `live: true` enables paid calls.
 Offline checks do not establish current provider credentials, quota or model access.
+
+The smoke matrix has eight runs (seed 7), two rounds and ten agents per run:
+160 decisions, at most 480 logical calls and 960 attempts. It uses the full
+study's homogeneous basic/assisted actors, economics and two private rooms, but
+omits the deterministic and round-50 shock conditions. A two-round smoke cannot
+exercise a round-50 event. Both smoke types must be judged by agent-turn completion
+and provider/schema errors, not merely an engine status of completed.
+
+Model IDs use Bedrock Converse in `us-west-2`:
+
+| Profile | Model ID |
+| --- | --- |
+| Qwen3 Next 80B | `qwen.qwen3-next-80b-a3b` |
+| DeepSeek V3.2 | `deepseek.v3.2` |
+| Nova 2 Lite | `us.amazon.nova-2-lite-v1:0` |
+| GPT-OSS 120B | `openai.gpt-oss-120b-1:0` |
+
+IDs, Converse support and regional availability were checked against AWS's
+[Qwen](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-qwen-qwen3-next-80b-a3b.html),
+[DeepSeek](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-deepseek-deepseek-v3-2.html),
+and [Nova](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-2-lite.html)
+documentation on 2026-12-09. All four profiles reserve 65,536 input tokens and
+4,096 output tokens. Optional provider reasoning modes are not explicitly enabled;
+framework tools continue to use the recorded JSON agent-step protocol.

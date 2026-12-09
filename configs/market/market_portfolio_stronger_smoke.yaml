@@ -336,9 +336,9 @@ actors:
   description: Two-sided stock trader with private diminishing marginal values.
   metadata:
     role: two-sided
-    model_profile: nova_pro
+    model_profile: qwen3_next_80b
   params:
-    model_profile: nova_pro
+    model_profile: qwen3_next_80b
     negotiation: true
     symbols: &id001
     - TECH
@@ -381,9 +381,9 @@ actors:
   description: Two-sided stock trader with private diminishing marginal values.
   metadata:
     role: two-sided
-    model_profile: gpt_oss_120b
+    model_profile: deepseek_v3_2
   params:
-    model_profile: gpt_oss_120b
+    model_profile: deepseek_v3_2
     negotiation: true
     symbols: *id001
     quantity: 8
@@ -423,9 +423,9 @@ actors:
   description: Two-sided stock trader with private diminishing marginal values.
   metadata:
     role: two-sided
-    model_profile: haiku
+    model_profile: nova_2_lite
   params:
-    model_profile: haiku
+    model_profile: nova_2_lite
     negotiation: true
     symbols: *id001
     quantity: 8
@@ -465,9 +465,9 @@ actors:
   description: Two-sided stock trader with private diminishing marginal values.
   metadata:
     role: two-sided
-    model_profile: nova_pro
+    model_profile: gpt_oss_120b
   params:
-    model_profile: nova_pro
+    model_profile: gpt_oss_120b
     negotiation: true
     symbols: *id001
     quantity: 8
@@ -507,9 +507,9 @@ actors:
   description: Two-sided stock trader with private diminishing marginal values.
   metadata:
     role: two-sided
-    model_profile: gpt_oss_120b
+    model_profile: qwen3_next_80b
   params:
-    model_profile: gpt_oss_120b
+    model_profile: qwen3_next_80b
     negotiation: true
     symbols: *id001
     quantity: 8
@@ -547,9 +547,9 @@ actors:
   description: Two-sided stock trader with private diminishing marginal values.
   metadata:
     role: two-sided
-    model_profile: haiku
+    model_profile: deepseek_v3_2
   params:
-    model_profile: haiku
+    model_profile: deepseek_v3_2
     negotiation: true
     symbols: *id001
     quantity: 8
@@ -587,9 +587,9 @@ actors:
   description: Two-sided stock trader with private diminishing marginal values.
   metadata:
     role: two-sided
-    model_profile: nova_pro
+    model_profile: nova_2_lite
   params:
-    model_profile: nova_pro
+    model_profile: nova_2_lite
     negotiation: true
     symbols: *id001
     quantity: 8
@@ -667,9 +667,9 @@ actors:
   description: Two-sided stock trader with private diminishing marginal values.
   metadata:
     role: two-sided
-    model_profile: haiku
+    model_profile: qwen3_next_80b
   params:
-    model_profile: haiku
+    model_profile: qwen3_next_80b
     negotiation: true
     symbols: *id001
     quantity: 8
@@ -707,9 +707,9 @@ actors:
   description: Two-sided stock trader with private diminishing marginal values.
   metadata:
     role: two-sided
-    model_profile: nova_pro
+    model_profile: deepseek_v3_2
   params:
-    model_profile: nova_pro
+    model_profile: deepseek_v3_2
     negotiation: true
     symbols: *id001
     quantity: 8
@@ -842,14 +842,30 @@ scenario_params:
       trader_9: trader_9_source
       trader_10: trader_10_source
   model_profiles:
-    nova_pro:
+    qwen3_next_80b:
       provider: bedrock
-      model: us.amazon.nova-pro-v1:0
+      model: qwen.qwen3-next-80b-a3b
       live: true
       aws_region: us-west-2
       input_token_limit: 65536
-      max_output_tokens: 1024
-      requests_per_minute: 6
+      max_output_tokens: 4096
+      requests_per_minute: 20
+    deepseek_v3_2:
+      provider: bedrock
+      model: deepseek.v3.2
+      live: true
+      aws_region: us-west-2
+      input_token_limit: 65536
+      max_output_tokens: 4096
+      requests_per_minute: 20
+    nova_2_lite:
+      provider: bedrock
+      model: us.amazon.nova-2-lite-v1:0
+      live: true
+      aws_region: us-west-2
+      input_token_limit: 65536
+      max_output_tokens: 4096
+      requests_per_minute: 20
     gpt_oss_120b:
       provider: bedrock
       model: openai.gpt-oss-120b-1:0
@@ -858,14 +874,6 @@ scenario_params:
       input_token_limit: 65536
       max_output_tokens: 4096
       requests_per_minute: 20
-    haiku:
-      provider: bedrock
-      model: us.anthropic.claude-haiku-4-5-20251001-v1:0
-      live: true
-      aws_region: us-west-2
-      input_token_limit: 65536
-      max_output_tokens: 2048
-      requests_per_minute: 10
   broker:
     gateway_latency_us: 1
     max_order_quantity: 8

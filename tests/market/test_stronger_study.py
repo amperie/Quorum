@@ -16,7 +16,9 @@ from tests.market.test_portfolio_integration import config
 def test_paired_study_preserves_economics_and_has_no_weak_profiles():
     base, study = generate()
     assert study["seeds"] == list(range(20))
-    assert len(study["arms"]) == 8
+    assert len(study["arms"]) == 10
+    assert study["execution"]["max_parallel_runs"] == 16
+    assert set(PROFILES) == {"qwen3_next_80b", "deepseek_v3_2", "nova_2_lite", "gpt_oss_120b"}
     assert base["scenario_params"]["broker"]["max_order_quantity"] == 8
     assert set(base["scenario_params"]["model_profiles"]) == set(PROFILES)
     initial = None
