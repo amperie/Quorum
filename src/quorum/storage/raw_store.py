@@ -100,7 +100,7 @@ class RawRecordingStore:
                     sealed = True
                 elif frame.get("type") == "operation":
                     method = frame.get("method")
-                    if method == "put_artifact":
+                    if method in {"put_artifact", "put_artifact_view"}:
                         owner = frame["spec"]["owner"]
                         same_run = owner == {"kind": "run", "id": run_id}
                     else:

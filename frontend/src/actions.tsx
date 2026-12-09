@@ -183,6 +183,10 @@ export function Cleanup({
             <p role="status">
               {job.state === "succeeded"
                 ? "Deletion complete."
+                : job.phase === "database"
+                  ? `Removed from workspace. Deleting database records: ${job.database_batches ?? 0} batches completed.`
+                : job.phase === "prefix"
+                  ? "Removing remaining files in the experiment folder…"
                 : `Removed from workspace. Cleaning stored objects: ${job.completed_objects} of ${job.total_objects}.`}
             </p>
             {job.state === "succeeded" ? (
@@ -197,8 +201,8 @@ export function Cleanup({
             ) : (
               <progress
                 max={Math.max(1, job.total_objects)}
-                value={job.completed_objects}
-                aria-label="Stored objects removed"
+                value={job.phase === "database" || job.phase === "prefix" ? undefined : job.completed_objects}
+                aria-label={job.phase === "database" ? "Database cleanup in progress" : job.phase === "prefix" ? "Experiment folder cleanup in progress" : "Stored objects removed"}
               />
             )}
             {job.retrying_objects > 0 && (

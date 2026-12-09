@@ -25,6 +25,7 @@ def bundles(tmp_path, count=2):
             source.create_run(run, key="run")
             spec = artifact(source, run, content=f"content-{index}".encode())
             commit(source, run, record_json=record(str(index) * 1000), artifact_ids=[spec.id])
+            source.finalize_run(run.id, "incomplete", expected_revision=source.get_run(run.id)["revision"], key="close")
             path = tmp_path / f"{index}.zip"
             source.export_bundle(path)
             result.append((path, run, spec))
@@ -178,7 +179,7 @@ def test_owner_deleted_during_upload_is_not_resurrected(remote_backend, tmp_path
             store.process_pending_operations()
         finally:
             release.set()
-        with pytest.raises(Conflict, match="owner was deleted"):
+        with pytest.raises(Conflict, match="owner was deleted|Upload was fenced"):
             importing.result(timeout=10)
     assert store.list_runs(RunQuery()).items == []
 

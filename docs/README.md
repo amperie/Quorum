@@ -59,6 +59,7 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 - [Experiment, arm, and run navigation: metadata and validation](ui-navigation.md)
 - [Linux server setup, upgrades and component lifecycle](linux-setup.md)
 - [Model errors, diagnostics and retries](model-errors.md)
+- [Experiment-owned storage, artifact backfill and deletion](experiment-owned-storage.md)
 - [End-to-end suites and result artifacts](end-to-end-tests.md)
 - [Run workflow performance: two sweeps and measured results](run-workflow-performance.md)
 - [AI scenario-pack implementation specification: all interfaces, recording and UI](specs/contracts/creating-a-pack.md)

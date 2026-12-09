@@ -364,6 +364,20 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
                 raise IntegrityError("Cannot delete referenced bytes")
             self._blob_path(blob).unlink(missing_ok=True)
 
+    def _delete_experiment_prefix(self, experiment_id):
+        from uuid import UUID
+        root = self._safe(self.root / "experiments" / str(UUID(experiment_id)))
+        with self._locked():
+            count = 0
+            for path in root.rglob("*"):
+                path = self._safe(path)
+                if path.is_file():
+                    path.unlink()
+                    count += 1
+                    if count == 1000:
+                        return False
+        return True
+
     def compact(self):
         self._researcher()
         with self._locked():

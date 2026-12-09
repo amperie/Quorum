@@ -26,6 +26,8 @@ class IngestProjection(TransactionalBackend):
         from .chunks import ChunkWriter
         self.chunks = ChunkWriter(self)
         self.graph = None
+        from .references import RecordPool
+        self.scoped = RecordPool(experiment_id=state["runs"][run_id]["experiment_id"])
 
     def apply_record(self, record, graph):
         from .raw import apply_record
@@ -47,8 +49,18 @@ class IngestProjection(TransactionalBackend):
         if row["id"] in state[table]:
             raise Conflict("Record ID already exists")
         field = "record_json" if table == "run_commits" else "payload_json"
-        self.graph.persist(state["record_payloads"], row[field])
-        packed = {**row, "record_encoding": 1}
+        from .ownership import own_row
+        value = self.scoped.rescope(row[field], self.graph)
+        nodes = state["record_payloads"]
+        if hasattr(nodes, "prefetch"):
+            nodes.prefetch(self.scoped.added)
+        for identity, node in self.scoped.added.items():
+            existing = nodes.get(identity)
+            if existing is not None and existing != node:
+                raise IntegrityError("Record reference content differs")
+            nodes[identity] = node
+        self.scoped.added.clear()
+        packed = {**own_row(state, table, row), field: value, "record_encoding": 1}
         if table == "run_commits":
             packed["events"] = [event["id"] for event in row["events"]]
         state[table][row["id"]] = deepcopy(packed)
@@ -120,9 +132,11 @@ class IngestProjection(TransactionalBackend):
                         a["owner"] == spec["owner"] and a["logical_name"] == spec["logical_name"]
                         for a in state["artifacts"].values()):
                     raise Conflict("Artifact identity or logical name already exists")
-                blob = {"id": uid(), "sha256": checksum.hexdigest(), "size_bytes": size,
+                from .ownership import blob_location
+                location = blob_location(state, spec["owner"])
+                blob = {**location, "id": uid(), "sha256": checksum.hexdigest(), "size_bytes": size,
                         "state": "ready", "encoding": "gzip", "stored_size_bytes": stored_size,
-                        "object_key": f"blobs/raw-{self.run_id}/stream-v1-{checksum.hexdigest()}", "created_at": now()}
+                        "object_key": f"{location['owner_prefix']}/stream-v1-{checksum.hexdigest()}", "created_at": now()}
                 encoded.seek(0)
                 blob["version_id"] = self.backend._publish_recording_blob(blob, encoded)
                 with self.backend._stored_blob_stream(blob) as stored:
@@ -153,6 +167,11 @@ class IngestProjection(TransactionalBackend):
         return receipt
 
     def read_artifact(self, artifact_id):
+        artifact = self.state['artifacts'].get(artifact_id)
+        if artifact and self.chunks.blob and artifact['blob_id'] == self.chunks.blob['id'] and not artifact.get('storage_projection'):
+            from .chunks import decode_member
+            part = artifact['storage_slice']
+            return decode_member(artifact, part, bytes(self.chunks.buffer[part['offset']:part['offset'] + part['stored_size_bytes']]))
         self.chunks.flush()
         return super().read_artifact(artifact_id)
 
@@ -163,7 +182,7 @@ class IngestProjection(TransactionalBackend):
         # Caller holds the catalog lock. Publish bytes before catalog references.
         if blob["state"] == "reserved":
             # A failed ingestion can reuse its unpublished bytes on retry.
-            blob["object_key"] = f"blobs/raw-{self.run_id}/{blob['sha256']}"
+            blob["object_key"] = f"{blob['owner_prefix']}/{blob['sha256']}"
             self.state["blobs"][blob["id"]]["object_key"] = blob["object_key"]
         return self.backend._publish_recording_blob(blob, content)
 

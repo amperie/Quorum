@@ -40,6 +40,9 @@ class StorageBackend(ABC):
         """Backends may defer query publication until the recording is closed."""
         yield self
 
+    def put_artifact_view(self, spec, source_id, offset, size_bytes, checksum, *, key):
+        raise UnsupportedCapability("Artifact views are unavailable")
+
     def has_pending_recording(self, run_id):
         return False
 

@@ -59,7 +59,10 @@ def replay_fingerprint(package: Path | None = None) -> str:
 
 def replay_compatible(manifest: dict[str, Any]) -> bool:
     if "replay_hash" in manifest:
-        return bool(manifest["replay_hash"] == replay_fingerprint())
+        if manifest["replay_hash"] == replay_fingerprint():
+            return True
+        from quorum.services.replay_compat import storage_layout_compatible
+        return storage_layout_compatible(manifest["replay_hash"])
     return manifest.get("code_hash") == code_fingerprint()
 
 

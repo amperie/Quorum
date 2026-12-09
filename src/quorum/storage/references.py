@@ -29,8 +29,10 @@ def references(value):
 
 
 class RecordPool:
-    def __init__(self, nodes=None):
+    def __init__(self, nodes=None, *, experiment_id=None):
         self.nodes = nodes if nodes is not None else {}
+        self.experiment_id = experiment_id
+        self.remapped = {}
         self.added = {}
         self.decoded = {}
 
@@ -44,12 +46,17 @@ class RecordPool:
             return {LITERAL: packed}
         if set(value) != {"type", "version", "fields"}:
             return packed
+        return self.store(packed)
+
+    def store(self, packed):
         encoded = canonical(packed)
         if len(encoded) < 256:
             return packed
         checksum = sha256(encoded).hexdigest()
-        identity = str(uuid5(NAMESPACE_URL, "quorum:record:" + checksum))
+        identity = self.identity(checksum, self.experiment_id)
         node = {"id": identity, "sha256": checksum, "payload": packed}
+        if self.experiment_id is not None:
+            node["experiment_id"] = self.experiment_id
         previous = self.nodes.get(identity)
         if previous is not None and previous != node:
             raise IntegrityError("Record reference content differs")
@@ -58,17 +65,41 @@ class RecordPool:
             self.added[identity] = node
         return {REF: identity}
 
+    @staticmethod
+    def identity(checksum, experiment_id=None):
+        scope = "" if experiment_id is None else str(UUID(experiment_id)) + ":"
+        return str(uuid5(NAMESPACE_URL, "quorum:record:" + scope + checksum))
+
+    def rescope(self, value, source):
+        """Copy a packed DAG without expanding repeated payloads."""
+        if isinstance(value, list):
+            return [self.rescope(item, source) for item in value]
+        if not isinstance(value, dict):
+            return value
+        if set(value) == {LITERAL}:
+            return {LITERAL: {key: self.rescope(child, source) for key, child in value[LITERAL].items()}}
+        if set(value) == {REF}:
+            key = value[REF]
+            if key not in self.remapped:
+                self.remapped[key] = self.store(self.rescope(source._node(key), source))
+            return self.remapped[key]
+        return {key: self.rescope(child, source) for key, child in value.items()}
+
     def _node(self, identity):
         try:
             node = self.nodes[identity]
         except (KeyError, TypeError) as exc:
             raise IntegrityError("Missing record reference") from exc
-        if not isinstance(node, dict) or set(node) != {"id", "sha256", "payload"}:
+        if not isinstance(node, dict) or set(node) not in ({"id", "sha256", "payload"}, {"id", "sha256", "payload", "experiment_id"}):
             raise IntegrityError("Invalid record reference definition")
         checksum = digest(node["payload"])
+        try:
+            expected_identity = self.identity(checksum, node.get("experiment_id"))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise IntegrityError("Invalid record experiment ownership") from exc
         if (not isinstance(node["payload"], dict) or set(node["payload"]) != {"type", "version", "fields"}
                 or node.get("id") != identity or checksum != node.get("sha256")
-                or str(uuid5(NAMESPACE_URL, "quorum:record:" + checksum)) != identity):
+                or expected_identity != identity):
             raise IntegrityError("Record reference checksum differs")
         return node["payload"]
 
@@ -142,7 +173,9 @@ class RecordPool:
 
 def pack_row(state, table, row):
     row = deepcopy(row)
-    pool = RecordPool(state["record_payloads"])
+    from .ownership import own_row
+    row = own_row(state, table, row)
+    pool = RecordPool(state["record_payloads"], experiment_id=row.get("experiment_id"))
     if table == "run_commits":
         row["record_json"] = pool.encode(row["record_json"])
         row["events"] = [event["id"] for event in row["events"]]

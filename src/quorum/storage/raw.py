@@ -140,6 +140,23 @@ class RawRunWriter:
         self.artifact_names.add(spec.logical_name)
         return receipt
 
+    def put_artifact_view(self, spec, source_id, offset, size_bytes, checksum, *, key):
+        spec = ArtifactSpec.model_validate(spec)
+        request = {"method": "put_artifact_view", "spec": spec.model_dump(mode="json"),
+            "source_id": source_id, "offset": offset, "size_bytes": size_bytes, "checksum": checksum}
+        existing = self._existing(key, request)
+        if existing:
+            return existing
+        if (source_id not in self.artifacts or spec.owner.model_dump() != {"kind": "run", "id": self.run["id"]}
+                or spec.id in self.artifacts or spec.logical_name in self.artifact_names):
+            raise Conflict("Invalid raw artifact view")
+        if type(offset) is not int or type(size_bytes) is not int or offset < 0 or not 0 <= size_bytes <= self.max_artifact_bytes:
+            raise ValueError("Invalid raw artifact view range")
+        receipt = self._write(key, request, {"artifact_id": spec.id})
+        self.artifacts.add(spec.id)
+        self.artifact_names.add(spec.logical_name)
+        return receipt
+
     def record_model_call(self, call, *, key):
         call = ModelCall.model_validate(call)
         request = {"method": "record_model_call", "call": call.model_dump(mode="json")}
@@ -202,6 +219,9 @@ def apply_record(backend, record):
         return backend.commit_transition(CommitBatch.model_validate(record["batch"]), key=key)
     if record["method"] == "record_model_call":
         return backend.record_model_call(ModelCall.model_validate(record["call"]), key=key)
+    if record["method"] == "put_artifact_view":
+        return backend.put_artifact_view(ArtifactSpec.model_validate(record["spec"]), record["source_id"],
+            record["offset"], record["size_bytes"], record["checksum"], key=key)
     if record["method"] == "put_artifact":
         return backend.put_artifact(ArtifactSpec.model_validate(record["spec"]),
                                     base64.b64decode(record["content"], validate=True), key=key)

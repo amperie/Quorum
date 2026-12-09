@@ -65,7 +65,8 @@ removed, the existing asynchronous cleanup deletes the object and its versions.
 - No SQL migration is needed: the index uses the existing JSONB artifact/blob
   records and their reference indexes. Update readers and writers before enabling
   packing across multiple hosts. Older software cannot directly read new chunks.
-- Existing objects are not compacted in place by this change.
+- Existing objects can be repacked with the explicit per-run backfill command in
+  [experiment-owned storage](experiment-owned-storage.md). Logical bytes remain unchanged.
 
 ## Validation
 
@@ -76,3 +77,6 @@ full deletion, interrupted publication and retry, mixed-format replay without
 provider calls, portable export/import, and reimport without blob growth.
 Browser tests cover evidence downloads, synchronized inspection/comparison,
 and deletion. Checkpoint branching and storage-contract regressions are included.
+
+Experiment ownership, exact model-request views, and background prefix cleanup are
+described in [experiment-owned storage](experiment-owned-storage.md).

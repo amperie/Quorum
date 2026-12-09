@@ -1,5 +1,6 @@
 """Existing engine recording hooks translated exclusively through StorageBackend."""
 
+from hashlib import sha256
 from uuid import UUID, uuid5
 
 from quorum.core.agents import DecisionTick
@@ -123,8 +124,16 @@ class BackendRecorder:
                 raise ValueError("Model request identity reused with different evidence")
             return
         try:
-            request_id = self.artifact(f"model-{key}-request.json", canonical(self.codec.encode(record.request)))
-            response_id = self.artifact(f"model-{key}-record.json", canonical(encoded))
+            response_bytes = canonical(encoded)
+            request_bytes = canonical(self.codec.encode(record.request))
+            response_id = self.artifact(f"model-{key}-record.json", response_bytes)
+            name = f"model-{key}-request.json"
+            spec = ArtifactSpec(id=self.identity("artifact:" + name), created_at=self.created_at,
+                owner=Owner(kind="run", id=self.run_id), logical_name=name, kind="engine_record", media_type="application/json")
+            offset = response_bytes.index(request_bytes)
+            self._write(lambda: self.storage.put_artifact_view(spec, response_id, offset, len(request_bytes),
+                sha256(request_bytes).hexdigest(), key=f"{self.run_id}:artifact:{name}"))
+            request_id = spec.id
             request, result = record.request, record.result
             error = (diagnostic(result.raw_text) or {"code": result.status, "retryable": False}) if result.status != "success" else None
             call = ModelCall(id=self.identity("model:" + key), created_at=self.created_at, run_id=self.run_id,

@@ -40,7 +40,7 @@ def test_confirmation_returns_while_object_cleanup_is_blocked(deletion_api, monk
         assert entered.wait(5)
         progress = client.get("/api/v1/deletions/" + identity).json()["data"][0]
         assert progress["state"] == "pending" and progress["completed_objects"] == 0
-        assert progress["total_objects"] == 1  # Both artifacts share the same bytes.
+        assert progress["total_objects"] == 2  # Each run owns its physical bytes.
         assert client.get("/api/v1/context").status_code == 200
         assert not store.discover(DiscoveryQuery()).items
         assert client.get("/api/v1/deletions/" + identity, headers={"Authorization": "Bearer wrong"}).status_code == 401
@@ -48,7 +48,7 @@ def test_confirmation_returns_while_object_cleanup_is_blocked(deletion_api, monk
     finally:
         release.set()
     done = wait_cleanup(client, identity)
-    assert done["completed_objects"] == done["total_objects"] == 1
+    assert done["completed_objects"] == done["total_objects"] == 2
 
 
 def test_cleanup_resumes_after_application_restart(explorer_store, monkeypatch):

@@ -87,17 +87,17 @@ def test_experiment_delete_preserves_saved_analyses(deletion_api):
     assert store.get_analysis(analysis.id)
 
 
-def test_bulk_selection_resolves_internal_artifact_dependencies(deletion_api):
+def test_cross_experiment_artifact_dependencies_are_rejected(deletion_api):
     client, store, runs = deletion_api
     other = Experiment(name='Dependent study', scenario='toy')
     store.create_experiment(other, key=other.id)
     source = store.list_artifacts(Owner(kind='run', id=runs[0].id))[0]
     dependent = ArtifactSpec(owner=Owner(kind='experiment', id=other.id),
                              logical_name='dependent.txt', dependencies=[source.id])
-    store.put_artifact(dependent, b'dependent', key=dependent.id)
-    body, plan = preview(client, [runs[0].experiment_id])
-    assert 'artifact:' + dependent.id in plan['blockers']
-    assert client.post('/api/v1/experiments/delete', json=body).status_code == 409
+    from quorum.storage.errors import DependencyConflict
+    with pytest.raises(DependencyConflict, match="across experiments"):
+        store.put_artifact(dependent, b'dependent', key=dependent.id)
+    assert store.read_artifact(source.id)
     body, plan = preview(client, [runs[0].experiment_id, other.id])
     assert not plan['blockers']
     wait_cleanup(client, client.post('/api/v1/experiments/delete', json=body).json()['data']['operation_id'])

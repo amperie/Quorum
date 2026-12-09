@@ -114,3 +114,6 @@ participate in deterministic state hashes or result comparisons; see the
 For deletion lock contention, see [bounded record cleanup](storage-locking.md).
 Shared-payload reclamation releases its writer lock between batches; logical
 deletion and dependency validation remain atomic.
+
+For experiment-owned folders, background SQL/prefix deletion, exact model-request
+views and per-run artifact backfill, see [experiment-owned storage](experiment-owned-storage.md).

@@ -168,7 +168,9 @@ class SQLTable(MutableMapping):
     def flush_deletes(self):
         from psycopg import sql
         if self.deleted:
-            self.conn.execute(sql.SQL("DELETE FROM {} WHERE id=ANY(%s::uuid[])").format(self.name), (list(self.deleted),))
+            keys = sorted(self.deleted)
+            for start in range(0, len(keys), 1000):
+                self.conn.execute(sql.SQL("DELETE FROM {} WHERE id=ANY(%s::uuid[])").format(self.name), (keys[start:start + 1000],))
 
     def import_rows(self, rows, equivalent):
         """Insert immutable records in batches; never overwrite a concurrent import."""

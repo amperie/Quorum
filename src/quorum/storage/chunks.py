@@ -4,6 +4,7 @@ from hashlib import sha256
 from .blob_codec import decode, encode, prepare
 from .errors import Conflict, IntegrityError
 from .models import ArtifactSlice, ArtifactSpec, canonical, now, uid, validate_artifact_bytes
+from .ownership import blob_location, check_dependencies
 from .selection import select
 
 FORMAT = "quorum.artifact-chunk.v1"
@@ -71,10 +72,11 @@ class ChunkWriter:
                     {'owner.kind': {spec['owner']['kind']}, 'owner.id': {spec['owner']['id']}})}
             if spec['id'] in state['artifacts'] or spec['logical_name'] in self.names:
                 raise Conflict('Artifact identity or logical name already exists')
+            check_dependencies(state, spec['owner'], spec['dependencies'])
             for identity in spec['dependencies']:
                 p._artifact(state, identity)
             if self.blob is None:
-                self.blob = {'id': uid(), 'state': 'ready', 'encoding': 'identity',
+                self.blob = {**blob_location(state, spec['owner']), 'id': uid(), 'state': 'ready', 'encoding': 'identity',
                     'chunk_format': FORMAT, 'created_at': now(), 'sha256': '0' * 64,
                     'size_bytes': 0, 'stored_size_bytes': 0}
                 p._insert(state, 'blobs', self.blob)
@@ -102,7 +104,7 @@ class ChunkWriter:
         checksum = sha256(content).hexdigest()
         blob = {**self.blob, 'sha256': checksum, 'size_bytes': len(content),
             'stored_size_bytes': len(content), 'chunk_data_bytes': len(self.buffer),
-            'object_key': f'blobs/raw-{p.run_id}/chunk-v1-{checksum}'}
+            'object_key': f"{self.blob['owner_prefix']}/chunk-v1-{checksum}"}
         blob['version_id'] = p.backend._publish_recording_blob(blob, content)
         if p.backend._read_blob(blob) != content:
             raise IntegrityError('Artifact chunk failed publication verification')

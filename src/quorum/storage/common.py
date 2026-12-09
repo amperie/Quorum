@@ -369,11 +369,15 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                 raise Conflict("Artifact identity or logical name already exists")
             for id in spec["dependencies"]:
                 self._artifact(state, id)
-            blob = next((b for b in state["blobs"].values() if b["sha256"] == checksum and b["state"] == "ready"), None)
+            from .ownership import blob_location, check_dependencies
+            location = blob_location(state, spec["owner"])
+            check_dependencies(state, spec["owner"], spec["dependencies"])
+            blob = next(iter(select(state, "blobs", {"sha256": {checksum}, "state": {"ready"},
+                "owner_prefix": {location["owner_prefix"]}})), None)
             if blob is None:
                 id = uid()
-                blob = {"id": id, "sha256": checksum, "size_bytes": len(content), "state": "reserved",
-                        "object_key": f"blobs/{id}/{checksum}", "version_id": None, "created_at": now(), **physical}
+                blob = {**location, "id": id, "sha256": checksum, "size_bytes": len(content), "state": "reserved",
+                        "object_key": f"{location['owner_prefix']}/{id}/{checksum}", "version_id": None, "created_at": now(), **physical}
                 state["blobs"][id] = blob
             intent = {"id": uid(), "operation_id": op["id"], "blob_id": blob["id"], "spec": spec,
                       "state": "pending", "started_at": time.time()}
@@ -416,6 +420,39 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             op.update(state="succeeded", result={"artifact_id": spec["id"]})
         return Receipt(operation_id=receipt.operation_id, result={"artifact_id": spec["id"]})
 
+    def put_artifact_view(self, spec, source_id, offset, size_bytes, checksum, *, key):
+        """Publish an exact byte window of existing evidence without duplicating bytes."""
+        self._researcher()
+        spec = data(ArtifactSpec.model_validate(spec))
+        content = self.read_artifact(source_id)
+        if (type(offset) is not int or type(size_bytes) is not int or offset < 0 or size_bytes < 0
+                or offset + size_bytes > len(content) or size_bytes > self.config.artifacts.max_upload_bytes
+                or sha256(content[offset:offset + size_bytes]).hexdigest() != checksum):
+            raise IntegrityError("Artifact view differs from its source")
+        validate_artifact_bytes(spec, content[offset:offset + size_bytes])
+        def publish(state, op):
+            self._owner(state, spec["owner"])
+            source = self._artifact(state, source_id)
+            if (source["owner"] != spec["owner"] or source["access_class"] != spec["access_class"]
+                    or source.get("subject_id") != spec.get("subject_id") or source.get("storage_projection")):
+                raise Conflict("Artifact view requires an unprojected source with the same owner and access")
+            if select(state, "artifacts", {"owner.id": {spec["owner"]["id"]}, "logical_name": {spec["logical_name"]}}):
+                raise Conflict("Artifact logical name already exists")
+            from .ownership import check_dependencies
+            check_dependencies(state, spec["owner"], spec["dependencies"])
+            row = {**spec, "blob_id": source["blob_id"], "sha256": checksum, "size_bytes": size_bytes,
+                "storage_projection": {"offset": offset, "source_size_bytes": source["size_bytes"],
+                                       "source_sha256": source["sha256"]}}
+            if source.get("storage_slice") is not None:
+                row["storage_slice"] = deepcopy(source["storage_slice"])
+            self._insert(state, "artifacts", row)
+            for dependency in spec["dependencies"]:
+                identity = uid()
+                self._insert(state, "artifact_dependencies", {"id": identity, "artifact_id": spec["id"],
+                    "required_artifact_id": dependency})
+            return {"artifact_id": spec["id"]}
+        return self._mutation("artifact_view", [spec, source_id, offset, size_bytes, checksum], key, publish)
+
     def get_artifact(self, artifact_id):
         with self._transaction() as state:
             row = self._artifact(state, artifact_id)
@@ -429,12 +466,20 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             if not self._visible(artifact):
                 raise AccessDenied("Artifact access denied")
             blob = deepcopy(require(state, "blobs", artifact["blob_id"]))
+        projection = artifact.get('storage_projection')
+        physical = ({**artifact, 'sha256': projection['source_sha256'], 'size_bytes': projection['source_size_bytes']}
+                    if projection else artifact)
         if artifact.get("storage_slice") is not None:
             from .chunks import decode_member, member_slice
             part = member_slice(artifact, blob)
-            content = decode_member(artifact, part, self._read_blob_range(blob, part['offset'], part['stored_size_bytes']))
+            content = decode_member(physical, part, self._read_blob_range(blob, part['offset'], part['stored_size_bytes']))
         else:
             content = self._read_blob(blob)
+        if projection:
+            if len(content) != physical['size_bytes'] or sha256(content).hexdigest() != physical['sha256']:
+                raise IntegrityError("Artifact projection source is corrupt")
+            start = projection['offset']
+            content = content[start:start + artifact['size_bytes']]
         if len(content) != artifact["size_bytes"] or sha256(content).hexdigest() != artifact["sha256"]:
             raise IntegrityError("Stored artifact is corrupt")
         return content
@@ -625,6 +670,9 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
         return [row for kind, ids in (("run", runs), ("experiment", experiments), ("analysis", analyses))
                 for row in select(state, "artifacts", {"owner.kind": {kind}, "owner.id": ids})]
 
+    def _queue_experiment_delete(self, state, plan, operation):
+        return False
+
     def _prune_records(self, state):
         prune(state)
 
@@ -690,8 +738,8 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
             # Plans are caller-visible data, not authority to bypass reference checks.
             for table, ids in [("runs", plan.runs), ("experiments", plan.experiments),
                                ("analyses", plan.analyses), ("artifacts", plan.artifacts)]:
-                for id in ids:
-                    require(state, table, id)
+                if set(ids) - {row["id"] for row in select(state, table, {"id": ids}, fields=("id",))}:
+                    raise NotFound(f"Unknown {table} in deletion plan")
             if any(r["experiment_id"] in plan.experiments and r["id"] not in plan.runs for r in select(state, "runs", {"experiment_id": plan.experiments})):
                 raise DependencyConflict("Experiment deletion omitted runs")
             if any(r["parent_run_id"] in plan.runs and r["child_run_id"] not in plan.runs for r in select(state, "run_lineage", {"parent_run_id": plan.runs})):
@@ -717,7 +765,13 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                 if intent["state"] == "pending" and owner["id"] in targets[owner["kind"]]:
                     intent["state"] = "cancelled"
                     state["operations"][intent["operation_id"]]["state"] = "failed"
-            blobs = {require(state, "artifacts", id)["blob_id"] for id in plan.artifacts}
+            if self._queue_experiment_delete(state, plan, op):
+                op["state"] = "pending"
+                return {"runs": plan.runs, "experiments": plan.experiments, "analyses": plan.analyses,
+                    "artifacts": plan.artifacts, "database_cleanup": True, "remaining_runs": list(plan.runs),
+                    "database_phase": "records", "database_batches": 0, "prefixes": list(plan.experiments)}
+            blobs = {row["blob_id"] for row in select(state, "artifacts", {"id": plan.artifacts},
+                                                    fields=("id", "blob_id"))}
             blobs.update(i["blob_id"] for i in intents if i["state"] == "cancelled"
                          and i["spec"]["owner"]["id"] in targets[i["spec"]["owner"]["kind"]])
             remove(state, "artifacts", {"id": plan.artifacts})
@@ -740,7 +794,7 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                 state["object_jobs"][job_id] = {"id": job_id, "blob_id": blob_id, "operation_id": op["id"],
                     "state": "pending", "attempts": 0, "next_attempt_at": 0, "last_error": None}
             op["state"] = "pending"
-            return {"runs": plan.runs, "experiments": plan.experiments, "analyses": plan.analyses, "artifacts": plan.artifacts}
+            return {"runs": plan.runs, "experiments": plan.experiments, "analyses": plan.analyses, "artifacts": plan.artifacts, "prefixes": list(plan.experiments)}
         return self._mutation("delete", [values, _selector], key, change)
 
     def _delete_root(self, selector, id, key, **options):
@@ -791,7 +845,8 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                 retrying = sum(j["state"] != "succeeded" and j.get("last_error") is not None for j in jobs)
                 result.append({"operation_id": op["id"], "state": op["state"], "result": deepcopy(op["result"]),
                                "completed_objects": done, "total_objects": len(jobs), "retrying_objects": retrying,
-                               "phase": "complete" if op["state"] == "succeeded" else "retrying" if retrying else "cleaning"})
+                               "database_batches": op["result"].get("database_batches", 0),
+                               "phase": "database" if op["result"].get("database_cleanup") else "prefix" if op["result"].get("prefixes") and done == len(jobs) else "complete" if op["state"] == "succeeded" else "retrying" if retrying else "cleaning"})
             return result
 
     def deletion_blockers(self, run_ids):
@@ -799,6 +854,28 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
         with self._transaction() as state:
             return [f"active:{r['id']}" for r in select(state, "runs", {"id": run_ids})
                     if r["status"] in {"queued", "running", "deleting"} or r.get("recording_pending")]
+
+    def _delete_experiment_prefix(self, experiment_id):
+        raise NotImplementedError
+
+    def _process_prefix_cleanup(self):
+        with self._transaction() as state:
+            ready = []
+            for op in select(state, "operations", {"kind": {"delete"}, "state": {"pending"}}):
+                prefixes = op["result"].get("prefixes", [])
+                if prefixes and not op["result"].get("database_cleanup") and not select(state, "object_jobs",
+                        {"operation_id": {op["id"]}}, exclude={"state": {"succeeded"}}, fields=("id",)):
+                    ready.append((op["id"], prefixes[0]))
+        for identity, experiment in ready:
+            try:
+                done = self._delete_experiment_prefix(experiment)
+            except (OSError, Unavailable):
+                continue  # Durable prefix remains queued for the next maintenance tick.
+            if done:
+                with self._transaction(write=True) as state:
+                    prefixes = state["operations"][identity]["result"]["prefixes"]
+                    if experiment in prefixes:
+                        prefixes.remove(experiment)
 
     def process_pending_operations(self, *, limit=None):
         self._researcher()
@@ -811,6 +888,8 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
         for job in jobs:
             try:
                 with self._transaction() as state:
+                    if require(state, "operations", job["operation_id"])["result"].get("database_cleanup"):
+                        continue
                     blob = deepcopy(require(state, "blobs", job["blob_id"]))
                     if select(state, "artifacts", {"blob_id": {blob["id"]}}, fields=("id",)):
                         raise IntegrityError("Cleanup job references live bytes")
@@ -835,8 +914,11 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
                     state["blobs"][job["blob_id"]]["state"] = "deleted"
                     for intent in select(state, "upload_intents", {"blob_id": {job["blob_id"]}, "state": {"pending", "cancelled"}}):
                         intent["state"] = "cleaned"
+        self._process_prefix_cleanup()
         with self._transaction(write=True) as state:
             for op in select(state, "operations", {"kind": {"delete", "maintenance_delete"}, "state": {"pending"}}):
+                if op["result"].get("database_cleanup") or op["result"].get("prefixes"):
+                    continue
                 if select(state, "object_jobs", {"operation_id": {op["id"]}}, exclude={"state": {"succeeded"}}, fields=("id",)):
                     continue
                 remove(state, "runs", {"id": op["result"].get("runs", [])})

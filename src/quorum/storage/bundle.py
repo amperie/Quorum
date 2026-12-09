@@ -61,6 +61,8 @@ def validate_graph(tables):
                 model = MODELS[table]
                 fields = {f.alias or name for name, f in model.model_fields.items()}
                 model.model_validate({k: v for k, v in row.items() if k in fields})
+    if any(op.get("kind") != "commit" or op.get("state") != "succeeded" for op in tables["operations"].values()):
+        raise IntegrityError("Bundles may contain only completed commit operations")
     if reachable(tables) != set(tables["record_payloads"]):
         raise IntegrityError("Bundle contains unreferenced record payloads")
     # Verify canonical logical bytes without expanding every shared payload into
@@ -176,10 +178,15 @@ def validate_graph(tables):
         owner = row["owner"]
         require(tables, {"run": "runs", "experiment": "experiments", "analysis": "analyses"}[owner["kind"]], owner["id"])
         blob = require(tables, "blobs", row["blob_id"])
+        projection = row.get("storage_projection")
+        physical = ({**row, "sha256": projection["source_sha256"], "size_bytes": projection["source_size_bytes"]}
+                    if projection else row)
+        if projection and projection["offset"] + row["size_bytes"] > physical["size_bytes"]:
+            raise IntegrityError("Invalid artifact projection range")
         if row.get("storage_slice") is not None:
             from .chunks import member_slice
             member_slice(row, blob)
-        elif row["sha256"] != blob["sha256"] or row["size_bytes"] != blob["size_bytes"]:
+        elif physical["sha256"] != blob["sha256"] or physical["size_bytes"] != blob["size_bytes"]:
             raise IntegrityError("Artifact digest disagrees with blob inventory")
     edges = {id: set(row["dependencies"]) for id, row in tables["artifacts"].items()}
     actual = {id: set() for id in edges}
@@ -241,10 +248,12 @@ def validate_identities(tables):
 
 
 def equivalent(table, first, second):
-    ignore = {"key"} if table == "operations" else {"blob_id", "storage_slice"} if table == "artifacts" else set()
+    ignore = {"key"} if table == "operations" else {"blob_id", "storage_slice", "storage_projection"} if table == "artifacts" else set()
     if table == "metric_definitions":
         # Independent stores may register the same immutable definition at different times.
         ignore = {"created_at"}
+    if table not in {"runs", "episodes", "experiments", "record_payloads"}:
+        ignore |= {"experiment_id", "owner_prefix"}
     return {k: v for k, v in first.items() if k not in ignore} == {k: v for k, v in second.items() if k not in ignore}
 
 
@@ -254,15 +263,17 @@ def export_bundle(backend, path):
     if path.exists():
         raise Conflict("Export destination already exists")
     with backend._transaction() as state:
-        if any(op["state"] == "pending" for op in state["operations"].values()):
+        if any(op["state"] == "pending" and op["kind"] != "maintenance_delete" for op in state["operations"].values()):
             raise Conflict("Finish pending operations before exporting")
         tables = {t: deepcopy(state[t]) for t in TRANSFER}
         meta = deepcopy(state["meta"])
         # Portable v1 bundles contain logical bytes, independent of chunk layout.
         blobs, sources = {}, {}
         for artifact in tables["artifacts"].values():
-            if artifact.pop('storage_slice', None) is not None:
-                artifact['blob_id'] = str(uuid5(NAMESPACE_URL, 'quorum:logical-blob:' + artifact['sha256']))
+            sliced = artifact.pop('storage_slice', None)
+            projected = artifact.pop('storage_projection', None)
+            if sliced is not None or projected is not None:
+                artifact['blob_id'] = str(uuid5(NAMESPACE_URL, 'quorum:logical-blob:' + artifact['owner']['id'] + ':' + artifact['sha256']))
             identity = artifact['blob_id']
             blobs[identity] = {'id': identity, 'sha256': artifact['sha256'], 'size_bytes': artifact['size_bytes']}
             sources[identity] = artifact['id']
@@ -342,7 +353,17 @@ def read_bundle(backend, path):
 def import_bundle(backend, path, key):
     backend._researcher()
     manifest, contents = read_bundle(backend, path)
+    receipt = _import_bundle(backend, manifest, contents, key)
+    from .backfill import compact_run
+    for run_id in manifest["tables"]["runs"]:
+        compact_run(backend, run_id, imported=True)
+    return receipt
+
+
+def _import_bundle(backend, manifest, contents, key):
     tables = manifest["tables"]
+    from .ownership import scope_tables
+    contents = scope_tables(tables, contents)
     physical = {key: prepare_blob(content) for key, content in contents.items()}
     for op in tables["operations"].values():
         op["key"] = f"import:{manifest['source_store_id']}:{op['id']}"
@@ -364,7 +385,7 @@ def import_bundle(backend, path, key):
             if existing is not None:
                 if not equivalent('artifacts', existing, artifact):
                     raise Conflict('Import would overwrite an existing artifact')
-                if existing.get('storage_slice') is not None:
+                if existing.get('storage_slice') is not None or existing.get('storage_projection') is not None:
                     existing_members[artifact['blob_id']] = deepcopy(existing)
         mapping, intents, slices = {}, [], {}
         for source_id, source in tables["blobs"].items():
@@ -375,10 +396,10 @@ def import_bundle(backend, path, key):
                     raise Conflict('Existing artifact chunk is being deleted')
                 slices[source_id] = member
             else:
-                blob = next(iter(select(state, "blobs", {"sha256": {source["sha256"]}, "state": {"ready"}})), None)
+                blob = next(iter(select(state, "blobs", {"sha256": {source["sha256"]}, "state": {"ready"}, "owner_prefix": {source["owner_prefix"]}})), None)
             if blob is None:
                 id = uid()
-                blob = {**source, "id": id, "state": "reserved", "object_key": f"blobs/{id}/{source['sha256']}",
+                blob = {**source, "id": id, "state": "reserved", "object_key": f"{source['owner_prefix']}/{id}/{source['sha256']}",
                         "version_id": None, "created_at": now(), **physical[source_id][0]}
                 state["blobs"][id] = blob
             mapping[source_id] = blob["id"]
@@ -444,7 +465,9 @@ def import_bundle(backend, path, key):
     for row in imported["artifacts"].values():
         member = receipt.result.get('slices', {}).get(row['blob_id'])
         if member is not None:
-            row['storage_slice'] = member['storage_slice']
+            for field in ('storage_slice', 'storage_projection'):
+                if member.get(field) is not None:
+                    row[field] = member[field]
         row["blob_id"] = receipt.result["mapping"][row["blob_id"]]
     with backend._import_transaction(key) as state:
         op = require(state, "operations", receipt.operation_id)

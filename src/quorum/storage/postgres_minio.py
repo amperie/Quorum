@@ -13,6 +13,7 @@ from .blob_codec import decode as decode_blob
 from .common import TABLES, TransactionalBackend, empty_state, require
 from .errors import Conflict, IntegrityError, InvalidQuery, NotFound, Unavailable
 from .models import EventQuery, Page, RunQuery, canonical, digest
+from .owned_deletion import OwnedDeletion
 from .postgres_explorer import PostgresExplorerReads
 from .raw_store import RawRecordingStore
 from .references import unpack_rows
@@ -20,7 +21,7 @@ from .selection import select
 from .sql_table import SQLTable
 
 
-class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, TransactionalBackend):
+class PostgresMinioStorageBackend(OwnedDeletion, PostgresExplorerReads, RawRecordingStore, TransactionalBackend):
     def open(self):
         import boto3
         from botocore.config import Config
@@ -327,6 +328,27 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         except (BotoCoreError, ClientError) as exc:
             raise Unavailable("Object deletion unavailable; cleanup remains pending") from exc
 
+    def _delete_experiment_prefix(self, experiment_id):
+        from uuid import UUID
+
+        from botocore.exceptions import BotoCoreError, ClientError
+        prefix = self.config.postgres_minio.minio.prefix + "experiments/" + str(UUID(experiment_id)) + "/"
+        bucket = self.config.postgres_minio.minio.bucket
+        try:
+            page = self._client.list_object_versions(Bucket=bucket, Prefix=prefix, MaxKeys=1000)
+            objects = [{"Key": row["Key"], "VersionId": row["VersionId"]}
+                for row in page.get("Versions", []) + page.get("DeleteMarkers", [])]
+            if not objects:
+                return True
+            if any(not row["Key"].startswith(prefix) for row in objects):
+                raise IntegrityError("Object listing escaped experiment prefix")
+            response = self._client.delete_objects(Bucket=bucket, Delete={"Objects": objects, "Quiet": True})
+            if response.get("Errors"):
+                raise Unavailable("Experiment prefix cleanup remains pending")
+            return False
+        except (BotoCoreError, ClientError) as exc:
+            raise Unavailable("Experiment prefix cleanup remains pending") from exc
+
     def capabilities(self):
         return {**super().capabilities(), "multi_host_writes": True}
 
@@ -341,6 +363,7 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         return receipt
 
     def process_pending_operations(self, *, limit=None):
+        self._process_experiment_deletions()
         result = super().process_pending_operations(limit=limit)
         self._collect_records()
         return result

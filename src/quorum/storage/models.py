@@ -161,11 +161,20 @@ class ArtifactSlice(Model):
     stored_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+class ArtifactProjection(Model):
+    offset: int = Field(ge=0, strict=True)
+    source_size_bytes: int = Field(ge=0, strict=True)
+    source_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class Artifact(ArtifactSpec):
+    experiment_id: str | None = None
+    owner_prefix: str | None = None
     blob_id: str
     sha256: str
     size_bytes: int = Field(ge=0)
     storage_slice: ArtifactSlice | None = None
+    storage_projection: ArtifactProjection | None = None
 
 
 class Event(Record):
