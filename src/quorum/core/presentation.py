@@ -60,6 +60,10 @@ class StateFact(BaseModel):
 
 
 class MetricDescription(Description):
+    participant: str | None = None
+    comparison_group: str | None = None
+    comparison_label: str | None = None
+    artifact: str | None = None
     units: str
     scope: str
     metric_version: str = "1"

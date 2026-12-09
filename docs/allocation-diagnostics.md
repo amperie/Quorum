@@ -22,3 +22,29 @@ deploying the code, rebuild a finalized root run's derived diagnostics with:
 
 This does not call models, rerun the simulation, or replace original results.
 It publishes version 2 artifacts alongside version 1. Refresh the run afterward.
+
+## Per-agent charts
+
+Open a run → **Charts** → **Show recorded charts**. Under **Agent comparisons**,
+choose an **All agents** metric. Each agent has a stable color and a checkbox;
+**Show all agents** and **Hide all agents** control visibility. The run's shared
+time window applies. Select a point to inspect its exact recorded value.
+
+The market pack supplies cumulative economic gain, losses from harmful trades,
+executions, accepted new orders, rejected actions, model attempts, failed model
+attempts, failed agent turns and allocation gap. Existing information-age,
+executed-quantity and open-order series are also grouped when recorded.
+
+Economic gain includes execution cash flows and inventory utility at the
+preferences in effect for that execution. Preference changes earn no gain by
+themselves. Harmful-trade losses accumulate as positive amounts without offsetting
+profits. Allocation gap sums absolute share differences from one optimal
+allocation across stocks, at up to ten interval ends. It is not an individual
+efficiency percentage, and ties can admit other optimal allocations. Model
+attempts include retries and intermediate calls; failed turns are distinct.
+
+New portfolio recordings publish `market.agent-series.v1.<actor>.json` artifacts.
+Existing finalized root runs can acquire them using the same backfill command
+above, including runs that already have version 2 diagnostics. Original results
+are preserved and no LLM calls are made. Without those artifacts, new economic
+series show an unavailable message; existing recorded activity series still work.

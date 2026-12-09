@@ -1,5 +1,31 @@
 # Live Ray run progress
 
+## Model-call meter (`--live`)
+
+Local runs and Ray studies show a model diagnostics panel as soon as a gateway
+attempt starts. It includes a success meter, completed attempts, failed attempts
+and their percentage, retries (attempt number greater than one), waiting gateway
+attempts and the oldest wait, average/max dispatched-attempt latency, cumulative
+provider/pacing seconds, reported input/output tokens with usage coverage, failure
+categories, and rate-limit failures. Ray values aggregate worker snapshots;
+repeated snapshots replace counters rather than adding them again.
+
+These operational counters update before durable recording and can lead the
+per-run recorded-attempt table. A failed attempt can recover on retry; it is not
+a failed agent turn or run. Budget rejections count as unsuccessful attempts but
+are excluded from call latency. Unknown token usage is not estimated. Call
+latency includes pacing and gateway response validation, excludes retry backoff
+and storage, and provider/pacing durations add across concurrent attempts.
+Waiting means the gateway is awaiting a result: a provider thread can still be
+finishing after a gateway timeout. Ray telemetry is best-effort and may be stale.
+
+The meter is framework telemetry available to every pack. It does not change
+recorded model schemas, prompt contents, simulation results, or replay hashes.
+Replays do not produce fresh model-call measurements. Plain console logs also
+include completed-attempt latency and provider/pacing time. No prompts, responses,
+or credentials are included in this telemetry. Existing processes need restarting
+with the updated code to show it.
+
 New Ray launches show each run's phase, committed decision rounds, recorded model
 attempts (successful/total), failed attempts, retries, time since meaningful
 activity, and an estimated remaining time. Failed attempts include failures that

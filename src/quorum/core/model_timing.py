@@ -1,4 +1,5 @@
 """Attempt-local diagnostic timing, including waits interrupted by the gateway deadline."""
+import logging
 from contextvars import ContextVar
 from threading import Lock
 from time import perf_counter
@@ -27,3 +28,13 @@ class AttemptTiming:
 
 
 current_attempt: ContextVar[AttemptTiming | None] = ContextVar("model_timing", default=None)
+
+
+def report_progress(event: dict[str, object]) -> None:
+    """Optional operational telemetry must never alter execution or replay evidence."""
+    try:
+        logging.getLogger("quorum.progress").info("Model diagnostics: %s", "waiting" if event["started"] else
+            f"{event['status']} | elapsed {event['seconds']:.2f}s | provider {event['provider_seconds']:.2f}s | pacing {event['pacing_seconds']:.2f}s",
+            extra={"model_diagnostics": event})
+    except Exception:
+        pass

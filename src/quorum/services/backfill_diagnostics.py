@@ -22,7 +22,8 @@ def backfill(store, run_id):
         )
     owner = Owner(kind="run", id=run_id)
     artifacts = {a.logical_name: a for a in store.list_artifacts(owner)}
-    if NAME in artifacts:
+    from quorum.packs.market.agent_metrics import artifact_name
+    if NAME in artifacts and all(artifact_name(a['actor_id']) in artifacts for a in run['config_json']['actors']):
         return {"status": "already_available", "run_id": run_id}
     if "final_state.json" not in artifacts:
         raise InvalidQuery("Final state is missing; diagnostics cannot be reconstructed")

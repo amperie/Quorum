@@ -6,6 +6,7 @@ import threading
 from contextlib import contextmanager, suppress
 from time import monotonic
 
+from quorum.services.model_progress import ModelProgress
 from quorum.services.progress import duration, log
 
 
@@ -32,8 +33,13 @@ class WorkerProgress(logging.Handler):
         self.simulation_started = None
         self.saving_started = None
         self.data = dict(phase="preparing", rounds=0, calls=0, successes=0, failures=0, retries=0)
+        self.models = ModelProgress()
 
     def emit(self, record):
+        if hasattr(record, "model_diagnostics"):
+            with self.lock, suppress(Exception):
+                self.models.update(record.model_diagnostics)
+            return
         event = getattr(record, "execution_progress", None)
         if event is None:
             return
@@ -64,7 +70,7 @@ class WorkerProgress(logging.Handler):
         with self.lock:
             now = monotonic()
             row = {**self.data, "elapsed": now - self.started, "activity_age": now - self.updated,
-                   "phase_seconds": now - self.phase_started}
+                   "phase_seconds": now - self.phase_started, "model_diagnostics": self.models.snapshot()}
             if self.data["phase"] == "simulating":
                 row["simulation_seconds"] = now - self.simulation_started
             if self.saving_started is not None:
@@ -151,6 +157,10 @@ class BatchProgress:
         with self.lock:
             now = self.clock()
             rows = [{**r, "activity_age": r["activity_age"] + now - r["received"]} for r in self.rows]
+            for row in rows:
+                if row.get("model_diagnostics", {}).get("active"):
+                    row["model_diagnostics"] = {**row["model_diagnostics"],
+                        "oldest_seconds": row["model_diagnostics"]["oldest_seconds"] + now - row["received"]}
             terminal = {"completed", "failed", "incomplete"}
             active = [r for r in rows if r["phase"] not in terminal]
             rates = [r["simulation_seconds"] / r["rounds"] for r in rows

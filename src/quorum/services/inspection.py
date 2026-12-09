@@ -297,7 +297,7 @@ class InspectionService:
         for description in declared:
             series.setdefault(description.key, description.model_dump())
         for key, data in self.round_series(run_id, view).items():
-            series[key] = {"key": key, **data["definition"]}
+            series[key] = {**series.get(key, {}), "key": key, **data["definition"]}
         return self.envelope({"featured_series": plugin.presentation().featured_series if plugin and plugin.presentation() else (),
                               "state_history_label": plugin.presentation().state_history_label if plugin and plugin.presentation() else "Agent state",
                               "series": list(series.values()), "state_kinds": ["engine_snapshot", "json"],
@@ -305,7 +305,7 @@ class InspectionService:
                               "renderer": "recorded-json-v1", "series_codec": "quorum.metric-series.v1",
                               "series_codecs": ["quorum.metric-series.v1", "quorum.metric-series.v2"]}, view)
 
-    def round_series(self, run_id: str, view: ReadView) -> dict[str, Any]:
+    def round_series(self, run_id: str, view: ReadView, *, metric_key: str | None = None) -> dict[str, Any]:
         from copy import deepcopy
 
         self.store.get_view_runs(view)
@@ -328,7 +328,8 @@ class InspectionService:
                     while len(cache) > 100 or sum(entry[1] for entry in cache.values()) > 3 * self.limits["projection_cache_bytes"]:
                         cache.popitem(last=False)
         self.store.get_view_runs(view)
-        return deepcopy(result)
+        # Single-series requests must not copy every participant's history.
+        return deepcopy(result if metric_key is None else {metric_key: result[metric_key]} if metric_key in result else {})
 
     def _round_series(self, run_id: str, view: ReadView) -> dict[str, Any]:
         """Read persisted pack measurements; never invoke a measurement hook during analysis."""
@@ -470,7 +471,7 @@ class InspectionService:
                end_us: int | None = None, points: int = 500, exact: bool = False) -> dict[str, Any]:
         if points > self.limits["max_points"] or points < 2 or end_us is not None and end_us < start_us:
             raise InvalidQuery("Invalid series range or point budget")
-        recorded = self.round_series(run_id, view).get(metric_key)
+        recorded = self.round_series(run_id, view, metric_key=metric_key).get(metric_key)
         if recorded:
             round_rows = [p for p in recorded["points"] if p["time_us"] >= start_us and (end_us is None or p["time_us"] <= end_us)]
             count = len(round_rows)
@@ -496,13 +497,18 @@ class InspectionService:
             description = next((d for d in declared if d.key == metric_key), None)
             if plugin is None or description is None:
                 return self.envelope({"availability": "unavailable", "reason": "No uniquely bound or pack-declared recorded series", "points": []}, view)
-            states = self.store.query_evidence(EvidenceQuery(kind="state", run_id=run_id, view=view,
-                filters={"kind": "engine_snapshot"}, descending=True, limit=1)).items
+            states = self.store.query_evidence(EvidenceQuery(
+                kind="artifacts" if description.artifact else "state", run_id=run_id, view=view,
+                filters={"logical_name": description.artifact} if description.artifact else {"kind": "engine_snapshot"},
+                descending=True, limit=1)).items
             if not states:
-                return self.envelope({"availability": "unavailable", "reason": "No recorded snapshot for this series", "points": []}, view)
+                return self.envelope({"availability": "unavailable", "reason": "Series evidence is not recorded; older runs may need a pack backfill", "points": []}, view)
             source = states[0]
+            if description.artifact:
+                source = {"artifact_id": source["id"], "commit_seq": view.runs[run_id].commit_seq}
             try:
-                samples = self.snapshot_series(source, view, plugin, declared).get(metric_key)
+                samples = self.snapshot_series(source, view, plugin,
+                    [d for d in declared if d.artifact == description.artifact]).get(metric_key)
             except (ValueError, KeyError, TypeError) as exc:
                 raise IntegrityError("Pack could not decode the recorded series") from exc
             if isinstance(samples, dict) and "error" in samples:
@@ -511,6 +517,7 @@ class InspectionService:
                 return self.envelope({"availability": "unavailable", "reason": "Recorded snapshot codec is unsupported by this pack", "points": []}, view)
             metric = {"metric_key": metric_key, "source_commit_seq": source["commit_seq"], "artifact_id": source["artifact_id"]}
             definition = {"units": description.units, "direction": "neutral", "version": description.metric_version,
+                          "participant": description.participant, "description": description.description,
                           "display_divisor": description.display_divisor, "display_units": description.display_units}
             data = {"codec": "quorum.metric-series.v1", "points": samples}
         if not isinstance(data, dict) or data.get("codec") != "quorum.metric-series.v1":

@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from playwright.sync_api import expect
@@ -9,6 +10,51 @@ from tests.market.test_portfolio_integration import TradingAdapter, config
 from tests.test_explorer_browser import browser_app as browser_app
 from tests.test_explorer_browser import login
 from tests.test_explorer_storage import explorer_store as explorer_store
+
+
+def test_agent_metric_comparison_and_filters(browser_app, explorer_store, monkeypatch):
+    page, _, errors = browser_app
+    login(page)
+    monkeypatch.setattr(MarketModelConfig, 'adapter', lambda self: TradingAdapter())
+    # Playwright owns an event loop on this thread; agent runtimes own theirs.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        result = pool.submit(EngineExperiments(explorer_store).execute,
+                             config(), [0], arms=[ArmSpec(arm_id='portfolio')]).result()
+    assert result['status'] == 'completed'
+    page.evaluate('id=>window.quorum.openRun(id)', result['runs'][0]['run_id'])
+    page.get_by_role('button', name='Charts', exact=True).click()
+    page.get_by_role('button', name='Show recorded charts', exact=True).click()
+    select = page.get_by_label('Chart series', exact=True)
+    select.select_option('agents:market.agent.economic_gain')
+    chart = page.locator('svg[aria-label^="agents:market.agent.economic_gain"]')
+    expect(chart.locator('polyline[data-agent]')).to_have_count(2)
+    assert len(set(chart.locator('circle').evaluate_all('nodes=>nodes.map(n=>n.getAttribute("cy"))'))) > 1
+    expect(page.get_by_label('Show agent A', exact=True)).to_be_checked()
+    page.get_by_label('Show agent A', exact=True).uncheck()
+    expect(chart.locator('polyline[data-agent="A"]')).to_have_count(0)
+    expect(chart.locator('polyline[data-agent="B"]')).to_have_count(1)
+    page.get_by_role('button', name='Hide all agents', exact=True).click()
+    expect(page.get_by_text('No agents selected. Select an agent or show all agents.')).to_be_visible()
+    page.get_by_role('button', name='Show all agents', exact=True).click()
+    expect(chart.locator('polyline[data-agent]')).to_have_count(2)
+    screenshots = Path('data/agent-metric-browser')
+    screenshots.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(screenshots/'desktop.png'), full_page=True)
+    select.select_option('agents:market.agent.harmful_losses')
+    expect(page.locator('svg[aria-label^="agents:market.agent.harmful_losses"] polyline')).to_have_count(2)
+    select.select_option('agents:market.agent.allocation_gap')
+    expect(page.locator('svg[aria-label^="agents:market.agent.allocation_gap"] polyline')).to_have_count(2)
+    select.select_option('agents:market.executed_quantity')
+    expect(page.locator('svg[aria-label^="agents:market.executed_quantity"] polyline')).to_have_count(2)
+    page.set_viewport_size({'width':390, 'height':844})
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    page.screenshot(path=str(screenshots/'mobile.png'), full_page=True)
+    page.set_viewport_size({'width':1440, 'height':1100})
+    select.select_option('agents:market.agent.economic_gain')
+    expect(chart.locator('polyline[data-agent]')).to_have_count(2)
+    chart.locator('circle').last.click()
+    expect(page.locator('.chart-box').first).to_contain_text('recorded After step 6: 7,000 currency minor units')
+    assert not errors
 
 
 def test_diagnostic_drilldown_and_experiment(browser_app,explorer_store,monkeypatch):

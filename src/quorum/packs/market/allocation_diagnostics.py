@@ -67,7 +67,7 @@ def build(final_state: Any, commits: Sequence[Commit], records: list[ModelCallRe
         setup=setup, instruments=setup.instruments, accounts=setup.accounts, values=setup.values
     )
     start = setup.start_time_us
-    initial, _ = accounting(state)
+    initial, initial_holdings = accounting(state)
     current_welfare = {s: v[0] for s, v in initial.items()}
     cells: list[dict[str, Any]] = []
     evidence: list[dict[str, Any]] = []
@@ -387,6 +387,9 @@ def build(final_state: Any, commits: Sequence[Commit], records: list[ModelCallRe
                 end_us=rows[-1]["time_us"],
             )
         )
+    from quorum.packs.market.agent_metrics import artifacts as agent_artifacts
+    agent_series = agent_artifacts(setup.actor_ids, evidence, time_cells, initial_holdings,
+                                  commits, records, setup.start_time_us, end_time)
     # Holdings are loaded only for a selected cell, never in the summary.
     for cell in cells + time_cells:
         name = f"{PREFIX}.cell.{cell['period']}.{len(artifacts)}.json"
@@ -414,6 +417,7 @@ def build(final_state: Any, commits: Sequence[Commit], records: list[ModelCallRe
         ),
         allow_nan=False,
     )
+    artifacts.update(agent_series)
     return artifacts
 
 

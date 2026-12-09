@@ -15,6 +15,7 @@ from rich.table import Table
 from rich.text import Text
 
 from quorum.services.logging import FORMAT
+from quorum.services.model_progress import ModelProgress, model_panel
 
 log = logging.getLogger("quorum.progress")
 
@@ -43,9 +44,13 @@ class Dashboard(logging.Handler):
         self.activity = None
         self.runs, self.eta = [], ""
         self.lines = deque(maxlen=1000)
+        self.models = ModelProgress()
         self.setFormatter(logging.Formatter(FORMAT, datefmt="%H:%M:%S"))
 
     def emit(self, record):
+        if hasattr(record, "model_diagnostics"):
+            self.models.update(record.model_diagnostics)
+            return
         if hasattr(record, "run_progress"):
             self.runs, self.eta = record.run_progress, record.progress_eta
             self.progress_received = monotonic()
@@ -67,7 +72,9 @@ class Dashboard(logging.Handler):
                 table.add_column(label, overflow="ellipsis", no_wrap=True)
             terminal = {"completed", "failed", "incomplete"}
             ordered = sorted(self.runs, key=lambda r: (r["phase"] in terminal, r["index"]))
-            shown = ordered[:max(1, self.console.size.height - 12)]
+            diagnostics = ([row.get("model_diagnostics", {}) for row in self.runs] if self.runs else [self.models.snapshot()])
+            show_models = any(row.get("attempts") or row.get("active") for row in diagnostics)
+            shown = ordered[:max(1, self.console.size.height - 12 - (9 if show_models else 0))]
             for row in shown:
                 age = row["activity_age"] + monotonic() - self.progress_received
                 table.add_row(*(Text(str(v)) for v in (
@@ -80,10 +87,11 @@ class Dashboard(logging.Handler):
                 header.append("\n" + self.eta)
                 if len(shown) < len(self.runs):
                     header.append(f"\nShowing {len(shown)}/{len(self.runs)} runs; active runs first. Full detail is in logs.")
-            height = max(1, self.console.size.height - 9 - (len(shown) + 3 if self.runs else 0))
+            height = max(1, self.console.size.height - 9 - (9 if show_models else 0) - (len(shown) + 3 if self.runs else 0))
             lines = list(self.lines)[-height:]
+            models = model_panel(diagnostics, monotonic() - self.progress_received if self.runs else 0)
         # Text treats model/run identifiers as literal text, never terminal markup.
-        return Group(Panel(header, title="Quorum", border_style="cyan"), *([table] if self.runs else []),
+        return Group(Panel(header, title="Quorum", border_style="cyan"), *([models] if show_models else []), *([table] if self.runs else []),
                      *([Text("Rounds = committed decisions; calls/errors/retries = recorded attempts. Last activity is not a heartbeat.", style="dim"), Rule(style="cyan")] if self.runs else []),
                      Text("\n".join(lines), overflow="ellipsis", no_wrap=True))
 

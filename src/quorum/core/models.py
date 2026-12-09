@@ -430,6 +430,27 @@ class ModelGateway:
             raise ReplayError("unused recorded model responses")
 
     def _call(self, request: ModelRequest, request_hash: str) -> ModelCallRecord:
+        from quorum.core.model_timing import report_progress
+        started = time.monotonic()
+        provider, pacing = self.provider_request_seconds, self.rate_limit_wait_seconds
+        report_progress({"key": request_hash, "started": True})
+        record = None
+        try:
+            record = self._dispatch_call(request, request_hash)
+            return record
+        finally:
+            report_progress({"key": request_hash, "started": False,
+                "status": record.result.status if record else "gateway_error",
+                "rate_limited": bool(record and record.result.status == "provider_error"
+                                     and diagnostic(record.result.raw_text).get("code") == "rate_limit"),
+                "attempt": request.key.attempt, "dispatched": record.dispatched if record else False,
+                "seconds": time.monotonic() - started,
+                "provider_seconds": self.provider_request_seconds - provider,
+                "pacing_seconds": self.rate_limit_wait_seconds - pacing,
+                "input_tokens": record.result.input_tokens if record else None,
+                "output_tokens": record.result.output_tokens if record else None})
+
+    def _dispatch_call(self, request: ModelRequest, request_hash: str) -> ModelCallRecord:
         reserved = request.input_token_limit + request.max_output_tokens
         if (self._halted or request.key.actor_id in self._blocked_actors or self.calls >= self.budget.max_calls
                 or self.tokens + reserved > self.budget.max_tokens):

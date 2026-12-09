@@ -190,6 +190,7 @@ def event_summary(kind: str, payload: dict[str, Any], config: dict[str, Any]) ->
 
 
 def series(config: dict[str, Any]) -> list[MetricDescription]:
+    from quorum.packs.market.agent_metrics import descriptions
     instruments = config.get("scenario_params", {}).get("instruments", [])
     cycle = config.get("scenario_params", {}).get("trading_cycle_us")
     extra = [MetricDescription(key="market.surplus_per_cycle_minor", label="Surplus per trading cycle",
@@ -198,7 +199,7 @@ def series(config: dict[str, Any]) -> list[MetricDescription]:
         display_units="USD" if instruments and instruments[0].get("currency", "USD") == "USD" else "currency minor units",
         parameters_json={"trading_cycle_us": cycle},
         description=f"Buyer plus seller surplus in each {cycle / 1_000_000:g}-second cycle. Half-open intervals; plotted at interval end. Includes zero-trade cycles and losses. The final point includes the observed portion of an unfinished cycle; it is not a rate.")] if cycle else []
-    return extra + [MetricDescription(key=f"market.{field}:{instrument['symbol']}",
+    return descriptions(config) + extra + [MetricDescription(key=f"market.{field}:{instrument['symbol']}",
         label=f"{instrument['symbol']} · {field}", units=units,
         scope="Executed trades at each timestamp" if field == "volume" else "Recorded sample times",
         metric_version="2" if field == "volume" else "1",
@@ -211,6 +212,9 @@ def series(config: dict[str, Any]) -> list[MetricDescription]:
 
 
 def series_points(snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
+    if snapshot.get("codec") == "market.agent-series.v1":
+        points: list[dict[str, Any]] | None = snapshot['series'].get(key)
+        return points
     domain = snapshot.get("fields", {}).get("state", {})
     if domain.get("type") not in {"quorum.packs.market.types.MarketState", "quorum.packs.market.types.ContinuousMarketState", "quorum.packs.market.types.PortfolioState"} or domain.get("version") != 1:
         return None

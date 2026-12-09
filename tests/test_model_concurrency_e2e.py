@@ -29,7 +29,8 @@ def config(pack, width=2):
 
 
 @pytest.mark.parametrize("pack,expected_calls", [("toy", 6), ("market", 9)])
-def test_parallel_pack_recording_replay_and_export_import(tmp_path, monkeypatch, pack, expected_calls):
+def test_parallel_pack_recording_replay_and_export_import(tmp_path, monkeypatch, caplog, pack, expected_calls):
+    caplog.set_level("INFO", logger="quorum.progress")
     active = peak = 0
     lock = threading.Lock()
     original = FakeAdapter.complete
@@ -50,6 +51,9 @@ def test_parallel_pack_recording_replay_and_export_import(tmp_path, monkeypatch,
         assert outcome["status"] == "completed"
         assert peak == 2
         assert len(store.read_model_calls(outcome["run_id"])) == expected_calls
+        diagnostics = [r.model_diagnostics for r in caplog.records if hasattr(r, "model_diagnostics")]
+        assert sum(not event["started"] for event in diagnostics) == expected_calls
+        assert all(event["seconds"] > 0 for event in diagnostics if not event["started"])
         assert outcome["timing"]["model_seconds"] > 0
         monkeypatch.setattr(ModelGateway, "_call", lambda *args: pytest.fail("Replay dispatched a provider request"))
         replay = EngineReplay(store).replay(outcome["run_id"])
@@ -60,6 +64,7 @@ def test_parallel_pack_recording_replay_and_export_import(tmp_path, monkeypatch,
             imported.import_bundle(bundle, key="parallel-import")
             assert EngineReplay(imported).replay(outcome["run_id"])["final_hash"] == outcome["final_hash"]
         assert any(a.logical_name == "timing.json" for a in store.list_artifacts(Owner(kind="run", id=outcome["run_id"])))
+        assert len([r for r in caplog.records if hasattr(r, "model_diagnostics")]) == len(diagnostics)
 
 
 def test_delayed_models_reduce_wait_without_changing_action_sequence(monkeypatch):

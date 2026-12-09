@@ -7,6 +7,10 @@ The workspace includes market simulations and cooperative scheduling and coding 
 ![Run overview with outcomes and event filters](docs/images/workspace-outcomes.png)
 ![Recorded metrics over time](docs/images/workspace-charts.png)
 
+Run **Charts** can compare pack-defined metrics across agents, with individual
+agent toggles. Portfolio markets include economic gains, harmful-trade losses,
+allocation gaps and activity counts. See [per-agent charts and existing-run backfill](docs/allocation-diagnostics.md#per-agent-charts).
+
 ## Minimal example
 
 From an installed checkout, run the deterministic scheduling example:

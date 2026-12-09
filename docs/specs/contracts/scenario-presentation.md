@@ -39,6 +39,31 @@ The optional `round_metrics()` hook records values, expected ranges, missingness
 and explanations at decision boundaries. These are stored measurements, separate
 from the read-only presentation hooks below.
 
+### Agent comparison charts
+
+Packs opt into agent overlays through `series(config)` descriptions. Set
+`MetricDescription.participant` to the actor ID, `comparison_group` to the shared
+metric identity, and `comparison_label` to its human-readable name. Each actor
+still has a unique series key. The Charts view groups these declarations, draws
+one line per agent, and provides individual toggles and show/hide-all controls.
+Units, versions and descriptions must agree within an overlay. The shared time
+window applies; hidden agents do not change the underlying measurements.
+
+For existing round metrics, declare the same key in `series(config)` to add group
+metadata; stored round measurements retain precedence. Alternatively, set
+`MetricDescription.artifact` to a run-owned JSON artifact's logical name. The
+framework reads that artifact through the captured read view and passes its JSON
+to the pack's pure `series_points(data, key)` decoder, rather than supplying the
+engine snapshot. Return strictly increasing `{time_us, value}` points. This uses
+the existing bounded series API, sampling and exact-point inspection. Missing
+artifacts remain unavailable; the framework never runs simulations or backfills
+on a chart request.
+
+Metric calculations, benchmarks, labels, units, versions, artifact generation and
+offline backfills belong to the pack. Framework code only loads declared evidence
+and renders compatible series. Never infer domain meaning from key prefixes or
+add market-specific calculations to the chart renderer.
+
 `ScenarioPlugin.presentation()` returns a `ScenarioPresentation` or `None`.
 The data-only Pydantic contract is in `quorum.core.presentation`. It identifies
 supported recorded `scenario_versions`, the title/question, condition labels and

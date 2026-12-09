@@ -31,6 +31,14 @@ def test_accounting_reconciles_and_is_deterministic(monkeypatch):
         for e in events
     )
     assert all(p["count"] <= 50 for p in report["pages"])
+    from quorum.packs.market.agent_metrics import artifact_name
+    agent_series = {a: json.loads(files[artifact_name(a)])["series"] for a in ("A", "B")}
+    assert sum(s[f"market.agent.economic_gain:{a}"][-1]["value"] for a, s in agent_series.items()) == 13000
+    # The preference reversal itself must not count as a trading gain.
+    for a, s in agent_series.items():
+        curve = s[f"market.agent.economic_gain:{a}"]
+        assert next(p['value'] for p in reversed(curve) if p['time_us'] <= 300) == next(
+            p['value'] for p in reversed(curve) if p['time_us'] < 300)
 
 
 def context():

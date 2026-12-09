@@ -16,6 +16,38 @@ from quorum.storage.queries import ViewRequest
 from tests.market.test_portfolio_integration import TradingAdapter, config
 
 
+def test_agent_series_backfill_preserves_existing_results(tmp_path, monkeypatch):
+    from quorum.packs.market import agent_metrics
+    from quorum.services.inspection import InspectionService
+    from quorum.storage.models import Owner
+
+    monkeypatch.setattr(MarketModelConfig, 'adapter', lambda self: TradingAdapter())
+    with create_backend(StorageConfig(file={'root':tmp_path/'legacy'})) as store:
+        with monkeypatch.context() as old_pack:
+            old_pack.setattr(agent_metrics, 'artifacts', lambda *args: {})
+            result = EngineExperiments(store).execute(config(), [0], arms=[ArmSpec(arm_id='portfolio')])
+        run_id = result['runs'][0]['run_id']
+        original = store.get_run(run_id)
+        owner = Owner(kind='run', id=run_id)
+        old = {a.logical_name:a.id for a in store.list_artifacts(owner)}
+        explorer = ExplorerService(store)
+        inspector = InspectionService(explorer)
+        key = 'market.agent.economic_gain:A'
+        view = explorer.capture(ViewRequest(run_ids=[run_id]))
+        assert inspector.series(run_id, view, key)['data']['availability'] == 'unavailable'
+        def forbidden(*args, **kwargs):
+            raise AssertionError('Backfill must not call a model')
+        monkeypatch.setattr(TradingAdapter, 'complete', forbidden)
+        assert backfill(store, run_id)['status'] == 'ready'
+        assert backfill(store, run_id)['status'] == 'already_available'
+        assert store.get_run(run_id) == original
+        published = {a.logical_name:a.id for a in store.list_artifacts(owner)}
+        assert all(published[name] == identity for name, identity in old.items())
+        view = explorer.capture(ViewRequest(run_ids=[run_id]))
+        curves = [inspector.series(run_id, view, f'market.agent.economic_gain:{a}')['data'] for a in ('A','B')]
+        assert sum(c['points'][-1]['value'] for c in curves) == 13000
+
+
 @pytest.fixture
 def recorded(tmp_path, monkeypatch):
     monkeypatch.setattr(MarketModelConfig, "adapter", lambda self: TradingAdapter())
@@ -69,6 +101,18 @@ def test_api_bounded_reads_and_aggregation(recorded, monkeypatch):
     assert experiment["ready"] == 2 and experiment["cells"][0]["efficiency_percent"] == 100
     assert experiment["cells"][0]["runs"] == 2
     assert backfill(store, run_id)["status"] == "already_available"
+    monkeypatch.setattr(store, "query_evidence", original)
+    from quorum.services.inspection import InspectionService
+    inspector = InspectionService(explorer)
+    catalog = inspector.descriptors(run_id, view)['data']['series']
+    grouped = [d for d in catalog if d.get('comparison_group') == 'market.agent.economic_gain']
+    assert {d['participant'] for d in grouped} == {'A', 'B'}
+    curves = [inspector.series(run_id, view, d['key'])['data'] for d in grouped]
+    assert all(c['availability'] == 'available' for c in curves)
+    assert sum(c['points'][-1]['value'] for c in curves) == 13000
+    key = grouped[0]['key']
+    exact = inspector.series(run_id, view, key, start_us=600, end_us=600, exact=True)['data']
+    assert len(exact['points']) == 1 and exact['points'][0]['time_us'] == 600
     legacy = dict(svc.summary(run_id, view), version=1)
     del legacy["time_cells"]
     artifact = svc.artifact
