@@ -14,3 +14,5 @@ migrations:
     file: 0006_cleanup_blob_lookup.sql
   - id: 0007_bulk_record_link_deletion
     file: 0007_bulk_record_link_deletion.sql
+  - id: 0008_record_gc_queue
+    file: 0008_record_gc_queue.sql

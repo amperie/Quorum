@@ -2,6 +2,7 @@
 
 import base64
 import json
+import logging
 import os
 from contextlib import contextmanager
 from pathlib import Path
@@ -330,18 +331,52 @@ class PostgresMinioStorageBackend(PostgresExplorerReads, RawRecordingStore, Tran
         return {**super().capabilities(), "multi_host_writes": True}
 
     def _prune_records(self, state):
-        # Flush only the removed roots. Triggers maintain the reference edges.
-        for name in ("events", "run_commits"):
-            state[name].flush_deletes()
-        table = state["record_payloads"]
-        while True:
-            rows = table.conn.execute("""DELETE FROM record_payloads WHERE id IN (
-                SELECT p.id FROM record_payloads p WHERE NOT EXISTS (
-                    SELECT 1 FROM record_payload_links l WHERE l.target_id=p.id) LIMIT 1000)
-                RETURNING id""").fetchall()
-            if not rows:
-                break
-            table.remove_ids(str(row[0]) for row in rows)
+        # Root-delete triggers queue candidates atomically with the deletion.
+        # Never collect shared payloads while holding the deletion's store lock.
+        pass
+
+    def delete(self, plan, *, key, _selector=None):
+        receipt = super().delete(plan, key=key, _selector=_selector)
+        self._collect_records()
+        return receipt
+
+    def process_pending_operations(self, *, limit=None):
+        result = super().process_pending_operations(limit=limit)
+        self._collect_records()
+        return result
+
+    def _collect_records(self, *, max_batches=64):
+        # The durable queue survives interruption and is drained by subsequent
+        # maintenance ticks. A busy writer takes priority over garbage collection.
+        import psycopg
+        try:
+            for _ in range(max_batches):
+                if not self._collect_record_batch():
+                    break
+        except (psycopg.Error, Unavailable):
+            logging.getLogger(__name__).warning("Record cleanup deferred; queued candidates will be retried", exc_info=True)
+
+    def _collect_record_batch(self):
+        from psycopg import sql
+        schema = self.config.postgres_minio.postgres.schema_name
+        with self._connection() as conn, conn.transaction():
+            conn.execute("SET LOCAL statement_timeout = '2s'")
+            locked = conn.execute("SELECT pg_try_advisory_xact_lock(hashtextextended(%s, 0))",
+                                  (f"quorum:store:{schema}",)).fetchone()[0]
+            if not locked:
+                return False
+            conn.execute(sql.SQL("SET LOCAL search_path TO {}, pg_catalog").format(sql.Identifier(schema)))
+            # Remove the queue entries first: deleting parents may enqueue the
+            # same children again, after their last incoming edge disappears.
+            candidates = conn.execute("""DELETE FROM record_gc_candidates WHERE id IN (
+                SELECT id FROM record_gc_candidates ORDER BY id LIMIT 256) RETURNING id""").fetchall()
+            if not candidates:
+                return False
+            conn.execute("""DELETE FROM record_payloads p WHERE p.id = ANY(%s::uuid[])
+                AND NOT EXISTS (SELECT 1 FROM record_payload_links l WHERE l.target_id=p.id)""",
+                ([row[0] for row in candidates],))
+            conn.execute("UPDATE store_metadata SET revision=revision+1 WHERE singleton")
+        return True
 
     @contextmanager
     def _query(self):

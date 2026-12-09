@@ -109,3 +109,8 @@ It reports model wait, retry wait, storage API calls/time and remaining executio
 time. E1 validation records replay timing separately. These measurements do not
 participate in deterministic state hashes or result comparisons; see the
 [performance investigation](file-store-performance.md).
+
+
+For deletion lock contention, see [bounded record cleanup](storage-locking.md).
+Shared-payload reclamation releases its writer lock between batches; logical
+deletion and dependency validation remain atomic.

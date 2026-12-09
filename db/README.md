@@ -96,3 +96,8 @@ uv run --extra postgres python -m tests.postgres_integration --config data/migra
 ```
 
 The suite creates the configured test database if needed, uses uniquely named test schemas, and removes those schemas afterward. It tests rollback, concurrent runners, lock timeout, setup/idempotency, transaction-sensitive enum migrations, interrupted baseline resume, and adoption without repeated data writes. It is deliberately excluded from ordinary unit-test discovery. PostgreSQL 16 was exercised in the bug sweep; other server versions still need deployment validation. The file backend has a separate versioned journal upgrade path, tested in the storage suite; it does not execute SQL migrations.
+
+
+Migration `0008_record_gc_queue` adds durable, bounded shared-record reclamation.
+Deploy it with the matching Python change and runtime grants; see
+[deletion locking and upgrade instructions](../docs/storage-locking.md).
