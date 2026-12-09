@@ -1,5 +1,17 @@
 # Branching recorded runs
 
+## Framework agents and tools
+
+Checkpoint creation/restoration and branch replay use recorded tool outcomes for
+the replayed prefix. A new branch executes its continuation's tools and LLM calls
+under its remaining configured budgets, then records those new outcomes. Merely
+inspecting or replaying a branch does not call providers or tool handlers.
+
+Branches retain the recorded scenario configuration and code-compatibility
+requirements; they are not a migration mechanism for adding new descriptions or
+looping-agent configuration to an old run. Start a new run for those changes.
+See [agent-runtime replay](agent-runtime.md#evidence-and-replay).
+
 Open a compatible recorded run and expand **Branch this run**. Choose the
 zero-based decision round, continuation seeds, an unchanged baseline, and the
 alternatives. Review the exact changes and aggregate model limits before launch.

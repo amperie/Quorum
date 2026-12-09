@@ -1,5 +1,11 @@
 # Agent memory through information-space artifacts
 
+**December 8 baseline clarification:** the framework now supports recorded
+within-turn model history and custom reasoning loops through the
+[agent runtime](../../agent-runtime.md). This does not implement the persistent
+cross-turn strategic notebooks proposed here. Cross-turn memory still requires
+explicit recorded state and authorized observation projection.
+
 Status: proposed, deferred. Recorded 2026-11-30 from the project discussion.
 This specification does not implement memory or change the current
 [ten-run negotiation experiment](../../market-negotiation.md).

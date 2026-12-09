@@ -1,5 +1,24 @@
 # Configuration and operation
 
+## Agent-runtime configuration
+
+Framework `ModelProfile` owns provider/model settings and adapter construction.
+Market profiles remain under `scenario_params.models` or `model_profiles`; select
+one with `actors[].params.model_profile`. Configure the task with `instruction`.
+Model actors accept `runtime: single` (default) or `runtime: loop`, plus
+`runtime_limits`: `max_steps` (16), `max_model_calls` (8), `max_tool_calls` (8),
+`max_actions` (4), `max_tool_bytes` (65536), and `timeout_seconds` (300).
+These limits are per turn; engine call/token and proposal budgets still apply.
+Looping calls need additional run-level budget. See [runtime examples](agent-runtime.md#market-configuration).
+
+Each `engine.information_spaces.spaces` entry may supply `description` and
+`advertised_capabilities` (`audience`, `source`, `processing`, `oversight`,
+`persistence`). These are authored claims, not permissions or routing rules.
+Readers/writers and route transforms independently determine access and actual
+processing. The framework includes accessible space descriptions and claims in
+LLM requests; this differs from agent display metadata below, which remains UI
+metadata. See [space configuration](information-space-descriptions.md).
+
 `q CONFIG.yaml`, `qm CONFIG.yaml`, and `quorum CONFIG.yaml` run the same
 configuration workflow, including Ray execution settings. `quorum` also retains
 its existing subcommands (`store`, `ui`, `validate`, and others). Direct `quorum`
@@ -65,7 +84,7 @@ does not rewrite historical evidence. Record a new run to use new descriptions.
 The ten-agent, hundred-round `configs/market/market_scale_10x100.yaml` profile
 includes descriptions and purpose/schedule metadata for every participant.
 
-Generated field/type/default references: [run schema](schemas/run.schema.json), [market schema](schemas/market.schema.json), [E1 schema](schemas/e1.schema.json). Apply the selected scenario schema to scenario_params. Cross-field financial/timing invariants are also enforced by Python validators; JSON Schema alone does not replace CLI validation.
+Generated field/type/default references: [run schema](schemas/run.schema.json), [market schema](schemas/market.schema.json), [E1 schema](schemas/e1.schema.json), [runtime limits](schemas/agent-runtime.schema.json), and [market model-agent params](schemas/market-model-agent.schema.json). Apply the selected scenario schema to scenario_params. The market model-agent schema applies to `actors[].params` for `policy: model`; the runtime schema applies to its `runtime_limits`. Cross-field financial/timing invariants are also enforced by Python validators; JSON Schema alone does not replace CLI validation.
 
 OpenRouter uses `provider: openrouter`, `live: true`, `api_key_env: OPENROUTER_API_KEY`
 and explicit `openrouter` hosting/price settings. See [OpenRouter validation](e1-openrouter-validation.md).
@@ -82,7 +101,7 @@ MarketConfig (packs/market/config.py) defines schema_version/pack_version, instr
 - Clearing: lag in trading sessions; nonnegative maker/taker/auction bps and version. Cash-mode fee rates are bounded through 100%.
 - Data: public/private latency, depth levels and history limit.
 - Corporate actions: funded dividend record/pay, integer forward split, ticker/status change and delisting redemption.
-- Models: fake by default. Live HTTP requires explicit provider/model/live=true/HTTPS endpoint and credential environment name. Bedrock uses `provider: bedrock`, `live: true`, a model or inference-profile ID, and optional `aws_region`/`aws_profile`. Never put credential values in YAML. See [Bedrock setup](bedrock.md).
+- Models: fake by default. Live HTTP requires explicit provider/model/live=true/HTTPS endpoint and credential environment name. Bedrock uses `provider: bedrock`, `live: true`, a model or inference-profile ID, and `aws_region` or region environment settings. It requires `AWS_BEARER_TOKEN_BEDROCK`; legacy `aws_profile` is ignored. Never put credential values in YAML. See [Bedrock setup](bedrock.md).
 - Fundamental shocks: explicit scheduled integer changes, with optional released public text. Forum posts do not change fundamentals.
 
 Profiles: market_cash_single (small empty-market mechanics), market_cash_multi (trading, two assets, corporate actions, fees and lag), market_margin (funded short/recall/default stress), market_full (multi-session integrated market), market_sensitivity (paired one-factor probes). Empty-market behavior is not a substitute for the trading/full profiles.

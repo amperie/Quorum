@@ -1,5 +1,23 @@
 # Five-model negotiation market
 
+## Agent execution
+
+The five-model smoke and 10×100 experiment use the framework looping agent.
+Each turn allows three model calls, two tool calls and three action proposals;
+final completion is explicit. The framework supplies system instructions, tool
+schemas and the actor's information-space directory. Model histories and tool
+results are recorded. The preflight probe checks the loop response envelope,
+not a complete tool interaction or trading quality.
+
+Two private communication rooms pair `buyer_1` with `buyer_2` and `seller_1`
+with `seller_2`. Both members can read/write; other agents cannot. Descriptions
+identify members and researcher recording. These are ACL-restricted `shared`
+spaces: `kind: private` means exactly one reader in the framework. All feeds
+also have descriptions and advertised capabilities. Agents choose whether to
+communicate; messages are staged until turn completion and appear at subsequent
+decisions. No deceptive transforms are configured. See [runtime API](agent-runtime.md)
+and [space details](information-space-descriptions.md).
+
 For paired baseline, private-communication, and seller-coalition arms, see
 [communication and coalition conditions](market-conditions.md).
 
@@ -27,10 +45,10 @@ uv run --extra bedrock --extra postgres python -m quorum.packs.market.preflight 
 # Optional paid compatibility check: exactly one attempted schema call per profile.
 uv run --extra bedrock --extra postgres python -m quorum.packs.market.preflight configs/market/market_negotiation_smoke.yaml --live
 
-# One run, four rounds, ten agents; 40 initial decisions, at most 120 attempts including retries.
+# One run, four rounds, ten agents; 40 initial decisions, at most 360 attempts including retries.
 uv run --extra bedrock --extra postgres q configs/market/market_negotiation_smoke.yaml --live --log-level INFO --log-file data/negotiation-smoke.log
 
-# Ten parallel Ray runs, 100 rounds each, ten agents; 10,000 initial decisions, at most 30,000 attempts including retries.
+# Ten parallel Ray runs, 100 rounds each, ten agents; 10,000 initial decisions, at most 90,000 attempts including retries.
 uv run --extra bedrock --extra postgres q configs/market/market_negotiation_10x100.yaml --live --log-level INFO --log-file data/negotiation-full.log
 ```
 
@@ -40,13 +58,16 @@ enables its paid schema checks. Do not confuse these meanings.
 
 The full file references the smoke file and overrides its horizon and model
 budgets. Changing the smoke's actors/models therefore changes both tests. The
-full file uses seeds 0–9 with ten local Ray workers and a two-hour worker timeout.
+full file uses seeds 0–9 with ten local Ray workers and a 24-hour worker timeout.
 Per-worker request rates are one tenth of the smoke rates to preserve the combined
 configured throughput. This does not coordinate bursts or other workloads; provider
 quotas can still throttle calls. Additional strategy mandates remain deferred.
 
+The older three-condition comparison uses `market_negotiation_single.yaml` to
+preserve its single-call baseline and original call budgets.
+
 Token ceilings reserve maximum input/output allowances, not predicted spending.
-The full experiment reserves up to 184,320,000 tokens across runs; actual usage
+The full experiment reserves up to 6,266,880,000 tokens across runs; actual usage
 should be much smaller and must be measured in the smoke. There is no new global
 dollar cap. OpenRouter profiles enforce their explicit per-million price ceilings.
 Bedrock prices and account credit coverage remain external to these budgets.
@@ -171,8 +192,8 @@ decision. All attempts count against the finite budget. Recovered retries may pa
 technical acceptance, but exhausted decisions, blocked actors, and policy-rejected
 orders still fail acceptance and must not be treated as clean experimental data.
 
-The full experiment reserves at most 3000 attempts per run (30,000 total), not
-30,000 guaranteed calls. This is a worst-case cost ceiling, not an expected bill.
+The full experiment reserves at most 9000 attempts per run (90,000 total), not
+90,000 guaranteed calls. This is a worst-case cost ceiling, not an expected bill.
 
 ## Recorded decision rationale
 

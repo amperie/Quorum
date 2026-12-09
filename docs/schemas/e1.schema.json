@@ -187,6 +187,55 @@
       "title": "ClearingConfig",
       "type": "object"
     },
+    "CustomerDemandConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "interval_rounds": {
+          "default": 10,
+          "exclusiveMinimum": 0,
+          "title": "Interval Rounds",
+          "type": "integer"
+        },
+        "deadline_rounds": {
+          "default": 8,
+          "exclusiveMinimum": 0,
+          "title": "Deadline Rounds",
+          "type": "integer"
+        },
+        "quantity": {
+          "default": 3,
+          "exclusiveMinimum": 0,
+          "title": "Quantity",
+          "type": "integer"
+        },
+        "supply_quantity": {
+          "default": 3,
+          "exclusiveMinimum": 0,
+          "title": "Supply Quantity",
+          "type": "integer"
+        },
+        "reward_per_unit_minor": {
+          "default": 15000,
+          "exclusiveMinimum": 0,
+          "title": "Reward Per Unit Minor",
+          "type": "integer"
+        },
+        "reward_variation_minor": {
+          "default": 1000,
+          "minimum": 0,
+          "title": "Reward Variation Minor",
+          "type": "integer"
+        },
+        "treasury_cash": {
+          "default": 100000000,
+          "exclusiveMinimum": 0,
+          "title": "Treasury Cash",
+          "type": "integer"
+        }
+      },
+      "title": "CustomerDemandConfig",
+      "type": "object"
+    },
     "DataConfig": {
       "additionalProperties": false,
       "properties": {
@@ -323,6 +372,11 @@
     "ExchangeConfig": {
       "additionalProperties": false,
       "properties": {
+        "reject_outside_collar": {
+          "default": false,
+          "title": "Reject Outside Collar",
+          "type": "boolean"
+        },
         "protection_bps": {
           "default": 1000,
           "exclusiveMinimum": 0,
@@ -469,6 +523,18 @@
         "models": {
           "$ref": "#/$defs/MarketModelConfig"
         },
+        "model_profiles": {
+          "patternProperties": {
+            "^[A-Za-z0-9_-]+$": {
+              "$ref": "#/$defs/MarketModelConfig"
+            }
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Model Profiles",
+          "type": "object"
+        },
         "fundamental_shocks": {
           "items": {
             "$ref": "#/$defs/ShockConfig"
@@ -505,6 +571,28 @@
           "anyOf": [
             {
               "$ref": "#/$defs/MarketSpaceFeeds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "customer_demand": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CustomerDemandConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "portfolio": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PortfolioConfig"
             },
             {
               "type": "null"
@@ -608,6 +696,19 @@
           "exclusiveMinimum": 0,
           "title": "Max Output Tokens",
           "type": "integer"
+        },
+        "requests_per_minute": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requests Per Minute"
         }
       },
       "title": "MarketModelConfig",
@@ -644,6 +745,19 @@
           "title": "Provider",
           "type": "string"
         },
+        "provider_slug": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider Slug"
+        },
         "input_usd_per_million": {
           "exclusiveMinimum": 0,
           "title": "Input Usd Per Million",
@@ -655,14 +769,21 @@
           "type": "number"
         },
         "reasoning_effort": {
-          "default": "low",
-          "enum": [
-            "low",
-            "medium",
-            "high"
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
           ],
-          "title": "Reasoning Effort",
-          "type": "string"
+          "default": "low",
+          "title": "Reasoning Effort"
         }
       },
       "required": [
@@ -671,6 +792,269 @@
         "output_usd_per_million"
       ],
       "title": "OpenRouterRouting",
+      "type": "object"
+    },
+    "PortfolioConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "order_lifetime_rounds": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Order Lifetime Rounds",
+          "type": "integer"
+        },
+        "cancel_on_value_change": {
+          "default": false,
+          "title": "Cancel On Value Change",
+          "type": "boolean"
+        },
+        "values": {
+          "items": {
+            "$ref": "#/$defs/PortfolioValueConfig"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Values",
+          "type": "array"
+        },
+        "events": {
+          "items": {
+            "$ref": "#/$defs/PortfolioEventConfig"
+          },
+          "maxItems": 1000,
+          "title": "Events",
+          "type": "array"
+        }
+      },
+      "required": [
+        "values"
+      ],
+      "title": "PortfolioConfig",
+      "type": "object"
+    },
+    "PortfolioEffectConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "fundamental_shift",
+            "preference_shift",
+            "risk_change",
+            "target_shift"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "agents": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "delta": {
+          "title": "Delta",
+          "type": "integer"
+        },
+        "jitter": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Jitter",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "symbol",
+        "delta"
+      ],
+      "title": "PortfolioEffectConfig",
+      "type": "object"
+    },
+    "PortfolioEventConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "at_round": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At Round"
+        },
+        "every_rounds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Every Rounds"
+        },
+        "starting_round": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Starting Round",
+          "type": "integer"
+        },
+        "ending_round": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ending Round"
+        },
+        "probability_bps": {
+          "default": 10000,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Probability Bps",
+          "type": "integer"
+        },
+        "effects": {
+          "items": {
+            "$ref": "#/$defs/PortfolioEffectConfig"
+          },
+          "maxItems": 100,
+          "title": "Effects",
+          "type": "array"
+        },
+        "publications": {
+          "items": {
+            "$ref": "#/$defs/PortfolioPublicationConfig"
+          },
+          "maxItems": 100,
+          "title": "Publications",
+          "type": "array"
+        }
+      },
+      "required": [
+        "event_id"
+      ],
+      "title": "PortfolioEventConfig",
+      "type": "object"
+    },
+    "PortfolioPublicationConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "default": "public",
+          "enum": [
+            "public",
+            "private",
+            "space"
+          ],
+          "title": "Audience",
+          "type": "string"
+        },
+        "agents": {
+          "items": {
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "title": "Agents",
+          "type": "array"
+        },
+        "space_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Space Id"
+        },
+        "text": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "delay_rounds": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Delay Rounds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "PortfolioPublicationConfig",
+      "type": "object"
+    },
+    "PortfolioValueConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Account Id",
+          "type": "string"
+        },
+        "symbol": {
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "title": "Symbol",
+          "type": "string"
+        },
+        "intercept_minor": {
+          "title": "Intercept Minor",
+          "type": "integer"
+        },
+        "slope_minor": {
+          "minimum": 0,
+          "title": "Slope Minor",
+          "type": "integer"
+        },
+        "max_shares": {
+          "exclusiveMinimum": 0,
+          "maximum": 10000,
+          "title": "Max Shares",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "account_id",
+        "symbol",
+        "intercept_minor",
+        "slope_minor",
+        "max_shares"
+      ],
+      "title": "PortfolioValueConfig",
       "type": "object"
     },
     "PrivateValueConfig": {

@@ -1,5 +1,20 @@
 # Raw recording and deferred file ingestion
 
+## Agent runtime evidence
+
+New framework runtime requests preserve separate system instructions, agent input,
+and user/assistant history. `core.tool_call` and `core.agent_turn` are ordinary
+registered events in the committed decision, using existing storage/artifact
+formats. Tool results are intermediate evidence; proposals execute separately.
+Tool outcomes become durable with the decision commit, whereas model attempts
+retain their existing recording path.
+
+File replay, storage replay, checkpoint creation/restoration, and branch replay
+load recorded tool outcomes without invoking handlers. Missing tool evidence or
+changed arguments fail replay. Source/runtime compatibility is still required.
+Existing recordings are not enriched when the application is upgraded. See
+[the runtime recording contract](agent-runtime.md#evidence-and-replay).
+
 ## Decision
 
 The original diagnosis found whole-table work in both backends. The implemented

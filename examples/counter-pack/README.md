@@ -1,5 +1,11 @@
 # Independent counter pack
 
+This remains a minimal deterministic example; it does not demonstrate LLM or tool
+loops. For those, compose `RuntimePolicy` with a custom `BaseAgent` or a generic
+framework agent as described in [the runtime guide](../../docs/agent-runtime.md).
+The pack supplies domain prompts, response schemas, and model profiles; the
+framework supplies model invocation, system instructions, and turn services.
+
 The example intentionally retains the optional UI hooks at their defaults. It
 proves minimal third-party compatibility, not a finished domain presentation.
 For labeled outcomes, summaries and charts, implement the contracts in

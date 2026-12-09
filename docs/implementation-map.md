@@ -1,5 +1,19 @@
 # Implementation map
 
+## Current agent-runtime additions (December 8, 2026)
+
+| Component | Implemented responsibility |
+| --- | --- |
+| `core/agent_runtime.py` | Custom/generic agents, intermediate LLM calls, loops, limits, explicit completion |
+| `core/model_config.py`, `core/models.py` | Shared provider configuration and structured system/user/history requests |
+| `core/tools.py` | Typed actor-scoped tools, communication proposals, recorded outcomes and replay |
+| `core/spaces.py`, `core/space_config.py` | Authored descriptions, advertised claims, safe agent directory |
+| Market policy/plugin | Domain prompt, observations, response conversion, runtime composition |
+| Services and shared UI | Model/tool/turn evidence, space metadata, ordered history, checkpoint/branch replay |
+
+See [API and author guide](agent-runtime.md) and [validation evidence](agent-runtime-progress.md).
+The milestone table below is retained as historical evidence.
+
 > Historical implementation/review evidence: results and limitations below belong
 > to their stated revision and phase. For current behavior and later fixes, use
 > [the documentation index](README.md), [UI review](ui-design-review.md), and

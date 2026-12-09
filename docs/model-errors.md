@@ -1,5 +1,20 @@
 # Model error diagnostics and retries
 
+## Runtime failures versus provider results
+
+Framework agents record `core.agent_turn` independently of model results. Turn
+statuses are `finished`, `incomplete`, `budget_exhausted`, `timeout`, `cancelled`,
+and `error`. A successful intermediate model call does not establish a successful
+turn. Only explicit completion releases actions; a failed turn discards staged
+simulation proposals. Tool calls separately record success, proposed, denied,
+timeout, or validation/execution error.
+
+Per-turn `runtime_limits` constrain reasoning/tool steps; gateway call/token limits
+and retries still apply to provider attempts. An oversized framework context can
+fail before a provider call, so inspect turn events even when there is no model
+record. Async deadlines are cooperative; trusted blocking code cannot be forcibly
+cancelled. See [runtime limits and replay boundaries](agent-runtime.md).
+
 Provider errors are classified without saving exception messages, provider error
 bodies, URLs, prompts or credentials in diagnostics. Safe fields include an
 allowlisted classification, HTTP status, UUID-shaped request ID when available,
@@ -28,9 +43,9 @@ cannot be reconstructed from these new diagnostics.
   requested wait exceeds the configured maximum, stop rather than retry early.
 - Do not retry a gateway deadline while its worker might still be in flight.
   Reading and sanitizing HTTP error bodies also runs inside that deadline.
-  This also blocks all later decisions on that gateway, even with
-  `stop_on_error: false`; Python cannot forcibly cancel the worker. Replay applies
-  the same halt. A worker that returns a transport timeout is eligible for a bounded retry.
+  This blocks further dispatch for that actor even with `stop_on_error: false`;
+  enabling `stop_on_error` also stops later gateway dispatch. Python cannot
+  forcibly cancel the worker. Replay applies the recorded guards. A worker that returns a transport timeout is eligible for a bounded retry.
 - Preserve the HTTP status classification when an error body has no recognized
   classification; a generic JSON error or malformed response shape must not turn
   a retryable HTTP 503 into a permanent failure.

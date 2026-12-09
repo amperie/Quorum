@@ -1,5 +1,30 @@
 # Documentation audit and AI pack-authoring review
 
+## December 8 runtime documentation refresh
+
+Updated the maintained READMEs, runtime/API and pack-author contracts,
+configuration/market/provider guides, information-space contracts, recording and
+branching guidance, UI instructions, and validation indexes against the implemented
+runtime. Clarified that existing runs retain their recorded evidence and new runs
+are needed to exercise newly configured descriptions and looping agents.
+
+Corrected outdated adapter ownership and Bedrock credential-chain instructions;
+the current Bedrock adapter requires a bearer token. Added within-turn history
+versus cross-turn memory distinctions, per-turn versus gateway budget semantics,
+and proposed effects versus executed actions. Refreshed run/market/E1 JSON schemas
+and published runtime-limit and market-model-agent parameter schemas from current
+Pydantic models. Local links and schema equality are checked separately from
+application tests. No paid provider calls or application behavior changes belong
+to this documentation refresh. Original exports and dated test reports retain
+their historical attribution.
+
+Validation: 32 updated Markdown files, 252 local links, 15 section anchors,
+all six schema/model comparisons, and patch whitespace checks passed. The offline
+space-description demo config and documented looping-agent parameters also validate.
+Application suites were not repeated for these documentation-only edits.
+
+## Earlier audit
+
 Reviewed 2026-11-28 against implementation commit `18fda88` on canonical `main`.
 The initial audit updated documentation only. A subsequent user instruction also
 generalized `q`; that implementation and its validation are recorded below.
@@ -161,3 +186,29 @@ source links and dated evidence take precedence over a global rolling test count
 | `docs/specs/design/ui.md` | Current contract, operation, status, links or reference consistency reviewed |
 
 Configuration schema inventory: `docs/schemas/run.schema.json`, `market.schema.json`, `e1.schema.json`; all current. Added `experiment.schema.json` for the framework envelope.
+
+
+## Market runtime readiness — December 8, 2026
+
+Updated both five-model negotiation and the stronger paced Bedrock study, including
+smoke configurations and the stronger generator. Every information space has a
+user-authored description and advertised claims. Each study has two isolated
+pair communication rooms. Model actors use bounded framework loops; the stronger
+heuristic control remains deterministic. The historical negotiation condition
+study now references the preserved single-call base.
+
+Two bug sweeps covered configuration/model budgets and then runtime limits,
+permission isolation, intermediate calls and replay. They found and resolved
+misplaced prompt routing instructions, deterministic-arm preflight rejection and
+a duplicate YAML key during configuration rewriting. Final combined regression:
+77 tests passed. Mypy passed 189 source files and Ruff passed. No paid provider
+calls were made; installed dependencies and credential presence were checked
+without exposing values. Provider access and live behavior require the smoke.
+
+Four browser checks passed (three runtime cases plus space descriptions).
+Browser checks exercise recording/replay and the production UI with generic,
+negotiation and stronger-study configurations, on desktop and mobile. The
+stronger test's actor selector was tightened to distinguish trader_1/trader_10.
+Screenshots and test XML are under ignored `data/agent-runtime` and
+`data/market-runtime-*.xml`. Descriptions and advertised claims are checked in
+communication details alongside system prompts and intermediate tool history.

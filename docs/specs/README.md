@@ -18,6 +18,8 @@ them; historical design diagrams are not substitutes for these contracts.
 | Contract | Scope |
 |---|---|
 | [Agent and scenario API](contracts/agent-api.md) | Policies, observations, actions, and extension boundaries |
+| [Framework agent runtime](../agent-runtime.md) | Custom agents, generic loops, system prompts, typed tools, completion, and replay |
+| [Advertised information spaces](../information-space-descriptions.md) | Authored descriptions, advertised claims, enforced permissions, and UI evidence |
 | [Creating a scenario pack](contracts/creating-a-pack.md) | Pack implementation and validation requirements |
 | [Information spaces](contracts/information-spaces.md) | Visibility, writes, routing, delivery, and replay |
 | [Scenario presentation](contracts/scenario-presentation.md) | Pack-owned UI payloads and charts |

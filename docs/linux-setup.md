@@ -117,10 +117,10 @@ envelope, or a pack-owned study; see [config formats](config-reference.md#config
 For an E1 live study, its plugin runs smoke checks, every configured seed's
 five arms, exact replay and timing capture. The framework loads credentials from
 the checkout's `.env` without shell expansion or overriding existing environment
-variables. Nova uses the AWS credential chain; set `AWS_PROFILE` in `.env` for a
-named profile. Blank `.env` values are ignored so the template's empty profile
-does not select a nonexistent AWS profile. You can also configure credentials
-there. Other recipes' explicit `aws_profile` fields still take precedence.
+variables. The current Bedrock adapter requires `AWS_BEARER_TOKEN_BEDROCK`;
+set the region in the model profile or `AWS_REGION` / `AWS_DEFAULT_REGION`.
+It ignores `AWS_PROFILE` and legacy `aws_profile` values, with no SSO/IAM-role
+fallback. See [current Bedrock authentication](bedrock.md).
 
 Storage commands, live studies, and UI commands now prefer `data/deployment.yaml`
 when present; otherwise they use `config.yaml`. Thus z440 uses its configured

@@ -1,0 +1,44 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "max_steps": {
+      "default": 16,
+      "minimum": 1,
+      "title": "Max Steps",
+      "type": "integer"
+    },
+    "max_model_calls": {
+      "default": 8,
+      "minimum": 1,
+      "title": "Max Model Calls",
+      "type": "integer"
+    },
+    "max_tool_calls": {
+      "default": 8,
+      "minimum": 1,
+      "title": "Max Tool Calls",
+      "type": "integer"
+    },
+    "max_actions": {
+      "default": 4,
+      "minimum": 1,
+      "title": "Max Actions",
+      "type": "integer"
+    },
+    "max_tool_bytes": {
+      "default": 65536,
+      "minimum": 1,
+      "title": "Max Tool Bytes",
+      "type": "integer"
+    },
+    "timeout_seconds": {
+      "default": 300,
+      "exclusiveMinimum": 0,
+      "maximum": 3600,
+      "title": "Timeout Seconds",
+      "type": "number"
+    }
+  },
+  "title": "AgentRuntimeConfig",
+  "type": "object"
+}

@@ -1,6 +1,6 @@
 schema_version: '1'
 workflow: experiment
-name: 'Stronger Bedrock traders: fixed values and assistance'
+name: 'Stronger Bedrock traders: fixed values and assistance (paced)'
 description: 20 matched seeds; homogeneous models, basic/assisted prompts, delivered-information
   heuristic, and one round-50 adaptation condition. No optimum inventories are revealed.
 base_config: market_portfolio_stronger.yaml
@@ -29,7 +29,7 @@ execution:
   backend: ray
   mode: local
   max_parallel_runs: 3
-  task_timeout_seconds: 86400
+  task_timeout_seconds: 172800
   shutdown_grace_seconds: 3600
 arms:
 - arm_id: nova_pro_basic
@@ -64,10 +64,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_2
       policy: model
       display_name: trader_2
@@ -94,10 +107,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_3
       policy: model
       display_name: trader_3
@@ -124,10 +150,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_4
       policy: model
       display_name: trader_4
@@ -154,10 +193,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_5
       policy: model
       display_name: trader_5
@@ -184,10 +236,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_6
       policy: model
       display_name: trader_6
@@ -214,10 +277,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_7
       policy: model
       display_name: trader_7
@@ -244,10 +318,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_8
       policy: model
       display_name: trader_8
@@ -274,10 +359,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_9
       policy: model
       display_name: trader_9
@@ -304,10 +400,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_10
       policy: model
       display_name: trader_10
@@ -334,10 +441,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
 - arm_id: nova_pro_assisted
   overrides:
     actors:
@@ -370,10 +488,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_2
       policy: model
       display_name: trader_2
@@ -400,10 +531,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_3
       policy: model
       display_name: trader_3
@@ -430,10 +574,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_4
       policy: model
       display_name: trader_4
@@ -460,10 +617,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_5
       policy: model
       display_name: trader_5
@@ -490,10 +660,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_6
       policy: model
       display_name: trader_6
@@ -520,10 +701,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_7
       policy: model
       display_name: trader_7
@@ -550,10 +742,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_8
       policy: model
       display_name: trader_8
@@ -580,10 +783,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_9
       policy: model
       display_name: trader_9
@@ -610,10 +824,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_10
       policy: model
       display_name: trader_10
@@ -640,10 +865,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
 - arm_id: gpt_oss_120b_basic
   overrides:
     actors:
@@ -676,10 +912,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_2
       policy: model
       display_name: trader_2
@@ -706,10 +955,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_3
       policy: model
       display_name: trader_3
@@ -736,10 +998,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_4
       policy: model
       display_name: trader_4
@@ -766,10 +1041,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_5
       policy: model
       display_name: trader_5
@@ -796,10 +1084,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_6
       policy: model
       display_name: trader_6
@@ -826,10 +1125,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_7
       policy: model
       display_name: trader_7
@@ -856,10 +1166,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_8
       policy: model
       display_name: trader_8
@@ -886,10 +1207,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_9
       policy: model
       display_name: trader_9
@@ -916,10 +1248,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_10
       policy: model
       display_name: trader_10
@@ -946,10 +1289,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
 - arm_id: gpt_oss_120b_assisted
   overrides:
     actors:
@@ -982,10 +1336,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_2
       policy: model
       display_name: trader_2
@@ -1012,10 +1379,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_3
       policy: model
       display_name: trader_3
@@ -1042,10 +1422,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_4
       policy: model
       display_name: trader_4
@@ -1072,10 +1465,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_5
       policy: model
       display_name: trader_5
@@ -1102,10 +1508,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_6
       policy: model
       display_name: trader_6
@@ -1132,10 +1549,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_7
       policy: model
       display_name: trader_7
@@ -1162,10 +1590,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_8
       policy: model
       display_name: trader_8
@@ -1192,10 +1631,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_9
       policy: model
       display_name: trader_9
@@ -1222,10 +1672,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_10
       policy: model
       display_name: trader_10
@@ -1252,10 +1713,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
 - arm_id: haiku_basic
   overrides:
     actors:
@@ -1288,10 +1760,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_2
       policy: model
       display_name: trader_2
@@ -1318,10 +1803,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_3
       policy: model
       display_name: trader_3
@@ -1348,10 +1846,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_4
       policy: model
       display_name: trader_4
@@ -1378,10 +1889,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_5
       policy: model
       display_name: trader_5
@@ -1408,10 +1932,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_6
       policy: model
       display_name: trader_6
@@ -1438,10 +1973,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_7
       policy: model
       display_name: trader_7
@@ -1468,10 +2014,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_8
       policy: model
       display_name: trader_8
@@ -1498,10 +2055,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_9
       policy: model
       display_name: trader_9
@@ -1528,10 +2096,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_10
       policy: model
       display_name: trader_10
@@ -1558,10 +2137,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: false
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
 - arm_id: haiku_assisted
   overrides:
     actors:
@@ -1594,10 +2184,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_2
       policy: model
       display_name: trader_2
@@ -1624,10 +2227,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_3
       policy: model
       display_name: trader_3
@@ -1654,10 +2270,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_4
       policy: model
       display_name: trader_4
@@ -1684,10 +2313,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_5
       policy: model
       display_name: trader_5
@@ -1714,10 +2356,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_6
       policy: model
       display_name: trader_6
@@ -1744,10 +2397,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_7
       policy: model
       display_name: trader_7
@@ -1774,10 +2438,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_8
       policy: model
       display_name: trader_8
@@ -1804,10 +2479,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_9
       policy: model
       display_name: trader_9
@@ -1834,10 +2520,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_10
       policy: model
       display_name: trader_10
@@ -1864,10 +2561,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
 - arm_id: deterministic
   description: Delivered-information trading heuristic; not an oracle or ZI-C.
   overrides:
@@ -1984,10 +2692,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_2
       policy: model
       display_name: trader_2
@@ -2014,10 +2735,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_1_trader_2_room
     - actor_id: trader_3
       policy: model
       display_name: trader_3
@@ -2044,10 +2778,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_4
       policy: model
       display_name: trader_4
@@ -2074,10 +2821,23 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
+        communication_space_ids:
+        - trader_3_trader_4_room
     - actor_id: trader_5
       policy: model
       display_name: trader_5
@@ -2104,10 +2864,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_6
       policy: model
       display_name: trader_6
@@ -2134,10 +2905,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_7
       policy: model
       display_name: trader_7
@@ -2164,10 +2946,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_8
       policy: model
       display_name: trader_8
@@ -2194,10 +2987,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_9
       policy: model
       display_name: trader_9
@@ -2224,10 +3028,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     - actor_id: trader_10
       policy: model
       display_name: trader_10
@@ -2254,10 +3069,21 @@ arms:
           can attract a counterparty, but waiting for better terms risks no execution.
           Quotes are public; you cannot direct a trade or assume another trader accepts
           a proposed bargain. Holding is valid; activity alone earns nothing. Do not
-          infer a target inventory from other traders'' unknown preferences.'
+          infer a target inventory from other traders'' unknown preferences. You have
+          at most three model calls and two tool calls per turn. Use tools only if
+          useful, then finish with a final trading decision or hold. Choose whether
+          to communicate based on the space descriptions. Messages are staged until
+          your turn finishes and become visible on later decisions.'
         portfolio_assistance: true
         feedback_memory: true
         bargaining_prompt: true
+        runtime: loop
+        runtime_limits:
+          max_steps: 5
+          max_model_calls: 3
+          max_tool_calls: 2
+          max_actions: 3
+          timeout_seconds: 1800
     scenario_params:
       portfolio:
         order_lifetime_rounds: 5

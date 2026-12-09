@@ -14,11 +14,27 @@ UI: [current usage](ui-usage.md), [run branching](run-branching.md), [pack prese
 
 Current performance work and measured limits: [run workflow implementation](performance-implementation.md).
 
-## Current status
+## Agent runtime and information spaces
+
+The framework provides custom-agent interfaces, generic single-call and looping
+agents, provider profiles, system prompts, actor-scoped tools, explicit completion,
+and recorded tool replay. The market pack is migrated; cooperative deterministic
+policies and legacy synchronous policies remain supported.
+
+- [Runtime API and pack authoring](agent-runtime.md)
+- [Space descriptions, advertised claims, and transformations](information-space-descriptions.md)
+- [Four phases, bug sweeps, replay and UI evidence](agent-runtime-progress.md)
+
+The December 8 follow-up resolved the task-panel typing error: mypy passed all
+188 source files. Additional sweeps passed 91 runtime/service and 14 UI/presentation
+tests; 33 frontend tests and the production build passed. These were local/offline
+checks, not live-provider or remote-storage acceptance.
+
+## Other implementation and acceptance status
 
 The engine, market pack, offline E1, information spaces, both storage backends,
 raw recording/deferred ingestion, Linux lifecycle tools and pack-driven explorer
-are implemented. The latest UI gate passed 28 browser cases on both backends plus
+are implemented. The November UI gate passed 28 browser cases on both backends plus
 13 migration checks; the broad gate passed 149 cases, with two outdated browser
 selectors corrected and covered by that clean rerun. See [UI validation](ui-design-review.md).
 Earlier [combined recording acceptance](raw-recording.md) includes 15 full E1
@@ -38,7 +54,7 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 - [Fresh review follow-up: fixes, compatibility and validation](fresh-review-followup.md)
 
 - [Next implementation and research steps](specs/plans/next-steps-plan.md)
-- [Configuration and CLI](config-reference.md)
+- [Configuration and CLI](config-reference.md) and [generated schemas](schemas/README.md)
 - [Information-space descriptions, advertised claims, and model access](information-space-descriptions.md)
 - [Experiment, arm, and run navigation: metadata and validation](ui-navigation.md)
 - [Linux server setup, upgrades and component lifecycle](linux-setup.md)
@@ -83,4 +99,12 @@ Original headings, tables, code examples and embedded diagrams are preserved; di
 
 Canonical checkout and main-only workflow: [repository location](repository-location.md). Original [UI mockups](mockups/README.md) are retained alongside the implementation.
 
-- [Framework agent runtime and tools](agent-runtime.md): custom agents, generic loops, provider profiles, and market configuration.
+
+## Updated live market experiments
+
+Both the [five-model negotiation](market-negotiation.md) and
+[stronger paced Bedrock study](portfolio-stronger-study.md) now configure framework
+loops and two private pair rooms, with descriptions and advertised claims.
+Their guides include offline preflight, recorded live smoke and full-study commands.
+New runs are required. Readiness validation passed 77 regression tests and four
+browser checks; no live-provider acceptance is claimed.

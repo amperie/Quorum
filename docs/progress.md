@@ -1,5 +1,16 @@
 # Quorum implementation progress
 
+## December 8: agent runtime and information-space metadata
+
+Implemented and committed as `f659a44`: custom/generic agent runtime, explicit
+completion and tool loops, shared model profiles/system prompts, market migration,
+space descriptions/advertised claims, UI evidence, and author documentation.
+The follow-up fixed the task-panel mypy error; all 188 source files passed. Two
+additional end-to-end sweeps passed 91 runtime/service and 14 UI/presentation tests;
+33 frontend tests and the build passed. See [the detailed audit](agent-runtime-progress.md).
+These results are scoped offline/local validation, not live-provider acceptance.
+Earlier dated entries follow unchanged.
+
 Current (2026-11-28): pack-owned UI interpretation, bounded evidence reads,
 information spaces, raw recording/ingestion and Linux deployment are implemented.
 Latest UI validation: 149 broad cases passed; two old browser selectors were

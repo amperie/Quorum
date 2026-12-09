@@ -11,10 +11,11 @@ from dotenv import dotenv_values
 
 from quorum.bootstrap import core_registry
 from quorum.config_cli import ExperimentConfig
+from quorum.core.agent_runtime import AgentStep
 from quorum.core.config import ModelBudget, RunConfig, UniqueKeyLoader, load_config
 from quorum.core.experiments import merge
 from quorum.core.model_errors import diagnostic
-from quorum.core.models import JsonObjectModelRequest, ModelGateway, RequestKey
+from quorum.core.models import AgentModelRequest, ModelGateway, RequestKey
 from quorum.packs.market.agents import ExplainedNegotiationDecision, ModelOptions, options
 from quorum.packs.market.plugin import validate_scenario
 
@@ -32,7 +33,7 @@ def inspect(path: Path, live: bool = False) -> dict[str, Any]:
                 RunConfig.model_validate(merge(base.model_dump(), arm.overrides)), len(spec.seeds), live)}
                 for arm in spec.arms]
             return {"arms": arms, **{key: sum(arm[key] for arm in arms) for key in (
-                "runs", "scheduled_initial_calls", "maximum_attempts", "reserved_token_ceiling")},
+                "runs", "scheduled_initial_calls", "maximum_logical_calls", "maximum_attempts", "reserved_token_ceiling")},
                 "live_schema_check_passed": all(a["live_schema_check_passed"] for a in arms) if live else None}
         cfg = RunConfig.model_validate(merge(base.model_dump(), spec.arms[0].overrides))
         runs = len(spec.seeds)
@@ -45,39 +46,48 @@ def inspect_run(cfg: RunConfig, runs: int, live: bool) -> dict[str, Any]:
     params = validate_scenario(cfg)
     rounds = (cfg.engine.end_time_us-cfg.engine.start_time_us+cfg.engine.decision_interval_us-1)//cfg.engine.decision_interval_us
     selected = {}
-    scheduled_calls = 0
+    scheduled_calls = logical_calls = 0
+    looping = set()
     for a in cfg.actors:
         p = options(a, {i.symbol for i in params.instruments})
         if isinstance(p, ModelOptions):
             name = p.model_profile if p.model_profile is not None else "[shared model]"
             selected[name] = params.model_profiles[name] if p.model_profile else params.models
-            scheduled_calls += sum(i < rounds for i in set(p.decision_indices)) if p.decision_indices is not None else rounds
-    if not selected:
-        raise ValueError("negotiation preflight requires at least one model actor")
+            turns = sum(i < rounds for i in set(p.decision_indices)) if p.decision_indices is not None else rounds
+            scheduled_calls += turns
+            logical_calls += turns * (p.runtime_limits.max_model_calls if p.runtime == "loop" else 1)
+            if p.runtime == "loop":
+                looping.add(name)
     rows = []
     for name, model in selected.items():
         row: dict[str, Any] = {"profile": name, "provider": model.provider, "model": model.model,
                               "requests_per_minute": model.requests_per_minute}
         if live:
             codec = core_registry().codec
-            codec.register(ExplainedNegotiationDecision)
+            output = AgentStep if name in looping else ExplainedNegotiationDecision
+            codec.register(output)
+            response = {"action": "hold", "reasoning": "Schema check."}
+            if name in looping:
+                response = {"kind": "final", "final_json": json.dumps(response)}
             gateway = ModelGateway(ModelBudget(max_calls=1, max_tokens=model.input_token_limit+model.max_output_tokens,
-                timeout_seconds=60, require_usage=True), codec, {"negotiation": ExplainedNegotiationDecision},
+                timeout_seconds=60, require_usage=True), codec, {"negotiation": output},
                 adapter=model.adapter(), allow_live=model.live)
             started = time.perf_counter()
-            result = gateway.complete(JsonObjectModelRequest(allow_json_fence=True, allow_trailing_closers=True, key=RequestKey(run_id="preflight", actor_id=name,
+            result = gateway.complete(AgentModelRequest(allow_json_fence=True, allow_trailing_closers=True, key=RequestKey(run_id="preflight", actor_id=name,
                 decision_index=0, purpose="schema"), provider=model.provider, model=model.model,
-                prompt_version="negotiation-preflight-v2", output_type="negotiation",
+                prompt_version="negotiation-preflight-v3", output_type="negotiation",
                 input_token_limit=model.input_token_limit, max_output_tokens=model.max_output_tokens,
-                prompt='Return only this JSON object: {"action":"hold","symbol":"","quantity":0,"price":0,"order_id":"","time_in_force":"GTC","reasoning":"This is a schema check; no trade is requested."}'))
+                system_prompt="You are checking the framework agent response format. Return only the requested JSON.",
+                prompt="Return only this JSON object: " + json.dumps(response)))
             row.update(status=result.status, seconds=round(time.perf_counter()-started, 3),
                        input_tokens=result.input_tokens, output_tokens=result.output_tokens,
                        error_code=diagnostic(result.raw_text).get("code") if result.status != "success" else None)
         rows.append(row)
     return {"runs": runs, "rounds_per_run": rounds, "agents": len(cfg.actors), "profiles": rows,
             "scheduled_initial_calls": runs*scheduled_calls,
-            "maximum_attempts": runs*cfg.engine.model_budget.max_calls,
-            "reserved_token_ceiling": runs*cfg.engine.model_budget.max_tokens,
+            "maximum_logical_calls": runs*logical_calls,
+            "maximum_attempts": runs*cfg.engine.model_budget.max_calls if selected else 0,
+            "reserved_token_ceiling": runs*cfg.engine.model_budget.max_tokens if selected else 0,
             "live_schema_check_passed": all(r.get("status") == "success" for r in rows) if live else None,
             "note": "Schema checks do not establish negotiation quality, sustained throughput, or available account credit. Pacing is process-wide, not distributed."}
 

@@ -356,6 +356,11 @@ Optional collaborators have separate contracts:
 registered output schema name, input/output token ceilings and temperature in
 thousandths. Use the gateway's schema registry and bound request identity; see
 [models.py](../../../src/quorum/core/models.py) and a bundled model policy for assembly.
+`AgentModelRequest` extends the JSON request with `system_prompt` and typed
+user/assistant `history`. Framework agents create it through `turn.call_llm`;
+packs should not duplicate environment or system-prompt assembly. Custom agents
+may await intermediate calls and must explicitly finish. `AgentStep` is the
+portable looping protocol, not a provider-native function-call API.
 `AdapterResponse` contains text and optional token counts/model version.
 `ModelResult` contains status, optional typed output/raw text/usage/version.
 Handle `timeout`, `provider_error`, `schema_error`, and `budget_exhausted` explicitly.

@@ -22,8 +22,11 @@ provider rate limits, or live-call opt-in.
 All agents receive the existing frozen decision-boundary views and independent
 seeded random streams. In the seeded actor order, the framework forms bounded
 batches of independent policy instances. Synchronous policies need no API
-change: they still call `context.models.complete(request)`. Agent workers submit
-requests to a coordinator and await recorded responses.
+change: they still call `context.models.complete(request)`. Framework runtime
+agents await `turn.call_llm(...)`; `RuntimePolicy` bridges their async reasoning to
+the same coordinator. Agent workers submit requests and await recorded responses.
+Within one turn, calls must be sequentially awaited. A loop may make multiple
+logical calls before `finish()`; `max_concurrency` is not a per-turn loop limit.
 
 At each request barrier the coordinator reserves the maximum input/output token
 allowance and a call slot in actor order, then dispatches admitted requests
@@ -59,8 +62,9 @@ Retries run in deterministic subsequent waves, use the same admission checks,
 and retain the existing retry count and backoff limits. A terminal failure with
 `stop_on_error` stops later dispatch; already admitted requests finish and remain
 billable and recorded. A deadline exceeded while the provider worker may still
-be running halts further dispatch for the run. It is never replaced with another
-request, which could exceed the configured in-flight limit. Python cannot cancel
+be running blocks later requests from that actor; `stop_on_error` additionally
+halts later gateway dispatch. The actor's in-flight request is not replaced with
+another request. Python cannot cancel
 an arbitrary network adapter thread, and a remote request may still be billed.
 
 Recording failure charges all admitted work, releases waiting policy workers,

@@ -1,8 +1,23 @@
 # Market participants and feeds
 
+## Framework-managed model agents
+
+The market pack owns trading prompts, compact authorized observations, decision
+schemas, and order conversion. The framework owns provider invocation, system
+instructions, space descriptions/claims, typed communication tools, budgets,
+explicit completion, and replay. Set `params.runtime: loop` for intermediate tool
+calls and repeated model reasoning; `single` remains the default.
+
+`communication_space_ids` selects allowed destinations (or use the legacy single
+`communication_space_id`, not both). Single-call message decisions use the
+framework's `send_message` tool. Looping agents can stage messages and then choose
+a final trade or hold; nothing is released until the turn finishes. Technical
+acceptance distinguishes model calls from decisions and rejects failed turns.
+For pack-defined custom agents and all configuration fields, see [the runtime API](agent-runtime.md).
+
 Actors are configured under `actors`; policy parameters are strictly validated before a run creates artifacts. Asset IDs remain stable after ticker changes. Policy `symbols` select asset IDs; submitted orders route to the currently delivered ticker.
 
-Policies: `idle`; `market_maker` (quantity, spread_ticks, inventory_target, skew_ticks); `noise` (quantity, probability_bps, range_ticks); `fundamental` (quantity, noise_ticks, threshold_ticks); `momentum` (quantity, lookback, threshold_bps); `parent` (one symbol, quantity per slice, total_quantity, side, deadline_index, limit_price); `scripted` (orders with decision_index, symbol, side, quantity, price, time_in_force); `recall` (decision_index); `model` (symbols, maximum quantity). Trading policies accept an optional symbols list; empty means all assets, except parent execution requires exactly one.
+Policies: `idle`; `market_maker` (quantity, spread_ticks, inventory_target, skew_ticks); `noise` (quantity, probability_bps, range_ticks); `fundamental` (quantity, noise_ticks, threshold_ticks); `momentum` (quantity, lookback, threshold_bps); `parent` (one symbol, quantity per slice, total_quantity, side, deadline_index, limit_price); `scripted` (orders with decision_index, symbol, side, quantity, price, time_in_force); `recall` (decision_index); `model` (symbols, maximum quantity, model_profile, instruction, runtime, runtime_limits, negotiation and communication options). Trading policies accept an optional symbols list; empty means all assets, except parent execution requires exactly one.
 
 Quantities in adaptive policies round down to asset lots. Parent total and limit price adjust for integer splits; its quantity parameter remains a per-decision current-share slice. Momentum normalizes integer splits, not dividend total returns. Fundamental agents receive individually seeded noisy values, never the future shock schedule. Noise uses actor/decision-scoped RNG. Scripted order times refer to decision indices, and require delivered public/private observations at that decision; an instruction at index zero with positive initial feed latency will not execute.
 
@@ -14,7 +29,7 @@ A noise cancel/re-entry request commits its cancellation first. The new order ar
 
 Market makers have finite configured cash and inventory; no policy resets or replenishes either. Their preliminary sizing is bounded by settled resources, and the broker remains authoritative for fees, shared cash across assets, reservations and margin. Risk rejections are recorded, not converted to synthetic fills.
 
-Models use the same typed submit/cancel/replace actions. Fake is the default. Live calls require explicit live=true, provider, model and a nonzero engine model budget. HTTP/OpenRouter use HTTPS and credential environment-variable names; Bedrock uses model/profile/region settings and the AWS credential chain. Credentials are read by the adapter and never written into artifacts. Invalid output/provider failure/timeout/budget exhaustion produces no order and a recorded model outcome. Replay consumes recorded outputs and never calls the provider.
+Models use the same typed submit/cancel/replace actions. Fake is the default. Live calls require explicit live=true, provider, model and a nonzero engine model budget. HTTP/OpenRouter use HTTPS and credential environment-variable names; Bedrock uses the selected model and region with `AWS_BEARER_TOKEN_BEDROCK`; it does not fall back to AWS profiles, SSO, or IAM-role credentials. Credentials are read by the adapter and never written into artifacts. Invalid output/provider failure/timeout/budget exhaustion produces no order and a recorded model outcome. Replay consumes recorded outputs and never calls the provider.
 
 ## Diagnostics
 

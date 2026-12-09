@@ -1,5 +1,20 @@
 # Scenario-owned presentation
 
+## Framework runtime and space metadata
+
+`EventSummary.space_details` carries recorded space IDs, authored descriptions,
+and advertised capabilities. Shared UI renderers show these as plain text; actual
+transformations remain separate evidence. Framework `core.tool_call` and
+`core.agent_turn` events receive common summaries, with simulation-tool proposals
+explicitly distinguished from execution.
+
+Interaction model evidence includes system instructions, user input, history,
+raw response, and structured output. The shared timeline orders calls by recorded
+sequence and labels `AgentStep` tool/final outputs before delegating domain final
+interpretation to the pack. Packs need not duplicate these services. Historical
+runs have only their original evidence; do not invent missing metadata.
+See [runtime evidence](../../agent-runtime.md#evidence-and-replay).
+
 Current pack/renderer contract, reviewed 2026-11-28. Start with the
 [AI pack-authoring specification](creating-a-pack.md) for execution, registration,
 recording and acceptance. This document specifies presentation data, not an

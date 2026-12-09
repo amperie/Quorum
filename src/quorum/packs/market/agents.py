@@ -385,10 +385,10 @@ class MarketPolicy:
                           feedback_memory=self.params.feedback_memory, decision_interval_us=self.decision_interval_us,
                           bargaining_prompt=self.params.bargaining_prompt)
             if self.params.communication_space_ids:
-                text += ("\nYou may choose action=message with 1–800 characters in message and space_id "
+                text = ("\nYou may choose action=message with 1–800 characters in message and space_id "
                          "chosen from " + repr(self.params.communication_space_ids) +
                          ". This consumes the decision instead of trading. For other actions use empty message and space_id. "
-                         "Choose whether and where to communicate using the supplied space directory. Your sender identity is fixed.\n")
+                         "Choose whether and where to communicate using the supplied space directory. Your sender identity is fixed.\n") + text
             # A conservative byte bound avoids silently truncating active orders or private values.
             directory = space_directory_prompt(tuple(s for s in view.private_data if isinstance(s, SpaceDescription)))
             if len((text + directory).encode("utf-8")) + 256 > m.input_token_limit:

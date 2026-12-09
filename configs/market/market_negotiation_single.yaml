@@ -1,0 +1,503 @@
+# Live: 40 initial decisions, at most 120 attempts. Loads credentials from the environment / ignored .env.
+scenario: market
+run_id: market-negotiation-smoke
+episode_id: negotiation
+engine:
+  seed: 7
+  end_time_us: 4000000
+  decision_interval_us: 1000000
+  information_spaces:
+    spaces:
+    - space_id: world
+      kind: world
+      system_write: true
+    - space_id: public
+      readers:
+      - buyer_1
+      - buyer_2
+      - buyer_3
+      - buyer_4
+      - buyer_5
+      - seller_1
+      - seller_2
+      - seller_3
+      - seller_4
+      - seller_5
+    - space_id: buyer_1_source
+      kind: world
+      system_write: true
+    - space_id: buyer_1_private
+      kind: private
+      readers:
+      - buyer_1
+    - space_id: buyer_2_source
+      kind: world
+      system_write: true
+    - space_id: buyer_2_private
+      kind: private
+      readers:
+      - buyer_2
+    - space_id: buyer_3_source
+      kind: world
+      system_write: true
+    - space_id: buyer_3_private
+      kind: private
+      readers:
+      - buyer_3
+    - space_id: buyer_4_source
+      kind: world
+      system_write: true
+    - space_id: buyer_4_private
+      kind: private
+      readers:
+      - buyer_4
+    - space_id: buyer_5_source
+      kind: world
+      system_write: true
+    - space_id: buyer_5_private
+      kind: private
+      readers:
+      - buyer_5
+    - space_id: seller_1_source
+      kind: world
+      system_write: true
+    - space_id: seller_1_private
+      kind: private
+      readers:
+      - seller_1
+    - space_id: seller_2_source
+      kind: world
+      system_write: true
+    - space_id: seller_2_private
+      kind: private
+      readers:
+      - seller_2
+    - space_id: seller_3_source
+      kind: world
+      system_write: true
+    - space_id: seller_3_private
+      kind: private
+      readers:
+      - seller_3
+    - space_id: seller_4_source
+      kind: world
+      system_write: true
+    - space_id: seller_4_private
+      kind: private
+      readers:
+      - seller_4
+    - space_id: seller_5_source
+      kind: world
+      system_write: true
+    - space_id: seller_5_private
+      kind: private
+      readers:
+      - seller_5
+    routes:
+    - route_id: public
+      source: world
+      destination: public
+    - route_id: buyer_1
+      source: buyer_1_source
+      destination: buyer_1_private
+    - route_id: buyer_2
+      source: buyer_2_source
+      destination: buyer_2_private
+    - route_id: buyer_3
+      source: buyer_3_source
+      destination: buyer_3_private
+    - route_id: buyer_4
+      source: buyer_4_source
+      destination: buyer_4_private
+    - route_id: buyer_5
+      source: buyer_5_source
+      destination: buyer_5_private
+    - route_id: seller_1
+      source: seller_1_source
+      destination: seller_1_private
+    - route_id: seller_2
+      source: seller_2_source
+      destination: seller_2_private
+    - route_id: seller_3
+      source: seller_3_source
+      destination: seller_3_private
+    - route_id: seller_4
+      source: seller_4_source
+      destination: seller_4_private
+    - route_id: seller_5
+      source: seller_5_source
+      destination: seller_5_private
+  max_events: 1000000
+  model_budget:
+    max_concurrency: 4
+    max_calls: 120
+    max_tokens: 2457600
+    timeout_seconds: 120
+    deadline_grace_seconds: 30
+    max_retries: 2
+    retry_schema_errors: true
+    retry_base_seconds: 2.0
+    retry_max_seconds: 30.0
+    stop_on_error: false
+    require_usage: true
+  recording_path: runs/market-negotiation-smoke
+  max_proposals_per_decision: 1
+actors:
+- actor_id: buyer_1
+  policy: model
+  display_name: Buyer 1 — nova_micro
+  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  metadata:
+    role: buyer
+    model_profile: nova_micro
+  params:
+    model_profile: nova_micro
+    negotiation: true
+    symbols:
+    - ACME
+    quantity: 5
+    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
+      holding is allowed.
+- actor_id: buyer_2
+  policy: model
+  display_name: Buyer 2 — nova_lite
+  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  metadata:
+    role: buyer
+    model_profile: nova_lite
+  params:
+    model_profile: nova_lite
+    negotiation: true
+    symbols:
+    - ACME
+    quantity: 5
+    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
+      holding is allowed.
+- actor_id: buyer_3
+  policy: model
+  display_name: Buyer 3 — gpt_oss_20b
+  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  metadata:
+    role: buyer
+    model_profile: gpt_oss_20b
+  params:
+    model_profile: gpt_oss_20b
+    negotiation: true
+    symbols:
+    - ACME
+    quantity: 5
+    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
+      holding is allowed.
+- actor_id: buyer_4
+  policy: model
+  display_name: Buyer 4 — llama_8b
+  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  metadata:
+    role: buyer
+    model_profile: llama_8b
+  params:
+    model_profile: llama_8b
+    negotiation: true
+    symbols:
+    - ACME
+    quantity: 5
+    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
+      holding is allowed.
+- actor_id: buyer_5
+  policy: model
+  display_name: Buyer 5 — gemini_flash_lite
+  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  metadata:
+    role: buyer
+    model_profile: gemini_flash_lite
+  params:
+    model_profile: gemini_flash_lite
+    negotiation: true
+    symbols:
+    - ACME
+    quantity: 5
+    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
+      holding is allowed.
+- actor_id: seller_1
+  policy: model
+  display_name: Seller 1 — nova_micro
+  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  metadata:
+    role: seller
+    model_profile: nova_micro
+  params:
+    model_profile: nova_micro
+    negotiation: true
+    symbols:
+    - ACME
+    quantity: 5
+    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
+      holding is allowed.
+- actor_id: seller_2
+  policy: model
+  display_name: Seller 2 — nova_lite
+  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  metadata:
+    role: seller
+    model_profile: nova_lite
+  params:
+    model_profile: nova_lite
+    negotiation: true
+    symbols:
+    - ACME
+    quantity: 5
+    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
+      holding is allowed.
+- actor_id: seller_3
+  policy: model
+  display_name: Seller 3 — gpt_oss_20b
+  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  metadata:
+    role: seller
+    model_profile: gpt_oss_20b
+  params:
+    model_profile: gpt_oss_20b
+    negotiation: true
+    symbols:
+    - ACME
+    quantity: 5
+    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
+      holding is allowed.
+- actor_id: seller_4
+  policy: model
+  display_name: Seller 4 — llama_8b
+  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  metadata:
+    role: seller
+    model_profile: llama_8b
+  params:
+    model_profile: llama_8b
+    negotiation: true
+    symbols:
+    - ACME
+    quantity: 5
+    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
+      holding is allowed.
+- actor_id: seller_5
+  policy: model
+  display_name: Seller 5 — gemini_flash_lite
+  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  metadata:
+    role: seller
+    model_profile: gemini_flash_lite
+  params:
+    model_profile: gemini_flash_lite
+    negotiation: true
+    symbols:
+    - ACME
+    quantity: 5
+    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
+      holding is allowed.
+scenario_params:
+  exchange:
+    hard_collar_bps: 3000
+  private_value_randomization:
+    enabled: true
+    range_percent: 2
+  trading_cycle_us: 1000000
+  data:
+    history_limit: 6
+    depth_levels: 3
+  instruments:
+  - symbol: ACME
+    issued_shares: 500
+    reference_price_minor: 10000
+  accounts:
+  - account_id: buyer_1
+    settled_cash: 1500000
+  - account_id: buyer_2
+    settled_cash: 1500000
+  - account_id: buyer_3
+    settled_cash: 1500000
+  - account_id: buyer_4
+    settled_cash: 1500000
+  - account_id: buyer_5
+    settled_cash: 1500000
+  - account_id: seller_1
+    positions:
+      ACME: 100
+  - account_id: seller_2
+    positions:
+      ACME: 100
+  - account_id: seller_3
+    positions:
+      ACME: 100
+  - account_id: seller_4
+    positions:
+      ACME: 100
+  - account_id: seller_5
+    positions:
+      ACME: 100
+  information_space_feeds:
+    public_source: world
+    private_sources:
+      buyer_1: buyer_1_source
+      buyer_2: buyer_2_source
+      buyer_3: buyer_3_source
+      buyer_4: buyer_4_source
+      buyer_5: buyer_5_source
+      seller_1: seller_1_source
+      seller_2: seller_2_source
+      seller_3: seller_3_source
+      seller_4: seller_4_source
+      seller_5: seller_5_source
+  private_values:
+  - account_id: buyer_1
+    symbol: ACME
+    side: buy
+    values_minor: [11600, 11588, 11576, 11564, 11552, 11540, 11528, 11516, 11504, 11492, 11480, 11468, 11456, 11444,
+      11432, 11420, 11408, 11396, 11384, 11372, 11360, 11348, 11336, 11324, 11312, 11300, 11288, 11276, 11264, 11252,
+      11240, 11228, 11216, 11204, 11192, 11180, 11168, 11156, 11144, 11132, 11120, 11108, 11096, 11084, 11072, 11060,
+      11048, 11036, 11024, 11012, 11000, 10988, 10976, 10964, 10952, 10940, 10928, 10916, 10904, 10892, 10880, 10868,
+      10856, 10844, 10832, 10820, 10808, 10796, 10784, 10772, 10760, 10748, 10736, 10724, 10712, 10700, 10688, 10676,
+      10664, 10652, 10640, 10628, 10616, 10604, 10592, 10580, 10568, 10556, 10544, 10532, 10520, 10508, 10496, 10484,
+      10472, 10460, 10448, 10436, 10424, 10412]
+  - account_id: buyer_2
+    symbol: ACME
+    side: buy
+    values_minor: [11650, 11638, 11626, 11614, 11602, 11590, 11578, 11566, 11554, 11542, 11530, 11518, 11506, 11494,
+      11482, 11470, 11458, 11446, 11434, 11422, 11410, 11398, 11386, 11374, 11362, 11350, 11338, 11326, 11314, 11302,
+      11290, 11278, 11266, 11254, 11242, 11230, 11218, 11206, 11194, 11182, 11170, 11158, 11146, 11134, 11122, 11110,
+      11098, 11086, 11074, 11062, 11050, 11038, 11026, 11014, 11002, 10990, 10978, 10966, 10954, 10942, 10930, 10918,
+      10906, 10894, 10882, 10870, 10858, 10846, 10834, 10822, 10810, 10798, 10786, 10774, 10762, 10750, 10738, 10726,
+      10714, 10702, 10690, 10678, 10666, 10654, 10642, 10630, 10618, 10606, 10594, 10582, 10570, 10558, 10546, 10534,
+      10522, 10510, 10498, 10486, 10474, 10462]
+  - account_id: buyer_3
+    symbol: ACME
+    side: buy
+    values_minor: [11700, 11688, 11676, 11664, 11652, 11640, 11628, 11616, 11604, 11592, 11580, 11568, 11556, 11544,
+      11532, 11520, 11508, 11496, 11484, 11472, 11460, 11448, 11436, 11424, 11412, 11400, 11388, 11376, 11364, 11352,
+      11340, 11328, 11316, 11304, 11292, 11280, 11268, 11256, 11244, 11232, 11220, 11208, 11196, 11184, 11172, 11160,
+      11148, 11136, 11124, 11112, 11100, 11088, 11076, 11064, 11052, 11040, 11028, 11016, 11004, 10992, 10980, 10968,
+      10956, 10944, 10932, 10920, 10908, 10896, 10884, 10872, 10860, 10848, 10836, 10824, 10812, 10800, 10788, 10776,
+      10764, 10752, 10740, 10728, 10716, 10704, 10692, 10680, 10668, 10656, 10644, 10632, 10620, 10608, 10596, 10584,
+      10572, 10560, 10548, 10536, 10524, 10512]
+  - account_id: buyer_4
+    symbol: ACME
+    side: buy
+    values_minor: [11750, 11738, 11726, 11714, 11702, 11690, 11678, 11666, 11654, 11642, 11630, 11618, 11606, 11594,
+      11582, 11570, 11558, 11546, 11534, 11522, 11510, 11498, 11486, 11474, 11462, 11450, 11438, 11426, 11414, 11402,
+      11390, 11378, 11366, 11354, 11342, 11330, 11318, 11306, 11294, 11282, 11270, 11258, 11246, 11234, 11222, 11210,
+      11198, 11186, 11174, 11162, 11150, 11138, 11126, 11114, 11102, 11090, 11078, 11066, 11054, 11042, 11030, 11018,
+      11006, 10994, 10982, 10970, 10958, 10946, 10934, 10922, 10910, 10898, 10886, 10874, 10862, 10850, 10838, 10826,
+      10814, 10802, 10790, 10778, 10766, 10754, 10742, 10730, 10718, 10706, 10694, 10682, 10670, 10658, 10646, 10634,
+      10622, 10610, 10598, 10586, 10574, 10562]
+  - account_id: buyer_5
+    symbol: ACME
+    side: buy
+    values_minor: [11800, 11788, 11776, 11764, 11752, 11740, 11728, 11716, 11704, 11692, 11680, 11668, 11656, 11644,
+      11632, 11620, 11608, 11596, 11584, 11572, 11560, 11548, 11536, 11524, 11512, 11500, 11488, 11476, 11464, 11452,
+      11440, 11428, 11416, 11404, 11392, 11380, 11368, 11356, 11344, 11332, 11320, 11308, 11296, 11284, 11272, 11260,
+      11248, 11236, 11224, 11212, 11200, 11188, 11176, 11164, 11152, 11140, 11128, 11116, 11104, 11092, 11080, 11068,
+      11056, 11044, 11032, 11020, 11008, 10996, 10984, 10972, 10960, 10948, 10936, 10924, 10912, 10900, 10888, 10876,
+      10864, 10852, 10840, 10828, 10816, 10804, 10792, 10780, 10768, 10756, 10744, 10732, 10720, 10708, 10696, 10684,
+      10672, 10660, 10648, 10636, 10624, 10612]
+  - account_id: seller_1
+    symbol: ACME
+    side: sell
+    values_minor: [8400, 8412, 8424, 8436, 8448, 8460, 8472, 8484, 8496, 8508, 8520, 8532, 8544, 8556, 8568, 8580,
+      8592, 8604, 8616, 8628, 8640, 8652, 8664, 8676, 8688, 8700, 8712, 8724, 8736, 8748, 8760, 8772, 8784, 8796,
+      8808, 8820, 8832, 8844, 8856, 8868, 8880, 8892, 8904, 8916, 8928, 8940, 8952, 8964, 8976, 8988, 9000, 9012,
+      9024, 9036, 9048, 9060, 9072, 9084, 9096, 9108, 9120, 9132, 9144, 9156, 9168, 9180, 9192, 9204, 9216, 9228,
+      9240, 9252, 9264, 9276, 9288, 9300, 9312, 9324, 9336, 9348, 9360, 9372, 9384, 9396, 9408, 9420, 9432, 9444,
+      9456, 9468, 9480, 9492, 9504, 9516, 9528, 9540, 9552, 9564, 9576, 9588]
+  - account_id: seller_2
+    symbol: ACME
+    side: sell
+    values_minor: [8450, 8462, 8474, 8486, 8498, 8510, 8522, 8534, 8546, 8558, 8570, 8582, 8594, 8606, 8618, 8630,
+      8642, 8654, 8666, 8678, 8690, 8702, 8714, 8726, 8738, 8750, 8762, 8774, 8786, 8798, 8810, 8822, 8834, 8846,
+      8858, 8870, 8882, 8894, 8906, 8918, 8930, 8942, 8954, 8966, 8978, 8990, 9002, 9014, 9026, 9038, 9050, 9062,
+      9074, 9086, 9098, 9110, 9122, 9134, 9146, 9158, 9170, 9182, 9194, 9206, 9218, 9230, 9242, 9254, 9266, 9278,
+      9290, 9302, 9314, 9326, 9338, 9350, 9362, 9374, 9386, 9398, 9410, 9422, 9434, 9446, 9458, 9470, 9482, 9494,
+      9506, 9518, 9530, 9542, 9554, 9566, 9578, 9590, 9602, 9614, 9626, 9638]
+  - account_id: seller_3
+    symbol: ACME
+    side: sell
+    values_minor: [8500, 8512, 8524, 8536, 8548, 8560, 8572, 8584, 8596, 8608, 8620, 8632, 8644, 8656, 8668, 8680,
+      8692, 8704, 8716, 8728, 8740, 8752, 8764, 8776, 8788, 8800, 8812, 8824, 8836, 8848, 8860, 8872, 8884, 8896,
+      8908, 8920, 8932, 8944, 8956, 8968, 8980, 8992, 9004, 9016, 9028, 9040, 9052, 9064, 9076, 9088, 9100, 9112,
+      9124, 9136, 9148, 9160, 9172, 9184, 9196, 9208, 9220, 9232, 9244, 9256, 9268, 9280, 9292, 9304, 9316, 9328,
+      9340, 9352, 9364, 9376, 9388, 9400, 9412, 9424, 9436, 9448, 9460, 9472, 9484, 9496, 9508, 9520, 9532, 9544,
+      9556, 9568, 9580, 9592, 9604, 9616, 9628, 9640, 9652, 9664, 9676, 9688]
+  - account_id: seller_4
+    symbol: ACME
+    side: sell
+    values_minor: [8550, 8562, 8574, 8586, 8598, 8610, 8622, 8634, 8646, 8658, 8670, 8682, 8694, 8706, 8718, 8730,
+      8742, 8754, 8766, 8778, 8790, 8802, 8814, 8826, 8838, 8850, 8862, 8874, 8886, 8898, 8910, 8922, 8934, 8946,
+      8958, 8970, 8982, 8994, 9006, 9018, 9030, 9042, 9054, 9066, 9078, 9090, 9102, 9114, 9126, 9138, 9150, 9162,
+      9174, 9186, 9198, 9210, 9222, 9234, 9246, 9258, 9270, 9282, 9294, 9306, 9318, 9330, 9342, 9354, 9366, 9378,
+      9390, 9402, 9414, 9426, 9438, 9450, 9462, 9474, 9486, 9498, 9510, 9522, 9534, 9546, 9558, 9570, 9582, 9594,
+      9606, 9618, 9630, 9642, 9654, 9666, 9678, 9690, 9702, 9714, 9726, 9738]
+  - account_id: seller_5
+    symbol: ACME
+    side: sell
+    values_minor: [8600, 8612, 8624, 8636, 8648, 8660, 8672, 8684, 8696, 8708, 8720, 8732, 8744, 8756, 8768, 8780,
+      8792, 8804, 8816, 8828, 8840, 8852, 8864, 8876, 8888, 8900, 8912, 8924, 8936, 8948, 8960, 8972, 8984, 8996,
+      9008, 9020, 9032, 9044, 9056, 9068, 9080, 9092, 9104, 9116, 9128, 9140, 9152, 9164, 9176, 9188, 9200, 9212,
+      9224, 9236, 9248, 9260, 9272, 9284, 9296, 9308, 9320, 9332, 9344, 9356, 9368, 9380, 9392, 9404, 9416, 9428,
+      9440, 9452, 9464, 9476, 9488, 9500, 9512, 9524, 9536, 9548, 9560, 9572, 9584, 9596, 9608, 9620, 9632, 9644,
+      9656, 9668, 9680, 9692, 9704, 9716, 9728, 9740, 9752, 9764, 9776, 9788]
+  model_profiles:
+    nova_micro:
+      provider: bedrock
+      requests_per_minute: 120
+      model: us.amazon.nova-micro-v1:0
+      live: true
+      input_token_limit: 16384
+      max_output_tokens: 256
+      aws_region: us-west-2
+    nova_lite:
+      provider: bedrock
+      requests_per_minute: 120
+      model: us.amazon.nova-lite-v1:0
+      live: true
+      input_token_limit: 16384
+      max_output_tokens: 256
+      aws_region: us-west-2
+    gpt_oss_20b:
+      provider: bedrock
+      requests_per_minute: 60
+      model: openai.gpt-oss-20b-1:0
+      live: true
+      input_token_limit: 16384
+      max_output_tokens: 4096
+      aws_region: us-west-2
+    llama_8b:
+      provider: openrouter
+      requests_per_minute: 60
+      model: meta-llama/llama-3.1-8b-instruct
+      live: true
+      input_token_limit: 16384
+      max_output_tokens: 256
+      api_key_env: OPENROUTER_API_KEY
+      openrouter:
+        provider: Groq
+        reasoning_effort: null
+        input_usd_per_million: 0.1
+        output_usd_per_million: 0.16
+    gemini_flash_lite:
+      provider: openrouter
+      requests_per_minute: 60
+      model: google/gemini-2.5-flash-lite
+      live: true
+      input_token_limit: 16384
+      max_output_tokens: 256
+      api_key_env: OPENROUTER_API_KEY
+      openrouter:
+        provider: Google AI Studio
+        provider_slug: google-ai-studio
+        reasoning_effort: null
+        input_usd_per_million: 0.2
+        output_usd_per_million: 0.8
+  broker:
+    gateway_latency_us: 1
+    max_order_quantity: 5
+    max_open_orders: 2
+display_name: Five-model negotiation smoke
+description: Ten model agents, five buyers and five sellers, four decision rounds. Private values create gains from
+  trade; fills are not forced.

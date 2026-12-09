@@ -12,6 +12,7 @@ from quorum.core.config import RunConfig
 from quorum.core.models import final_attempts
 from quorum.packs.market.plugin import build_engine, validate_scenario
 from quorum.packs.market.portfolio import measures
+from quorum.packs.market.study_runtime import configure_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = {
@@ -58,6 +59,7 @@ def generate(root: Path = ROOT) -> tuple[dict, dict]:
                                feedback_memory=True, bargaining_prompt=True, instruction=HABITS)
         actor["metadata"]["model_profile"] = "haiku"
         actor["display_name"] = actor["actor_id"]
+    configure_runtime(base, (("trader_1", "trader_2"), ("trader_3", "trader_4")))
     arms = []
     for profile in PROFILES:
         for assisted in (False, True):
@@ -81,11 +83,11 @@ def generate(root: Path = ROOT) -> tuple[dict, dict]:
     portfolio["events"] = [rotation]
     arms.append(dict(arm_id="haiku_assisted_shock50", overrides=dict(
         actors=deepcopy(arms[5]["overrides"]["actors"]), scenario_params=dict(portfolio=portfolio))))
-    study = dict(schema_version="1", workflow="experiment", name="Stronger Bedrock traders: fixed values and assistance",
+    study = dict(schema_version="1", workflow="experiment", name="Stronger Bedrock traders: fixed values and assistance (paced)",
         description="20 matched seeds; homogeneous models, basic/assisted prompts, delivered-information heuristic, and one round-50 adaptation condition. No optimum inventories are revealed.",
         base_config="market_portfolio_stronger.yaml", seeds=list(range(20)),
         execution=dict(backend="ray", mode="local", max_parallel_runs=3,
-                       task_timeout_seconds=86400, shutdown_grace_seconds=3600), arms=arms)
+                       task_timeout_seconds=172800, shutdown_grace_seconds=3600), arms=arms)
     return base, study
 
 
@@ -96,27 +98,37 @@ def write_configs(root: Path = ROOT) -> None:
     ExperimentConfig.model_validate(study)
     for arm in study["arms"]:
         validate_scenario(RunConfig.model_validate(merge(base, arm["overrides"])))
-    for name, data in [("market_portfolio_stronger.yaml", base), ("market_portfolio_stronger_comparison.yaml", study)]:
+    for name, data in [("market_portfolio_stronger.yaml", base), ("market_portfolio_stronger_comparison.yaml", study),
+                       ("market_portfolio_stronger_smoke.yaml", smoke_config(base))]:
         (root / "configs/market" / name).write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
 
-def smoke(root: Path = ROOT) -> int:
-    load_dotenv(root / ".env", override=False)
-    base, _ = generate(root)
+def smoke_config(base: dict) -> dict:
+    base = deepcopy(base)
+    base.update(run_id="portfolio-stronger-runtime-smoke", display_name="Stronger Bedrock runtime smoke")
     base["engine"].update(end_time_us=2_000_000)
-    base["engine"]["model_budget"].update(max_calls=30, max_tokens=614_400, max_retries=1)
+    base["engine"]["model_budget"].update(max_calls=120, max_tokens=8_355_840, max_retries=1)
     # Two decisions per trader exercise posting and reacting to the first round's quotes.
     for index, actor in enumerate(base["actors"]):
         profile = list(PROFILES)[index % len(PROFILES)]
         actor["params"].update(model_profile=profile, portfolio_assistance=True)
         actor["metadata"]["model_profile"] = profile
+    return base
+
+
+def smoke(root: Path = ROOT) -> int:
+    load_dotenv(root / ".env", override=False)
+    base = smoke_config(generate(root)[0])
     engine = build_engine(RunConfig.model_validate(base))
     result = engine.run()
     records = final_attempts(engine.models.records)
+    turns = [e.payload for e in engine.events if e.kind == "core.agent_turn"]
     summary = dict(status=result.status, error=result.error, attempts=len(engine.models.records),
-        decisions=len(records), models={model: dict(Counter(r.result.status for r in records if r.request.model == model))
+        decisions=len(turns), logical_calls=len(records),
+        turn_statuses=dict(Counter(t.status for t in turns)), models={model: dict(Counter(r.result.status for r in records if r.request.model == model))
             for model, _ in PROFILES.values()},
-        actions=dict(Counter(getattr(r.result.output, "action", "missing") for r in records)),
+        actions=dict(Counter(c.command.kind for c in engine.commits
+            if c.command.kind in {"market.submit", "market.cancel", "market.replace", "space.write"})),
         failed_outputs=[dict(model=r.request.model, status=r.result.status, text=r.result.raw_text)
                         for r in engine.models.records if r.result.status != "success"],
         rejections=dict(Counter(c.outcome.reason_code for c in engine.commits if not c.outcome.accepted)),
@@ -125,12 +137,12 @@ def smoke(root: Path = ROOT) -> int:
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
-    return 0 if result.status == "completed" and len(records) == 20 and all(r.result.status == "success" for r in records) else 1
+    return 0 if result.status == "completed" and len(turns) == 20 and all(t.status == "finished" for t in turns) and all(r.result.status == "success" for r in records) else 1
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--smoke", action="store_true", help="Make at most 30 paid attempts; never launch the study")
+    parser.add_argument("--smoke", action="store_true", help="Make at most 120 paid attempts; never launch the study")
     args = parser.parse_args()
     if args.smoke:
         raise SystemExit(smoke())

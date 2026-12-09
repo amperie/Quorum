@@ -173,8 +173,8 @@ def test_smoke_and_full_dimensions_and_budgets():
     cfg = RunConfig.model_validate(data)
     validate_scenario(cfg)
     assert cfg.engine.end_time_us // cfg.engine.decision_interval_us == 100
-    assert cfg.engine.model_budget.max_calls == 3000
-    assert cfg.engine.model_budget.max_tokens >= 3000 * (16384 + 4096)
+    assert cfg.engine.model_budget.max_calls == 9000
+    assert cfg.engine.model_budget.max_tokens >= 9000 * (65536 + 4096)
     for name, profile in cfg.scenario_params["model_profiles"].items():
         assert profile["requests_per_minute"] * full.execution.max_parallel_runs == smoke.scenario_params["model_profiles"][name]["requests_per_minute"]
     low, high = 7000, 13000
@@ -188,7 +188,7 @@ def test_ten_agent_smoke_offline_negotiation_and_replay():
     cfg = load_config(ROOT / "configs/market/market_negotiation_smoke.yaml").model_dump()
     cfg["engine"]["model_budget"]["require_usage"] = False
     for name in cfg["scenario_params"]["model_profiles"]:
-        cfg["scenario_params"]["model_profiles"][name] = {"model": name, "input_token_limit": 16384}
+        cfg["scenario_params"]["model_profiles"][name] = {"model": name, "input_token_limit": 65536}
     cfg = RunConfig.model_validate(cfg)
     e = build_engine(cfg)
 
@@ -202,7 +202,7 @@ def test_ten_agent_smoke_offline_negotiation_and_replay():
                 d = {"action": "replace" if own else v["side"], "symbol": v["symbol"],
                      "order_id": own["order_id"] if own else "", "quantity": 1,
                      "price": v["next_values_minor"][0] + (-100 if v["side"] == "buy" else 100)}
-            return AdapterResponse(text=json.dumps(d))
+            return AdapterResponse(text=json.dumps({"kind": "final", "final_json": json.dumps(d)}))
 
     e.models.adapter = Bargainer()
     result = e.run()

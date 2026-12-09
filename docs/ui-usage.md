@@ -1,5 +1,36 @@
 # Running the Quorum explorer
 
+## New features on existing runs
+
+Refresh the application to use the latest UI (restart a running server after a
+backend upgrade). Existing runs keep their recorded configuration and evidence:
+editing YAML or upgrading Quorum does not add descriptions, claims, system
+prompts, tool calls, or loop history to old records. Missing content remains
+explicitly unavailable. Reading an old run is separate from exact replay, which
+requires compatible code/runtime provenance.
+
+Create a new run to exercise the framework runtime. Supply space descriptions and
+advertised capabilities in the scenario config; set a model actor's
+`params.runtime: loop` to enable the generic tool loop. The default is `single`.
+Use a fresh output path or normal new-run workflow. The offline
+[space-description example](../configs/market/market_space_descriptions.yaml)
+demonstrates authored claims and transformations with fake responses; see
+[runtime configuration](agent-runtime.md#market-configuration) for loops.
+
+## Runtime and space evidence
+
+Space directories, graph details, message lists, timeline events, and agent views
+show authored descriptions and advertised capabilities. Claims are distinct from
+recorded permissions and actual transformations.
+
+A decision detail includes **Framework system prompt**, **Model prompt**,
+**Conversation history**, **Model response**, and **Structured model output** when
+recorded. Calls follow their recorded sequence. Intermediate tool requests are
+labeled separately from final decisions. Tool evidence includes arguments,
+results/status, and relevant space details; turn evidence includes call/action
+counts and completion status. A staged proposal or recorded decision is not proof
+of publication, delivery, or trade execution. Those have separate engine events.
+
 Run timelines and charts default to **Decision steps**. The **Timeline axis**
 selector switches to simulation time while preserving the exact selected range
 and filters. Steps are one-based recorded engine decisions, not estimates from the

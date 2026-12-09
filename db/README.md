@@ -1,5 +1,11 @@
 # Database migrations
 
+Information-space descriptions and advertised claims live in recorded scenario
+configuration. Agent model messages and tool/turn outcomes use existing model
+artifacts and event records; the agent-runtime feature adds no database migration.
+See [recording](../docs/raw-recording.md) and [runtime evidence](../docs/agent-runtime.md#evidence-and-replay).
+The migration commands below still apply to storage schema changes.
+
 The initial migrations create the store metadata and complete run-storage tables,
 constraints and indexes. The storage model defaults to files; Linux setup configures PostgreSQL/MinIO and
 commands prefer its `data/deployment.yaml` when present. Database

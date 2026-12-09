@@ -1,5 +1,15 @@
 # Cooperative task extensions
 
+## Agent-runtime scope
+
+The cooperative task lifecycle and framework agent runtime are separate layers.
+Existing deterministic scheduling/coding policies keep their current interfaces;
+they were not automatically converted into LLM agents. An installed pack can bind
+a custom or generic framework agent through `RuntimePolicy` to receive LLM/tool
+services while retaining its domain lifecycle. See [custom agents](agent-runtime.md).
+Space descriptions and advertised claims are shared framework configuration/UI
+features and can annotate cooperative spaces without changing their topology.
+
 New cooperative experiments compose a task-independent runtime with a separate
 task provider. Scheduling and a deterministic coding fixture are included. The
 shared runtime handles authenticated collaboration, reviews, selection, revision,

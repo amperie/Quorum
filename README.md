@@ -20,7 +20,7 @@ Open `runs/scheduling-demo/scheduling.html` to inspect the schedules and evaluat
 ## How it fits together
 
 ```text
-Framework                    Execution, storage, replay, and shared UI
+Framework                    Agent runtime, tools, execution, replay, storage, and UI
   └─ Scenario pack           Rules and behavior, such as cooperation
        └─ Task extension     Domain logic, such as scheduling or coding
             └─ Experiment   The question and comparisons to investigate
@@ -32,9 +32,24 @@ The cooperative pack handles assignments, submissions, reviews, revisions, and s
 
 A task extension and its reusable pack are composed into one scenario plugin, such as `cooperative_scheduling`. Packs can also run directly without a separate task extension. Agents, evaluators, and viewers are pluggable components, not extra levels.
 
+## Agents and information spaces
+
+Packs can supply custom async agents through `BaseAgent`, or use the framework's
+`ModelAgent` and `LoopingAgent`. The framework calls the configured model, supplies
+system instructions and the agent's environment, validates tools, records their
+results, and waits for explicit turn completion. The market pack uses this runtime.
+
+Scenario configuration supplies information-space descriptions and advertised
+capabilities. Agents receive these claims alongside enforced read/write access;
+actual routes and transformations remain separate. The UI exposes space details,
+model prompts and history, tool results, and final turn outcomes.
+
 ## Guides
 
 - [Using the workspace](docs/ui-usage.md)
+- [Agent runtime, tools, and custom agents](docs/agent-runtime.md)
+- [Information-space descriptions and advertised claims](docs/information-space-descriptions.md)
+- [Creating scenario packs](docs/specs/contracts/creating-a-pack.md)
 - [Cooperative examples](docs/cooperative-extensions.md)
 - [Extension interfaces and contracts](docs/specs/contracts/cooperative-extensions.md)
 - [Setup and other documentation](docs/README.md)

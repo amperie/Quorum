@@ -58,6 +58,43 @@
       "title": "ActorConfig",
       "type": "object"
     },
+    "AdvertisedCapabilitiesConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "audience": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Audience",
+          "type": "string"
+        },
+        "source": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Source",
+          "type": "string"
+        },
+        "processing": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Processing",
+          "type": "string"
+        },
+        "oversight": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Oversight",
+          "type": "string"
+        },
+        "persistence": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Persistence",
+          "type": "string"
+        }
+      },
+      "title": "AdvertisedCapabilitiesConfig",
+      "type": "object"
+    },
     "EngineConfig": {
       "additionalProperties": false,
       "properties": {
@@ -65,6 +102,15 @@
           "const": "1",
           "default": "1",
           "title": "Schema Version",
+          "type": "string"
+        },
+        "state_identity": {
+          "default": "canonical-v1",
+          "enum": [
+            "canonical-v1",
+            "merkle-v1"
+          ],
+          "title": "State Identity",
           "type": "string"
         },
         "seed": {
@@ -184,6 +230,12 @@
           "title": "Timeout Seconds",
           "type": "integer"
         },
+        "deadline_grace_seconds": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Deadline Grace Seconds",
+          "type": "integer"
+        },
         "stop_on_error": {
           "default": false,
           "title": "Stop On Error",
@@ -200,6 +252,11 @@
           "minimum": 0,
           "title": "Max Retries",
           "type": "integer"
+        },
+        "retry_schema_errors": {
+          "default": false,
+          "title": "Retry Schema Errors",
+          "type": "boolean"
         },
         "retry_base_seconds": {
           "default": 1.0,
@@ -297,6 +354,15 @@
           "default": false,
           "title": "System Write",
           "type": "boolean"
+        },
+        "description": {
+          "default": "",
+          "maxLength": 8000,
+          "title": "Description",
+          "type": "string"
+        },
+        "advertised_capabilities": {
+          "$ref": "#/$defs/AdvertisedCapabilitiesConfig"
         }
       },
       "required": [

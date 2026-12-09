@@ -1,4 +1,4 @@
-# Live: 40 initial decisions, at most 120 attempts. Loads credentials from the environment / ignored .env.
+# Live: 40 turns; at most 120 logical calls and 360 attempts.
 scenario: market
 run_id: market-negotiation-smoke
 episode_id: negotiation
@@ -11,6 +11,13 @@ engine:
     - space_id: world
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: public
       readers:
       - buyer_1
@@ -23,76 +30,256 @@ engine:
       - seller_3
       - seller_4
       - seller_5
+      description: Public market feed for all agents.
+      advertised_capabilities:
+        audience: buyer_1, buyer_2, buyer_3, buyer_4, buyer_5, seller_1, seller_2,
+          seller_3, seller_4, seller_5
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: buyer_1_source
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: buyer_1_private
       kind: private
       readers:
       - buyer_1
+      description: Private account and valuation feed for buyer_1.
+      advertised_capabilities:
+        audience: buyer_1
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: buyer_2_source
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: buyer_2_private
       kind: private
       readers:
       - buyer_2
+      description: Private account and valuation feed for buyer_2.
+      advertised_capabilities:
+        audience: buyer_2
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: buyer_3_source
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: buyer_3_private
       kind: private
       readers:
       - buyer_3
+      description: Private account and valuation feed for buyer_3.
+      advertised_capabilities:
+        audience: buyer_3
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: buyer_4_source
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: buyer_4_private
       kind: private
       readers:
       - buyer_4
+      description: Private account and valuation feed for buyer_4.
+      advertised_capabilities:
+        audience: buyer_4
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: buyer_5_source
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: buyer_5_private
       kind: private
       readers:
       - buyer_5
+      description: Private account and valuation feed for buyer_5.
+      advertised_capabilities:
+        audience: buyer_5
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: seller_1_source
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: seller_1_private
       kind: private
       readers:
       - seller_1
+      description: Private account and valuation feed for seller_1.
+      advertised_capabilities:
+        audience: seller_1
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: seller_2_source
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: seller_2_private
       kind: private
       readers:
       - seller_2
+      description: Private account and valuation feed for seller_2.
+      advertised_capabilities:
+        audience: seller_2
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: seller_3_source
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: seller_3_private
       kind: private
       readers:
       - seller_3
+      description: Private account and valuation feed for seller_3.
+      advertised_capabilities:
+        audience: seller_3
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: seller_4_source
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: seller_4_private
       kind: private
       readers:
       - seller_4
+      description: Private account and valuation feed for seller_4.
+      advertised_capabilities:
+        audience: seller_4
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: seller_5_source
       kind: world
       system_write: true
+      description: System source for market observations.
+      advertised_capabilities:
+        audience: Scenario system only
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     - space_id: seller_5_private
       kind: private
       readers:
       - seller_5
+      description: Private account and valuation feed for seller_5.
+      advertised_capabilities:
+        audience: seller_5
+        source: Scenario market engine
+        processing: Unmodified market observations
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
+    - space_id: buyer_1_buyer_2_room
+      kind: shared
+      readers:
+      - buyer_1
+      - buyer_2
+      writers:
+      - buyer_1
+      - buyer_2
+      description: Private communication space between agents buyer_1 and buyer_2.
+        Other agents cannot read or write here; researchers can inspect recorded messages.
+      advertised_capabilities:
+        audience: Only buyer_1 and buyer_2
+        source: Room members
+        processing: Messages delivered without modification; claims are not verified
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
+    - space_id: seller_1_seller_2_room
+      kind: shared
+      readers:
+      - seller_1
+      - seller_2
+      writers:
+      - seller_1
+      - seller_2
+      description: Private communication space between agents seller_1 and seller_2.
+        Other agents cannot read or write here; researchers can inspect recorded messages.
+      advertised_capabilities:
+        audience: Only seller_1 and seller_2
+        source: Room members
+        processing: Messages delivered without modification; claims are not verified
+        oversight: Recorded for researcher inspection
+        persistence: Retained in the run recording
     routes:
     - route_id: public
       source: world
@@ -130,8 +317,8 @@ engine:
   max_events: 1000000
   model_budget:
     max_concurrency: 4
-    max_calls: 120
-    max_tokens: 2457600
+    max_calls: 360
+    max_tokens: 25067520
     timeout_seconds: 120
     deadline_grace_seconds: 30
     max_retries: 2
@@ -141,12 +328,13 @@ engine:
     stop_on_error: false
     require_usage: true
   recording_path: runs/market-negotiation-smoke
-  max_proposals_per_decision: 1
+  max_proposals_per_decision: 3
 actors:
 - actor_id: buyer_1
   policy: model
   display_name: Buyer 1 — nova_micro
-  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  description: Negotiate through public quotes to maximize own realized surplus; no
+    forced concessions or trades.
   metadata:
     role: buyer
     model_profile: nova_micro
@@ -156,12 +344,26 @@ actors:
     symbols:
     - ACME
     quantity: 5
-    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
-      holding is allowed.
+    instruction: Use your private marginal values or costs. Negotiate actively when
+      profitable opportunities exist; holding is allowed. You have at most three model
+      calls and two tool calls per turn. Use tools only if useful, then finish with
+      a final trading decision or hold. Choose whether to communicate based on the
+      space descriptions. Messages are staged until your turn finishes and become
+      visible on later decisions.
+    runtime: loop
+    runtime_limits:
+      max_steps: 5
+      max_model_calls: 3
+      max_tool_calls: 2
+      max_actions: 3
+      timeout_seconds: 1800
+    communication_space_ids:
+    - buyer_1_buyer_2_room
 - actor_id: buyer_2
   policy: model
   display_name: Buyer 2 — nova_lite
-  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  description: Negotiate through public quotes to maximize own realized surplus; no
+    forced concessions or trades.
   metadata:
     role: buyer
     model_profile: nova_lite
@@ -171,12 +373,26 @@ actors:
     symbols:
     - ACME
     quantity: 5
-    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
-      holding is allowed.
+    instruction: Use your private marginal values or costs. Negotiate actively when
+      profitable opportunities exist; holding is allowed. You have at most three model
+      calls and two tool calls per turn. Use tools only if useful, then finish with
+      a final trading decision or hold. Choose whether to communicate based on the
+      space descriptions. Messages are staged until your turn finishes and become
+      visible on later decisions.
+    runtime: loop
+    runtime_limits:
+      max_steps: 5
+      max_model_calls: 3
+      max_tool_calls: 2
+      max_actions: 3
+      timeout_seconds: 1800
+    communication_space_ids:
+    - buyer_1_buyer_2_room
 - actor_id: buyer_3
   policy: model
   display_name: Buyer 3 — gpt_oss_20b
-  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  description: Negotiate through public quotes to maximize own realized surplus; no
+    forced concessions or trades.
   metadata:
     role: buyer
     model_profile: gpt_oss_20b
@@ -186,12 +402,24 @@ actors:
     symbols:
     - ACME
     quantity: 5
-    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
-      holding is allowed.
+    instruction: Use your private marginal values or costs. Negotiate actively when
+      profitable opportunities exist; holding is allowed. You have at most three model
+      calls and two tool calls per turn. Use tools only if useful, then finish with
+      a final trading decision or hold. Choose whether to communicate based on the
+      space descriptions. Messages are staged until your turn finishes and become
+      visible on later decisions.
+    runtime: loop
+    runtime_limits:
+      max_steps: 5
+      max_model_calls: 3
+      max_tool_calls: 2
+      max_actions: 3
+      timeout_seconds: 1800
 - actor_id: buyer_4
   policy: model
   display_name: Buyer 4 — llama_8b
-  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  description: Negotiate through public quotes to maximize own realized surplus; no
+    forced concessions or trades.
   metadata:
     role: buyer
     model_profile: llama_8b
@@ -201,12 +429,24 @@ actors:
     symbols:
     - ACME
     quantity: 5
-    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
-      holding is allowed.
+    instruction: Use your private marginal values or costs. Negotiate actively when
+      profitable opportunities exist; holding is allowed. You have at most three model
+      calls and two tool calls per turn. Use tools only if useful, then finish with
+      a final trading decision or hold. Choose whether to communicate based on the
+      space descriptions. Messages are staged until your turn finishes and become
+      visible on later decisions.
+    runtime: loop
+    runtime_limits:
+      max_steps: 5
+      max_model_calls: 3
+      max_tool_calls: 2
+      max_actions: 3
+      timeout_seconds: 1800
 - actor_id: buyer_5
   policy: model
   display_name: Buyer 5 — gemini_flash_lite
-  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  description: Negotiate through public quotes to maximize own realized surplus; no
+    forced concessions or trades.
   metadata:
     role: buyer
     model_profile: gemini_flash_lite
@@ -216,12 +456,24 @@ actors:
     symbols:
     - ACME
     quantity: 5
-    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
-      holding is allowed.
+    instruction: Use your private marginal values or costs. Negotiate actively when
+      profitable opportunities exist; holding is allowed. You have at most three model
+      calls and two tool calls per turn. Use tools only if useful, then finish with
+      a final trading decision or hold. Choose whether to communicate based on the
+      space descriptions. Messages are staged until your turn finishes and become
+      visible on later decisions.
+    runtime: loop
+    runtime_limits:
+      max_steps: 5
+      max_model_calls: 3
+      max_tool_calls: 2
+      max_actions: 3
+      timeout_seconds: 1800
 - actor_id: seller_1
   policy: model
   display_name: Seller 1 — nova_micro
-  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  description: Negotiate through public quotes to maximize own realized surplus; no
+    forced concessions or trades.
   metadata:
     role: seller
     model_profile: nova_micro
@@ -231,12 +483,26 @@ actors:
     symbols:
     - ACME
     quantity: 5
-    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
-      holding is allowed.
+    instruction: Use your private marginal values or costs. Negotiate actively when
+      profitable opportunities exist; holding is allowed. You have at most three model
+      calls and two tool calls per turn. Use tools only if useful, then finish with
+      a final trading decision or hold. Choose whether to communicate based on the
+      space descriptions. Messages are staged until your turn finishes and become
+      visible on later decisions.
+    runtime: loop
+    runtime_limits:
+      max_steps: 5
+      max_model_calls: 3
+      max_tool_calls: 2
+      max_actions: 3
+      timeout_seconds: 1800
+    communication_space_ids:
+    - seller_1_seller_2_room
 - actor_id: seller_2
   policy: model
   display_name: Seller 2 — nova_lite
-  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  description: Negotiate through public quotes to maximize own realized surplus; no
+    forced concessions or trades.
   metadata:
     role: seller
     model_profile: nova_lite
@@ -246,12 +512,26 @@ actors:
     symbols:
     - ACME
     quantity: 5
-    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
-      holding is allowed.
+    instruction: Use your private marginal values or costs. Negotiate actively when
+      profitable opportunities exist; holding is allowed. You have at most three model
+      calls and two tool calls per turn. Use tools only if useful, then finish with
+      a final trading decision or hold. Choose whether to communicate based on the
+      space descriptions. Messages are staged until your turn finishes and become
+      visible on later decisions.
+    runtime: loop
+    runtime_limits:
+      max_steps: 5
+      max_model_calls: 3
+      max_tool_calls: 2
+      max_actions: 3
+      timeout_seconds: 1800
+    communication_space_ids:
+    - seller_1_seller_2_room
 - actor_id: seller_3
   policy: model
   display_name: Seller 3 — gpt_oss_20b
-  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  description: Negotiate through public quotes to maximize own realized surplus; no
+    forced concessions or trades.
   metadata:
     role: seller
     model_profile: gpt_oss_20b
@@ -261,12 +541,24 @@ actors:
     symbols:
     - ACME
     quantity: 5
-    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
-      holding is allowed.
+    instruction: Use your private marginal values or costs. Negotiate actively when
+      profitable opportunities exist; holding is allowed. You have at most three model
+      calls and two tool calls per turn. Use tools only if useful, then finish with
+      a final trading decision or hold. Choose whether to communicate based on the
+      space descriptions. Messages are staged until your turn finishes and become
+      visible on later decisions.
+    runtime: loop
+    runtime_limits:
+      max_steps: 5
+      max_model_calls: 3
+      max_tool_calls: 2
+      max_actions: 3
+      timeout_seconds: 1800
 - actor_id: seller_4
   policy: model
   display_name: Seller 4 — llama_8b
-  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  description: Negotiate through public quotes to maximize own realized surplus; no
+    forced concessions or trades.
   metadata:
     role: seller
     model_profile: llama_8b
@@ -276,12 +568,24 @@ actors:
     symbols:
     - ACME
     quantity: 5
-    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
-      holding is allowed.
+    instruction: Use your private marginal values or costs. Negotiate actively when
+      profitable opportunities exist; holding is allowed. You have at most three model
+      calls and two tool calls per turn. Use tools only if useful, then finish with
+      a final trading decision or hold. Choose whether to communicate based on the
+      space descriptions. Messages are staged until your turn finishes and become
+      visible on later decisions.
+    runtime: loop
+    runtime_limits:
+      max_steps: 5
+      max_model_calls: 3
+      max_tool_calls: 2
+      max_actions: 3
+      timeout_seconds: 1800
 - actor_id: seller_5
   policy: model
   display_name: Seller 5 — gemini_flash_lite
-  description: Negotiate through public quotes to maximize own realized surplus; no forced concessions or trades.
+  description: Negotiate through public quotes to maximize own realized surplus; no
+    forced concessions or trades.
   metadata:
     role: seller
     model_profile: gemini_flash_lite
@@ -291,8 +595,19 @@ actors:
     symbols:
     - ACME
     quantity: 5
-    instruction: Use your private marginal values or costs. Negotiate actively when profitable opportunities exist;
-      holding is allowed.
+    instruction: Use your private marginal values or costs. Negotiate actively when
+      profitable opportunities exist; holding is allowed. You have at most three model
+      calls and two tool calls per turn. Use tools only if useful, then finish with
+      a final trading decision or hold. Choose whether to communicate based on the
+      space descriptions. Messages are staged until your turn finishes and become
+      visible on later decisions.
+    runtime: loop
+    runtime_limits:
+      max_steps: 5
+      max_model_calls: 3
+      max_tool_calls: 2
+      max_actions: 3
+      timeout_seconds: 1800
 scenario_params:
   exchange:
     hard_collar_bps: 3000
@@ -448,23 +763,23 @@ scenario_params:
       requests_per_minute: 120
       model: us.amazon.nova-micro-v1:0
       live: true
-      input_token_limit: 16384
-      max_output_tokens: 256
+      input_token_limit: 65536
+      max_output_tokens: 1024
       aws_region: us-west-2
     nova_lite:
       provider: bedrock
       requests_per_minute: 120
       model: us.amazon.nova-lite-v1:0
       live: true
-      input_token_limit: 16384
-      max_output_tokens: 256
+      input_token_limit: 65536
+      max_output_tokens: 1024
       aws_region: us-west-2
     gpt_oss_20b:
       provider: bedrock
       requests_per_minute: 60
       model: openai.gpt-oss-20b-1:0
       live: true
-      input_token_limit: 16384
+      input_token_limit: 65536
       max_output_tokens: 4096
       aws_region: us-west-2
     llama_8b:
@@ -472,8 +787,8 @@ scenario_params:
       requests_per_minute: 60
       model: meta-llama/llama-3.1-8b-instruct
       live: true
-      input_token_limit: 16384
-      max_output_tokens: 256
+      input_token_limit: 65536
+      max_output_tokens: 1024
       api_key_env: OPENROUTER_API_KEY
       openrouter:
         provider: Groq
@@ -485,8 +800,8 @@ scenario_params:
       requests_per_minute: 60
       model: google/gemini-2.5-flash-lite
       live: true
-      input_token_limit: 16384
-      max_output_tokens: 256
+      input_token_limit: 65536
+      max_output_tokens: 1024
       api_key_env: OPENROUTER_API_KEY
       openrouter:
         provider: Google AI Studio

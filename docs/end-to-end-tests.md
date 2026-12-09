@@ -1,5 +1,23 @@
 # End-to-end acceptance suites
 
+## Framework runtime and information-space checks (December 8, 2026)
+
+The current focused gate supplements the historical suites below:
+
+```sh
+uv run --locked pytest tests/core/test_agent_runtime.py tests/core/test_agent_messages.py tests/core/test_space_descriptions.py tests/market/test_market_agent_runtime.py tests/market/test_communication.py tests/market/test_space_directory.py tests/market/test_first_trade.py tests/test_branch_checkpoints.py tests/test_timeline.py tests/cooperation/test_panels.py -q
+uv run --locked pytest tests/test_agent_runtime_browser.py tests/test_space_descriptions_browser.py tests/test_event_details_browser.py tests/test_task_panels_browser.py tests/test_space_description_presentation.py -q
+uv run --locked mypy src/quorum
+```
+
+The two additional sweeps passed **91** runtime/replay/service cases and **14**
+UI/presentation cases; repository-wide mypy passed **188** files. Production UI
+tests record and replay real local runs before inspecting the application in
+Chromium at desktop/mobile sizes. Providers are fake; these checks do not establish
+live model behavior or remote-storage acceptance. Runtime test code permits the
+local socket pair Windows asyncio needs while blocking external provider access
+in the offline checks. See [the complete phase audit](agent-runtime-progress.md).
+
 The three suites exercise the framework, market pack and E1 experiment separately. They use the locked local environment and spawn fresh Python processes. They do not replace the existing unit, invariant and integration tests.
 
 ## Framework suite

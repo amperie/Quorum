@@ -1,5 +1,15 @@
 # Cooperative extensions contract
 
+## Relationship to the framework agent runtime
+
+The task lifecycle described here is distinct from
+[`BaseAgent`, `ModelAgent`, and `LoopingAgent`](../../agent-runtime.md).
+Those framework interfaces supply model calls, system instructions, actor-bound
+tools, and explicit turn completion. Current deterministic cooperative examples
+remain deterministic. Packs integrating an LLM should compose these services with
+their existing domain actions, views, and task contracts rather than copy the
+market's prompt or provider code.
+
 Contract version 1. Implemented by the runtime and task extensions named below.
 
 ## Layers and dependency direction

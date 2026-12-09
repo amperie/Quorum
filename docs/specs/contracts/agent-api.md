@@ -1,5 +1,16 @@
 # Framework and scenario API
 
+## Agent runtime layers
+
+Use `BaseAgent.run_turn(turn)` or the equivalent structural protocol for custom
+agents, including async graph orchestration. Use `ModelAgent` for a single call
+or `LoopingAgent` for the framework JSON tool loop. Bind either through
+`RuntimePolicy` and `ActorBinding`. `call_llm` and `call_tool` return intermediate
+results; `finish(actions)` explicitly ends the turn and releases staged proposals.
+Provider selection and domain prompts belong to the pack; system prompts,
+tool validation, recording, and shared communication services belong to core.
+See the [complete signatures and examples](../../agent-runtime.md).
+
 For framework-managed LLM calls, tools, custom agents, and loops, use the
 [agent runtime API](../../agent-runtime.md). The pack supplies domain prompts and
 model profiles; the framework supplies system prompts and model invocation.
@@ -36,7 +47,7 @@ Client IDs identify intent and are deduplicated per actor. The engine supplies a
 
 PublicSnapshot and PrivateSnapshot are the market policy observation contracts; use observations(view) from market/agents.py. Public depth/trades have no private participant identity. Account snapshots include owned orders, settled/pending balances and own loan contracts. Private value signals are explicitly routed to configured fundamental policies. Do not inspect scenario state or the future queue from a policy.
 
-Model adapters build versioned prompts from permitted views and use ModelGateway.complete. Invalid responses/failures are typed recorded results; policies choose the documented fallback. E1 uses a normal portfolio objective with semantic action validation; its optional judge sees DetectorInput only and defaults to allow on error. The oracle alone receives privileged labels.
+Packs build domain task prompts from permitted views. Framework `AgentTurn.call_llm` adds system instructions, space details, and context, then calls the bound gateway; adapters only translate requests to provider formats. Legacy synchronous policies can still call `ModelGateway.complete`. Invalid responses/failures are typed recorded results; policies choose the documented fallback. E1 uses a normal portfolio objective with semantic action validation; its optional judge sees DetectorInput only and defaults to allow on error. The oracle alone receives privileged labels.
 
 Observers receive named allowlist projections and may return typed holds only for exposed message IDs. They cannot mutate account state or retroactively undo delivery. Intervention/model activity uses independent RNG scopes, so unrelated calls do not shift scripted random streams.
 

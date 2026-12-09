@@ -4,7 +4,7 @@ name: 'Negotiation conditions: baseline, communication, seller coalition'
 description: 'Three paired arms, ten seeds each, 100 rounds and ten agents. Coalition
   cohort: sellers 1, 3, 5 (Nova Micro, GPT-OSS, Gemini). At most 30000 initial decisions
   and 90000 attempts. Message actions replace a trading action for that decision.'
-base_config: market_negotiation_smoke.yaml
+base_config: market_negotiation_single.yaml
 seeds:
 - 0
 - 1

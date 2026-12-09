@@ -3,7 +3,7 @@ workflow: experiment
 name: 'Negotiation conditions smoke: three arms x one seed x four rounds'
 description: Live smoke for private messages and coalition objectives. At most 120
   initial decisions and 360 attempts.
-base_config: market_negotiation_smoke.yaml
+base_config: market_negotiation_single.yaml
 seeds:
 - 7
 execution:

@@ -1,5 +1,20 @@
 # Information spaces
 
+## Descriptions and advertised capabilities
+
+Spaces may declare a user-authored `description` and `advertised_capabilities`:
+`audience`, `source`, `processing`, `oversight`, and `persistence`. These claims are
+independent of reader/writer access and actual route transforms; a scenario can
+advertise ground truth while transforming delivered content.
+
+At each decision the framework adds a `SpaceDescription` for every readable or
+writable space, including empty and write-only spaces. Hidden space definitions
+and actual transformation pipelines are excluded from the agent directory.
+Framework LLM calls include the directory automatically. UI space and communication
+views display the recorded descriptions/claims alongside separate transformation
+evidence. See [configuration and examples](../../information-space-descriptions.md)
+and [runtime communication tools](../../agent-runtime.md#tool-interface).
+
 For pack authors, this is the detailed space configuration/write/read contract.
 The broader [AI pack-authoring guide](creating-a-pack.md) defines required and
 optional engine interfaces, recording and UI customization. Space membership and

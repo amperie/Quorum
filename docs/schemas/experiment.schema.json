@@ -98,6 +98,12 @@
           "minimum": 1,
           "title": "Task Timeout Seconds",
           "type": "integer"
+        },
+        "shutdown_grace_seconds": {
+          "default": 1800,
+          "minimum": 0,
+          "title": "Shutdown Grace Seconds",
+          "type": "integer"
         }
       },
       "title": "ExecutionConfig",

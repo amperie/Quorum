@@ -1,5 +1,14 @@
 # Framework agent runtime and pack authoring
 
+## Existing runs and new scenarios
+
+The updated UI can inspect existing runs, but their configuration and evidence
+remain immutable. They do not acquire descriptions, system messages, tools, or
+loop history retroactively. Create a new run to record these features; configure
+`runtime: loop` explicitly when a generic loop is desired. Defaults remain
+single-call. Exact replay of older recordings still requires compatible source
+and runtime provenance. See [UI upgrade behavior](ui-usage.md#new-features-on-existing-runs).
+
 The framework owns model requests, system instructions, tool validation, turn limits,
 recording, and replay. A pack supplies the model profile, task prompt, authorized
 observation projection, response schemas, tools, and domain action conversion.
@@ -76,7 +85,8 @@ default to zero; configure nonzero call/token limits explicitly.
 
 `ModelProfile` supports the existing fake, Bedrock, OpenRouter, and HTTPS chat
 adapters. Packs choose provider/model and live opt-in. Credentials stay in the
-configured environment or AWS credential chain. `MarketModelConfig` remains a
+configured environment. Bedrock requires `AWS_BEARER_TOKEN_BEDROCK` and a region;
+it does not fall back to profiles, SSO, or IAM-role credentials. See [Bedrock setup](bedrock.md). `MarketModelConfig` remains a
 compatibility subclass with the market default model name.
 
 ## System instructions and observations

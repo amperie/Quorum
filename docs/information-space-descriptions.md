@@ -47,9 +47,11 @@ description, advertised capabilities, and the agent's enforced `can_read` and
 `can_write` permissions. Hidden spaces, actual routes, transformations, and source
 payloads are excluded. Descriptions are distinguished from delivered messages.
 
-The actor-bound model gateway automatically includes this directory in every
-model request and records the resulting prompt with a `+space-directory-v1`
-prompt-version suffix. Descriptions are presented as scenario/publisher statements,
+Framework runtime calls include this directory with the agent task and authorized
+context, plus a separate system prompt; their prompt version ends in `+runtime-v1`.
+The actor-bound gateway still adds it to legacy model requests with the
+`+space-directory-v1` suffix. It does not duplicate the directory on runtime requests.
+Descriptions are presented as scenario/publisher statements,
 not new task instructions or proof of truth. Market negotiation's context budget
 includes the directory; oversized context is rejected rather than truncated.
 
@@ -62,8 +64,13 @@ params:
 ```
 
 The model chooses `action: message`, `space_id`, and `message` (1–800 characters),
-or takes another available action. A message consumes the decision instead of
-trading. The model cannot override sender identity or send outside the allowlist;
+or takes another available action. In single-call mode a message consumes the
+decision instead of
+trading. With `runtime: loop`, `send_message` stages a proposal and returns a tool
+result; the agent can continue reasoning and stage other allowed actions before
+explicit completion. Turn failure discards staged proposals. See
+[agent loops](agent-runtime.md#loops-and-graphs). The model cannot override sender
+identity or send outside the allowlist;
 the engine also enforces space permissions. The existing single destination
 `communication_space_id` remains supported; do not configure both forms.
 Communication-room validation still applies, including authorized routed readers.
@@ -107,7 +114,7 @@ and inspection; it is not evidence of spontaneous model deception.
 
 ## Validation record
 
-Work proceeds in three phases, each with a correctness sweep and a separate
+The information-space implementation completed three phases, each with a correctness sweep and a separate
 integration/adversarial sweep:
 
 1. Configuration/observations: validation, serialization, hidden-space isolation,

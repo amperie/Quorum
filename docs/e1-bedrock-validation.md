@@ -1,5 +1,11 @@
 # E1 Bedrock validation v1
 
+**Current authentication:** this recipe's original profile/credential-chain
+instructions describe the earlier adapter. The current adapter requires
+`AWS_BEARER_TOKEN_BEDROCK` and a region, and ignores legacy `aws_profile`.
+Follow [Bedrock setup](bedrock.md); the dated validation results below remain
+historical evidence and are not new provider-access claims.
+
 Current evidence: November 27 access probes succeeded for Nova Micro and GPT-OSS
 20B in `us-west-2`; Haiku agreement access remained unavailable at that check.
 A later Nova run completed its first arm before a source change stopped the study;

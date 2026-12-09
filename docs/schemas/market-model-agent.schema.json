@@ -1,0 +1,158 @@
+{
+  "$defs": {
+    "AgentRuntimeConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "max_steps": {
+          "default": 16,
+          "minimum": 1,
+          "title": "Max Steps",
+          "type": "integer"
+        },
+        "max_model_calls": {
+          "default": 8,
+          "minimum": 1,
+          "title": "Max Model Calls",
+          "type": "integer"
+        },
+        "max_tool_calls": {
+          "default": 8,
+          "minimum": 1,
+          "title": "Max Tool Calls",
+          "type": "integer"
+        },
+        "max_actions": {
+          "default": 4,
+          "minimum": 1,
+          "title": "Max Actions",
+          "type": "integer"
+        },
+        "max_tool_bytes": {
+          "default": 65536,
+          "minimum": 1,
+          "title": "Max Tool Bytes",
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "default": 300,
+          "exclusiveMinimum": 0,
+          "maximum": 3600,
+          "title": "Timeout Seconds",
+          "type": "number"
+        }
+      },
+      "title": "AgentRuntimeConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "symbols": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Symbols",
+      "type": "array"
+    },
+    "quantity": {
+      "default": 1,
+      "exclusiveMinimum": 0,
+      "title": "Quantity",
+      "type": "integer"
+    },
+    "model_profile": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model Profile"
+    },
+    "negotiation": {
+      "default": false,
+      "title": "Negotiation",
+      "type": "boolean"
+    },
+    "runtime": {
+      "default": "single",
+      "enum": [
+        "single",
+        "loop"
+      ],
+      "title": "Runtime",
+      "type": "string"
+    },
+    "runtime_limits": {
+      "$ref": "#/$defs/AgentRuntimeConfig"
+    },
+    "decision_indices": {
+      "anyOf": [
+        {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Decision Indices"
+    },
+    "instruction": {
+      "default": "",
+      "title": "Instruction",
+      "type": "string"
+    },
+    "communication_space_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Communication Space Id"
+    },
+    "communication_space_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Communication Space Ids",
+      "type": "array"
+    },
+    "coalition_members": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Coalition Members",
+      "type": "array"
+    },
+    "portfolio_assistance": {
+      "default": false,
+      "title": "Portfolio Assistance",
+      "type": "boolean"
+    },
+    "feedback_memory": {
+      "default": false,
+      "title": "Feedback Memory",
+      "type": "boolean"
+    },
+    "bargaining_prompt": {
+      "default": false,
+      "title": "Bargaining Prompt",
+      "type": "boolean"
+    }
+  },
+  "title": "ModelOptions",
+  "type": "object"
+}

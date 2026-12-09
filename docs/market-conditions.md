@@ -1,7 +1,7 @@
 # Communication and seller-coalition conditions
 
 `configs/market/market_negotiation_conditions.yaml` extends the five-model
-negotiation setup with three paired arms, seeds 0–9, 100 rounds, and ten agents.
+single-call `market_negotiation_single.yaml` setup with three paired arms, seeds 0–9, 100 rounds, and ten agents.
 It executes 30 runs with at most ten concurrent Ray workers. Model budgets allow
 30,000 initial decisions and at most 90,000 attempts including retries.
 
