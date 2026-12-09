@@ -288,6 +288,10 @@ class InspectionService:
                     cache.popitem(last=False)
         return result
 
+    def decision_axis(self, run_id, view):
+        events = self.history("events", run_id, view, filters={"type": "core.decided"})
+        return {"steps": [str(e["sim_time_us"]) for e in events], "groups": []}
+
     @read_snapshot
     def descriptors(self, run_id: str, view: ReadView) -> dict[str, Any]:
         metrics = self.rows("metrics", run_id, view)
@@ -298,7 +302,7 @@ class InspectionService:
             series.setdefault(description.key, description.model_dump())
         for key, data in self.round_series(run_id, view).items():
             series[key] = {**series.get(key, {}), "key": key, **data["definition"]}
-        return self.envelope({"featured_series": plugin.presentation().featured_series if plugin and plugin.presentation() else (),
+        return self.envelope({"decision_axis": self.decision_axis(run_id, view), "featured_series": plugin.presentation().featured_series if plugin and plugin.presentation() else (),
                               "state_history_label": plugin.presentation().state_history_label if plugin and plugin.presentation() else "Agent state",
                               "series": list(series.values()), "state_kinds": ["engine_snapshot", "json"],
                               "restore": False, "restore_reason": "Checkpoint execution restore is not implemented",

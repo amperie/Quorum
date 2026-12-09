@@ -32,6 +32,19 @@ def test_run_summary_elapsed_time(explorer_store, raw, expected):
     assert summary["data"]["runs"][0]["elapsed_seconds"] == expected
 
 
+def test_oversized_optional_timing_does_not_block_summary(explorer_store):
+    _, runs = stored_story(explorer_store)
+    run = runs[0]
+    spec = ArtifactSpec(owner=Owner(kind="run", id=run.id), logical_name="timing.json")
+    explorer_store.put_artifact(spec, b'{"total_seconds": 2, "details": "' + b'x' * 2048 + b'"}', key=spec.id)
+    explorer_store.config.query.max_artifact_bytes = 1024
+    service = ExplorerService(explorer_store)
+    view = service.capture(ViewRequest(run_ids=[run.id]))
+    data = StoryService(service).summary(StoryRequest(run_ids=[run.id], view=view))["data"]
+    assert data["runs"][0]["id"] == run.id
+    assert data["runs"][0]["elapsed_seconds"] is None
+
+
 def stored_story(store):
     experiment = Experiment(name="Rumor experiment", scenario="e1")
     store.create_experiment(experiment, key=experiment.id)

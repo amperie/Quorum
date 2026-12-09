@@ -3,6 +3,7 @@ import { api, panels, q, query } from "./runtime";
 import type { PageState, RecordData, Run } from "./types";
 import { listPage } from "./navigation";
 import { formatOutcome } from "./format";
+import { plannedRounds } from "./decision-axis";
 import { AgentState } from "./agent-state";
 import { MarketDiagnostics } from "./market-diagnostics";
 import { AgentsSpaces } from "./agents-spaces";
@@ -24,6 +25,7 @@ export function RunView({
   );
   const [outcomeLabel, setOutcomeLabel] = useState("Outcomes");
   const [decisionAxis, setDecisionAxis] = useState<RecordData|null>(null);
+  const [axisMode, setAxisMode] = useState("steps");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const tabs = useRef<HTMLElement>(null);
@@ -166,6 +168,7 @@ export function RunView({
           selection = chosen;
           if (!current()) return;
           setDecisionAxis(chosen.decision_axis);
+          setAxisMode(chosen.axis_mode);
           setOutcomeLabel(
             overview.current!.dataset.analysisLabel || "Outcomes",
           );
@@ -229,7 +232,7 @@ export function RunView({
         ),
       states: () =>
         once("states", () =>
-          panels.mountStateChanges(states.current, run, view, epoch),
+          panels.mountStateChanges(states.current, {...run, decision_axis: selection?.decision_axis, axis_mode: selection?.axis_mode}, view, epoch),
         ),
     };
     void panels
@@ -307,7 +310,7 @@ export function RunView({
         {[
           ["Status", run.status],
           ["Seed", run.continuation_seed],
-          ["Planned end time", q.seconds(run.horizon)],
+          ["Planned rounds", plannedRounds(run.config_json) ?? "Not recorded"],
           [
             "Elapsed run time",
             run.elapsed_seconds == null
@@ -349,7 +352,7 @@ export function RunView({
         ))}
       </nav>
       <div ref={branch} />
-      {tab === 6 && <MarketDiagnostics runId={run.id} view={view} />}
+      {tab === 6 && <MarketDiagnostics runId={run.id} view={view} axis={decisionAxis} horizon={run.horizon} axisMode={axisMode} />}
       {tab === 7 && <AgentsSpaces key={run.id} run={run} view={view} axis={decisionAxis} />}
       {tab === 8 && <TaskPanels key={run.id} runId={run.id} view={view} panels={data.presentation?.panels||[]} />}
       <div ref={filters} className="shared-filters" hidden={tab === 7 || tab === 8} />
@@ -422,7 +425,7 @@ export function RunView({
           <div ref={advanced} />
         </details>
       </section>
-      {tab === 5 && <AgentState run={run} view={view} title={data.presentation?.state_history_label || "Agent state"} inspect={event => {
+      {tab === 5 && <AgentState run={{...run, decision_axis: decisionAxis, axis_mode: axisMode}} view={view} title={data.presentation?.state_history_label || "Agent state"} inspect={event => {
         change(1);
         void controller.current.inspectInventory(event).catch(q.failure);
       }} />}

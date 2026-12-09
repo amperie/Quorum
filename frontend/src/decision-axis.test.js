@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
-import { decisionAxis } from "./decision-axis";
+import { decisionAxis, plannedRounds } from "./decision-axis";
 
 it("uses recorded steps rather than manufacturing ticks across gaps",()=>{
   const axis=decisionAxis({steps:[100,110,150],groups:[]},300);
   expect([100,110,150].map(axis.position)).toEqual([1000000n,2000000n,3000000n]);
   expect(axis.position(130)).toBe(2500000n);
-  expect(axis.label(99)).toBe("Before step 1");
-  expect(axis.label(300)).toBe("After step 3");
+  expect(axis.label(99)).toBe("Before round 1");
+  expect(axis.label(300)).toBe("End of round 3");
   expect(axis.boundary("2")).toBe(110n);
   expect(axis.boundary("2",true)).toBe(149n);
   expect(()=>axis.boundary("1.5")).toThrow("whole number");
@@ -25,4 +25,12 @@ it("falls back to time when no decisions exist and honors the time toggle",()=>{
     expect(axis.position(123)).toBe(123n);
     expect(axis.label(123,(v)=>`${v} µs`)).toBe("123 µs");
   }
+});
+
+it("counts planned rounds independently of recorded completion",()=>{
+  expect(plannedRounds({engine:{start_time_us:500,end_time_us:1501,decision_interval_us:100}})).toBe("11");
+  expect(plannedRounds({engine:{end_time_us:100000000,decision_interval_us:1000000}})).toBe("100");
+  expect(plannedRounds({engine:{end_time_us:0,decision_interval_us:1}})).toBe("0");
+  expect(plannedRounds({})).toBe(null);
+  expect(plannedRounds({engine:{end_time_us:100,decision_interval_us:0}})).toBe(null);
 });

@@ -97,7 +97,7 @@ class StoryService:
                     elapsed = timing.get("total_seconds") if isinstance(timing, dict) else None
                     if isinstance(elapsed, (int, float)) and not isinstance(elapsed, bool) and math.isfinite(elapsed) and elapsed >= 0:
                         run["elapsed_seconds"] = elapsed
-                except (ValueError, UnicodeError):
+                except (ValueError, UnicodeError, InvalidQuery):
                     pass
         if len({r["experiment_id"] for r in runs}) != 1:
             raise InvalidQuery("Select runs from one experiment")

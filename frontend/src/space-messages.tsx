@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Status, useResource } from "./components";
 import { api, query } from "./runtime";
 import type { RecordData, Run } from "./types";
+import { decisionAxis } from "./decision-axis";
 import { formatSimTime } from "./format";
 import { renderInteraction } from "./event-detail";
 import { SpaceDescription } from './space-description-card';
@@ -43,7 +44,7 @@ function MessagePage({run,view,range,space,participant,stage,onEvent}: {run:Run;
     {!rows.length&&<p>No recorded information flow matches this selection.</p>}
     <ol>{rows.map(event=><li key={`${event.source_run_id}:${event.id}`} className="message-event" data-event-type={event.type}><button className={`message-dot ${event.information_stage}`} aria-label={`Open ${stages[event.information_stage]?.label} event in ${event.presentation?.space}`} title={`${stages[event.information_stage]?.label}: ${event.presentation?.title}`} aria-pressed={selected?.id===event.id} onClick={e=>open(event,e.currentTarget)}/><button className="message-summary" onClick={e=>open(event,e.currentTarget)} aria-pressed={selected?.id===event.id}>
       <span className={`message-stage ${event.information_stage}`}>{stages[event.information_stage]?.label||"Information"}</span>{" "}
-      <strong>{event.presentation?.space}</strong> · {formatSimTime(event.sim_time_us,run.horizon)}<br/>
+      <strong>{event.presentation?.space}</strong> · {decisionAxis(run.decision_axis,run.horizon).label(event.sim_time_us,formatSimTime)}<br/>
       {(event.presentation?.space_details||[]).map((s:RecordData)=><SpaceDescription key={s.space_id} space={s}/>)}
       {event.presentation?.fields?.['What happened']||event.presentation?.title||'Recorded message'}
       {event.presentation?.fields?.Transfer&&<small><strong>{event.presentation.fields.Transfer}</strong> · {event.presentation.fields.Transformation}</small>}
@@ -55,17 +56,17 @@ function MessagePage({run,view,range,space,participant,stage,onEvent}: {run:Run;
 
 export function SpaceMessages({run,view,axis,space="",participant="",onEvent}: {run:Run;view:RecordData;axis:RecordData|null;space?:string;participant?:string;onEvent:(value:RecordData|null)=>void}) {
   const [index,setIndex]=useState(-1),[stage,setStage]=useState("all");
-  const groups:RecordData[]=axis?.groups?.length?axis.groups:(axis?.steps||[]).map((t:string,i:number)=>({label:`Decision step ${i+1}`,start_us:t,end_us:i+1<axis!.steps.length?String(BigInt(axis!.steps[i+1])-1n):run.horizon}));
+  const groups:RecordData[]=axis?.groups?.length?axis.groups:(axis?.steps||[]).map((t:string,i:number)=>({label:`Round ${i+1}`,start_us:t,end_us:i+1<axis!.steps.length?String(BigInt(axis!.steps[i+1])-1n):run.horizon}));
   const ranges=groups.length&&BigInt(groups[0].start_us)>0n?[{label:"Setup",start_us:"0",end_us:String(BigInt(groups[0].start_us)-1n)},...groups]:groups;
   const range=ranges[index]||{label:"Full run",start_us:"0",end_us:run.horizon};
-  return <section className="space-flow"><h3>Information flow by {axis?.groups?.length?'task round':'decision step'}</h3>
+  return <section className="space-flow"><h3>Information flow by {axis?.groups?.length?'task round':'decision round'}</h3>
     <p>Choose a round, then select an event to read the message and follow its path.</p>
     <details className="message-legend"><summary>What do these event types mean?</summary>{Object.entries(stages).map(([key,value])=><p key={key}><span className={`message-stage ${key}`}>{value.label}</span> {value.description}</p>)}<p>One message can have several events: publication, movement between spaces, and delivery.</p></details>
     <label>Information stage <select aria-label="Information stage" value={stage} onChange={e=>setStage(e.target.value)}><option value="all">All stages</option>{Object.entries(stages).map(([key,value])=><option key={key} value={key}>{value.label}</option>)}</select></label>
     <div className="space-flow-layout"><nav aria-label="Information flow rounds">
       <button aria-pressed={index===-1} onClick={()=>setIndex(-1)}>Full run</button>
       {ranges.slice(0,100).map((r,i)=><button key={i} aria-pressed={index===i} onClick={()=>setIndex(i)}>{r.label}</button>)}
-      {ranges.length>100&&<label>Choose any decision step<select value={index} onChange={e=>setIndex(Number(e.target.value))}><option value={-1}>Full run</option>{ranges.map((r,i)=><option key={i} value={i}>{r.label}</option>)}</select></label>}
-    </nav><MessagePage key={`${index}:${stage}:${space}:${participant}`} run={run} view={view} range={range} space={space} participant={participant} stage={stage} onEvent={onEvent}/></div>
+      {ranges.length>100&&<label>Choose any decision round<select value={index} onChange={e=>setIndex(Number(e.target.value))}><option value={-1}>Full run</option>{ranges.map((r,i)=><option key={i} value={i}>{r.label}</option>)}</select></label>}
+    </nav><MessagePage key={`${index}:${stage}:${space}:${participant}`} run={{...run,decision_axis:axis}} view={view} range={range} space={space} participant={participant} stage={stage} onEvent={onEvent}/></div>
   </section>;
 }

@@ -53,7 +53,7 @@ def test_time_text_zero_scientific_notation_and_exact_inputs(page):
         exact:q.timeValue('1'),roundtrip:String(q.timeMicros(q.timeValue('9007199254740993'))),
         raw:q.node('pre','1e-06 seconds').textContent,other:q.node('p','1e-06 USD').textContent};
     }''')
-    assert result['labels'] == ['0 seconds','0','1000000000000000000000.0','0','0.1','1.3']
+    assert result['labels'] == ['1 \u00b5s','0','1000000000000000000000.0','0','0.1','1.3']
     assert '1e-06' not in result['text'] and '0–0 seconds' in result['text']
     assert result['unchanged'] and result['exact'] == '0.000001'
     assert result['roundtrip'] == '9007199254740993'

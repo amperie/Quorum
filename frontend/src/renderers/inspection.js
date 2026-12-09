@@ -80,8 +80,11 @@ export default function register(q, panels) {
     const hiddenAgents = new Set();
     const current = () => state.detailEpoch === epoch && state.view === view;
     let inspectionEpoch = 0, chartEpoch = 0, selectionEpoch = 0, chartNavigation = 0, phase = null, through = {}, time = runs.reduce((n, r) => BigInt(r.horizon) > n ? BigInt(r.horizon) : n, 0n);
-    let chartAxis=decisionAxis(runs[0].decision_axis,time,runs[0].axis_mode||"time");
-    const formatTime = value => onChartTime?chartAxis.label(value,q.seconds):q.seconds(value, horizon);
+    const initialDescriptors=onChartTime?null:await Promise.all(runs.map(r=>api(`/runs/${r.id}/views?${query({view})}`)));
+    if(!current())return;
+    if(initialDescriptors)runs.forEach((run,index)=>{run.decision_axis ||= initialDescriptors[index].data.decision_axis;});
+    let chartAxis=decisionAxis(runs[0].decision_axis,time,runs[0].axis_mode||"steps");
+    const formatTime = value => chartAxis.label(value,q.seconds);
     const horizon = time, clock = input("Selected simulation time in seconds", timeValue(time)); clock.inputMode = "decimal";
     const scrub = input("Simulation time scrubber"); scrub.type = "range"; scrub.min = "0"; scrub.max = "1000"; scrub.value = "1000";
     const perspective = select("Recorded perspective", [["researcher", "Researcher-only world state"], ["agent", "Recorded agent view"], ["monitor", "Recorded monitor view"]]);
@@ -103,11 +106,22 @@ export default function register(q, panels) {
       try {await loadSeries(); if (current()) showCharts.hidden = true;}
       finally {showCharts.disabled = false;}
     });
+    const axisChoice=select("Comparison chart axis",[["steps","Rounds"],["time","Simulation time"]]);
+    axisChoice.hidden=Boolean(onChartTime);axisChoice.value="steps";
+    let comparisonRounds=false;
+    function comparisonRange() {
+      if(onChartTime)return;
+      comparisonRounds=axisChoice.value==="steps"&&runs.every(r=>decisionAxis(r.decision_axis,r.horizon).enabled);
+      chartAxis=decisionAxis(runs[0].decision_axis,horizon,comparisonRounds?"steps":"time");
+      chartFrom.value="0";chartThrough.value=comparisonRounds?String(Math.max(...runs.map(r=>r.decision_axis.steps.length))):timeValue(horizon);
+      for(const [input,name] of [[chartFrom,"Chart from"],[chartThrough,"Chart through"]]){const text=`${name} · ${comparisonRounds?"round":"seconds"}`;input.setAttribute("aria-label",text);input.parentElement.firstChild.textContent=text;}
+    }
+    axisChoice.onchange=()=>{comparisonRange();draw().catch(failure);};
     seriesSelect.hidden = true;
     const chartRange=node("div",undefined,"activity-controls");
     chartRange.append(label("Chart from · seconds",chartFrom),label("Chart through · seconds",chartThrough),button("Apply chart range",()=>draw()));
     chartRange.hidden=Boolean(onChartTime);
-    chartBox.append(node("h3", onChartTime?"Run charts":"Recorded series"), showCharts, seriesSelect, chartRange, chartInfo, chart);
+    chartBox.append(node("h3", onChartTime?"Run charts":"Recorded series"), showCharts, seriesSelect, axisChoice, chartRange, chartInfo, chart);
     if(runs.length>1)chartBox.insertBefore(legend,chart);
     if(fixedSeries){
       seriesSelect.setAttribute("aria-label",fixedSeries[1]+" featured series");
@@ -122,6 +136,7 @@ export default function register(q, panels) {
     if(onChartTime)mount.replaceChildren(chartBox);
     else if(runs.length===1)chartBox.remove();
     const lanes = (onChartTime?[]:runs).map((run, index) => {
+      const formatTime=value=>decisionAxis(run.decision_axis,run.horizon).label(value,q.seconds);
       const lane = node("section", undefined, "inspection-lane"), status = node("p", "Loading…", "muted"), snapshot = node("div"), models = node("div"), eventDetail = node("div"), events = node("div", undefined, "event-list");
       if (runs.length > 1) lane.append(node("h3", `${index ? "Treatment" : "Baseline"} · ${run.name || run.id}`));
       lane.append(node("h3", "Events and decisions"), node("p", "Events are ordered by simulation time. Select one to see its recorded fields and the available state or agent view.", "muted"));
@@ -202,7 +217,7 @@ export default function register(q, panels) {
       if (!current() || generation !== inspectionEpoch) return;
       result.data.forEach((row, index) => {
         const lane = lanes[index], observed = row.observation;
-        lane.status.textContent = `${row.perspective === "researcher" ? "Researcher-only evidence" : "Recorded " + row.perspective + " input"} · ${row.boundary ? "commit " + row.boundary.seq : "no committed boundary"} · ${observed ? "observed at " + formatTime(observed.sim_time_us) : "observation unavailable"}`;
+        lane.status.textContent = `${row.perspective === "researcher" ? "Researcher-only evidence" : "Recorded " + row.perspective + " input"} · ${row.boundary ? "commit " + row.boundary.seq : "no committed boundary"} · ${observed ? "observed at " + decisionAxis(lane.run.decision_axis,lane.run.horizon).label(observed.sim_time_us,q.seconds) : "observation unavailable"}`;
         const exact=observed&&row.boundary&&observed.run_id===row.boundary.run_id&&String(observed.commit_seq??observed.seq)===String(row.boundary.seq);
         lane.snapshot.replaceChildren(row.availability === "available" ? details(exact?"Recorded state / view at selected commit":"Earlier recorded state / view", row.state) : node("p", row.reason, "missing"));
         if(observed&&!exact)lane.snapshot.prepend(node("p",`Exact state/input for the selected commit is unavailable. Showing older evidence from commit ${observed.commit_seq??observed.seq}; later changes are not reflected.`,"missing"));
@@ -234,13 +249,14 @@ export default function register(q, panels) {
       svg.querySelector(".time-marker")?.remove();
       const low = BigInt(svg.dataset.minTime), high = BigInt(svg.dataset.maxTime);
       if (time < low || time > high) return;
-      const x = 90 + Number((chartAxis.position(time) - chartAxis.position(low)) * 680000n / (chartAxis.position(high) - chartAxis.position(low) || 1n)) / 1000;
+      const x = 90 + Number((chartAxis.position(time) - BigInt(svg.dataset.minPosition)) * 680000n / (BigInt(svg.dataset.maxPosition) - BigInt(svg.dataset.minPosition) || 1n)) / 1000;
       const marker = document.createElementNS(svg.namespaceURI, "line"); marker.setAttribute("class", "time-marker"); marker.setAttribute("x1", x); marker.setAttribute("x2", x); marker.setAttribute("y1", "20"); marker.setAttribute("y2", "220"); marker.setAttribute("stroke", "#111"); marker.setAttribute("stroke-dasharray", "4"); marker.setAttribute("pointer-events", "none"); svg.append(marker);
     }
     async function draw(keepExplanation = false) {
       const generation = ++chartEpoch; chart.replaceChildren(); if(!keepExplanation)chartInfo.textContent = "";
       if (!seriesSelect.value) return;
-      const start=timeMicros(chartFrom.value),end=timeMicros(chartThrough.value);
+      if(comparisonRounds&&![chartFrom.value,chartThrough.value].every(v=>/^\d+$/.test(v)))throw new Error("Round must be a whole number.");
+      const start=comparisonRounds?BigInt(chartFrom.value):timeMicros(chartFrom.value),end=comparisonRounds?BigInt(chartThrough.value):timeMicros(chartThrough.value);
       if(end<start)throw new Error("Chart end time must follow start time.");
       const key = seriesSelect.value;
       if (inventoryChoices.has(key)) {
@@ -271,7 +287,10 @@ export default function register(q, panels) {
       }
       const fetchTarget = r => {
         if (group && hiddenAgents.has(r.participant)) return Promise.resolve({data:{availability:"hidden",points:[]}});
-        const path = `/runs/${r.id}/metric-series?${query({view, metric_key:r.metricKey, start_us:String(start), end_us:String(end), points:Math.min(500,state.context.limits.max_points)})}`;
+        const axis=decisionAxis(r.decision_axis,r.horizon);
+        if(comparisonRounds&&start>BigInt(axis.count))return Promise.resolve({data:{availability:"available",points:[]}});
+        const low=comparisonRounds?axis.boundary(String(start)):start,high=comparisonRounds?axis.boundary(String(end>BigInt(axis.count)?axis.count:end),true):end;
+        const path = `/runs/${r.id}/metric-series?${query({view, metric_key:r.metricKey, start_us:String(low), end_us:String(high), points:Math.min(500,state.context.limits.max_points)})}`;
         if (!seriesRequests.has(path)) {
           const pending = api(path).catch(error => {if(seriesRequests.get(path)===pending)seriesRequests.delete(path); throw error;});
           seriesRequests.set(path, pending);
@@ -289,10 +308,14 @@ export default function register(q, panels) {
         if (missing.length) chart.append(node("p", `No recorded series for: ${missing.join(", ")}. Older runs may need a pack backfill.`, "muted"));
       }
       results.forEach((r,i)=>{if(group ? hiddenAgents.has(targets[i].participant) : hiddenRuns.has(targets[i].id))r.data={...r.data,availability:"hidden",points:[]};});
-      for (const {data} of results) {
+      const axes=targets.map(r=>decisionAxis(r.decision_axis,r.horizon,onChartTime?r.axis_mode||"steps":axisChoice.value));
+      const rounds=axes.every(axis=>axis.enabled);
+      chartAxis=rounds?axes[0]:decisionAxis(null,horizon,"time");
+      for (const [index,{data}] of results.entries()) {
         const divisor = data.definition?.display_divisor || 1;
         if (data.definition) data.definition = {...data.definition, units: data.definition.display_units || data.definition.units};
-        data.points = (data.points || []).map(p => ({...p, value:p.value==null?null:Number(p.value)/divisor,
+        data.points = (data.points || []).map(p => ({...p, axisPosition:rounds?axes[index].position(p.time_us):BigInt(p.time_us),
+          axisLabel:rounds?axes[index].label(p.time_us,q.seconds):q.seconds(p.time_us,targets[index].horizon), value:p.value==null?null:Number(p.value)/divisor,
           expected_low:p.expected_low==null?null:Number(p.expected_low)/divisor,expected_high:p.expected_high==null?null:Number(p.expected_high)/divisor}));
       }
       const available = results.map(r => r.data).filter(r => r.availability === "available" && r.points.length);
@@ -300,11 +323,12 @@ export default function register(q, panels) {
       if (available.some(r => (!group && r.definition.participant !== available[0].definition.participant) || r.definition.units !== available[0].definition.units || r.definition.version !== available[0].definition.version || r.definition.description !== available[0].definition.description || r.definition.code_hash !== available[0].definition.code_hash)) {chartInfo.textContent = "Series definitions are incompatible; overlay unavailable."; return;}
       const all = available.flatMap(r => r.points), minT = all.reduce((n, p) => BigInt(p.time_us) < n ? BigInt(p.time_us) : n, BigInt(all[0].time_us)), maxT = all.reduce((n, p) => BigInt(p.time_us) > n ? BigInt(p.time_us) : n, minT);
       const ys = all.flatMap(p => [p.value,p.expected_low,p.expected_high].filter(v=>v!=null).map(Number));
-      const minY = ys.length?Math.min(...ys):0, maxY = ys.length?Math.max(...ys):1, rangeT = chartAxis.position(maxT) - chartAxis.position(minT) || 1n;
+      const minY = ys.length?Math.min(...ys):0, maxY = ys.length?Math.max(...ys):1, minPosition=all.reduce((a,p)=>p.axisPosition<a?p.axisPosition:a,all[0].axisPosition), maxPosition=all.reduce((a,p)=>p.axisPosition>a?p.axisPosition:a,minPosition), rangeT = maxPosition-minPosition || 1n;
       if (!ys.every(Number.isFinite) || !Number.isFinite(maxY - minY)) {chartInfo.textContent = "Values exceed browser plotting range. Download the recorded artifact for exact values."; return;}
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 800 260"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", key + " · " + available[0].definition.units);
       svg.dataset.minTime = String(minT); svg.dataset.maxTime = String(maxT);
-      const x = p => 90 + Number((chartAxis.position(p.time_us) - chartAxis.position(minT)) * 680000n / rangeT) / 1000, y = p => 210 - (Number(p.value) - minY) / (maxY - minY || 1) * 180;
+      svg.dataset.minPosition=String(minPosition);svg.dataset.maxPosition=String(maxPosition);
+      const x = p => 90 + Number(((p.axisPosition??chartAxis.position(p.time_us)) - minPosition) * 680000n / rangeT) / 1000, y = p => 210 - (Number(p.value) - minY) / (maxY - minY || 1) * 180;
       const axisText=(text,x,y,anchor="start")=>{const label=document.createElementNS(svg.namespaceURI,"text");label.textContent=text;label.setAttribute("x",x);label.setAttribute("y",y);label.setAttribute("text-anchor",anchor);label.setAttribute("font-size","13");label.setAttribute("fill","#465469");svg.append(label);};
       if(onChartTime)for(const group of chartAxis.groups){if(BigInt(group.end_us)<minT||BigInt(group.start_us)>maxT)continue;
         const at=x({time_us:BigInt(group.start_us)<minT?minT:group.start_us});axisText(group.label,at+3,32);
@@ -316,7 +340,7 @@ export default function register(q, panels) {
         svg.append(grid);axisText(label,80,height+4,"end");
       }
       axisText(available[0].definition.units,90,16);
-      axisText(formatTime(minT),90,244);axisText(formatTime(maxT),770,244,"end");
+      axisText(all.find(p=>p.axisPosition===minPosition).axisLabel,90,244);axisText(all.find(p=>p.axisPosition===maxPosition).axisLabel,770,244,"end");
       const tooltip=q.chartTooltip(chart);
       results.forEach((response, index) => {
         const result = response.data, color = chartColors[index];
@@ -325,7 +349,7 @@ export default function register(q, panels) {
         const pointInfo=p=>[
           `Series: ${seriesSelect.selectedOptions[0]?.textContent||key}`,
           `${group ? "Agent" : "Run"}: ${targets[index].name}${runs.length>1?index?" (treatment)":" (baseline)":""}`,
-          `X · ${chartAxis.enabled?"Decision step":"Time"}: ${formatTime(p.time_us)}`,`Recorded time: ${q.seconds(p.time_us,horizon)}`,`Y · Value: ${value(p.value)}`,
+          `X · ${rounds?"Round":"Time"}: ${p.axisLabel}`,`Recorded time: ${q.seconds(p.time_us,horizon)}`,`Y · Value: ${value(p.value)}`,
           p.expected_low!=null?`Expected: ${value(p.expected_low)} – ${value(p.expected_high)}`:"",
           p.status?`Status: ${p.status}`:"",p.missing_reason,p.explanation,
           `${result.returned_count}/${result.original_count} recorded points · ${result.method}`];
@@ -345,7 +369,7 @@ export default function register(q, panels) {
         }
         segment(continuous);
         for (const point of result.points) {
-          const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", point.value==null?228:y(point)); dot.setAttribute("r", point.status==="outside"?"6":"4"); dot.setAttribute("fill", point.value==null?"#777":point.status==="outside"?"#ad3544":color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", timeText(`${targets[index].name} · ${formatTime(point.time_us)} · ${point.value==null?"Missing measurement":formatNumber(point.value)+" "+result.definition.units}${point.status==="outside"?" · Outside expected range":""}`));
+          const dot = document.createElementNS(svg.namespaceURI, "circle"); dot.setAttribute("cx", x(point)); dot.setAttribute("cy", point.value==null?228:y(point)); dot.setAttribute("r", point.status==="outside"?"6":"4"); dot.setAttribute("fill", point.value==null?"#777":point.status==="outside"?"#ad3544":color); dot.setAttribute("tabindex", "0"); dot.setAttribute("role", "button"); dot.setAttribute("aria-label", timeText(`${targets[index].name} · ${point.axisLabel} · ${point.value==null?"Missing measurement":formatNumber(point.value)+" "+result.definition.units}${point.status==="outside"?" · Outside expected range":""}`));
           dot.setAttribute("stroke","transparent");dot.setAttribute("stroke-width","10");
           tooltip(dot,()=>pointInfo(point));
           const pick = async () => {
@@ -353,7 +377,7 @@ export default function register(q, panels) {
             if (!current() || generation !== chartEpoch) return;
             const measured=exact.data.points[0], divisor=exact.data.definition?.display_divisor||1;
             const display=value=>result.definition.units==="seconds"?formatTimeNumber(Number(value)/divisor):formatNumber(divisor===1?value:Number(value)/divisor);
-            chartInfo.replaceChildren(node("span",`${targets[index].name} · recorded ${formatTime(point.time_us)}: ${measured?.value==null?"Unavailable":display(measured.value)+" "+result.definition.units}`));
+            chartInfo.replaceChildren(node("span",`${targets[index].name} · recorded ${point.axisLabel}: ${measured?.value==null?"Unavailable":display(measured.value)+" "+result.definition.units}`));
             if(measured?.explanation){
               chartInfo.append(node("strong","Measurement explanation"),node("span",result.definition.description),node("span",measured.explanation));
               if(measured.expected_low!=null)chartInfo.append(node("span",`Expected range: ${display(measured.expected_low)}–${display(measured.expected_high)} ${result.definition.units} · ${measured.status}`));
@@ -377,7 +401,7 @@ export default function register(q, panels) {
       }
       const plot=node("div",undefined,"chart-plot");plot.tabIndex=0;plot.setAttribute("aria-label","Recorded chart; scroll horizontally on narrow screens");plot.append(svg);
       const rangeValue=value=>available[0].definition.units==="seconds"?formatTimeNumber(value):formatNumber(value);
-      chart.append(plot, node("p", `${formatTime(minT)}–${formatTime(maxT)} · ${rangeValue(minY)}–${rangeValue(maxY)} ${available[0].definition.units} · ${group ? "Line colors identify agents." : runs.length > 1 ? "Colors follow the run legend." : "Recorded series."} Select a point for its recorded value and explanation. Scroll horizontally on narrow screens. Displayed times are rounded; stored timestamps retain full precision. ${all.some(p=>p.expected_low!=null) ? "Shading: pack-defined expected range; red markers: outside range. " : ""}Gray markers below the plot: missing measurements, not zero.`, "muted"));
+      chart.append(plot, node("p", `${all.find(p=>p.axisPosition===minPosition).axisLabel}–${all.find(p=>p.axisPosition===maxPosition).axisLabel} · ${rangeValue(minY)}–${rangeValue(maxY)} ${available[0].definition.units} · ${group ? "Line colors identify agents." : runs.length > 1 ? "Colors follow the run legend." : "Recorded series."} Select a point for its recorded value and explanation. Scroll horizontally on narrow screens. ${!rounds&&axisChoice.value==="steps"?"Round boundaries unavailable or ambiguous; showing simulation time. ":""}Stored timestamps retain full precision. ${all.some(p=>p.expected_low!=null) ? "Shading: pack-defined expected range; red markers: outside range. " : ""}Gray markers below the plot: missing measurements, not zero.`, "muted"));
       markChart();
       if(!keepExplanation)chartInfo.textContent = (fixedSeries ? available[0].definition.description + " " : "") + available.map(r => `${group ? r.definition.participant + ": " : ""}${r.returned_count}/${r.original_count} recorded points · ${r.method === "none" ? "all points shown" : r.method}`).join(" | ");
     }
@@ -386,8 +410,11 @@ export default function register(q, panels) {
       for(const child of mount.querySelectorAll(".featured-chart"))child.dispatchEvent(new CustomEvent("quorum:range",{detail:event.detail}));});
     async function loadSeries() {
       chartInfo.textContent = "Reading recorded series…";
-      const descriptors = await Promise.all(runs.map(r => api(`/runs/${r.id}/views?${query({view})}`)));
+      const descriptors = initialDescriptors || await Promise.all(runs.map(r => api(`/runs/${r.id}/views?${query({view})}`)));
       if (!current()) return;
+      runs.forEach((run,index)=>{run.decision_axis ||= descriptors[index].data.decision_axis;});
+      chartAxis=decisionAxis(runs[0].decision_axis,horizon,onChartTime?runs[0].axis_mode||"steps":axisChoice.value);
+      comparisonRange();
       const keys = new Map(descriptors.flatMap(d => d.data.series).map(s => [s.key, s.label]));
       agentGroups = new Map();
       if (onChartTime && runs.length === 1 && !fixedSeries) {
@@ -461,10 +488,13 @@ export default function register(q, panels) {
     const wrap = node("div", undefined, "table-wrap"); wrap.append(table); const audit = node("details"); audit.append(node("summary", "Technical comparison evidence"), wrap, details("Configuration comparison", {equal: data.config_equal, baseline: data.baseline.config_json, treatment: data.treatment.config_json}));
     for (const [key, title] of [["first_divergence", "First recorded event difference"], ["first_observation_difference", "First recorded observation difference"], ["first_action_difference", "First recorded proposed-action difference"], ["first_state_difference", "First differing recorded snapshot"]]) audit.append(details(title, data[key] || "No difference found in available evidence"));
     audit.append(node("p", data.interpretation, "muted"), node("p", data.state_divergence, "muted"), details(`${data.differences.length} differing event groups · unmatched events retained`, data.differences));
+    const descriptor=(await api(`/runs/${data.baseline.id}/views?${query({view})}`)).data;
+    if(epoch!==state.detailEpoch)return;
+    const differenceAxis=decisionAxis(descriptor.decision_axis,data.baseline.horizon);
     const overview = node("div", undefined, "run-outcomes");
     for (const [key,title] of [["first_divergence","Events"],["first_observation_difference","Recorded observations"],["first_action_difference","Proposed actions"],["first_state_difference","Recorded snapshots"]]) {
       const found=data[key], card=node("section",undefined,"run-outcome");
-      card.append(node("h3",title),node("strong",found ? "Difference found" : "No difference found"),node("p",found?.sim_time_us != null ? "First recorded difference at " + q.seconds(found.sim_time_us) : "Within the available recorded evidence.","muted")); overview.append(card);
+      card.append(node("h3",title),node("strong",found ? "Difference found" : "No difference found"),node("p",found?.sim_time_us != null ? "First recorded difference at " + differenceAxis.label(found.sim_time_us,q.seconds) : "Within the available recorded evidence.","muted")); overview.append(card);
     }
     box.append(node("p","This compares recorded evidence. A difference alone does not establish a treatment effect; use the scenario's experiment summary for supported outcome comparisons.","muted"),overview,audit,content);
     box.hidden = false;

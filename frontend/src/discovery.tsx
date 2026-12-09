@@ -1,3 +1,4 @@
+import { plannedRounds } from "./decision-axis";
 import { useEffect, useState } from "react";
 import { api, q, query } from "./runtime";
 import { Status, useResource } from "./components";
@@ -382,7 +383,7 @@ export function Runs({ page, navigate, remove, revision }: Props) {
                 ...(!page.experiment ? ["Experiment"] : []),
                 "Seed",
                 "Status",
-                "Planned end",
+                "Planned rounds",
                 "Actions",
               ].map((h) => (
                 <th key={h}>{h}</th>
@@ -457,7 +458,7 @@ export function Runs({ page, navigate, remove, revision }: Props) {
                   <td>
                     <span className={"badge " + run.status}>{run.status}</span>
                   </td>
-                  <td>{q.seconds(run.horizon)}</td>
+                  <td>{plannedRounds(run.config_json) ?? "Not recorded"}</td>
                   <td>
                     <button
                       aria-label={"Delete " + run.name}

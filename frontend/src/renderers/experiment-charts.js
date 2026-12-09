@@ -1,4 +1,5 @@
 "use strict";
+import { decisionAxis } from "../decision-axis";
 import { formatNumber } from "../format";
 
 export async function loadChartRuns(ids, fetchRun, receive, active) {
@@ -23,7 +24,12 @@ export default function register(q, panels) {
     choice.setAttribute("aria-label", "Experiment metric");
     const label = node("label", "Metric"); label.append(choice);
     const layout=node("div",undefined,"experiment-chart-layout"), toolbar=node("div",undefined,"experiment-chart-toolbar");
-    toolbar.append(label,status);layout.append(plot,legend);root.append(toolbar,layout);
+    const axisChoice=node("select"),axisLabel=node("label","Horizontal axis");
+    axisChoice.setAttribute("aria-label","Experiment chart axis");
+    axisChoice.append(new Option("Rounds","steps"),new Option("Simulation time","time"));
+    axisChoice.value=state.page?.experiment_axis_mode||"steps";axisLabel.append(axisChoice);
+    axisChoice.onchange=()=>{q.savePage?.({experiment_axis_mode:axisChoice.value});if(data)draw();};
+    toolbar.append(label,axisLabel,status);layout.append(plot,legend);root.append(toolbar,layout);
     const legendTitle=node("strong","Runs"), search=node("input"), list=node("div",undefined,"run-legend-list"), actions=node("div",undefined,"run-legend-actions");
     search.type="search";search.placeholder="Find a run…";search.setAttribute("aria-label","Find chart runs");
     const checks=new Map(),colors=new Map();
@@ -107,33 +113,38 @@ export default function register(q, panels) {
       legendTitle.textContent=`Runs · ${count} of ${data.series.length} shown`;
       status.textContent = progressText || (groups.size>1?`${groups.size} plots · incompatible definitions shown separately. Missing values are gaps, not zeros.`:"Missing values are gaps, not zeros.");
       if(!count)plot.append(node("p","No runs selected. Choose a run or Show all to display the chart.","empty"));
-      for (const values of groups.values()) {
+      for (const rawValues of groups.values()) {
+        const axes=rawValues.map(s=>decisionAxis(s.decision_axis,s.horizon||s.points.at(-1).time_us,axisChoice.value));
+        const rounds=axes.every(axis=>axis.enabled);
+        const values=rawValues.map((s,i)=>({...s,points:s.points.map(p=>({...p,
+          position:rounds?axes[i].position(p.time_us):BigInt(p.time_us),
+          axisLabel:rounds?axes[i].label(p.time_us,seconds):seconds(p.time_us,s.horizon||s.points.at(-1).time_us)}))}));
         const box = node("section"), definition = values[0].definition, units = definition.display_units || definition.units, divisor = definition.display_divisor || 1;
         const pts = values.flatMap(s => s.points), numeric = pts.filter(p => p.value != null && Number.isFinite(Number(p.value)/divisor));
         if (!numeric.length) {plot.append(node("p", "No numeric measurements in this group.")); continue;}
-        const loT = pts.reduce((a,p) => BigInt(p.time_us)<a?BigInt(p.time_us):a, BigInt(pts[0].time_us));
-        const hiT = pts.reduce((a,p) => BigInt(p.time_us)>a?BigInt(p.time_us):a, loT);
+        const loT = pts.reduce((a,p) => p.position<a?p.position:a, pts[0].position);
+        const hiT = pts.reduce((a,p) => p.position>a?p.position:a, loT);
         const ys = numeric.map(p => Number(p.value)/divisor), loY = Math.min(...ys), hiY = Math.max(...ys);
         if (!Number.isFinite(hiY-loY)) {plot.append(node("p", "Values exceed browser plotting range.")); continue;}
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 800 280"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", `Experiment ${choice.value} · ${units}`);
         const mark = (tag, attrs, text) => {const e=document.createElementNS(svg.namespaceURI,tag); for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v); if(text!=null)e.textContent=text; svg.append(e); return e;};
-        const x=p=>90+Number((BigInt(p.time_us)-loT)*660000n/(hiT-loT||1n))/1000;
+        const x=p=>90+Number((p.position-loT)*660000n/(hiT-loT||1n))/1000;
         const y=p=>220-(Number(p.value)/divisor-loY)/(hiY-loY||1)*180;
         for (const v of new Set([loY,(loY+hiY)/2,hiY])) {const yy=y({value:v*divisor}); mark("line",{x1:90,x2:750,y1:yy,y2:yy,stroke:"#dce3ec"}); mark("text",{x:80,y:yy+4,"text-anchor":"end","font-size":12},formatNumber(v));}
         mark("text",{x:90,y:20,"font-size":13},units);
-        mark("text",{x:90,y:250,"font-size":13},seconds(String(loT),String(hiT)));
-        mark("text",{x:750,y:250,"text-anchor":"end","font-size":13},seconds(String(hiT),String(hiT)));
+        mark("text",{x:90,y:250,"font-size":13},pts.find(p=>p.position===loT).axisLabel);
+        mark("text",{x:750,y:250,"text-anchor":"end","font-size":13},pts.find(p=>p.position===hiT).axisLabel);
         const tooltip = q.chartTooltip(box);
         for (const s of values) {
           let segment=[];
           const flush=()=>{if(segment.length>1)mark("polyline",{points:segment.map(p=>`${x(p)},${y(p)}`).join(" "),fill:"none",stroke:s.color,"stroke-width":2,"data-run-id":s.run_id});segment=[];};
           for(const p of s.points){if(p.value==null){flush();continue;} segment.push(p);
             const dot=mark("circle",{cx:x(p),cy:y(p),r:3,fill:s.color,tabindex:0,"data-run-id":s.run_id});
-            const info=[s.name,`Run: ${s.run_id}`,`Seed ${s.seed} · ${s.arm} · ${s.status}`,`Time: ${seconds(p.time_us,String(hiT))}`,`Value: ${formatNumber(Number(p.value)/divisor)} ${units}`,`${s.returned_count}/${s.original_count} points · ${s.method}`,p.explanation||""];
-            dot.setAttribute("aria-label",info.slice(0,5).join(" · ")); tooltip(dot,info);
+            const info=[s.name,`Run: ${s.run_id}`,`Seed ${s.seed} · ${s.arm} · ${s.status}`,`${rounds?"Round":"Time"}: ${p.axisLabel}`,`Recorded time: ${seconds(p.time_us,s.horizon||s.points.at(-1).time_us)}`,`Value: ${formatNumber(Number(p.value)/divisor)} ${units}`,`${s.returned_count}/${s.original_count} points · ${s.method}`,p.explanation||""];
+            dot.setAttribute("aria-label",info.slice(0,6).join(" · ")); tooltip(dot,info);
           } flush();
         }
-        box.append(svg,node("p", values[0].method === "final-summary" ? "Final summary values shown at each run’s planned horizon; these are not time-series observations." : "Recorded simulation time. Lines connect available samples; hover or focus a point for run identity and value (up to two decimals).","muted")); plot.append(box);
+        box.append(svg,node("p", values[0].method === "final-summary" ? "Final summary values shown at each run’s planned horizon; these are not time-series observations." : (rounds?"Recorded decision rounds. ":axisChoice.value==="steps"?"Round boundaries unavailable or ambiguous in this group; showing simulation time. ":"Recorded simulation time. ")+"Lines connect available samples; hover or focus a point for run identity and value (up to two decimals).","muted")); plot.append(box);
       }
       for(const text of missing)plot.append(node("p",text,"muted"));
     }

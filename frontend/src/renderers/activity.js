@@ -8,6 +8,7 @@ export default function register(q, panels) {
   const field = (text, control) => {const label=node("label",text);control.setAttribute("aria-label",text);label.append(control);return label;};
   const select = text => {const s=node("select");s.append(new Option(text,""));return s;};
   panels.mountStateChanges = async (root,run,view,epoch) => {
+    const axis=decisionAxis(run.decision_axis,run.horizon,run.axis_mode||"steps"),seconds=value=>axis.label(value,q.seconds);
     const response=await api(`/runs/${run.id}/state-summary?${query({view})}`);
     if(state.detailEpoch!==epoch||state.view!==view)return;
     const data=response.data, actor=select("All participants"), unchanged=node("input"), body=node("tbody"), table=node("table"), header=node("tr");

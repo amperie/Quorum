@@ -128,8 +128,8 @@ def inspect(store, run_id, output, *, verify=False):
             if verify:
                 assert not any("/metric-series?" in url for url in requests)
                 expect(page.get_by_label("Timeline axis")).to_have_value("steps")
-                expect(page.locator(".task-round-groups")).to_contain_text("12 recorded decision steps · 2 task rounds")
-                expect(page.locator(".run-activity .unified-timeline")).to_contain_text("Step 1")
+                expect(page.locator(".task-round-groups")).to_contain_text("12 recorded decision rounds · 2 task rounds")
+                expect(page.locator(".run-activity .unified-timeline")).to_contain_text("Round 1")
                 expect(page.locator(".timeline-map, .timeline-callout")).to_have_count(0)
                 page.get_by_role("button", name="Task round 2", exact=True).click()
                 expect(page.locator(".range-scope")).to_contain_text("Selected window")
@@ -140,7 +140,7 @@ def inspect(store, run_id, output, *, verify=False):
                 expect(page.locator(".run-activity")).to_have_attribute("aria-busy", "false")
                 assert page.evaluate("[quorum.state.page.overview.start_us,quorum.state.page.overview.end_us]") == selected
                 page.get_by_label("Timeline axis").select_option("steps")
-                expect(page.get_by_label("Overview from · decision step")).to_be_visible()
+                expect(page.get_by_label("Overview from · round")).to_be_visible()
                 expect(page.locator(".run-activity")).to_have_attribute("aria-busy", "false")
                 assert page.evaluate("[quorum.state.page.overview.start_us,quorum.state.page.overview.end_us]") == selected
                 page.get_by_role("button", name="Full run", exact=True).click()
@@ -169,7 +169,7 @@ def inspect(store, run_id, output, *, verify=False):
             if verify:
                 page.get_by_role("button", name="Show recorded charts", exact=True).click()
                 expect(page.locator(".run-charts svg").first).to_be_visible(timeout=20000)
-                expect(page.locator(".run-charts svg").first).to_contain_text("Step 1")
+                expect(page.locator(".run-charts svg").first).to_contain_text("Round 1")
                 expect(page.locator(".run-charts svg").first).to_contain_text("Task round 2")
             page.screenshot(path=str(output / "charts.png"), full_page=True)
             page.set_viewport_size({"width": 390, "height": 900})

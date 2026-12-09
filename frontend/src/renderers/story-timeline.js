@@ -1,6 +1,7 @@
 "use strict";
+import { decisionAxis } from "../decision-axis";
 export default function register(q, panels) {
-  const {node, api, query, failure, limit, timeValue, timeMicros} = q;
+  const {node, api, query, failure, limit} = q;
   const color = type => type.startsWith("core.") ? "#087f77" : "#64798a";
   const action = (text, fn) => {const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(fn).catch(failure); return b;};
   const svgNode = (tag, attributes = {}) => {const el = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k,v] of Object.entries(attributes)) el.setAttribute(k,String(v)); return el;};
@@ -25,9 +26,24 @@ export default function register(q, panels) {
       }
     }
     let start = 0n, end = runs.reduce((a,r) => BigInt(r.horizon) > a ? BigInt(r.horizon) : a, 1n), generation = 0, pick = 0;
-    const horizon = end, formatTime = value => q.seconds(value, horizon);
+    const horizon=end;
+    const descriptors=await Promise.all(runs.map(run=>api(`/runs/${run.id}/views?${query({view})}`)));
+    if(!current())return;
+    const recorded=descriptors.map(d=>d.data.decision_axis),common=recorded.every(d=>JSON.stringify(d?.steps)===JSON.stringify(recorded[0]?.steps));
+    const axisChoice=node("select");axisChoice.append(new Option("Rounds","steps"),new Option("Simulation time","time"));axisChoice.setAttribute("aria-label","Experiment timeline axis");
+    let roundAxis=decisionAxis(common?recorded[0]:null,horizon);
+    const formatTime=value=>roundAxis.label(value,q.seconds),timeValue=value=>roundAxis.enabled?roundAxis.input(value):q.timeValue(value);
+    const timeMicros=(value,upper=false)=>roundAxis.enabled?roundAxis.boundary(value,upper):q.timeMicros(value);
+
     const controls = node("div", undefined, "timeline-filters"), startInput = node("input"), endInput = node("input"), filter = node("select"), chart = node("div", undefined, "story-timeline-chart"), lists = node("div"), detail = node("section", undefined, "story-card");
-    for (const [name,input,value] of [["Timeline start (seconds)",startInput,start],["Timeline end (seconds)",endInput,end]]) {input.value=timeValue(value);input.inputMode="decimal";input.setAttribute("aria-label",name);const label=node("label",name);label.append(input);controls.append(label);}
+    for (const [name,input,value] of [[`Timeline start (${roundAxis.enabled?"round":"seconds"})`,startInput,start],[`Timeline end (${roundAxis.enabled?"round":"seconds"})`,endInput,end]]) {input.value=timeValue(value);input.inputMode="decimal";input.setAttribute("aria-label",name);const label=node("label",name);label.append(input);controls.append(label);}
+    controls.prepend(axisChoice);
+    const axisNote=node("p","","muted");
+    const describeAxis=()=>{axisNote.textContent=roundAxis.enabled?"Recorded decision rounds; task-specific rounds remain in event details.":axisChoice.value==="steps"?"No common unambiguous round boundaries; showing simulation time.":"Simulation time selected.";};
+    describeAxis();controls.append(axisNote);
+    axisChoice.onchange=()=>{roundAxis=decisionAxis(common?recorded[0]:null,horizon,axisChoice.value);
+      for(const [input,name,value] of [[startInput,"Timeline start",start],[endInput,"Timeline end",end]]){input.value=timeValue(value);const label=`${name} (${roundAxis.enabled?"round":"seconds"})`;input.setAttribute("aria-label",label);input.parentElement.firstChild.textContent=label;}
+      describeAxis();draw();};
     filter.setAttribute("aria-label", "Timeline event category");
     for (const [type,label] of [["","All recorded events"],...Object.entries(kinds)]) {const option=node("option",label);option.value=type;filter.append(option);}
     controls.append(filter, action("Apply timeline window", () => refresh()), action("Full run", () => {startInput.value="0";endInput.value=timeValue(horizon);return refresh();}));
@@ -53,7 +69,7 @@ export default function register(q, panels) {
     }
     function draw() {
       const height = 65 + lanes.length * 65, svg = svgNode("svg", {viewBox:`0 0 1000 ${height}`, role:"group", "aria-label":"Recorded experiment event lanes"});
-      const x = time => 220 + Number((BigInt(time) - start) * 740000n / (end-start || 1n)) / 1000;
+      const x = time => 220 + Number((roundAxis.position(time) - roundAxis.position(start)) * 740000n / (roundAxis.position(end)-roundAxis.position(start) || 1n)) / 1000;
       const inWindow = time => BigInt(time) >= start && BigInt(time) <= end;
       const axis = svgNode("text", {x:220,y:20});axis.textContent=formatTime(start);svg.append(axis);
       const last = svgNode("text", {x:960,y:20,"text-anchor":"end"});last.textContent=formatTime(end);svg.append(last);
@@ -96,7 +112,7 @@ export default function register(q, panels) {
       draw();
     }
     async function refresh() {
-      const low=timeMicros(startInput.value), high=timeMicros(endInput.value);
+      const low=timeMicros(startInput.value), high=timeMicros(endInput.value,true);
       if(low>high) throw new Error("Enter a timeline window with start no later than end.");
       start=low;end=high;++generation;++pick;
       detail.replaceChildren(node("p","Select a recorded event.","muted"));

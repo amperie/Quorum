@@ -17,15 +17,23 @@ export function decisionAxis(recorded, horizon, mode = "steps") {
   function label(value, seconds) {
     if(!enabled)return seconds(value,horizon);
     const time=BigInt(value),i=index(time);
-    return i<0?"Before step 1":`${i===times.length-1&&time>times[i]?"After step":"Step"} ${i+1}`;
+    return i<0?"Before round 1":`${time===end&&time>times[i]?"End of round":"Round"} ${i+1}`;
   }
   function input(value) {return String(Math.max(0,index(BigInt(value))+1));}
   function boundary(value, upper=false) {
-    if(!/^\d+$/.test(String(value)))throw new Error("Decision step must be a whole number.");
+    if(!/^\d+$/.test(String(value)))throw new Error("Round must be a whole number.");
     const step=Number(value);
-    if(step>times.length)throw new Error(`Choose a decision step from 0 to ${times.length}.`);
+    if(step>times.length)throw new Error(`Choose a round from 0 to ${times.length}.`);
     if(upper)return step===times.length?end:(times[step]>0n?times[step]-1n:0n);
     return step===0?0n:times[step-1];
   }
   return {enabled,position,label,input,boundary,groups:recorded?.groups||[],count:times.length,times};
+}
+
+
+export function plannedRounds(config) {
+  const engine=config?.engine;
+  if(engine?.end_time_us==null || engine?.decision_interval_us==null)return null;
+  const start=BigInt(engine.start_time_us||0),end=BigInt(engine.end_time_us),interval=BigInt(engine.decision_interval_us);
+  return interval>0n&&end>=start?String((end-start+interval-1n)/interval):null;
 }

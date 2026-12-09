@@ -25,6 +25,8 @@ def test_efficiency_uses_recorded_timeline_instead_of_final_summary(tmp_path, mo
         for row in rows:
             assert row["availability"] == "available" and row["method"] != "final-summary"
             assert len(row["points"]) > 2
+            assert row["decision_axis"]["steps"] == [str(t) for t in range(0, 9000000, 1000000)]
+            assert row["horizon"] == "9000000"
             assert row["points"][0]["time_us"] == 0 and row["points"][0]["value"] == 0
             assert row["points"][-1]["time_us"] > row["points"][0]["time_us"]
         monkeypatch.setattr(InspectionService, "series", lambda *args, **kwargs: {

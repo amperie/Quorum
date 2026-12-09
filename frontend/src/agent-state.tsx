@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { decisionAxis } from "./decision-axis";
 import { api, q, query } from "./runtime";
 import type { RecordData, Run } from "./types";
 
@@ -35,11 +36,14 @@ export function AgentState({ run, view, title, inspect }: {
   const samples = history.map((row, i) => ({ row, i, fact: row.facts.find((fact: RecordData) => fact.key === metric?.key) }))
     .filter(sample => Number.isSafeInteger(sample.fact?.number));
   const min = Math.min(...samples.map(s => s.fact.number)), max = Math.max(...samples.map(s => s.fact.number));
+  const axis = decisionAxis(run.decision_axis, run.horizon, run.axis_mode || "steps");
+  const formatTime = (time: string | bigint) => axis.label(time, q.seconds);
   const first = BigInt(history[0].time_us), last = BigInt(history[history.length - 1].time_us);
-  const x = (time: string) => 65 + Number((BigInt(time) - first) * 700000n / (last - first || 1n)) / 1000;
+  const x = (time: string) => 65 + Number((BigInt(axis.position(time)) - BigInt(axis.position(first))) * 700000n / (BigInt(axis.position(last)) - BigInt(axis.position(first)) || 1n)) / 1000;
   const y = (value: number) => 180 - (value - min) * 140 / (max - min || 1);
   return <section className="agent-state">
-    <h2>{title} over time</h2>
+    <h2>{title} over {axis.enabled ? "rounds" : "time"}</h2>
+    {!axis.enabled && <p className="muted">{run.axis_mode === "time" ? "Simulation time selected." : "Round boundaries unavailable or ambiguous; showing simulation time."}</p>}
     <p>{perspective === "agent" ? "Recorded agent inputs reflect information delivered through the agent’s information spaces, including delays or redactions." : "Researcher-only world snapshots show recorded account balances. These values were not necessarily available in the agent’s information spaces."} No state is inferred between observations. These controls are independent of the shared activity filters.</p>
     <div className="activity-controls">
       <label>Evidence source <select aria-label="Inventory evidence source" value={perspective} onChange={e => {
@@ -52,10 +56,10 @@ export function AgentState({ run, view, title, inspect }: {
       <button disabled={index === 0} onClick={() => setIndex(index - 1)}>Previous observation</button>
       <button disabled={index >= history.length - 1} onClick={() => setIndex(index + 1)}>Next observation</button>
     </div>
-    <p>Observation {index + 1} of {history.length} · {perspective === "agent" ? "input" : "snapshot"} recorded at {q.seconds(selected.time_us, run.horizon)} · commit {selected.commit_seq}</p>
+    <p>Observation {index + 1} of {history.length} · {perspective === "agent" ? "input" : "snapshot"} recorded at {formatTime(selected.time_us)} · commit {selected.commit_seq}</p>
     {selected.event_id && <button onClick={() => inspect({ source_run_id: selected.source_run_id, id: selected.event_id })}>Open this decision in timeline</button>}
     <div className="table-wrap"><table><thead><tr><th>Account fact</th><th>Value</th><th>Account observation time</th></tr></thead>
-      <tbody>{facts.map(fact => <tr key={fact.key}><td>{fact.label}</td><td>{fact.value}</td><td>{fact.observed_at_us == null ? (perspective === "researcher" ? q.seconds(selected.time_us, run.horizon) : "Not recorded") : q.seconds(fact.observed_at_us, run.horizon)}</td></tr>)}</tbody>
+      <tbody>{facts.map(fact => <tr key={fact.key}><td>{fact.label}</td><td>{fact.value}</td><td>{fact.observed_at_us == null ? (perspective === "researcher" ? formatTime(selected.time_us) : "Not recorded") : formatTime(fact.observed_at_us)}</td></tr>)}</tbody>
     </table></div>
     {!!choices.length && <><label>History <select aria-label="Inventory history metric" value={metric.key} onChange={e => setKey(e.target.value)}>
       {choices.map(fact => <option key={fact.key} value={fact.key}>{fact.label}</option>)}
@@ -64,10 +68,10 @@ export function AgentState({ run, view, title, inspect }: {
     {!samples.length ? <p>Values exceed the chart’s numeric precision; use the exact table values.</p> : <svg viewBox="0 0 800 225" role="group" aria-label={`${actor} ${metric.label} history`} style={{ width: "100%", maxWidth: 1000 }}>
       <text x="5" y="40">{max}</text><text x="5" y="180">{min}</text>
       <line x1="65" x2="765" y1="190" y2="190" stroke="currentColor" />
-      <text x="65" y="215">{q.seconds(first, run.horizon)}</text><text x="765" y="215" textAnchor="end">{q.seconds(last, run.horizon)}</text>
+      <text x="65" y="215">{formatTime(first)}</text><text x="765" y="215" textAnchor="end">{formatTime(last)}</text>
       {samples.map(({ row, fact, i }) => <circle key={i} cx={x(row.time_us)} cy={y(fact.number)} r={i === index ? 6 : 4} fill={i === index ? "#b85b21" : "#254edb"} tabIndex={0} role="button"
-        aria-label={`${q.seconds(row.time_us, run.horizon)}: ${fact.value}`} onClick={() => setIndex(i)} onKeyDown={e => { if (["Enter", " "].includes(e.key)) { e.preventDefault(); setIndex(i); } }}>
-        <title>{q.seconds(row.time_us, run.horizon)}: {fact.value}</title>
+        aria-label={`${formatTime(row.time_us)}: ${fact.value}`} onClick={() => setIndex(i)} onKeyDown={e => { if (["Enter", " "].includes(e.key)) { e.preventDefault(); setIndex(i); } }}>
+        <title>{formatTime(row.time_us)}: {fact.value}</title>
       </circle>)}
     </svg>}</>}
   </section>;

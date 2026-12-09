@@ -6,7 +6,7 @@ export default function register(q, panels) {
   const field=(text,input)=>{const label=node("label",text);input.setAttribute("aria-label",text);label.append(input);return label;};
   const select=(label)=>{const s=node("select");s.append(new Option(label,""));return s;};
   panels.mountOverview = async (root,run,view,epoch,onSelection,onEvent,filterRoot=root) => {
-    const axisMode=select("Decision steps");axisMode.options[0].value="steps";axisMode.append(new Option("Simulation time","time"));
+    const axisMode=select("Rounds");axisMode.options[0].value="steps";axisMode.append(new Option("Simulation time","time"));
     axisMode.value=state.page?.axis_mode||"steps";
     let axis=decisionAxis(null,run.horizon,axisMode.value);
     const seconds=value=>axis.label(value,q.seconds);
@@ -75,11 +75,11 @@ export default function register(q, panels) {
       axis=decisionAxis(data.decision_axis,run.horizon,axisMode.value);
       from.value=timeValue(start);to.value=timeValue(end);
       for(const [control,time] of [[from,start],[to,end]]){control.dataset.time=String(time);control.dataset.display=control.value;}
-      for(const [control,name] of [[from,"Overview from"],[to,"Overview through"]]){const label=`${name} · ${axis.enabled?"decision step":"seconds"}`;control.setAttribute("aria-label",label);control.parentElement.firstChild.textContent=label;}
+      for(const [control,name] of [[from,"Overview from"],[to,"Overview through"]]){const label=`${name} · ${axis.enabled?"round":"seconds"}`;control.setAttribute("aria-label",label);control.parentElement.firstChild.textContent=label;}
       roundGroups.replaceChildren();
-      if(axis.count)roundGroups.append(node("p",`${axis.count} recorded decision steps${axis.groups.length?` · ${axis.groups.length} task rounds`:""}. Events between decisions belong to the preceding step; exact times remain in evidence.`,"muted"));
+      if(axis.count)roundGroups.append(node("p",`${axis.count} recorded decision rounds${axis.groups.length?` · ${axis.groups.length} task rounds`:""}. Events between decisions belong to the preceding round; exact times remain in evidence.`,"muted"));
       else roundGroups.append(node("p","No recorded decisions; showing simulation time.","muted"));
-      if(axis.count&&axisMode.value==="steps"&&!axis.enabled)roundGroups.append(node("p","Decision timestamps overlap; showing time to avoid ambiguous step positions.","muted"));
+      if(axis.count&&axisMode.value==="steps"&&!axis.enabled)roundGroups.append(node("p","Decision timestamps overlap; showing time to avoid ambiguous round positions.","muted"));
       for(const group of axis.groups)roundGroups.append(button(group.label,()=>load(true,[group.start_us,group.end_us])));
       populate(agent,data.agents.map(a=>a.id),chosen.participant);populate(cohort,data.cohorts.map(c=>c.name),chosen.cohort);populate(symbol,data.symbols,chosen.symbol);populate(space,data.spaces,chosen.space);
       filterSummary.textContent="Participant filters · "+[chosen.participant||chosen.cohort||"all agents",chosen.symbol,chosen.space].filter(Boolean).join(" · ");

@@ -30,7 +30,7 @@ def test_unified_rail_focus_evidence_redraw_and_mobile(page):
     expect(cards).to_have_count(50)
     expect(markers).to_have_count(50)
     expect(page.locator(".timeline-map, .timeline-callout, .activity-feed svg")).to_have_count(0)
-    expect(cards.first).to_contain_text("Step 1")
+    expect(cards.first).to_contain_text("Round 1")
     expect(page.get_by_role("heading", name="Task round 2", exact=True)).to_be_visible()
     count = page.evaluate("requests.length")
     markers.first.focus()

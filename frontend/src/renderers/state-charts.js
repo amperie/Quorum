@@ -25,7 +25,7 @@ export function stateChartLines(rows, choice, start, end) {
 }
 
 export function drawStateChart(q, root, rows, choice, start, end, run, hidden, redraw, onTime) {
-  const axis=decisionAxis(run.decision_axis,run.horizon,run.axis_mode||"time"),format=value=>axis.label(value,q.seconds);
+  const axis=decisionAxis(run.decision_axis,run.horizon,run.axis_mode||"steps"),format=value=>axis.label(value,q.seconds);
   const {node} = q, lines = stateChartLines(rows, choice, start, end);
   const colors = new Map([...lines.keys()].sort().map((id, i) => [id, `hsl(${(i * 137.5 + 225) % 360} 65% 38%)`]));
   const names = new Map((run.config_json?.actors || []).map(a => [a.actor_id, a.display_name || a.actor_id]));

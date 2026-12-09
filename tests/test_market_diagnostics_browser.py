@@ -53,7 +53,7 @@ def test_agent_metric_comparison_and_filters(browser_app, explorer_store, monkey
     select.select_option('agents:market.agent.economic_gain')
     expect(chart.locator('polyline[data-agent]')).to_have_count(2)
     chart.locator('circle').last.click()
-    expect(page.locator('.chart-box').first).to_contain_text('recorded After step 6: 7,000 currency minor units')
+    expect(page.locator('.chart-box').first).to_contain_text('recorded End of round 6: 7,000 currency minor units')
     assert not errors
 
 
@@ -61,7 +61,9 @@ def test_diagnostic_drilldown_and_experiment(browser_app,explorer_store,monkeypa
     page,_,errors = browser_app
     login(page)
     monkeypatch.setattr(MarketModelConfig,"adapter",lambda self:TradingAdapter())
-    result = EngineExperiments(explorer_store).execute(config(),[0,1],arms=[ArmSpec(arm_id="portfolio")])
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        result = pool.submit(EngineExperiments(explorer_store).execute,
+                             config(), [0,1], arms=[ArmSpec(arm_id="portfolio")]).result()
     assert result["status"] == "completed"
     requests = []
     page.on("request",lambda req: requests.append(req.url))
@@ -69,6 +71,7 @@ def test_diagnostic_drilldown_and_experiment(browser_app,explorer_store,monkeypa
     page.get_by_role("button",name="Diagnostics",exact=True).click()
     root = page.locator(".market-diagnostics").first
     expect(root).to_contain_text("81.25%",timeout=30000)
+    expect(root).to_contain_text("Recorded through End of round 6")
     expect(root.locator(".time-binned button")).to_have_count(10)
     root.get_by_role("button",name="X · Period 2",exact=False).click()
     expect(root.get_by_role("heading",name="X · Period 2 allocation gap")).to_be_visible()

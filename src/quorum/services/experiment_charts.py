@@ -85,7 +85,8 @@ class ExperimentCharts:
             if len(matches) == 1:
                 signature.update({k: matches[0][k] for k in ("parameters_json", "scope_json", "horizon_json")})
             series.append({"run_id": run["id"], "name": run["name"], "seed": run["continuation_seed"],
-                           "arm": run["arm"], "status": run["status"], "group": digest(signature), **data})
+                           "arm": run["arm"], "status": run["status"], "group": digest(signature),
+                           "horizon": str(run["horizon"]), "decision_axis": inspector.decision_axis(run["id"], view), **data})
         execution = None
         pending_runs = []
         for artifact in self.store.list_artifacts(Owner(kind="experiment", id=experiment_id)) if run_id is None else []:

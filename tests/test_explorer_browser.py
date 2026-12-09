@@ -87,6 +87,12 @@ def test_experiment_efficiency_chart_shows_full_recorded_timeline(browser_app, e
     expect(chart).to_have_count(1, timeout=30000)
     expect(page.get_by_text("Final summary values shown", exact=False)).to_have_count(0)
     expect(chart.locator("polyline")).to_have_count(2)
+    expect(page.get_by_label("Experiment chart axis")).to_have_value("steps")
+    expect(chart).to_contain_text("Round 1")
+    page.get_by_label("Experiment chart axis").select_option("time")
+    expect(chart).to_contain_text("seconds")
+    page.get_by_label("Experiment chart axis").select_option("steps")
+    expect(chart).to_contain_text("Round 1")
     assert chart.locator("circle").count() > 4
     assert chart.locator("circle").evaluate_all("nodes => new Set(nodes.map(n=>n.getAttribute('cx'))).size") > 2
     assert not errors
@@ -98,6 +104,7 @@ def test_login_and_current_run_survive_reload_and_new_browser_context(browser_ap
     run = manifest["runs"][0]["run_id"]
     page.evaluate("id => window.quorum.openRun(id)", run)
     expect(page.locator("#run-facts")).to_contain_text("Elapsed run time")
+    expect(page.locator("#run-facts")).to_contain_text("Planned rounds")
     expect(page.locator("#run-facts")).not_to_contain_text("Not recorded")
     run_tab(page, "Technical evidence")
     page.reload()
