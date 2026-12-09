@@ -1,6 +1,6 @@
 """Stateless market policies: every input comes from a delivered observation."""
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import Field, model_validator
 
@@ -171,26 +171,22 @@ class NegotiationDecision(MarketDecision):
 
 @dataclass(frozen=True, kw_only=True)
 class ExplainedMarketDecision(MarketDecision):
-    reasoning: Annotated[str, Field(max_length=400)] = ""
+    reasoning: str = ""
 
     def __post_init__(self) -> None:
         if self.order_id is None and self.action in {"hold", "buy", "sell", "message"}:
             object.__setattr__(self, "order_id", "")
         super().__post_init__()
-        if len(self.reasoning) > 400:
-            raise ValueError("reasoning must be at most 400 characters")
 
 
 @dataclass(frozen=True, kw_only=True)
 class ExplainedNegotiationDecision(NegotiationDecision):
-    reasoning: Annotated[str, Field(max_length=400)] = ""
+    reasoning: str = ""
 
     def __post_init__(self) -> None:
         if self.order_id is None and self.action in {"hold", "buy", "sell", "message"}:
             object.__setattr__(self, "order_id", "")
         super().__post_init__()
-        if len(self.reasoning) > 400:
-            raise ValueError("reasoning must be at most 400 characters")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -369,7 +365,7 @@ class MarketPolicy:
                              client_action_id=key)] if negotiating else []
         text = ('Manage your portfolio using the delivered observations. Return JSON action '
                 '(hold, buy, sell, cancel, replace), symbol, quantity, price, order_id and reasoning. '
-                'Always include reasoning: a short decision summary in 1–2 sentences (at most 400 characters), '
+                'Always include reasoning: a short decision summary in 1–2 sentences (preferably within 400 characters), '
                 'explaining the main observation or constraint behind your action, including hold. '
                 'Do not provide step-by-step internal deliberation. No text outside the JSON object. '
                 'Prices and quantities are integers. Respect cash, inventory and risk limits. '

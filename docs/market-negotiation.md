@@ -152,8 +152,12 @@ failures retain a recovery ZIP. A two-hour task timeout cancels the remaining
 batch; it includes scheduling time and cannot undo accepted provider calls.
 Ray task retries are disabled. Model calls allow two retries with exponential backoff and jitter. Local workers need inherited
 OpenRouter and Bedrock credentials from the environment; expired AWS credentials
-can still fail mid-run. Per-worker pacing limits sustained aggregate traffic,
-but does not coordinate startup bursts or token-per-minute quotas.
+can still fail mid-run. Ray workers now share one quota coordinator per cluster,
+keyed by provider/model/account routing identity. Local serial runs share pacing
+within their process. Throttling imposes a shared cooldown and temporarily reduces
+the dispatch rate; waiting calls recheck admission before dispatch. Separate Ray
+clusters and independent serial processes do not share this coordinator. Configured
+RPM is a ceiling, not a guarantee against provider token quotas or unrelated traffic.
 
 
 ## Information-space enforcement update — 2026-11-30
@@ -198,7 +202,9 @@ The full experiment reserves at most 9000 attempts per run (90,000 total), not
 ## Recorded decision rationale
 
 Market prompts request a `reasoning` string with a short, model-reported decision
-summary (1–2 sentences, at most 400 characters), including hold and message actions.
+summary (1–2 sentences, preferably within 400 characters), including hold and message actions.
+This is prompt guidance, not an action-validation limit: longer string explanations
+are preserved in recorded responses and do not invalidate otherwise valid trades.
 It explains the main observation or constraint behind the choice; it is not a
 step-by-step reasoning trace or independent evidence that the action was sound.
 For example:

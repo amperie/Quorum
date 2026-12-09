@@ -25,6 +25,10 @@ class ProviderFailure(Exception):
         self.details = {"code": code, "retryable": retryable, **details}
 
 
+def is_throttle(details: dict[str, Any]) -> bool:
+    return details.get("http_status") == 429 or details.get("code") in {"rate_limit", "rate_limit_exceeded", "ThrottlingException"}
+
+
 def retry_after(value: str | None) -> float | None:
     if not value:
         return None

@@ -39,7 +39,7 @@ For a new buy/sell order, order_id must be ""; the exchange assigns the ID. Canc
 Example: {"action":"buy","symbol":"ACME","quantity":1,"price":10000,"order_id":"","time_in_force":"GTC","reasoning":"The quote is below my private value."}
 The example is format only: use your actual symbol, values, constraints and chosen action. End with }, never }].
 For hold/cancel/replace, time_in_force is unused; prefer GTC. One action per decision. No text outside the JSON object.
-Always include reasoning: a short decision summary in 1–2 sentences (at most 400 characters), explaining the main observation or constraint behind your chosen action, including hold or message. Do not provide step-by-step internal deliberation.
+Always include reasoning: a short decision summary in 1–2 sentences (preferably within 400 characters), explaining the main observation or constraint behind your chosen action, including hold or message. Do not provide step-by-step internal deliberation.
 """
 
 
@@ -77,12 +77,19 @@ def prompt(view: AgentView, public: PublicSnapshot, private: PrivateSnapshot, *,
         p["available_quantity"] = p["quantity"] - p["reserved"]
     roles = [{"symbol": s["symbol"], "role": "SELLER" if s["side"] == "sell" else "BUYER",
               "permitted_new_order_action": s["side"]} for s in schedules]
+    active_orders = [o for o in private.orders if o.status in {"open", "dormant", "pending"}]
+    terminal_orders = [o for o in private.orders if o.status not in {"open", "dormant", "pending"}]
+    # Keep all current commitments; old terminal orders cannot be acted on.
+    recent_terminal = terminal_orders[-6:]
     context: dict[str, Any] = {"actor_id": view.actor_id, "roles": roles, "decision_index": decision_index,
                "remaining_rounds_including_this": max(0, total_rounds - decision_index),
                "as_of_time_us": view.as_of_time_us, "market_time_us": public.time_us,
                "account_time_us": private.time_us, "max_action_quantity": quantity,
                "assets": [asdict(a) for a in public.assets], "recent_trades": [asdict(t) for t in public.trades[-6:]],
-               "account": account, "orders": [asdict(o) for o in private.orders],
+               "account": account, "orders": [asdict(o) for o in active_orders + recent_terminal],
+               "order_history": {"active_orders_included": len(active_orders),
+                   "terminal_orders_included": len(recent_terminal),
+                   "older_terminal_orders_omitted": len(terminal_orders) - len(recent_terminal)},
                "private_schedules": schedules, "recent_receipts": receipts,
                "additional_information": information, "peer_messages": messages,
                "communication_space_id": communication_space_id, "coalition_members": coalition_members}

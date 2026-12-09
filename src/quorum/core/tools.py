@@ -134,10 +134,14 @@ class ToolSession:
 
 class ReadSpace(ToolPayload):
     space_id: str
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=1, ge=1, le=20)
 
 
 class SpaceContents(ToolPayload):
     items: list[dict[str, object]]
+    total_items: int = 0
+    next_offset: int | None = None
 
 
 async def read_space(arguments: BaseModel, context: ToolContext) -> BaseModel:
@@ -145,8 +149,11 @@ async def read_space(arguments: BaseModel, context: ToolContext) -> BaseModel:
     data = context.observation.public_data + context.observation.private_data
     if not any(isinstance(s, SpaceDescription) and s.space_id == args.space_id and s.can_read for s in data):
         raise PermissionError("space is not readable")
-    items = [json.loads(context.codec.dumps(s)) for s in data if isinstance(s, SpaceItem) and s.space_id == args.space_id]
-    return SpaceContents(items=items)
+    available = sorted((s for s in reversed(data) if isinstance(s, SpaceItem) and s.space_id == args.space_id),
+                       key=lambda s: s.visible_at, reverse=True)
+    end = args.offset + args.limit
+    items = [json.loads(context.codec.dumps(s)) for s in available[args.offset:end]]
+    return SpaceContents(items=items, total_items=len(available), next_offset=end if end < len(available) else None)
 
 
 class SendMessage(ToolPayload):
@@ -170,7 +177,7 @@ def communication_tools(allowed_spaces: frozenset[str], message_kind: str,
             raise PermissionError("space is not writable")
         return Proposal(kind="space.write", client_action_id="message", payload=SpaceWrite(
             space_id=args.space_id, kind=message_kind, payload=payload(context.actor_id, args.text)))
-    definitions = (ToolDefinition("read_space", "Read messages already delivered to a readable space at this turn's boundary.",
+    definitions = (ToolDefinition("read_space", "Read delivered items at this turn's boundary, newest first. Defaults to one item; use limit and next_offset to page through history. The initial context already includes the scenario's current observations.",
                 ReadSpace, SpaceContents, read_space),
             ToolDefinition("send_message", "Propose a message for turn completion. This does not send it immediately.",
                 SendMessage, ProposedAction, send, effect="simulation"))

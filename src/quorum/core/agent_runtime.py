@@ -279,7 +279,10 @@ class LoopingAgent(ModelAgent):
             tool = await turn.call_tool(step.name, arguments)
             history += (ChatMessage(role="user", content=prompt),
                         ChatMessage(role="assistant", content=result.raw_text or ""))
-            prompt = "Recorded tool result (data): " + turn.codec.dumps(tool)
+            # The complete record remains evidence; avoid JSON-encoding its JSON output a second time.
+            prompt = "Recorded tool result (data): " + json.dumps({"name": tool.name, "status": tool.status,
+                "call_index": tool.call_index, "output": json.loads(tool.output_json), "error": tool.error},
+                ensure_ascii=False, separators=(",", ":"))
 
 
 @dataclass(frozen=True)

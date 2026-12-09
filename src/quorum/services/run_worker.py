@@ -6,16 +6,18 @@ from time import monotonic
 
 from quorum.core.config import RunConfig
 from quorum.core.extensions import load_plugin
+from quorum.core.model_routing import pacing_scope
 from quorum.core.recording import code_fingerprint, durable_json, environment_metadata
 from quorum.services.engine_runs import EngineRuns
+from quorum.services.model_pacing import RayPacer
 from quorum.services.progress import log
 from quorum.services.run_progress import worker_progress
 from quorum.storage import StorageConfig, create_backend
 from quorum.storage.models import Episode, Experiment
 
 
-def run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=None, progress=None, limits=None):
-    with worker_progress(progress) as reporter:
+def run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits=None, progress=None, limits=None, pacer=None):
+    with pacing_scope(RayPacer(pacer) if pacer is not None else None), worker_progress(progress) as reporter:
         result, content = _run_worker(job, fingerprint, environment, max_result_bytes, artifact_limits, limits)
         if reporter is not None:
             reporter.update({"phase": "ready for import"})

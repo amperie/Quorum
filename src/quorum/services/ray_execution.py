@@ -15,6 +15,7 @@ from uuid import UUID, uuid4, uuid5
 from quorum.core.config import RunConfig
 from quorum.core.recording import code_fingerprint, environment_metadata
 from quorum.services.engine_runs import scientific_config
+from quorum.services.model_pacing import has_paced_models, shared_pacer
 from quorum.services.progress import duration
 from quorum.services.progress import log as progress_log
 from quorum.services.run_progress import ProgressMonitor
@@ -159,6 +160,7 @@ def execute_jobs(storage, jobs, execution):
                  "starting local runtime" if execution.mode == "local" else "connecting to cluster",
                  extra={"activity": "Ray: starting workers / connecting to runtime"})
         ray.init(**options)
+        pacer = shared_pacer(ray, worker_options) if any(has_paced_models(job.get("config")) for job in jobs) else None
         if jobs:
             try:
                 monitor = ProgressMonitor(ray, jobs, execution.max_parallel_runs, log, worker_options)
@@ -179,7 +181,7 @@ def execute_jobs(storage, jobs, execution):
                                         storage.config.artifacts.model_dump(),
                                         (monitor.mailbox, index) if monitor else None,
                                         {"timeout_seconds": execution.task_timeout_seconds,
-                                         "recovery_root": str(storage.config.recording.root / "ray-workers")})
+                                         "recovery_root": str(storage.config.recording.root / "ray-workers")}, pacer)
                     pending[ref] = (index, monotonic())
                     if monitor:
                         monitor.batch.phase(index, "starting")

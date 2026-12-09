@@ -151,8 +151,14 @@ error. Unknown tools and unauthorized actors cannot execute handlers. Tool input
 and output byte limits are explicit; oversized output is rejected.
 
 `communication_tools(allowed_spaces, message_kind, payload_factory)` supplies
-`read_space` and `send_message`. Reading returns only messages already delivered
-in the frozen view. Sending validates space access and the pack allowlist, then
+`read_space` and `send_message`. Reading returns only items already delivered
+in the frozen view, newest first. It defaults to one item; `limit` (1–20) and
+`offset` (starting at zero) page through older items. Results include `total_items`
+and `next_offset` (null at the end), so omitted history is explicit. Reading another
+page still costs a tool call. Oversized individual items remain subject to the
+tool byte limit. Looping agents receive parsed tool output without a second layer
+of JSON-string escaping; the full tool record remains in replay evidence.
+Sending validates space access and the pack allowlist, then
 builds `SpaceWrite` using the authenticated actor. The payload factory supplies the
 pack's message Record. Publication, transformations, delivery, and acceptance
 remain separate engine events. `ModelAgent` converters may return `ToolInvocation`

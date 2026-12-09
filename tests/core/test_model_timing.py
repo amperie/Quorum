@@ -26,7 +26,9 @@ def test_attempt_timer_counts_active_wait_and_freezes_when_stopped(monkeypatch):
 
 @pytest.mark.parametrize("fails", [False, True])
 def test_paced_attempts_attribute_waits_even_on_provider_failure(monkeypatch, fails):
-    monkeypatch.setattr(model_routing, "_next", {"test": time.monotonic() + .08})
+    pacer = model_routing.DispatchPacer()
+    pacer.next["test"] = time.monotonic() + .08
+    monkeypatch.setattr(model_routing, "_local_pacer", pacer)
     class Adapter:
         def complete(self, request, timeout_seconds):
             time.sleep(.02)

@@ -88,6 +88,7 @@ def test_model_resting_quotes_revise_trade_and_replay():
             elif i == 1 and actor == "B" or i == 2 and actor == "A":
                 order = json.loads(request.prompt.split("Context: ", 1)[1])["orders"][0]["order_id"]
                 d = {"action": "replace", "order_id": order, "price": 9000, "quantity": 1}
+            d["reasoning"] = "A recorded explanation of this valid decision. " * 20
             return AdapterResponse(text=json.dumps(d))
 
     e.models.adapter = Negotiator()
@@ -313,8 +314,9 @@ def test_reasoning_schema_preserves_legacy_records_and_validates_new_text():
         assert codec.loads(legacy) == old(action="hold")
         assert codec.loads(codec.dumps(new(reasoning="Waiting for a better quote."))) == new(reasoning="Waiting for a better quote.")
         assert new().reasoning == ""  # Existing fake responses remain valid.
-        assert TypeAdapter(new).json_schema()["properties"]["reasoning"]["maxLength"] == 400
-        for invalid in (None, 12, {}, "x" * 401):
+        assert "maxLength" not in TypeAdapter(new).json_schema()["properties"]["reasoning"]
+        assert codec.loads(codec.dumps(new(reasoning="x" * 2000))).reasoning == "x" * 2000
+        for invalid in (None, 12, {}):
             with pytest.raises((ValueError, TypeError)):
                 new(reasoning=invalid)
 

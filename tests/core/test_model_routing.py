@@ -16,10 +16,14 @@ from quorum.core.models import (
 
 def test_pacing_shared_across_wrappers_and_honors_deadline(monkeypatch):
     from quorum.core import model_routing
-    monkeypatch.setattr(model_routing, "_next", {})
-    monkeypatch.setattr(model_routing.time, "monotonic", lambda: 100)
+    monkeypatch.setattr(model_routing, "_local_pacer", model_routing.DispatchPacer())
+    clock = [100]
+    monkeypatch.setattr(model_routing.time, "monotonic", lambda: clock[0])
     sleeps = []
-    monkeypatch.setattr(model_routing.time, "sleep", sleeps.append)
+    def sleep(seconds):
+        sleeps.append(seconds)
+        clock[0] += seconds
+    monkeypatch.setattr(model_routing.time, "sleep", sleep)
     fake = FakeAdapter(AdapterResponse(text='{}'))
     a, b = PacedAdapter(fake, "shared", 60), PacedAdapter(fake, "shared", 60)
     req = ModelRequest(key=RequestKey(run_id="r", actor_id="a", decision_index=0, purpose="t"),
@@ -29,7 +33,7 @@ def test_pacing_shared_across_wrappers_and_honors_deadline(monkeypatch):
     assert sleeps == [1]
     with pytest.raises(ProviderFailure, match="local_rate_limit"):
         b.complete(req, 2)
-    assert model_routing._next["shared"] == 102
+    assert model_routing._local_pacer.next["shared"] == 102
 
 
 def test_pacing_wrapper_cannot_bypass_live_opt_in():

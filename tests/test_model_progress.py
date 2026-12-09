@@ -21,6 +21,8 @@ def budget(**updates):
 
 def test_retry_telemetry_and_replay_do_not_double_count(monkeypatch, caplog):
     caplog.set_level(logging.INFO, logger="quorum.progress")
+    # A coarse Windows monotonic tick may not advance during a very fast call.
+    monkeypatch.setattr("quorum.core.models.time.monotonic", lambda: 100.0)
     responses = iter([AdapterResponse(text="broken"),
                       AdapterResponse(text='{"quantity":2}', input_tokens=2, output_tokens=3)])
     adapter = FakeAdapter(AdapterResponse(text=""))

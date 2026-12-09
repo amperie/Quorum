@@ -430,8 +430,9 @@ class ModelGateway:
             raise ReplayError("unused recorded model responses")
 
     def _call(self, request: ModelRequest, request_hash: str) -> ModelCallRecord:
+        from quorum.core.model_errors import is_throttle
         from quorum.core.model_timing import report_progress
-        started = time.monotonic()
+        started = time.perf_counter()
         provider, pacing = self.provider_request_seconds, self.rate_limit_wait_seconds
         report_progress({"key": request_hash, "started": True})
         record = None
@@ -442,9 +443,9 @@ class ModelGateway:
             report_progress({"key": request_hash, "started": False,
                 "status": record.result.status if record else "gateway_error",
                 "rate_limited": bool(record and record.result.status == "provider_error"
-                                     and diagnostic(record.result.raw_text).get("code") == "rate_limit"),
+                                     and is_throttle(diagnostic(record.result.raw_text))),
                 "attempt": request.key.attempt, "dispatched": record.dispatched if record else False,
-                "seconds": time.monotonic() - started,
+                "seconds": time.perf_counter() - started,
                 "provider_seconds": self.provider_request_seconds - provider,
                 "pacing_seconds": self.rate_limit_wait_seconds - pacing,
                 "input_tokens": record.result.input_tokens if record else None,

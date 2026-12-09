@@ -287,6 +287,23 @@ def test_bounded_out_of_order_and_remote_configuration(monkeypatch):
     assert ray.task_options == dict(num_cpus=1, max_retries=0)
 
 
+def test_paced_live_jobs_pass_one_shared_gate_to_every_worker(monkeypatch):
+    from quorum.services import ray_execution as module
+    ray, gate, submissions = FakeRay(), object(), []
+    submit = ray.submit
+    def capture(*args):
+        submissions.append(args)
+        return submit(*args)
+    monkeypatch.setattr(ray, "submit", capture)
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    monkeypatch.setattr(module, "shared_pacer", lambda *args: gate)
+    monkeypatch.setattr(module, "ingest_result", lambda store, job, result, *args: result)
+    jobs = [{"config": {"profiles": {"test": {"live": True, "requests_per_minute": 10}}}} for _ in range(3)]
+    results = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), jobs, ExecutionConfig(backend="ray")))
+    assert len(results) == len(submissions) == 3
+    assert all(args[-1] is gate for args in submissions)
+
+
 @pytest.mark.parametrize("cancel_fails", [False, True])
 def test_timeout_stops_dispatch_and_cancels(monkeypatch, cancel_fails):
     from quorum.services import ray_execution as module
