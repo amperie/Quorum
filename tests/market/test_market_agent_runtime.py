@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from quorum.core.agent_runtime import replay_tools
 from quorum.core.config import RunConfig
 from quorum.core.models import AdapterResponse
@@ -23,12 +25,19 @@ def response(request):
     return AdapterResponse(text=json.dumps({"kind": "final", "final_json": '{"action":"hold"}'}))
 
 
-def test_loop_tools_are_intermediate_and_replay_uses_recorded_outcomes():
+@pytest.mark.parametrize("nested", [False, True])
+def test_loop_tools_are_intermediate_and_replay_uses_recorded_outcomes(nested):
     config = loop_config()
     engine = build_engine(config)
     class Adapter:
         def complete(self, request, timeout_seconds):
-            return response(request)
+            result = response(request)
+            if not nested:
+                return result
+            data = json.loads(result.text)
+            field = "arguments_json" if data["kind"] == "tool" else "final_json"
+            data[field] = json.loads(data[field])
+            return AdapterResponse(text=json.dumps(data))
     engine.models.adapter = Adapter()
     result = engine.run()
     assert result.status == "completed"
@@ -76,6 +85,19 @@ def test_loop_budget_exhaustion_discards_pending_messages():
     evidence = report(engine)
     assert not evidence["technical_acceptance"]
     assert evidence["agents"]["A"]["runtime_failures"] > 0
+
+
+@pytest.mark.parametrize("payload", ["[]", "{bad json}", {"action": "invented"}])
+def test_payload_normalization_does_not_bypass_final_decision_validation(payload):
+    engine = build_engine(loop_config())
+    class Adapter:
+        def complete(self, request, timeout_seconds):
+            return AdapterResponse(text=json.dumps({"kind": "final", "final_json": payload}))
+    engine.models.adapter = Adapter()
+    assert engine.run().status == "completed"
+    turns = [event.payload for event in engine.events if event.kind == "core.agent_turn"]
+    assert turns and all(turn.status == "error" and turn.action_count == 0 for turn in turns)
+    assert not engine.state.trades
 
 
 def test_loop_checkpoint_and_branch_replay(tmp_path, monkeypatch):

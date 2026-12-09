@@ -153,6 +153,8 @@ class BackendRecorder:
             raise
         self.pending_calls.append(call.id)
         self.model_records[key] = encoded
-        log.info("Model attempt %s recorded: %s (attempt %s)",
-                 len(self.model_records), result.status, request.key.attempt,
+        error = diagnostic(result.raw_text) if result.status in {"provider_error", "timeout"} else {}
+        log.info("Model attempt %s recorded: %s (attempt %s; actor %s; model %s; diagnostic %s)",
+                 len(self.model_records), result.status, request.key.attempt, request.key.actor_id,
+                 request.model, error.get("code", "none"),
                  extra={"execution_progress": {"status": result.status, "attempt": request.key.attempt}})

@@ -4,9 +4,9 @@ import json
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal, Protocol
+from typing import Annotated, Literal, Protocol
 
-from pydantic import Field, TypeAdapter
+from pydantic import BeforeValidator, Field, TypeAdapter, WithJsonSchema
 
 from quorum.core.codec import Codec
 from quorum.core.config import StrictConfig
@@ -219,12 +219,32 @@ class ModelAgent(BaseAgent):
         await self.accept(turn, result.output)
 
 
+def _step_json(value: object) -> str:
+    if isinstance(value, dict):
+        return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    if not isinstance(value, str):
+        raise ValueError("step payload must be a JSON object or a JSON-encoded object string")
+    return value
+
+
+StepJSON = Annotated[str, BeforeValidator(_step_json), WithJsonSchema({
+    "anyOf": [{"type": "object"}, {"type": "string", "description": "JSON-encoded object"}]})]
+
+
 @dataclass(frozen=True, kw_only=True)
 class AgentStep(Record):
     kind: Literal["tool", "final"]
     name: str = ""
-    arguments_json: str = "{}"
-    final_json: str = "{}"
+    arguments_json: StepJSON = "{}"
+    final_json: StepJSON = "{}"
+
+    def __post_init__(self) -> None:
+        # Providers commonly emit nested objects. Store the same immutable string
+        # representation as legacy recordings. Domain parsing stays in the loop,
+        # so historical malformed responses remain readable as recorded evidence.
+        for field in ("arguments_json", "final_json"):
+            object.__setattr__(self, field, _step_json(getattr(self, field)))
+        super().__post_init__()
 
 
 class LoopingAgent(ModelAgent):
@@ -235,6 +255,8 @@ class LoopingAgent(ModelAgent):
             return
         observations = prompt.observations if isinstance(prompt, AgentInput) else turn.codec.dumps(turn.observation)
         prompt = prompt.prompt if isinstance(prompt, AgentInput) else prompt
+        prompt = ("The scenario instructions below describe your final decision, which belongs INSIDE final_json. "
+                  "Your outer response must follow the framework agent-step schema.\n" + prompt)
         prompt += ("\nChoose kind=tool with name and arguments_json containing a JSON object, or kind=final "
                    "with final_json containing your final decision JSON. Final decision schema: "
                    + json.dumps(TypeAdapter(turn.output_types[self.output_type]).json_schema()))

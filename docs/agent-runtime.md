@@ -164,15 +164,18 @@ alongside `Proposal` values to use these same services for single-call decisions
 output registries under `agent_step`:
 
 ```json
-{"kind":"tool","name":"read_space","arguments_json":"{\"space_id\":\"room\"}"}
+{"kind":"tool","name":"read_space","arguments_json":{"space_id":"room"}}
 ```
 
 ```json
-{"kind":"final","final_json":"{\"action\":\"hold\"}"}
+{"kind":"final","final_json":{"action":"hold"}}
 ```
 
 This is a portable JSON tool protocol, not native provider function calling.
-`arguments_json` and `final_json` are JSON object strings, validated before use.
+`arguments_json` and `final_json` accept JSON objects or legacy JSON-encoded
+object strings. Objects normalize to immutable strings for storage and replay.
+Tool arguments and final decisions are validated against their respective schemas
+before use; nesting does not bypass permissions or domain validation.
 Tool results return to the agent loop, and only the final domain response invokes
 its converter. A final hold still commits any successfully staged simulation tools.
 A failed or incomplete turn discards those staged proposals.
@@ -242,3 +245,21 @@ proof that an action executed or that an agent received a later message.
 Validate custom agents with explicit-finish, failure, permission, looping,
 record/replay, and UI tests. Start with `tests/core/test_agent_runtime.py`,
 `tests/market/test_market_agent_runtime.py`, and `tests/test_agent_runtime_browser.py`.
+
+
+### Live response compatibility
+
+The December 8 smoke investigation reproduced Nova Micro and Nova Pro returning
+nested `final_json` objects where the original runtime required escaped strings.
+The shared framework now accepts both representations, including object-valued
+`arguments_json`, and distinguishes the outer step schema from the pack's final
+decision instructions. The captured response shapes are regression fixtures.
+Eight capped post-fix live requests passed across all configured negotiation and
+stronger-smoke profiles, with retries disabled: seven final decisions and one tool
+request. These checks establish initial-response compatibility, not multi-round
+trading quality or guaranteed provider availability. Progress logs now identify
+the actor, model and provider diagnostic code without printing prompts/responses.
+
+Validation: 40 runtime/regression tests and 32 browser/progress tests passed;
+mypy and Ruff passed. Legacy string recordings, including invalid response evidence,
+remain decodable. Invalid final actions still fail without executing proposals.
