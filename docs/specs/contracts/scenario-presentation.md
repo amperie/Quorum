@@ -39,6 +39,22 @@ The optional `round_metrics()` hook records values, expected ranges, missingness
 and explanations at decision boundaries. These are stored measurements, separate
 from the read-only presentation hooks below.
 
+### Run-specific summary metrics
+
+A pack may implement `applicable_metrics(config) -> set[str]` to select keys from
+its `presentation().metrics` for each recorded run. The hook is pure and uses the
+run configuration, not whether a metric happens to have a value. Omit the hook
+to keep all declared metrics; return an empty set to show no outcome tiles.
+The same selection applies to run-list headline metrics. Mixed-mode comparisons
+select independently per run. The shared service and browser contain no market
+mode checks.
+
+Inapplicable metrics are omitted. Applicable metrics without usable evidence stay
+visible with a reason: run not completed, ingestion pending, no measurement,
+duplicate measurements, missing/incompatible definition, mismatched scope,
+parameters or horizon, a recorded missing reason, or a nonnumeric/nonfinite value.
+Zero and negative measurements remain valid. Missing evidence never becomes zero.
+
 ### Agent comparison charts
 
 Packs opt into agent overlays through `series(config)` descriptions. Set

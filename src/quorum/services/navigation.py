@@ -1,7 +1,7 @@
 """Lightweight hierarchy and plain-text descriptions, without reading evidence."""
 from typing import Any
 
-from quorum.services.presentation import presentation_for
+from quorum.services.presentation import outcome_metrics, presentation_for
 from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import Conflict, InvalidQuery
 from quorum.storage.queries import DiscoveryQuery
@@ -41,8 +41,8 @@ def metric_unavailability(run: dict[str, Any], experiment: dict[str, Any] | None
 
 
 def headline(run):
-    _, presentation = presentation_for(run, [])
-    return next((m.model_dump() for m in presentation.metrics if m.key == presentation.headline_metric), None) if presentation else None
+    plugin, presentation = presentation_for(run, [])
+    return next((m.model_dump() for m in outcome_metrics(plugin, presentation, run.get("config_json", {})) if m.key == presentation.headline_metric), None) if presentation else None
 
 
 def headline_keys():

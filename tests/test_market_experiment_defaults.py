@@ -46,7 +46,7 @@ def test_multi_run_efficiency_summaries_and_series(explorer_store):
     assert len(rows) == 2 and all(r["summary_metrics"] and not r["metric_unavailability"] for r in rows)
 
 
-def test_legacy_market_charts_and_configuration_reason(browser_app, explorer_store):
+def test_legacy_market_charts_hide_unconfigured_outcomes(browser_app, explorer_store):
     page, _, errors = browser_app
     config = load_config(Path("configs/market/market_first_trade.yaml"))
     result = EngineRuns(explorer_store).execute(config)
@@ -58,11 +58,16 @@ def test_legacy_market_charts_and_configuration_reason(browser_app, explorer_sto
     assert hierarchy(explorer, run["experiment_id"])["data"]["runs"][0]["metric_unavailability"] == run["metric_unavailability"]
     page.get_by_label("Explorer access token").fill(TOKEN)
     page.get_by_role("button", name="Connect to workspace").click()
-    expect(page.locator("#runs .run-efficiency")).to_have_text("Allocative efficiency: Not configured")
+    assert run["headline_metric"] is None
+    page.get_by_role("button", name="All runs", exact=True).click()
+    expect(page.locator("#runs tr")).to_have_count(3)
+    expect(page.locator("#runs .run-efficiency")).to_have_count(0)
     page.evaluate("id => window.quorum.openRun(id)", result["run_id"])
-    expect(page.locator("#run-overview")).to_contain_text(reason)
+    expect(page.locator("#run-overview")).to_be_visible()
+    expect(page.locator("#run-overview > .run-outcomes")).not_to_contain_text("Allocative efficiency")
     page.get_by_role("button", name="Charts", exact=True).click()
     page.get_by_role("button", name="Show recorded charts", exact=True).click()
     for key in ("market.price:ACME", "market.volume:ACME"):
-        expect(page.locator(f'.chart-box[data-metric="{key}"] svg')).to_be_visible()
+        page.get_by_label("Chart series", exact=True).select_option(key)
+        expect(page.locator(".chart-box").filter(has=page.get_by_label("Chart series", exact=True)).locator("svg")).to_be_visible()
     assert errors == []

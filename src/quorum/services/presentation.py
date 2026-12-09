@@ -2,7 +2,13 @@
 from typing import Any
 
 from quorum.core.extensions import ScenarioPlugin, load_plugin
-from quorum.core.presentation import EventSection, EventSummary, ScenarioPresentation, readable_time
+from quorum.core.presentation import (
+    EventSection,
+    EventSummary,
+    MetricDescription,
+    ScenarioPresentation,
+    readable_time,
+)
 
 
 def space_details(space: dict[str, Any]) -> dict[str, Any]:
@@ -237,3 +243,11 @@ def presentation_for(experiment: dict[str, Any], runs: list[dict[str, Any]]) -> 
             or any(r.get("config_json", {}).get("scenario") != experiment["scenario"] for r in runs)):
         return None, None
     return plugin, description
+
+
+def outcome_metrics(plugin: ScenarioPlugin | None, presentation: ScenarioPresentation,
+                    config: dict[str, Any]) -> tuple[MetricDescription, ...]:
+    """Optional pack-owned applicability; older packs retain all declared metrics."""
+    select = getattr(plugin, "applicable_metrics", None)
+    keys = select(config) if select else None
+    return tuple(m for m in presentation.metrics if keys is None or m.key in keys)

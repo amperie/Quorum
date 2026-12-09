@@ -4,7 +4,7 @@ from collections import OrderedDict
 from threading import RLock
 from typing import Any
 
-from quorum.services.presentation import presentation_for
+from quorum.services.presentation import outcome_metrics, presentation_for
 from quorum.services.read_session import read_snapshot
 from quorum.storage.base import StorageBackend
 from quorum.storage.errors import Conflict, NotFound
@@ -59,13 +59,13 @@ class ExplorerService:
                 row["arm_label"], row["arm_description"] = arm["label"], arm["description"]
                 key = (row["scenario"], row["scenario_version"])
                 if key not in descriptions:
-                    _, descriptions[key] = presentation_for(row, [])
-                description = descriptions[key]
+                    descriptions[key] = presentation_for(row, [])
+                plugin, description = descriptions[key]
                 condition = next((c for c in description.conditions if c.key == row["arm"]), None) if description and row["config_json"].get("scenario") == row["scenario"] else None
                 row["condition_label"] = condition.label if condition else row["name"] or "Unnamed run"
                 row["condition_description"] = condition.description if condition else ""
                 row["description"] = run_description(row)
-                row["headline_metric"] = next((m.model_dump() for m in description.metrics if m.key == description.headline_metric), None) if description else None
+                row["headline_metric"] = next((m.model_dump() for m in outcome_metrics(plugin, description, row["config_json"]) if m.key == description.headline_metric), None) if description else None
                 row["metric_unavailability"] = metric_unavailability(row)
         elif query.kind == "experiments":
             for row in page.items:

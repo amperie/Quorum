@@ -366,6 +366,20 @@ class MarketPlugin(ScenarioPlugin):
         from quorum.packs.market.presentation import series_points
         return series_points(snapshot, key)
 
+    def applicable_metrics(self, config: dict[str, Any]) -> set[str]:
+        """Summary applicability follows the configured market, not observed values."""
+        from quorum.packs.market.demand_presentation import MEASUREMENTS
+        from quorum.packs.market.portfolio_presentation import METRICS
+        params = config.get("scenario_params", {})
+        keys = {"sample_count", "traded_volume", "no_trade_samples"}
+        if params.get("portfolio"):
+            keys.update(METRICS)
+        elif params.get("customer_demand"):
+            keys.update(MEASUREMENTS)
+        elif params.get("private_values"):
+            keys.update(key for key, _, _ in EFFICIENCY_METRICS)
+        return keys
+
     def metric_unavailability(self, config: dict[str, Any]) -> dict[str, str]:
         if config.get("scenario_params", {}).get("portfolio"):
             return {key: "Not applicable to two-sided portfolio allocation; use opportunity-weighted and current-period allocative efficiency."

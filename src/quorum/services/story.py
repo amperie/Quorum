@@ -6,7 +6,7 @@ from pydantic import Field
 
 from quorum.core.models import parse_json
 from quorum.services.explorer import ExplorerService
-from quorum.services.presentation import presentation_for
+from quorum.services.presentation import outcome_metrics, presentation_for
 from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import InvalidQuery, NotFound
 from quorum.storage.models import Model
@@ -33,29 +33,49 @@ class StoryService:
             cursor = page.next_cursor
             if not cursor:
                 break
-        selected = {d.key: [m for m in rows if m["metric_key"] == d.key] for d in presentation.metrics}
+        descriptions = outcome_metrics(plugin, presentation, run["config_json"])
+        selected = {d.key: [m for m in rows if m["metric_key"] == d.key] for d in descriptions}
         ids = list({m["definition_id"] for matches in selected.values() for m in matches})
         definitions = {}
         size = self.explorer.context["limits"]["max_page_size"]
         for i in range(0, len(ids), size):
             definitions.update((d["id"], d) for d in self.store.get_metric_definitions(ids[i:i+size]))
         result = []
-        for description in presentation.metrics:
+        for description in descriptions:
             matches = selected[description.key]
             metric = matches[0] if len(matches) == 1 else None
             value = metric["value_json"] if metric else None
             definition = definitions.get(metric["definition_id"], {}) if metric else {}
-            valid = (metric is not None and not metric["missing_reason"] and run["status"] == "completed"
-                     and not run.get("recording_pending") and type(value) in (int, float)
-                     and definition.get("namespace") == scenario and definition.get("name") == description.key
-                     and definition.get("version") == description.metric_version
-                     and all(metric[key] == getattr(description, key) for key in ("scope_json", "parameters_json", "horizon_json")))
-            try:
-                valid = valid and math.isfinite(value)
-            except OverflowError:
-                valid = False
-            result.append({**description.model_dump(), **(plugin.outcome_display(run["config_json"], description.units) if hasattr(plugin, "outcome_display") else {}), "value": value if valid else None,
-                "reason": None if valid else unavailable.get(description.key, "A complete, uniquely recorded metric with a compatible definition is unavailable."),
+            reason = None
+            if run.get("recording_pending"):
+                reason = "Recorded results are still being ingested. Refresh after ingestion finishes."
+            elif run["status"] != "completed":
+                reason = f"Run is {run['status']}; a completed run is required for final outcomes."
+            elif not matches:
+                reason = unavailable.get(description.key, "No final measurement was recorded for this metric.")
+            elif len(matches) != 1:
+                reason = f"Found {len(matches)} measurements for this metric; a unique final result is required."
+            elif not definition:
+                reason = "The recorded metric definition is missing."
+            elif definition.get("namespace") != scenario or definition.get("name") != description.key:
+                reason = "The recorded metric definition identifies a different scenario or metric."
+            elif definition.get("version") != description.metric_version:
+                reason = f"Recorded metric version {definition.get('version')} is incompatible with expected version {description.metric_version}."
+            elif any(metric[key] != getattr(description, key) for key in ("scope_json", "parameters_json", "horizon_json")):
+                reason = "The recorded metric scope, parameters or horizon differ from this summary's definition."
+            elif metric["missing_reason"]:
+                reason = metric["missing_reason"]
+            elif type(value) not in (int, float):
+                reason = "The recorded metric has no numeric value."
+            else:
+                try:
+                    finite = math.isfinite(value)
+                except OverflowError:
+                    finite = False
+                if not finite:
+                    reason = "The recorded metric value is not finite."
+            result.append({**description.model_dump(), **(plugin.outcome_display(run["config_json"], description.units) if hasattr(plugin, "outcome_display") else {}),
+                "value": value if reason is None else None, "reason": reason,
                 "metric_id": metric["id"] if metric else None})
         return result
 
