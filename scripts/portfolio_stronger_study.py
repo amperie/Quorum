@@ -86,7 +86,7 @@ def generate(root: Path = ROOT) -> tuple[dict, dict]:
     study = dict(schema_version="1", workflow="experiment", name="Stronger Bedrock traders: fixed values and assistance (paced)",
         description="20 matched seeds; homogeneous models, basic/assisted prompts, delivered-information heuristic, and one round-50 adaptation condition. No optimum inventories are revealed.",
         base_config="market_portfolio_stronger.yaml", seeds=list(range(20)),
-        execution=dict(backend="ray", mode="local", max_parallel_runs=3,
+        execution=dict(backend="ray", mode="local", max_parallel_runs=16,
                        task_timeout_seconds=172800, shutdown_grace_seconds=3600), arms=arms)
     return base, study
 

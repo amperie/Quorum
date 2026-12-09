@@ -28,7 +28,7 @@ seeds:
 execution:
   backend: ray
   mode: local
-  max_parallel_runs: 3
+  max_parallel_runs: 16
   task_timeout_seconds: 172800
   shutdown_grace_seconds: 3600
 arms:

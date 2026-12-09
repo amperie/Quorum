@@ -12,8 +12,9 @@ Nova Pro, GPT-OSS 120B and Haiku 4.5 each have homogeneous basic and assisted
 conditions. A delivered-information deterministic heuristic supplies a control;
 a Haiku assisted condition has one economic shock at round 50. Eight arms give
 160 runs, 140 of them model-driven: up to 140,000 decisions before retries.
-Ray concurrency is three. Per-worker request rates are Nova Pro 6/minute,
-GPT-OSS 120B 20/minute and Haiku 10/minute. The initial 60/minute Nova Pro
+Ray concurrency is 16. Shared request-rate ceilings across workers on the same
+Ray cluster are Nova Pro 6/minute, GPT-OSS 120B 20/minute and Haiku 10/minute.
+More parallel runs do not multiply these provider limits. The initial 60/minute Nova Pro
 configuration hit HTTP 429 under two concurrent workers despite passing the
 tiny compatibility smoke; that launch was interrupted and its records retained.
 A 48-hour per-run
