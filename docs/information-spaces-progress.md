@@ -126,3 +126,78 @@ tests. The final disposable-service gate passed **569 tests**, including all eig
 new E2E cases, with zero failures/errors/skips, plus **13 migration checks**.
 Affected lint and full production/example typing pass. No runtime source changes
 were required by these additional sweeps.
+
+## Descriptions, advertised capabilities, and model access — 2026-12-08
+
+Implemented [scenario-authored descriptions and advertised capabilities](information-space-descriptions.md)
+separately from actual route transformations. Actor observations record accessible
+space directories, and the actor-bound gateway includes them in model requests.
+Market models can select an allowed message destination. Both cooperative runtimes
+accept metadata edits while retaining fixed permissions and routing.
+
+UI descriptions appear in space directories/details/access rows/routes, communication
+lists and event details, timeline cards, agent observations, and space snapshot
+details. Event descriptions come from the recorded run configuration. Advertised
+claims are labeled separately from actual transformation evidence. Production assets
+were rebuilt.
+
+### Phase 1: configuration and observations
+
+Correctness sweep checked strict input validation, immutable schemas, codec round
+trips, and independent claims/transforms. Integration/adversarial sweep checked
+hidden-space isolation, write-only discovery, claims not granting permissions,
+early directory availability, and replay refusal after description changes.
+Gate: 69 space tests passed, then 8 focused description/replay cases passed.
+
+### Phase 2: model context and actions
+
+Correctness sweep checked automatic recorded prompts, schema/version provenance,
+directory-inclusive negotiation context budgets, and model-selected destinations.
+Integration/adversarial sweep checked hidden rooms/transformations, invalid room
+configuration, sender binding, rejected destinations, and exact model-record replay.
+Six new model-directory tests passed. The 63-case market/core-agent gate initially
+had 60 passes and 3 old prompt-version assertions; the updated delivered-information
+subset passed all 4 cases. The final 24-case directory/communication suite had
+23 passes and one sandbox temporary-directory setup error; that storage/replay
+case was rerun separately with permitted temporary-directory access.
+
+### Phase 3: UI and recorded evidence
+
+Correctness sweep checked publication, route endpoints, delivery, historical
+configuration, missing descriptions, and cooperative overrides. It found that
+the cooperative plugins rejected metadata edits along with topology edits; fixed
+this while preserving topology rejection. Twenty-one presentation/pack cases pass.
+
+Integration/adversarial and usability sweep checked HTML-like text, long descriptions,
+claim/transform disagreement, exact author text, and desktop/mobile rendering.
+Fixed a misleading “What the message says / Information routed” fallback and a
+shared formatter that rounded time-like phrases inside authored descriptions.
+Five final event-browser tests pass, including preservation of a 4,000-character
+description containing `0.000001 seconds`. The actual production application
+run/replay/browser flow and the existing cooperative application browser flow
+also passed in the seven-case pass (six passed; the subsequently fixed long-text
+test was the sole failure). Inspected saved desktop/mobile screenshots; no page
+errors or horizontal overflow were observed.
+
+### Broader validation and end-to-end evidence
+
+- Engine/legacy cooperation: 428/430 initially passed. The two failures were the
+  old all-observations-are-messages assertion and a browser heading expectation.
+  Updated observation isolation tests passed in a 20-case focused run; the existing
+  cooperative browser test passed after retaining its heading for actual summaries.
+- New cooperation: 29/30 initially passed; the same old observation-type assertion
+  was updated and is covered by the clean 20-case focused run.
+- Frontend: 33 tests passed (including three previously present copied-build test
+  files discovered by Vitest), TypeScript/ESLint and production build passed.
+- Changed production modules: Ruff passed; strict mypy passed for all 11 modules.
+- Offline CLI example completed and replayed with identical hash
+  `926996dcb0e27f79f6ebe9f32bea4140440f86d0cbd58891f1b61762b631d953`.
+- File-backed production-UI test exercised execution, storage, exact replay,
+  routed/delivered event descriptions, redaction evidence, search, and mobile width.
+
+Reports and screenshots: `data/space-descriptions/`. Initial failed reports are
+retained alongside focused correction reports rather than relabeled as clean runs.
+The remote PostgreSQL/MinIO integration suite was not run; storage persistence code
+was not changed. No live provider calls were made; fake responses test the model
+boundary without claiming spontaneous behavior. Expensive unaffected suites were
+not repeated after documentation-only changes.

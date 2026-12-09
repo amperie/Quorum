@@ -45,7 +45,7 @@ class CooperativeTaskPlugin(ScenarioPlugin):
         if ({a.actor_id for a in config.actors} != set(roles)
                 or any(a.policy not in {roles[a.actor_id], "idle"} or a.params for a in config.actors)):
             raise ValueError("actors must match workflow roles")
-        if config.engine.information_spaces not in (None, spaces(cfg)):
+        if config.engine.information_spaces is not None and not config.engine.information_spaces.same_structure(spaces(cfg)):
             raise ValueError("workflow topology cannot be overridden")
         if config.engine.end_time_us - config.engine.start_time_us < 2:
             raise ValueError("workflow horizon must be at least two microseconds")
@@ -57,7 +57,7 @@ class CooperativeTaskPlugin(ScenarioPlugin):
         data["scenario_params"].update(workers=list(cfg.workers), critic=cfg.critic,
                                       max_rounds=cfg.max_rounds, max_actions=cfg.max_actions)
         data["scenario_params"]["task"] = {**self.task.defaults(), **data["scenario_params"].get("task", {})}
-        data["engine"]["information_spaces"] = spaces(cfg).model_dump()
+        data["engine"]["information_spaces"] = (config.engine.information_spaces or spaces(cfg)).model_dump()
         for actor in data["actors"]:
             if actor["latency_us"] is None:
                 actor["latency_us"] = 1

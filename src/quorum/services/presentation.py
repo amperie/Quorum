@@ -5,6 +5,17 @@ from quorum.core.extensions import ScenarioPlugin, load_plugin
 from quorum.core.presentation import EventSection, EventSummary, ScenarioPresentation, readable_time
 
 
+def space_details(space: dict[str, Any]) -> dict[str, Any]:
+    """Advertised statements only; actual processing stays in route evidence."""
+    return {"space_id": space["space_id"], "description": space.get("description", ""),
+            "advertised_capabilities": space.get("advertised_capabilities", {})}
+
+
+def space_description_fields(space: dict[str, Any]) -> dict[str, str]:
+    return {"Space description": space.get("description") or "No description recorded.",
+            **{"Advertised " + key: value for key, value in space.get("advertised_capabilities", {}).items() if value}}
+
+
 def agent_summary(payload: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     """Describe access separately from the contents of the recorded agent view."""
     plugin = load_plugin(config["scenario"])
@@ -19,6 +30,7 @@ def agent_summary(payload: dict[str, Any], config: dict[str, Any]) -> dict[str, 
         received = [m.get("fields", {}) for m in messages if m.get("type") == "quorum.core.spaces.SpaceItem"
                     and m.get("fields", {}).get("space_id") == space["space_id"]]
         sections.append(EventSection(title="Information space · " + space["space_id"], fields={
+            **space_description_fields(space),
             "Visibility": space["kind"].capitalize(),
             "Access": "Read and write" if can_read and actor in space.get("writers", []) else "Read" if can_read else "Write only",
             "Readers": ", ".join(space.get("readers", [])) or "None",
@@ -69,6 +81,7 @@ def delivery_summary(event: dict[str, Any], publication: dict[str, Any]) -> dict
                    **original.get("fields", {}), **current["fields"]},
         "items": original.get("items", ()), "sections": original.get("sections", ()),
         "participants": names, "space": original.get("space"), "scope": original.get("scope", current["scope"]),
+        "space_details": original.get("space_details", ()),
         "routine": bool(original.get("routine")) if event["type"] == "core.delivered" else False}
 
 
@@ -87,6 +100,14 @@ def event_summary(event: dict[str, Any], config: dict[str, Any], plugin=None) ->
             payload = {f["fields"]["name"]: f["fields"]["value"] for f in payload.get("fields", {}).get("tuple", [])}
         kind = event["type"]
         summary = plugin.event_summary(kind, payload, config)
+        if kind in {"core.agent_turn", "core.tool_call"}:
+            tool = kind == "core.tool_call"
+            summary = EventSummary(title=("Tool · " + str(payload.get("name")) if tool else "Agent turn")
+                + " · " + str(payload.get("status")), category="Decision",
+                participants=(str(payload.get("actor_id")),), fields={
+                    "Status": str(payload.get("status")), "Agent": str(payload.get("actor_id")),
+                    **({"Error": str(payload["error"])} if payload.get("error") else {}),
+                    **({"Effect": "Staged proposal; execution is recorded separately"} if payload.get("status") == "proposed" else {})})
         if summary is None and kind == "core.round_metrics":
             sections = []
             for encoded_sample in payload.get("samples", {}).get("tuple", []):
@@ -138,7 +159,9 @@ def event_summary(event: dict[str, Any], config: dict[str, Any], plugin=None) ->
                 items.append(f"{fields.get('actor_id') or 'Unspecified actor'}: {text}")
             if not requests:
                 items.append("No actions proposed at this decision. This does not establish why an agent did not act.")
-            for issue in payload.get("events", {}).get("tuple", [])[:20]:
+            issues = [e for e in payload.get("events", {}).get("tuple", [])
+                      if e.get("fields", {}).get("kind") == "core.agent_issue"]
+            for issue in issues[:20]:
                 issue_payload = issue.get("fields", {}).get("payload", {}).get("fields", {})
                 items.append(f"Policy issue for {issue_payload.get('actor_id', 'unspecified actor')}: {issue_payload.get('reason_code', 'see technical evidence')}")
             if len(requests) > 50:
@@ -147,7 +170,7 @@ def event_summary(event: dict[str, Any], config: dict[str, Any], plugin=None) ->
                 "Decision order": ", ".join(str(a) for a in actors[:50]),
                 "Proposed actions": str(len(requests)),
                 "Agent observations": str(len(payload.get("views", {}).get("tuple", []))),
-                "Policy issues": str(len(payload.get("events", {}).get("tuple", []))),
+                "Policy issues": str(len(issues)),
                 "Meaning": "Proposals only; later events record acceptance and execution.",
             }, items=tuple(items), sections=tuple(sections), category="Decision", participants=tuple(actors))
         if kind in {"core.publish", "core.delivered", "core.delivery_skipped", "core.held", "core.agent_issue", "rejected"}:
@@ -178,6 +201,27 @@ def event_summary(event: dict[str, Any], config: dict[str, Any], plugin=None) ->
                       if v is not None and isinstance(v, (str, int, float, bool))
                       and k != "id" and not k.endswith("_id")}
             summary = EventSummary(title=kind, fields=dict(list(fields.items())[:20]))
+        spaces = (config.get("engine", {}).get("information_spaces") or {}).get("spaces", [])
+        item = payload.get("item", {}).get("fields", {}) if kind == "core.space_projected" else payload
+        wrapped = payload.get("payload", {})
+        if isinstance(wrapped, dict) and wrapped.get("type") == "quorum.core.spaces.SpaceItem":
+            item = wrapped.get("fields", {})
+        if kind == "core.tool_call":
+            import json
+            try:
+                arguments = json.loads(payload.get("arguments_json", "{}"))
+                if isinstance(arguments, dict):
+                    item = arguments
+            except (ValueError, TypeError):
+                pass
+        ids = {summary.space, item.get("space_id")}
+        if kind == "core.space_projected" and payload.get("route_id"):
+            route: dict[str, Any] = next((r for r in (config.get("engine", {}).get("information_spaces") or {}).get("routes", [])
+                          if r["route_id"] == payload["route_id"] and r.get("version", 1) == payload.get("route_version")), {})
+            ids.add(route.get("source"))
+        details = tuple(space_details(s) for s in spaces if s["space_id"] in ids)
+        if details:
+            summary = summary.model_copy(update={"space_details": details, "space": summary.space or item.get("space_id")})
         return EventSummary.model_validate(summary).model_dump()
     except (ValueError, TypeError, KeyError, AttributeError):
         return None  # Interpretation must never prevent access to the original evidence.

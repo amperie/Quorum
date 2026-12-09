@@ -3,6 +3,7 @@ import json
 from collections import Counter
 from typing import Any, cast
 
+from quorum.core.agent_runtime import AgentStep, AgentTurnRecord
 from quorum.core.engine import Engine
 from quorum.core.models import final_attempts
 from quorum.packs.market.efficiency import measure
@@ -25,9 +26,22 @@ def report(engine: Engine) -> dict[str, Any]:
         if isinstance(policy, MarketPolicy) and isinstance(policy.params, ModelOptions):
             indices = policy.params.decision_indices
             expected = len({i for i in indices if i < policy.total_rounds}) if indices is not None else policy.total_rounds
+        turns = [e.payload for e in engine.events if e.kind == "core.agent_turn" and isinstance(e.payload, AgentTurnRecord) and e.payload.actor_id == actor]
         decisions = []
         for r in model:
             d = r.result.output
+            if isinstance(d, AgentStep):
+                if d.kind != "final":
+                    continue
+                from quorum.packs.market.agents import (
+                    ExplainedNegotiationDecision,
+                    RoutedNegotiationDecision,
+                )
+                try:
+                    cls = RoutedNegotiationDecision if isinstance(policy, MarketPolicy) and isinstance(policy.params, ModelOptions) and policy.params.communication_space_ids else ExplainedNegotiationDecision
+                    d = cls(**json.loads(d.final_json))
+                except (ValueError, TypeError):
+                    d = None
             ctx = (json.JSONDecoder().raw_decode(r.request.prompt.split("Context: ", 1)[1])[0]
                    if r.request.prompt_version.startswith(("market-negotiation-", "market-portfolio-")) else {})
             target: dict[str, Any] = next((o for o in ctx.get("orders", []) if o["order_id"] == getattr(d, "order_id", None)), {})
@@ -74,9 +88,11 @@ def report(engine: Engine) -> dict[str, Any]:
             "first_trade_elapsed_us": trades[0].time_us-state.setup.start_time_us if trades else None,
             "mean_execution_wait_us": sum(waits)/len(waits) if waits else None,
             "realized_surplus_minor": welfare["agent_surplus_minor"].get(actor, 0) if welfare else None,
-            "deliberate_holds": sum(r.result.status == "success" and getattr(r.result.output, "action", None) == "hold" for r in model),
+            "deliberate_holds": sum(d["status"] == "success" and d["action"] == "hold" for d in decisions),
+            "runtime_failures": sum(t.status != "finished" for t in turns),
+            "recorded_model_calls": len(model),
             "model_status_counts": dict(outcomes),
-            "expected_model_decisions": expected, "recorded_model_decisions": len(model),
+            "expected_model_decisions": expected, "recorded_model_decisions": len({r.request.key.decision_index for r in model}),
             "policy_rejections": sum(c.command.kind == "market.model_invalid" for c in commits),
             "exchange_rejections": sum(not c.outcome.accepted and c.command.kind.startswith("market.")
                                        and c.command.kind != "market.model_invalid" for c in commits),
@@ -85,7 +101,7 @@ def report(engine: Engine) -> dict[str, Any]:
         }
     return {"schema_version": 1, "agents": agents,
         "technical_acceptance": bool(calls) and all(r.result.status == "success" for r in calls)
-            and all(not a["policy_rejections"] and not a["message_rejections"] and (a["expected_model_decisions"] is None
+            and all(not a["runtime_failures"] and not a["policy_rejections"] and not a["message_rejections"] and (a["expected_model_decisions"] is None
                 or a["expected_model_decisions"] == a["recorded_model_decisions"]) for a in agents.values()),
         "acceptance_note": "Technical acceptance requires complete scheduled model-decision coverage, successful final responses and no policy rejections; it does not require trading or establish economic quality. Inspect exchange rejections separately.",
         "definitions": {

@@ -37,6 +37,7 @@ class EventSummary(EventSection):
     participants: tuple[str, ...] = ()
     scope: str = "Researcher evidence"
     space: str | None = None
+    space_details: tuple[dict[str, Any], ...] = ()
     # Only recorded events in the same commit may be grouped. Pack hints never imply causation.
     group: str | None = None
     priority: int = 0

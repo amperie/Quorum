@@ -62,6 +62,7 @@ export default function register(q, panels) {
         group.preview.replaceChildren(node("span",p?.category||"Other","activity-category"));
         const facts=p?.fields?.['What happened']||Object.entries(p?.fields||{}).filter(([k])=>!['Content type','Delivery','Content'].includes(k)).slice(0,4).map(([k,v])=>`${k}: ${v}`).join(" · ");
         if(facts)group.preview.append(node("p",facts));
+        for(const detail of p?.space_details||[])group.preview.append(renderSpaceDescription(detail));
         const round=axis.groups.find(r=>BigInt(primary.sim_time_us)>=BigInt(r.start_us)&&BigInt(primary.sim_time_us)<=BigInt(r.end_us));
         if(round&&round!==lastRound){group.preview.prepend(node("h4",round.label));lastRound=round;}
         if(group.events.length>1)group.preview.append(node("small",`${group.events.length} events recorded together`));
@@ -197,6 +198,7 @@ export default function register(q, panels) {
       const links=node("div",undefined,"activity-links"), content=node("section");
       for(const space of row.spaces||[])links.append(button(`Space: ${space.name}`,()=>{
         content.replaceChildren(node("h4",space.name),node("p",`${space.kind} · Readers: ${space.readers.join(", ")||"none"} · Writers: ${space.writers.join(", ")||"none"}`));
+        content.append(renderSpaceDescription(space));
         content.append(node("p",space.available?`${space.count} recorded projections. Showing up to 20 latest. Publication or scheduled availability does not prove delivery to an agent.`:"No information-space state was recorded in this snapshot; only configured access is shown."));
         for(const message of space.messages)content.append(q.eventSummary({type:"Projected information",sim_time_us:message.available_at,presentation:message.presentation},horizon));
       }));
@@ -218,3 +220,4 @@ export default function register(q, panels) {
     return {choose,refresh:()=>load(false),filter,jump:async time=>{from.value=jump.value=timeValue(time);await load(false);root.scrollIntoView({block:"start"});}};
   };
 }
+import { renderSpaceDescription } from '../space-description.js';

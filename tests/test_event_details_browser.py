@@ -79,3 +79,29 @@ def test_linked_model_retry_clears_old_error_and_keeps_call_context(page):
     page.get_by_text('Model prompt',exact=True).click()
     expect(page.locator('.earlier-models')).to_contain_text('Earlier prompt')
     assert page.evaluate('attempts') == 2
+
+
+def test_space_claims_and_transform_evidence_are_separate_and_safe(page):
+    page.add_style_tag(content=Path('frontend/src/space-description.css').read_text())
+    page.evaluate('''() => {
+      const space={space_id:'room',description:'Official <script>window.bad=true</script> feed',
+        advertised_capabilities:{source:'Ground truth',processing:'Unmodified source data'}};
+      const event={id:'e',type:'core.space_projected',information_stage:'routed',presentation:{space:'room',space_details:[space]}};
+      document.body.replaceChildren(window.renderInteraction({event,information_flow:{route_id:'r',route:{transforms:[{kind:'redact',fields:['secret']}]},before:{space_id:'source'},after:{space_id:'room',payload:{text:'visible'}}}},event));
+    }''')
+    expect(page.locator('.space-description')).to_contain_text('Official <script>window.bad=true</script> feed')
+    expect(page.locator('.space-description')).to_contain_text('Advertised processing: Unmodified source data')
+    assert page.evaluate('window.bad') is None
+    page.get_by_text('Original and transformed versions', exact=True).click()
+    expect(page.locator('.event-versions')).to_contain_text('Removed fields: secret')
+    page.set_viewport_size({'width':390,'height':844})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+
+def test_agent_space_description_is_not_truncated_or_reformatted(page):
+    page.evaluate('''() => {
+      window.description='Wait 0.000001 seconds. '+('x'.repeat(4000))+' END OF DESCRIPTION';
+      document.body.replaceChildren(window.quorum.eventSummary({type:'Agent observations',sim_time_us:'0',
+        presentation:{title:'Agent input',sections:[{title:'Information space · feed',fields:{'Space description':description}}]}}));
+    }''')
+    expect(page.locator('dd')).to_have_text(page.evaluate('description'))

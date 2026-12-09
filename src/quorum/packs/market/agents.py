@@ -4,9 +4,20 @@ from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
+from quorum.core.agent_runtime import (
+    AgentInput,
+    AgentRuntimeConfig,
+    AgentStep,
+    LoopingAgent,
+    ModelAgent,
+    RuntimePolicy,
+    ToolInvocation,
+)
+from quorum.core.codec import Codec
 from quorum.core.config import ActorConfig, NonnegativeInt, PositiveInt, StrictConfig
 from quorum.core.contracts import AgentView, DecisionContext, Proposal, Record
-from quorum.core.models import JsonObjectModelRequest, ModelRequest, RequestKey
+from quorum.core.spaces import SpaceDescription, space_directory_prompt
+from quorum.core.tools import communication_tools
 from quorum.packs.market.config import MarketModelConfig
 from quorum.packs.market.spaces import payloads
 from quorum.packs.market.types import (
@@ -37,9 +48,12 @@ class SimplePortfolioOptions(TradingOptions):
 class ModelOptions(TradingOptions):
     model_profile: str | None = None
     negotiation: bool = False
+    runtime: Literal["single", "loop"] = "single"
+    runtime_limits: AgentRuntimeConfig = Field(default_factory=AgentRuntimeConfig)
     decision_indices: list[NonnegativeInt] | None = None
     instruction: str = ""
     communication_space_id: str | None = Field(default=None, min_length=1)
+    communication_space_ids: list[str] = Field(default_factory=list)
     coalition_members: list[str] = Field(default_factory=list)
     portfolio_assistance: bool = False
     feedback_memory: bool = False
@@ -179,6 +193,16 @@ class ExplainedNegotiationDecision(NegotiationDecision):
             raise ValueError("reasoning must be at most 400 characters")
 
 
+@dataclass(frozen=True, kw_only=True)
+class RoutedNegotiationDecision(ExplainedNegotiationDecision):
+    space_id: str = ""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if (self.action == "message") != bool(self.space_id.strip()):
+            raise ValueError("only message actions require a destination space_id")
+
+
 def observations(view: AgentView, trusted: frozenset[str] | None = None) -> tuple[PublicSnapshot | None, PrivateSnapshot | None]:
     records = payloads(view, trusted)
     public = max((v for v in reversed(records) if isinstance(v, PublicSnapshot)), key=lambda v: v.time_us, default=None)
@@ -194,8 +218,9 @@ def proposal(payload: Submit | Cancel | Replace | Reenter | Recall, key: str) ->
 
 class MarketPolicy:
     def __init__(self, policy: str, params: StrictConfig, run_id: str, models: MarketModelConfig,
-                 space_ids: frozenset[str] | None = None, total_rounds: int = 0, decision_interval_us: int = 1) -> None:
+                 space_ids: frozenset[str] | None = None, total_rounds: int = 0, decision_interval_us: int = 1, codec: Codec | None = None) -> None:
         self.policy, self.params, self.run_id, self.models = policy, params, run_id, models
+        self.codec = codec
         self.space_ids = space_ids
         self.total_rounds = total_rounds
         self.decision_interval_us = decision_interval_us
@@ -348,7 +373,7 @@ class MarketPolicy:
                 'explaining the main observation or constraint behind your action, including hold. '
                 'Do not provide step-by-step internal deliberation. No text outside the JSON object. '
                 'Prices and quantities are integers. Respect cash, inventory and risk limits. '
-                + (f'Task: {instruction}\n' if instruction else '') + f'Observations: {view!r}')
+                + (f'Task: {instruction}\n' if instruction else ''))
         if negotiating:
             from quorum.packs.market.negotiation import prompt
             assert isinstance(self.params, ModelOptions)
@@ -359,31 +384,65 @@ class MarketPolicy:
                           portfolio_assistance=self.params.portfolio_assistance,
                           feedback_memory=self.params.feedback_memory, decision_interval_us=self.decision_interval_us,
                           bargaining_prompt=self.params.bargaining_prompt)
+            if self.params.communication_space_ids:
+                text += ("\nYou may choose action=message with 1–800 characters in message and space_id "
+                         "chosen from " + repr(self.params.communication_space_ids) +
+                         ". This consumes the decision instead of trading. For other actions use empty message and space_id. "
+                         "Choose whether and where to communicate using the supplied space directory. Your sender identity is fixed.\n")
             # A conservative byte bound avoids silently truncating active orders or private values.
-            if len(text.encode("utf-8")) + 256 > m.input_token_limit:
+            directory = space_directory_prompt(tuple(s for s in view.private_data if isinstance(s, SpaceDescription)))
+            if len((text + directory).encode("utf-8")) + 256 > m.input_token_limit:
                 return invalid("context_budget_exceeded")
-        request_type = JsonObjectModelRequest if negotiating else ModelRequest
-        extra = {"allow_json_fence": True, "allow_trailing_closers": True} if negotiating else {}
-        output = context.models.complete(request_type(
-            key=RequestKey(run_id=self.run_id, actor_id=view.actor_id,
-                           decision_index=context.decision_index, purpose="market_decision"),
-            provider=m.provider, model=m.model,
-            prompt_version="market-portfolio-bargaining-v1" if negotiating and isinstance(self.params, ModelOptions) and self.params.bargaining_prompt and hasattr(private, "values") else "market-portfolio-v2" if negotiating and hasattr(private, "values") else "market-negotiation-v5" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2",
-            prompt=text,
-            output_type="market_negotiation" if negotiating else "market_decision", input_token_limit=m.input_token_limit,
-            max_output_tokens=m.max_output_tokens, **extra))
-        d = output.output
-        if output.status != "success" or not isinstance(d, MarketDecision) or d.action == "hold":
+        from quorum.packs.market.types import TraderMessage
+        codec = self.codec
+        if codec is None:
+            from quorum.bootstrap import core_registry
+            from quorum.packs.market import scenario as market
+            registry = core_registry()
+            market.register(registry)
+            codec = registry.codec
+        output_types = {"market_decision": ExplainedMarketDecision, "market_negotiation": ExplainedNegotiationDecision,
+                        "market_routed_negotiation": RoutedNegotiationDecision, "agent_step": AgentStep}
+        for cls in output_types.values():
+            if cls not in codec.types.values():
+                codec.register(cls)
+        version = "market-portfolio-bargaining-v1" if negotiating and isinstance(self.params, ModelOptions) and self.params.bargaining_prompt and hasattr(private, "values") else "market-portfolio-v2" if negotiating and hasattr(private, "values") else "market-negotiation-v5" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2"
+        output_type = "market_routed_negotiation" if negotiating and isinstance(self.params, ModelOptions) and self.params.communication_space_ids else "market_negotiation" if negotiating else "market_decision"
+        spaces = frozenset(self.params.communication_space_ids or ([self.params.communication_space_id] if self.params.communication_space_id else [])) if isinstance(self.params, ModelOptions) else frozenset()
+        tools = communication_tools(spaces, "market.message", lambda actor, text: TraderMessage(sender_id=actor, text=text)) if any(isinstance(s, SpaceDescription) for s in view.private_data) else ()
+        def convert(d: Record, view: AgentView, index: int) -> list[Proposal | ToolInvocation]:
+            return self.model_actions(d, view, public, private, key, negotiating)
+        agent_class = LoopingAgent if isinstance(self.params, ModelOptions) and self.params.runtime == "loop" else ModelAgent
+        # Preserve the pack's compact observation projection; the framework always adds the space directory.
+        if not negotiating:
+            from quorum.packs.market.negotiation import prompt
+            compact = prompt(view, public, private, trusted=self.space_ids,
+                             quantity=self.params.quantity if isinstance(self.params, TradingOptions) else 1, instruction=instruction,
+                             decision_index=context.decision_index, total_rounds=self.total_rounds)
+            text += "\nContext: " + compact.split("Context: ", 1)[1]
+        task, _, data = text.partition("Context: ")
+        model_input = AgentInput(task, data)
+        agent = agent_class(lambda view, index: model_input, output_type, convert, version, "market_decision")
+        return RuntimePolicy(agent, m, codec, output_types, self.run_id, tools=tools,
+            limits=self.params.runtime_limits.limits() if isinstance(self.params, ModelOptions) else AgentRuntimeConfig().limits(),
+            allowed_actions=frozenset({"space.write", "market.submit", "market.cancel", "market.replace", "market.model_invalid"}),
+            action_descriptions=("Trade using the final decision schema; message using send_message. Orders remain subject to broker validation.",)).decide(view, context)
+
+    def model_actions(self, d: Record, view: AgentView, public: PublicSnapshot, private: PrivateSnapshot,
+                      key: str, negotiating: bool) -> list[Proposal | ToolInvocation]:
+        def invalid(reason: str) -> list[Proposal | ToolInvocation]:
+            from quorum.packs.market.types import ModelActionError
+            return [Proposal(kind="market.model_invalid", payload=ModelActionError(reason=reason),
+                             client_action_id=key)] if negotiating else []
+        if not isinstance(d, MarketDecision) or d.action == "hold":
             return []
         if d.action == "message":
-            from quorum.core.spaces import SpaceWrite
-            from quorum.packs.market.types import TraderMessage
-            if (not isinstance(d, NegotiationDecision) or not isinstance(self.params, ModelOptions)
-                    or not self.params.communication_space_id):
+            if not isinstance(d, NegotiationDecision) or not isinstance(self.params, ModelOptions):
                 return invalid("communication_disabled")
-            return [Proposal(kind="space.write", payload=SpaceWrite(
-                space_id=self.params.communication_space_id, kind="market.message",
-                payload=TraderMessage(sender_id=view.actor_id, text=d.message)), client_action_id=key)]
+            destination = d.space_id if isinstance(d, RoutedNegotiationDecision) else self.params.communication_space_id
+            if not destination or (self.params.communication_space_ids and destination not in self.params.communication_space_ids):
+                return invalid("communication_destination_forbidden")
+            return [ToolInvocation("send_message", {"space_id": destination, "text": d.message})]
         if d.action in {"cancel", "replace"}:
             if not any(o.order_id == d.order_id and o.status == "open" for o in private.orders):
                 return invalid("unknown_open_order")

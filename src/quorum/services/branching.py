@@ -115,6 +115,7 @@ def prepare_branch(storage, branch, config, recorded=None, depth=0):
             engine.models.recorded = tuple(engine.models.records) + tuple(recorded)
     elif recorded:
         raise IntegrityError("Recorded models without a gateway")
+    engine.tool_replay = None if recorded is None else ()
     engine.set_continuation_seed(config.engine.seed)
     # Logical IDs are part of observations and state. Physical recording IDs are
     # separately scoped to the child; changing logical IDs would confound a no-op.
@@ -155,7 +156,10 @@ class BranchingService:
         engine = (prepare_branch(self.storage, lineage[0]["changes_json"], config, recorded=models)
                   if lineage else build_engine(config, recorded=models))
         stored = self.storage.read_commits(run_id)
-        engine.sink = ReplayVerifier([codec.decode(c["record_json"]["engine_commit"]) for c in stored[1:]])
+        from quorum.core.agent_runtime import replay_tools
+        commits = [codec.decode(c["record_json"]["engine_commit"]) for c in stored[1:]]
+        engine.tool_replay = replay_tools(commits)
+        engine.sink = ReplayVerifier(commits)
         decision_boundary(engine, round_index)
         payload = capture(engine, config)
         boundary = stored[len(engine.commits) - getattr(engine, "branch_commit_offset", 0)]

@@ -1,4 +1,5 @@
 import "./event-detail.css";
+import { renderSpaceDescription } from './space-description.js';
 
 const node=(tag,text)=>{const element=document.createElement(tag);if(text!==undefined)element.textContent=text;return element;};
 const text=value=>value==null?"Not recorded.":typeof value==='string'?value:JSON.stringify(value,null,2);
@@ -45,6 +46,7 @@ function modelEvidence(models,parent) {
     const section=node('section');section.className='event-model';
     const status={success:'Completed',timeout:'Timed out',provider_error:'The model provider returned an error',schema_error:'The response did not match the required format',budget_exhausted:'The model budget was exhausted'}[model.call?.status]||model.call?.status||'Not recorded';
     section.append(node('h4',`Model call ${i+1}${model.call?.actor_id?` · ${model.call.actor_id}`:''}`),node('p',`Status: ${status}`),
+      ...(model.system_prompt?[evidenceBox('Framework system prompt',model.system_prompt),evidenceBox('Conversation history',()=>readable(model.history))]:[]),
       evidenceBox('Model prompt',model.prompt),evidenceBox('Model response',model.response),
       evidenceBox('Structured model output',Object.keys(model.output||{}).length?model.output:undefined));parent.append(section);
     if(model.presentation?.title)section.insertBefore(node('p',model.presentation.title),section.children[2]);
@@ -62,8 +64,9 @@ export function renderInteraction(data,event,{loadDecision}={}) {
   const titles={published:'Message published',routed:'Message moved between spaces',delivered:'Message delivered',issue:'Message delivery not completed'};
   root.append(node('h3',titles[stage]||summary.title||'Recorded event'));
   if(stage)root.append(node('p',stage==='delivered'?`Delivered${recipients.length?` to ${recipients.join(', ')}`:''}${space?` from ${space}`:''}.`:stage==='routed'?`${flow?.before?.space_id||'Source not recorded'} → ${space||'Destination not recorded'}.`:stage==='published'?`Published${space?` in ${space}`:''}. Delivery is recorded separately.`:'See the recorded reason below.'));
+  for(const detail of content.space_details?.length?content.space_details:summary.space_details||[])root.append(renderSpaceDescription(detail));
   const description=facts['What happened']||summary.fields?.['What happened'];
-  if(description||stage||!summary.title)root.append(node('h4',stage?'What the message says':'What happened'),node('p',description||content.title||'No plain-language description was recorded. Open the technical record for the available evidence.'));
+  if(description||stage||!summary.title)root.append(node('h4',stage?(description?'What the message says':'Message summary'):'What happened'),node('p',description||(stage?'No message summary was recorded. Open Message contents to inspect this version of the payload.':content.title||'No plain-language description was recorded. Open the technical record for the available evidence.')));
   if(!description&&firstSection?.title)root.append(node('p',firstSection.title));
   const actor=data.command?.actor_id;
   if(actor)root.append(node('p',`${stage==='published'?'Action that triggered publication':stage?'Event handled by':'Acting agent'}: ${actor}.`));
@@ -71,7 +74,7 @@ export function renderInteraction(data,event,{loadDecision}={}) {
   const useful=Object.entries(facts).filter(([key])=>!hidden.has(key));
   if(facts.Round!==undefined)root.append(node('p',`Task round ${facts.Round}`));
   if(useful.length){const list=node('dl');for(const [key,value] of useful.slice(0,6))list.append(node('dt',key),node('dd',String(value)));root.append(list);}
-  if(typeof data.outcome?.accepted==='boolean')root.append(node('p',data.outcome.accepted?'Action accepted':`Action rejected: ${data.outcome.reason_code||'No reason recorded'}.`));
+  if(typeof data.outcome?.accepted==='boolean')root.append(node('p',data.command?.kind==='core.decide'?'Decision recorded; proposed actions execute separately.':data.outcome.accepted?'Action accepted':`Action rejected: ${data.outcome.reason_code||'No reason recorded'}.`));
   const sections=node('details');sections.className='event-breakdown';sections.append(node('summary','More about this event'));
   const seen=new Set([description,...useful.slice(0,6).map(([key,value])=>`${key}: ${value}`)]);
   for(const part of [content,...(content.sections||[])]){
@@ -84,6 +87,15 @@ export function renderInteraction(data,event,{loadDecision}={}) {
   if(flow?.route_id){const transforms=node('details');transforms.className='event-versions';transforms.append(node('summary','Original and transformed versions'),node('p',`${flow.before?.space_id||'Unknown source'} → ${flow.after.space_id}`));
     for(const change of flow.route?.transforms||[])transforms.append(node('p',change.kind==='redact'?`Removed fields: ${change.fields.join(', ')}`:change.kind==='delay'?`Delivery delayed by ${change.delay_us} microseconds.`:'Contents passed through unchanged.'));
     transforms.append(node('p','Original content may not have been visible to the receiving agent.'),evidenceBox('Original published version',flow.original?()=>readable(flow.original.payload):undefined),evidenceBox('Before this transfer',flow.before?()=>readable(flow.before.payload):undefined),evidenceBox('Final version',()=>readable(flow.after.payload)));root.append(transforms);
+  }
+  const runtime=(data.related||data.events||[]).filter(e=>['core.tool_call','core.agent_turn'].includes(e.type));
+  if(runtime.length)root.append(node('h3','Agent activity recorded in this decision'));
+  for(const entry of runtime){const payload=fields(fields(entry.payload_json?.engine_event).payload);const section=node('section');section.className='event-runtime';
+    section.append(node('h4',entry.type==='core.tool_call'?`Tool · ${payload.name}`:`Agent turn · ${payload.actor_id}`),node('p',`Status: ${payload.status}${payload.error?` · ${payload.error}`:''}`));
+    for(const detail of entry.presentation?.space_details||[])section.append(renderSpaceDescription(detail));
+    if(entry.type==='core.tool_call')section.append(evidenceBox('Tool arguments',payload.arguments_json),evidenceBox('Tool result',payload.output_json));
+    else section.append(node('p',`${payload.model_calls} model calls · ${payload.tool_calls} tool calls · ${payload.action_count} final actions`));
+    root.append(section);
   }
   modelEvidence(data.models,root);
   if(data.previous_decision&&loadDecision){const earlier=node('details');earlier.className='earlier-models';earlier.append(node('summary','Model calls in the previous decision'),node('p','This is the preceding recorded decision; it is not proof that it caused this event.'));let loading=false,status;

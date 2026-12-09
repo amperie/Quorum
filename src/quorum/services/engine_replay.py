@@ -124,6 +124,8 @@ class EngineReplay:
             raise IntegrityError("Replay supplied a live gateway")
         if engine.models is None and models:
             raise IntegrityError("Replay omitted the recorded gateway")
+        from quorum.core.agent_runtime import replay_tools
+        engine.tool_replay = replay_tools(decoded)
         verifier = ReplayVerifier(decoded)
         engine.sink = verifier
         log.info("Replay: evidence loaded; replaying simulation")

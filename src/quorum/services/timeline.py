@@ -5,6 +5,7 @@ from collections import deque
 from typing import Any
 
 from quorum.core.extensions import load_plugin
+from quorum.core.presentation import EventSummary
 from quorum.services.inspection import InspectionService, fields
 from quorum.services.overview import cohorts, identities, interpreted
 from quorum.services.presentation import delivery_summary, event_summary
@@ -128,12 +129,24 @@ class TimelineService:
             record = self.inspector.json_artifact(call["response_artifact_id"], view) if call.get("response_artifact_id") else {}
             result = fields(fields(record).get("result"))
             output = fields(result.get("output"))
+            model_projection: EventSummary | None
             try:
-                projection = plugin.event_summary("core.model_output", output, config) if output and plugin else None
+                if fields(result.get("output")).get("kind") in {"tool", "final"} and result.get("output", {}).get("type") == "quorum.core.agent_runtime.AgentStep":
+                    if output["kind"] == "tool":
+                        model_projection = EventSummary(title="Intermediate tool request: " + output.get("name", ""))
+                    else:
+                        final = json.loads(output.get("final_json", "{}"))
+                        domain = plugin.event_summary("core.model_output", final, config) if isinstance(final, dict) and plugin else None
+                        model_projection = EventSummary(title="Final decision: " + (domain.title if domain else "See structured output"))
+                else:
+                    model_projection = plugin.event_summary("core.model_output", output, config) if output and plugin else None
             except (ValueError, TypeError, KeyError, AttributeError):
-                projection = None  # Optional interpretation must not hide the recorded model evidence.
+                model_projection = None  # Optional interpretation must not hide the recorded model evidence.
             models.append({"call": call, "prompt": fields(request).get("prompt"), "output": output,
-                           "response": result.get("raw_text"), "presentation": projection.model_dump() if projection else None})
+                           "system_prompt": fields(request).get("system_prompt"),
+                           "history": fields(request).get("history"),
+                           "response": result.get("raw_text"), "presentation": model_projection.model_dump() if model_projection else None})
+        models.sort(key=lambda item: item["call"].get("sampling_json", {}).get("record_sequence", 0))
         # Navigation to the last recorded decision is explicitly not a causal assertion.
         previous = self.store.query_evidence(EvidenceQuery(kind="events", run_id=run_id, view=view,
             filters={"type": "core.decided"}, end_us=time, through_commit_seq=max(0, seq - 1), descending=True, limit=1)).items

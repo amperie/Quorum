@@ -76,6 +76,8 @@ def replay_run(path: Path, codec: Codec,
         raise IntegrityError("replay factory omitted the model gateway")
     if codec.digest(engine.snapshot()) != manifest.get("initial_hash"):
         raise IntegrityError("initial state differs")
+    from quorum.core.agent_runtime import replay_tools
+    engine.tool_replay = replay_tools(checked_commits)
     verifier = ReplayVerifier(checked_commits)
     engine.sink = verifier
     result = engine.run()

@@ -135,7 +135,16 @@ def test_seeded_noise_is_pure_and_uses_no_undelivered_state():
 
 def test_market_feed_and_fake_model_replay_without_network(tmp_path, monkeypatch):
     import socket
-    monkeypatch.setattr(socket, "socket", lambda *a, **k: pytest.fail("network"))
+    original = socket.socket
+    class OfflineSocket(original):
+        def connect(self, address):
+            assert address[0] in {"127.0.0.1", "::1"}, "external network"
+            return super().connect(address)
+        def connect_ex(self, address):
+            assert address[0] in {"127.0.0.1", "::1"}, "external network"
+            return super().connect_ex(address)
+    # Windows asyncio creates a local socket pair for its event loop.
+    monkeypatch.setattr(socket, "socket", OfflineSocket)
     cfg = config([{"actor_id": "A", "policy": "model"}]).model_dump()
     cfg["engine"]["model_budget"] = {"max_calls": 10, "max_tokens": 100000}
     cfg["scenario_params"]["models"] = {"fake_response": '{"action":"buy","symbol":"ACME","quantity":1,"price":10000}'}

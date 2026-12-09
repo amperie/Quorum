@@ -1,5 +1,9 @@
 # Creating a scenario pack
 
+For framework-managed LLM calls, tools, custom agents, and loops, use the
+[agent runtime API](../../agent-runtime.md). The pack supplies domain prompts and
+model profiles; the framework supplies system prompts and model invocation.
+
 **Implementation specification for an AI coding agent. Reviewed 2026-11-28 against
 the public interfaces in this checkout.** Implement the contracts below, not the
 older class diagrams in the original design exports. Read this guide together
@@ -178,12 +182,12 @@ notebook requirements; merely configuring spaces does not implement them.
 
 | Extension | How to provide it | Framework behavior when omitted |
 |---|---|---|
-| Actor policies | Implement `AgentPolicy.decide(view, context)` and supply `ActorBinding` objects. | Empty actor bindings mean no automatic decision ticks. Scenario-scheduled events still run. Configured actors are not automatically bound: the plugin must validate and assemble them. |
+| Actor policies | Bind a framework `RuntimePolicy` with a custom or generic agent, or implement legacy `AgentPolicy.decide(view, context)`; supply `ActorBinding` objects. | Empty actor bindings mean no automatic decision ticks. Scenario-scheduled events still run. Configured actors are not automatically bound: the plugin must validate and assemble them. |
 | Decision scheduling | With actors, the engine emits `core.decide` at start and then every `decision_interval_us`. Use scenario requests for domain-specific timers. | Without actors, no decision loop is scheduled. Views are frozen first; sorted actor IDs are permuted by the deterministic `actor_order` RNG stream for that episode/decision, then proposals retain their within-actor order. |
 | Actor latency | Set `ActorBinding.latency_us`; resolve pack/config overrides yourself. | A binding defaults to one simulated microsecond. The core config's `None` is an unresolved value, not an automatic broker/default-policy rule. |
 | Action feedback | Set `ActorBinding.feedback_latency_us`; optionally set `feedback_space_id` to a system-writable source so receipts follow its routes. | `None` produces no automatic command-receipt delivery. Without a feedback space, enabled feedback uses legacy direct private delivery. |
 | Model execution | Supply `ModelGateway`, registered response schemas and an adapter implementing `ModelAdapter`. Policies receive the narrower `ModelClient` interface. | No gateway means `context.models is None` and no model calls. Engine model budgets default to zero calls/tokens. No live adapter is selected automatically. |
-| Model error fallback | Implement it in the pack policy. | There is no domain action fallback; the gateway returns typed results/errors. Choose and test the pack's behavior on invalid, refused, timed-out or budget-denied calls. |
+| Model error fallback | Framework `RuntimePolicy` records failed turns and releases no actions; custom agents can explicitly finish a domain fallback. | There is no automatic domain action fallback; the gateway returns typed results/errors. Choose and test the pack's behavior on invalid, refused, timed-out or budget-denied calls. |
 | Observers/interventions | Supply `ObserverRuntime` with `ObserverBinding` policies implementing `ObserverPolicy`, plus named `Projection` allowlists. | Empty runtime: no observers, notifications or holds. No detector/oracle is installed automatically. |
 | Message delivery | Emit framework delivery envelopes with permitted recipients, availability times and stream keys. | The delivery state starts empty. No domain news, feeds or communications are synthesized. Existing generic delivery/hold mechanics remain available. |
 | Scheduler | Supply a fresh object implementing `SchedulerProtocol`, or subclass `Scheduler`. | Deterministic heap scheduler ordered by `(due_time_us, phase, sequence)`; see the next section. |

@@ -80,6 +80,8 @@ def restore(checkpoint, base=None):
         engine.models.recorded = tuple(engine.models.records) + models
     if engine.models and (engine.models.recorded is None or engine.models.adapter is not None):
         raise IntegrityError("Checkpoint restoration requires an offline model gateway")
+    from quorum.core.agent_runtime import replay_tools
+    engine.tool_replay = replay_tools(commits)
     verifier = ReplayVerifier(commits)
     engine.sink = verifier
     for _ in commits:

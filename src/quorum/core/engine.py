@@ -34,8 +34,16 @@ from quorum.core.observers import HoldOutcome, HoldRequest, Observation, Observe
 from quorum.core.registry import Registry
 from quorum.core.scheduler import Scheduler, SchedulerProtocol, SchedulerSnapshot
 from quorum.core.space_runtime import forward, projection_by_id, publish
-from quorum.core.spaces import ProjectedItem, SpaceItem, SpaceState, SpaceWrite
+from quorum.core.spaces import (
+    ProjectedItem,
+    SpaceDescription,
+    SpaceItem,
+    SpaceState,
+    SpaceWrite,
+    describe_spaces,
+)
 from quorum.core.state_identity import StateIdentity
+from quorum.core.tools import ToolCallRecord
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -96,6 +104,7 @@ class Engine:
             raise ValueError("duplicate actor bindings")
         self.actors = tuple(sorted(actors, key=lambda a: a.actor_id))
         self.models, self.episode_id = models, episode_id
+        self.tool_replay: tuple[ToolCallRecord, ...] | None = None
         self.observers = observers or ObserverRuntime()
         self.spaces: SpaceState | None = None
         if config.information_spaces is not None:
@@ -375,16 +384,17 @@ class Engine:
             view = self.scenario.view_for(deepcopy(self.state), binding.actor_id, command.due_time_us)
             if view.actor_id != binding.actor_id or view.as_of_time_us != command.due_time_us:
                 raise ValueError("scenario returned mismatched view identity/time")
-            if any(isinstance(item, SpaceItem) for item in view.public_data + view.private_data):
+            if any(isinstance(item, (SpaceItem, SpaceDescription)) for item in view.public_data + view.private_data):
                 raise ValueError("space items must arrive through space delivery")
             delivered = DeliveryStore.view(self.delivery, binding.actor_id, command.due_time_us)
             views.append(AgentView(
                 actor_id=binding.actor_id, as_of_time_us=command.due_time_us,
                 public_data=view.public_data + delivered.public_data,
-                private_data=view.private_data + delivered.private_data,
+                private_data=view.private_data + delivered.private_data + (
+                    describe_spaces(self.spaces.topology, binding.actor_id) if self.spaces else ()),
             ))
         batch = decide_all(self.actors, tuple(views), self.config, self.registry, TurnContext(
-            time_us=command.due_time_us, decision_index=command.payload.decision_index,
+            time_us=command.due_time_us, decision_index=command.payload.decision_index, tool_replay=self.tool_replay,
         ), models=self.models, episode_id=self.episode_id, run_id=self.scheduler.namespace,
             overrides=self.decision_overrides.get(command.payload.decision_index))
         pending = batch.requests

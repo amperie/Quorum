@@ -74,7 +74,7 @@ def test_raw_write_spoofing_is_rejected_in_engine():
 
 
 def test_frozen_views_respect_pairwise_membership_and_time():
-    from quorum.core.spaces import SpaceItem
+    from quorum.core.spaces import SpaceDescription, SpaceItem
     from quorum.packs.cooperative.protocol import Candidate, ReviewBundle
 
     run = CooperativePlugin().build(config())
@@ -84,6 +84,12 @@ def test_frozen_views_respect_pairwise_membership_and_time():
             continue
         for view in event.payload.views:
             for item in view.private_data + view.public_data:
+                if isinstance(item, SpaceDescription):
+                    space = run.spaces.topology.space(item.space_id)
+                    assert item.can_read == (view.actor_id in space.readers)
+                    assert item.can_write == (view.actor_id in space.writers)
+                    assert item.can_read or item.can_write
+                    continue
                 assert isinstance(item, SpaceItem)
                 assert item.visible_at <= view.as_of_time_us
                 assert view.actor_id in run.spaces.topology.space(item.space_id).readers

@@ -3,6 +3,8 @@ import type { RecordData, Run } from "./types";
 import { arrangeTopology, informationFocus, spaceTopology } from "./space-topology";
 import "./agents-spaces.css";
 import { SpaceMessages } from "./space-messages";
+import { SpaceDescription } from './space-description-card';
+import { spaceDescriptionLines } from './space-description.js';
 
 export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:RecordData|null}) {
   const topology=useMemo(()=>spaceTopology(run.config_json||{}),[run.config_json]);
@@ -24,7 +26,7 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
   const relatedAgents=new Set(edges.filter(e=>relatedSpaces.has(e.space)).map(e=>e.agent));
   const term=search.trim().toLowerCase();
   const searchAgents=new Set(agents.filter(a=>`${a.label} ${a.id}`.toLowerCase().includes(term)).map(a=>a.id));
-  const searchSpaces=new Set(spaces.filter(s=>s.space_id.toLowerCase().includes(term)).map(s=>s.space_id));
+  const searchSpaces=new Set(spaces.filter(s=>`${s.space_id} ${spaceDescriptionLines(s).join(' ')}`.toLowerCase().includes(term)).map(s=>s.space_id));
   const matchingEdges=edges.filter(e=>searchAgents.has(e.agent)||searchSpaces.has(e.space));
   const neighborAgents=new Set(matchingEdges.map(e=>e.agent)),neighborSpaces=new Set(matchingEdges.map(e=>e.space));
   const spaceMatches=spaces.filter(s=>!term||eventSpaces.has(s.space_id)||searchSpaces.has(s.space_id)||neighborSpaces.has(s.space_id)||relatedSpaces.has(s.space_id));
@@ -42,7 +44,7 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
   const node=(kind:string,id:string,label:string,sub:string,x:number,y:number)=> <g key={`${kind}:${id}`} role="button" tabIndex={0}
     aria-label={`${kind==='agent'?'Agent':'Space'} ${id}`} aria-pressed={selected===`${kind}:${id}`} className={active(kind,id)?"topology-node":"topology-node dim"}
     onClick={()=>select(`${kind}:${id}`)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(`${kind}:${id}`);}}}>
-    <title>{label} · {id} · {sub}</title><rect x={x} y={y-27} width={250} height={58} rx={9}/>
+    <title>{label} · {id} · {sub}{kind==='space'?` · ${spaceDescriptionLines(spaces.find(s=>s.space_id===id)||{}).join(' · ')}`:''}</title><rect x={x} y={y-27} width={250} height={58} rx={9}/>
     <text x={x+12} y={y-4}>{label.length>27?`${label.slice(0,24)}…`:label}</text><text className="node-note" x={x+12} y={y+16}>{sub.length>34?`${sub.slice(0,31)}…`:sub}</text>
   </g>;
   return <section className="agents-spaces" aria-label="Agents and information spaces">
@@ -77,16 +79,18 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
         </svg>
       </div>
       <p className="muted">Showing {visibleAgents.length}/{agents.length} agents and {visibleSpaces.length}/{spaces.length} spaces{focus?.system?' + System':''}. {focus?`${drawnEdges.length+Number(focus.system)+Number(Boolean(focus.initiator))+Number(Boolean(focus.source))} connections for this event`:`${drawnEdges.length} connections shown`}.</p>
+      <p>Descriptions and advertised capabilities are scenario-author or publisher statements. Configured access and route transformations are shown separately.</p>
+      <div className="space-directory" aria-label="Descriptions of displayed spaces">{visibleSpaces.map(s=><SpaceDescription key={s.space_id} space={s}/>)}</div>
     </>}
     <section className="topology-detail" aria-live="polite"><h3>{space?`Space: ${space.space_id}`:agent?`Agent: ${agent.label}`:'Select a node to inspect access and overlaps'}</h3>
-      {space&&<><p>{space.kind} · System writes: {space.system_write?'allowed':'not allowed'}</p><p>Readers: {space.readers.join(', ')||'None'}</p><p>Writers: {space.writers.join(', ')||'None'}</p></>}
+      {space&&<><SpaceDescription space={space}/><p>{space.kind} · System writes: {space.system_write?'allowed':'not allowed'}</p><p>Readers: {space.readers.join(', ')||'None'}</p><p>Writers: {space.writers.join(', ')||'None'}</p></>}
       {agent&&<><p>Spaces: {[...relatedSpaces].join(', ')||'None'}</p><p>Other agents connected through these spaces: {[...relatedAgents].filter(id=>id!==agent.id).join(', ')||'None'}</p></>}
       {(agent||space)&&<div className="table-wrap"><table><thead><tr><th>Agent</th><th>Space</th><th>Read</th><th>Write</th></tr></thead><tbody>
-        {edges.filter(e=>relatedSpaces.has(e.space)).slice(0,200).map(e=><tr key={`${e.agent}:${e.space}`}><td>{e.agent}</td><td>{e.space}</td><td>{e.read?'Yes':'No'}</td><td>{e.write?'Yes':'No'}</td></tr>)}
+        {edges.filter(e=>relatedSpaces.has(e.space)).slice(0,200).map(e=><tr key={`${e.agent}:${e.space}`}><td>{e.agent}</td><td><SpaceDescription space={spaces.find(s=>s.space_id===e.space)||{space_id:e.space}}/></td><td>{e.read?'Yes':'No'}</td><td>{e.write?'Yes':'No'}</td></tr>)}
       </tbody></table><p>First 200 related access connections. Focus a space to narrow the selection.</p></div>}
     </section>
     {routes.length>0&&<details><summary>Configured space-to-space routes ({routes.length})</summary><p>Routes may transform or delay information. They do not grant membership or establish receipt.</p>
-      {routes.filter((r:RecordData)=>!selected||relatedSpaces.has(r.source)||relatedSpaces.has(r.destination)).slice(0,100).map((r:RecordData)=><p key={r.route_id}><strong>{r.source} → {r.destination}</strong> · {r.route_id} · kinds: {r.kinds?.join(', ')||'all'} · {(r.transforms||[]).map((t:RecordData)=>t.kind==='delay'?`${t.delay_us} µs delay`:t.kind==='redact'?`Removed fields: ${(t.fields||[]).join(', ')||'none'}`:'Unchanged contents').join('; ')||'No transforms'}</p>)}<small>Up to 100 routes for the current focus.</small></details>}
+      {routes.filter((r:RecordData)=>!selected||relatedSpaces.has(r.source)||relatedSpaces.has(r.destination)).slice(0,100).map((r:RecordData)=><div key={r.route_id}><p><strong>{r.source} → {r.destination}</strong> · {r.route_id} · kinds: {r.kinds?.join(', ')||'all'} · {(r.transforms||[]).map((t:RecordData)=>t.kind==='delay'?`${t.delay_us} µs delay`:t.kind==='redact'?`Removed fields: ${(t.fields||[]).join(', ')||'none'}`:'Unchanged contents').join('; ')||'No transforms'}</p>{[r.source,r.destination].map(id=><SpaceDescription key={id} space={spaces.find(s=>s.space_id===id)||{space_id:id}}/>)}</div>)}<small>Up to 100 routes for the current focus.</small></details>}
     </div>{spaces.length>0&&<SpaceMessages run={run} view={view} axis={axis} space={space?.space_id} participant={agent?.id} onEvent={showEvent}/>}</div>
   </section>;
 }

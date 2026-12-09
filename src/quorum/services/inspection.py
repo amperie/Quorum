@@ -215,6 +215,8 @@ class InspectionService:
                         summaries = [event_summary({"type": p["kind"], "payload_json": {"engine_event": {
                             "version": 1, "fields": {"payload": p["payload"]}}}}, config) for p in contents[-20:]]
                         item["spaces"].append({"name": space["space_id"], "kind": space["kind"],
+                            "space_id": space["space_id"], "description": space.get("description", ""),
+                            "advertised_capabilities": space.get("advertised_capabilities", {}),
                             "readers": space.get("readers", []), "writers": space.get("writers", []),
                             "available": bool(space_state), "count": len(contents),
                             "messages": [{"available_at": p["visible_at"], "presentation": summary} for p, summary in zip(contents[-20:], summaries, strict=True)]})

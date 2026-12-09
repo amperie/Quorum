@@ -1,7 +1,7 @@
 """Frozen-view agent execution and authenticated proposal scheduling."""
 import random
 from copy import deepcopy
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields, replace
 from functools import partial
 
 from quorum.core.config import EngineConfig
@@ -15,9 +15,18 @@ from quorum.core.contracts import (
     Record,
     ScheduledRequest,
 )
-from quorum.core.models import ModelGateway, ModelRequest, ModelResult, RecordingError, ReplayError
+from quorum.core.models import (
+    AgentModelRequest,
+    ModelGateway,
+    ModelRequest,
+    ModelResult,
+    RecordingError,
+    ReplayError,
+)
 from quorum.core.randomness import stream
 from quorum.core.registry import Registry
+from quorum.core.spaces import SpaceDescription, space_directory_prompt
+from quorum.core.tools import ToolCallRecord
 
 
 @dataclass(frozen=True)
@@ -58,6 +67,7 @@ class TurnContext:
     decision_index: int
     rng: random.Random | None = None
     models: ModelClient | None = None
+    tool_replay: tuple[ToolCallRecord, ...] | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -66,6 +76,8 @@ class ActorContext:
     decision_index: int
     rng: random.Random
     models: ModelClient | None
+    runtime_events: list[DomainEvent] = field(default_factory=list)
+    tool_replay: tuple[ToolCallRecord, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -74,12 +86,17 @@ class BoundGateway:
     actor_id: str
     decision_index: int
     run_id: str
+    spaces: tuple[SpaceDescription, ...] = ()
 
     def complete(self, request: ModelRequest) -> ModelResult:
         if (request.key.actor_id != self.actor_id
                 or request.key.decision_index != self.decision_index
                 or request.key.run_id != self.run_id):
             raise ValueError("model request identity does not match its actor turn")
+        directory = space_directory_prompt(self.spaces)
+        if directory and not isinstance(request, AgentModelRequest):
+            request = replace(request, prompt=directory + "\n" + request.prompt,
+                              prompt_version=request.prompt_version + "+space-directory-v1")
         return self.gateway.complete(request)
 
 
@@ -120,13 +137,18 @@ def decide_all(bindings: tuple[ActorBinding, ...], views: tuple[AgentView, ...],
     if any(v.as_of_time_us != context.time_us for v in views):
         raise ValueError("view timestamp mismatch")
     view_map = {view.actor_id: view for view in views}
+    runtime_events: dict[str, list[DomainEvent]] = {a: [] for a in order}
     def decide(actor_id: str, client: ModelClient | None) -> list[Proposal]:
         if overrides and actor_id in overrides:
             return list(overrides[actor_id])
         actor_context = ActorContext(
             time_us=context.time_us, decision_index=context.decision_index,
+            runtime_events=runtime_events[actor_id],
+            tool_replay=None if context.tool_replay is None else tuple(r for r in context.tool_replay
+                if r.actor_id == actor_id and r.decision_index == context.decision_index),
             rng=stream(config.seed, episode_id, "policy", actor_id, context.decision_index),
-            models=BoundGateway(client, actor_id, context.decision_index, run_id) if client is not None else None,
+            models=BoundGateway(client, actor_id, context.decision_index, run_id,
+                tuple(s for s in view_map[actor_id].private_data if isinstance(s, SpaceDescription))) if client is not None else None,
         )
         return by_id[actor_id].policy.decide(deepcopy(view_map[actor_id]), actor_context)
 
@@ -155,6 +177,7 @@ def decide_all(bindings: tuple[ActorBinding, ...], views: tuple[AgentView, ...],
         except Exception:
             issue("policy_error")
             continue
+        events.extend(runtime_events[actor_id])
         if type(proposals) is not list:
             issue("malformed_batch")
             continue

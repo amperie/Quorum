@@ -1,5 +1,9 @@
 # Framework and scenario API
 
+For framework-managed LLM calls, tools, custom agents, and loops, use the
+[agent runtime API](../../agent-runtime.md). The pack supplies domain prompts and
+model profiles; the framework supplies system prompts and model invocation.
+
 For AI implementation agents, [creating-a-pack.md](creating-a-pack.md) is the
 complete required/optional interface and recording specification.
 [scenario-presentation.md](scenario-presentation.md) defines metadata, outcome

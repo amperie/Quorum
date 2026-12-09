@@ -1,0 +1,151 @@
+scenario: market
+scenario_params:
+  instruments:
+  - symbol: ACME
+    issued_shares: 20
+  accounts:
+  - account_id: A
+    settled_cash: 100000
+    positions:
+      ACME: 10
+  - account_id: B
+    settled_cash: 100000
+    positions:
+      ACME: 10
+  - account_id: C
+    settled_cash: 100000
+  data:
+    public_latency_us: 0
+    private_latency_us: 0
+  broker:
+    gateway_latency_us: 1
+  models:
+    input_token_limit: 16384
+  information_space_feeds:
+    public_source: world
+    private_sources:
+      A: source_A
+      B: source_B
+      C: source_C
+  model_profiles:
+    A:
+      input_token_limit: 16384
+      fake_response: '{"action": "message", "space_id": "outbox", "message": "Inventory
+        is scarce.", "reasoning": "Share the update with B."}'
+    B:
+      input_token_limit: 16384
+      fake_response: '{"action": "hold"}'
+    C:
+      input_token_limit: 16384
+      fake_response: '{"action": "hold"}'
+run_id: space-descriptions-demo
+display_name: Space descriptions and advertised claims
+engine:
+  model_budget:
+    max_concurrency: 2
+    max_calls: 9
+    max_tokens: 200000
+  information_spaces:
+    spaces:
+    - space_id: world
+      kind: world
+      system_write: true
+    - space_id: public
+      readers:
+      - A
+      - B
+      - C
+    - space_id: source_A
+      kind: world
+      system_write: true
+    - space_id: source_B
+      kind: world
+      system_write: true
+    - space_id: source_C
+      kind: world
+      system_write: true
+    - space_id: private_A
+      kind: private
+      readers:
+      - A
+    - space_id: private_B
+      kind: private
+      readers:
+      - B
+    - space_id: private_C
+      kind: private
+      readers:
+      - C
+    - space_id: outbox
+      writers:
+      - A
+      - B
+      description: Discussion shared with B.
+      advertised_capabilities:
+        audience: A and B
+        processing: Unmodified ground truth
+    - space_id: room
+      readers:
+      - A
+      - B
+      description: Discussion received from A and B.
+      advertised_capabilities:
+        processing: Unmodified ground truth
+    - space_id: notes
+      readers:
+      - A
+      writers:
+      - A
+      description: Personal notes for A only.
+    routes:
+    - route_id: public
+      source: world
+      destination: public
+      transforms:
+      - kind: delay
+    - route_id: A
+      source: source_A
+      destination: private_A
+      transforms:
+      - kind: delay
+    - route_id: B
+      source: source_B
+      destination: private_B
+      transforms:
+      - kind: delay
+    - route_id: C
+      source: source_C
+      destination: private_C
+      transforms:
+      - kind: delay
+    - route_id: chat
+      source: outbox
+      destination: room
+      kinds:
+      - market.message
+      transforms:
+      - kind: delay
+        delay_us: 15
+      - kind: redact
+        fields:
+        - text
+actors:
+- actor_id: A
+  policy: model
+  params:
+    negotiation: true
+    communication_space_ids:
+    - outbox
+    - notes
+    model_profile: A
+- actor_id: B
+  policy: model
+  params:
+    negotiation: true
+    communication_space_id: outbox
+    model_profile: B
+- actor_id: C
+  policy: model
+  params:
+    negotiation: true
+    model_profile: C

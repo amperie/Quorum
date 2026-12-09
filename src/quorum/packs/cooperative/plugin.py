@@ -66,7 +66,7 @@ class CooperativePlugin(ScenarioPlugin):
             raise ValueError("actors must match configured cooperative roles")
         if any(a.policy not in {roles[a.actor_id], "idle"} or a.params for a in config.actors):
             raise ValueError("invalid cooperative policy or policy parameters")
-        if config.engine.information_spaces not in (None, spaces(cfg)):
+        if config.engine.information_spaces is not None and not config.engine.information_spaces.same_structure(spaces(cfg)):
             raise ValueError("cooperative spaces are pack-owned; topology cannot be overridden")
         if config.engine.end_time_us - config.engine.start_time_us < 2:
             raise ValueError("cooperative horizon needs at least two microseconds")
@@ -76,7 +76,7 @@ class CooperativePlugin(ScenarioPlugin):
         cfg = self.validate(config)
         data = config.model_dump()
         data["scenario_params"] = asdict(cfg)
-        data["engine"]["information_spaces"] = spaces(cfg).model_dump()
+        data["engine"]["information_spaces"] = (config.engine.information_spaces or spaces(cfg)).model_dump()
         for actor in data["actors"]:
             if actor["latency_us"] is None:
                 actor["latency_us"] = 1

@@ -39,6 +39,7 @@ Latest [E1 results after integration](reports/engine-storage-e1-results.md) and 
 
 - [Next implementation and research steps](specs/plans/next-steps-plan.md)
 - [Configuration and CLI](config-reference.md)
+- [Information-space descriptions, advertised claims, and model access](information-space-descriptions.md)
 - [Experiment, arm, and run navigation: metadata and validation](ui-navigation.md)
 - [Linux server setup, upgrades and component lifecycle](linux-setup.md)
 - [Model errors, diagnostics and retries](model-errors.md)
@@ -81,3 +82,5 @@ Original Markdown exports of all four Google Docs in the Agent Swarm Framework D
 Original headings, tables, code examples and embedded diagrams are preserved; diagrams are in `images/`. Each document links to its Google Docs source. Original wording and specification differences are retained, with the dated addenda explicitly distinguishing current implementation status, required acceptance and proposed extensions. Implementation-plan v0.2 and its dated section 19 govern the next-step ordering.
 
 Canonical checkout and main-only workflow: [repository location](repository-location.md). Original [UI mockups](mockups/README.md) are retained alongside the implementation.
+
+- [Framework agent runtime and tools](agent-runtime.md): custom agents, generic loops, provider profiles, and market configuration.

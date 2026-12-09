@@ -46,10 +46,13 @@ export default function register(q, panels) {
     box.append(node("h3", "Recorded event · " + (summary?.title || event.type)),
       node("p", `${q.seconds(event.sim_time_us, horizon)}${event.actor_id ? " · " + event.actor_id : ""}`, "muted"));
     if (summary) {
+      for(const detail of summary.space_details||[])box.append(renderSpaceDescription(detail));
       const render = (summary, parent) => {
       const facts = node("dl", undefined, "event-facts");
       for (const [key, value] of Object.entries(summary.fields || {}).slice(0, 20)) {
-        facts.append(node("dt", key), node("dd", timeText(value).slice(0, 2000)));
+        const cell=node("dd");
+        cell.textContent=key==='Space description'||key.startsWith('Advertised ')?String(value):timeText(value).slice(0, 2000);
+        facts.append(node("dt", key),cell);
       }
       parent.append(facts);
       const list = node("ul");
@@ -426,3 +429,4 @@ export default function register(q, panels) {
   };
 
 }
+import { renderSpaceDescription } from '../space-description.js';

@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from quorum.bootstrap import core_registry
+from quorum.core.agent_runtime import AgentStep
 from quorum.core.agents import ActorBinding
 from quorum.core.codec import canonical_json
 from quorum.core.config import RunConfig
@@ -31,6 +32,7 @@ from quorum.packs.market.agents import (
     MarketPolicy,
     ModelOptions,
     NegotiationDecision,
+    RoutedNegotiationDecision,
     ScriptOptions,
     observations,
     options,
@@ -81,26 +83,32 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
         policy = options(actor, {i.symbol for i in params.instruments})
         if isinstance(policy, ModelOptions) and policy.model_profile is not None and policy.model_profile not in params.model_profiles:
             raise ValueError(f"unknown model profile: {policy.model_profile}")
-        if isinstance(policy, ModelOptions) and (policy.communication_space_id or policy.coalition_members):
-            if not policy.negotiation or not policy.communication_space_id or not config.engine.information_spaces:
+        if isinstance(policy, ModelOptions) and (policy.communication_space_id or policy.communication_space_ids or policy.coalition_members):
+            rooms = policy.communication_space_ids or ([policy.communication_space_id] if policy.communication_space_id else [])
+            if policy.communication_space_ids and policy.communication_space_id or len(rooms) != len(set(rooms)):
+                raise ValueError("use either one communication_space_id or unique communication_space_ids")
+            if not policy.negotiation or not rooms or not config.engine.information_spaces:
                 raise ValueError("communication requires negotiation and configured information spaces")
             topology = config.engine.information_spaces.topology()
-            source = topology.space(policy.communication_space_id)
-            if actor.actor_id not in source.writers or source.system_write:
-                raise ValueError("communication source must authorize its actor and exclude system writes")
-            destinations = reachable(topology, source.space_id, frozenset({"market.message"}))
-            readers = set().union(*(topology.space(name).readers for name in destinations))
-            if actor.actor_id not in readers or not readers <= source.writers:
-                raise ValueError("communication routes must deliver only to authorized room members")
-            if any(topology.space(name).system_write or not topology.space(name).writers <= source.writers
-                   for name in destinations):
-                raise ValueError("communication destinations cannot accept non-member or system writes")
-            if any(r.destination in destinations and r.source not in destinations
-                   and (not r.kinds or "market.message" in r.kinds) for r in topology.routes):
-                raise ValueError("untrusted route enters communication spaces")
+            room_readers: set[str] = set()
+            for room in rooms:
+                source = topology.space(room)
+                if actor.actor_id not in source.writers or source.system_write:
+                    raise ValueError("communication source must authorize its actor and exclude system writes")
+                destinations = reachable(topology, source.space_id, frozenset({"market.message"}))
+                readers = set().union(*(topology.space(name).readers for name in destinations))
+                room_readers.update(readers)
+                if actor.actor_id not in readers or not readers <= source.writers:
+                    raise ValueError("communication routes must deliver only to authorized room members")
+                if any(topology.space(name).system_write or not topology.space(name).writers <= source.writers
+                       for name in destinations):
+                    raise ValueError("communication destinations cannot accept non-member or system writes")
+                if any(r.destination in destinations and r.source not in destinations
+                       and (not r.kinds or "market.message" in r.kinds) for r in topology.routes):
+                    raise ValueError("untrusted route enters communication spaces")
             members = policy.coalition_members
             if members and (len(members) != len(set(members)) or actor.actor_id not in members
-                            or not set(members) <= readers):
+                            or not set(members) <= room_readers):
                 raise ValueError("coalition members must be unique authorized room readers including the actor")
         if isinstance(policy, ScriptOptions) and policy.price_randomization.enabled:
             for order in policy.orders:
@@ -139,6 +147,7 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
     registry.codec.register(NegotiationDecision)
     registry.codec.register(ExplainedMarketDecision)
     registry.codec.register(ExplainedNegotiationDecision)
+    registry.codec.register(RoutedNegotiationDecision)
     policy_options = tuple(options(a, {i.symbol for i in params.instruments}) for a in config.actors)
     signals = tuple(SignalSpec(actor_id=a.actor_id, noise_ticks=p.noise_ticks, symbols=tuple(p.symbols))
                     for a, p in zip(config.actors, policy_options) if isinstance(p, FundamentalOptions))
@@ -152,7 +161,8 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
         if recorded is None:
             adapter = RoutingAdapter({a.actor_id: (m.provider, m.model, m.adapter()) for a, m in selected}, live=live)
         models = ModelGateway(config.engine.model_budget, registry.codec,
-            {"market_decision": ExplainedMarketDecision, "market_negotiation": ExplainedNegotiationDecision},
+            {"market_decision": ExplainedMarketDecision, "market_negotiation": ExplainedNegotiationDecision,
+             "market_routed_negotiation": RoutedNegotiationDecision, "agent_step": AgentStep},
             recorded=recorded, allow_live=live, adapter=adapter)
     elif recorded:
         raise ValueError("recorded model calls without a configured model policy")
@@ -163,7 +173,7 @@ def build_engine(config: RunConfig, recorded: tuple[ModelCallRecord, ...] | None
                                      for a in config.actors)),
                   actors=tuple(ActorBinding(a.actor_id, MarketPolicy(a.policy, p, config.run_id, m, space_ids,
                       (config.engine.end_time_us - config.engine.start_time_us + config.engine.decision_interval_us - 1)
-                      // config.engine.decision_interval_us, config.engine.decision_interval_us),
+                      // config.engine.decision_interval_us, config.engine.decision_interval_us, registry.codec),
                       latency_us=params.broker.gateway_latency_us if a.latency_us is None else a.latency_us,
                       feedback_latency_us=params.data.private_latency_us,
                       feedback_space_id=params.information_space_feeds.private_sources[a.actor_id]

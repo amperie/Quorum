@@ -51,7 +51,7 @@ def test_opt_in_bargaining_prompt_keeps_private_values_and_agent_choice():
             assert "not an obligation" in prompt
             assert "no prescribed midpoint" in prompt
             assert "buy_at_best_quote" in ctx["portfolio_assistance"][0]
-            assert record.request.prompt_version == "market-portfolio-bargaining-v1"
+            assert record.request.prompt_version == "market-portfolio-bargaining-v1+runtime-v1"
         else:
             assert "Format example only" not in prompt
             assert "portfolio_assistance" not in ctx

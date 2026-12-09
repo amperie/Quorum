@@ -67,6 +67,25 @@ class JsonObjectModelRequest(StructuredModelRequest):
 
 
 @dataclass(frozen=True, kw_only=True)
+class ChatMessage(Record):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class AgentModelRequest(JsonObjectModelRequest):
+    """Framework instructions are separate from scenario prompts and observations."""
+    system_prompt: str
+    history: tuple[ChatMessage, ...] = ()
+
+
+def chat_messages(request: ModelRequest) -> list[dict[str, str]]:
+    history = request.history if isinstance(request, AgentModelRequest) else ()
+    return [{"role": m.role, "content": m.content} for m in history] + [
+        {"role": "user", "content": request.prompt}]
+
+
+@dataclass(frozen=True, kw_only=True)
 class ModelResult(Record):
     status: Literal["success", "timeout", "provider_error", "schema_error", "budget_exhausted"]
     output: Record | None = None
@@ -138,7 +157,8 @@ class HTTPChatAdapter:
 
     def request_body(self, request: ModelRequest) -> dict[str, Any]:
         return {
-            "model": request.model, "messages": [{"role": "user", "content": request.prompt}],
+            "model": request.model, "messages": ([{"role": "system", "content": request.system_prompt}]
+                if isinstance(request, AgentModelRequest) else []) + chat_messages(request),
             "temperature": request.temperature_milli / 1000,
             "max_tokens": request.max_output_tokens,
             "response_format": {"type": "json_object"},
@@ -198,6 +218,15 @@ class BedrockAdapter:
     def __init__(self, region: str | None = None, profile: str | None = None) -> None:
         self.region, self.profile = region, profile
 
+    @staticmethod
+    def request_body(request: ModelRequest) -> dict[str, Any]:
+        return {"messages": [{"role": m["role"], "content": [{"text": m["content"]}]}
+                             for m in chat_messages(request)],
+                "system": [{"text": request.system_prompt if isinstance(request, AgentModelRequest) else
+                            "Respond only in JSON!! Return the requested JSON object without Markdown."}],
+                "inferenceConfig": {"maxTokens": request.max_output_tokens,
+                                    "temperature": request.temperature_milli / 1000}}
+
     def complete(self, request: ModelRequest, timeout_seconds: int) -> AdapterResponse:
         if not 0 <= request.temperature_milli <= 1000:
             raise ValueError("Bedrock temperature must be between 0 and 1000 milli")
@@ -209,9 +238,7 @@ class BedrockAdapter:
             raise ValueError("Bedrock requires aws_region, AWS_REGION, or AWS_DEFAULT_REGION")
         domain = "amazonaws.com.cn" if region.startswith("cn-") else "amazonaws.com"
         endpoint = f"https://bedrock-runtime.{region}.{domain}/model/{quote(request.model, safe='')}/converse"
-        body = {"messages": [{"role": "user", "content": [{"text": request.prompt}]}],
-                "system": [{"text": "Respond only in JSON!! Return the requested JSON object without Markdown."}],
-                "inferenceConfig": {"maxTokens": request.max_output_tokens, "temperature": request.temperature_milli / 1000}}
+        body = self.request_body(request)
         http_request = urllib.request.Request(endpoint, data=json.dumps(body).encode(), headers={
             "Authorization": f"Bearer {token}", "Content-Type": "application/json",
         })

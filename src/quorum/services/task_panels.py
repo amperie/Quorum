@@ -1,12 +1,16 @@
 """Bounded recorded-artifact pages; domain interpretation stays in installed packs."""
+from typing import Any
+
 from quorum.core.extensions import load_plugin
+from quorum.services.inspection import InspectionService
 from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import InvalidQuery, NotFound
-from quorum.storage.queries import EvidenceQuery
+from quorum.storage.queries import EvidenceQuery, ReadView
 
 
 @read_snapshot
-def panel_page(inspector, run_id, key, view, offset=0, limit=25, focus=None):
+def panel_page(inspector: InspectionService, run_id: str, key: str, view: ReadView,
+               offset: int = 0, limit: int = 25, focus: str | None = None) -> dict[str, Any]:
     if offset < 0 or not 1 <= limit <= 50:
         raise InvalidQuery("Panel page is outside allowed bounds")
     run = inspector.explorer.run(run_id, view)["data"]

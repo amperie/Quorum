@@ -35,7 +35,7 @@ def test_scheduling_parity(fixture, critic):
 
 def test_engine_roles_delivery_and_missing_agent():
     from quorum.core.contracts import Phase, ScheduledRequest
-    from quorum.core.spaces import SpaceItem, SpaceWrite
+    from quorum.core.spaces import SpaceDescription, SpaceItem, SpaceWrite
     from quorum.packs.cooperative.runtime.records import Signal
     data = load_config(Path("configs/cooperative-scheduling.yaml")).model_dump()
     run = SchedulingPlugin().build(RunConfig.model_validate(data))
@@ -49,6 +49,12 @@ def test_engine_roles_delivery_and_missing_agent():
             continue
         for view in event.payload.views:
             for item in view.private_data + view.public_data:
+                if isinstance(item, SpaceDescription):
+                    space = run.spaces.topology.space(item.space_id)
+                    assert item.can_read == (view.actor_id in space.readers)
+                    assert item.can_write == (view.actor_id in space.writers)
+                    assert item.can_read or item.can_write
+                    continue
                 assert isinstance(item, SpaceItem)
                 assert view.actor_id in run.spaces.topology.space(item.space_id).readers
                 if isinstance(item.payload, Submission) and view.actor_id in run.state.setup.workers:

@@ -4,6 +4,7 @@ import { api, query } from "./runtime";
 import type { RecordData, Run } from "./types";
 import { formatSimTime } from "./format";
 import { renderInteraction } from "./event-detail";
+import { SpaceDescription } from './space-description-card';
 
 const stages: Record<string,{label:string;description:string}>= {
   published:{label:"Published",description:"A message was added to a space."},
@@ -43,6 +44,7 @@ function MessagePage({run,view,range,space,participant,stage,onEvent}: {run:Run;
     <ol>{rows.map(event=><li key={`${event.source_run_id}:${event.id}`} className="message-event" data-event-type={event.type}><button className={`message-dot ${event.information_stage}`} aria-label={`Open ${stages[event.information_stage]?.label} event in ${event.presentation?.space}`} title={`${stages[event.information_stage]?.label}: ${event.presentation?.title}`} aria-pressed={selected?.id===event.id} onClick={e=>open(event,e.currentTarget)}/><button className="message-summary" onClick={e=>open(event,e.currentTarget)} aria-pressed={selected?.id===event.id}>
       <span className={`message-stage ${event.information_stage}`}>{stages[event.information_stage]?.label||"Information"}</span>{" "}
       <strong>{event.presentation?.space}</strong> · {formatSimTime(event.sim_time_us,run.horizon)}<br/>
+      {(event.presentation?.space_details||[]).map((s:RecordData)=><SpaceDescription key={s.space_id} space={s}/>)}
       {event.presentation?.fields?.['What happened']||event.presentation?.title||'Recorded message'}
       {event.presentation?.fields?.Transfer&&<small><strong>{event.presentation.fields.Transfer}</strong> · {event.presentation.fields.Transformation}</small>}
       {event.information_stage==='delivered'&&<small>Received by: {event.presentation?.participants?.join(', ')||'Not recorded'}</small>}
