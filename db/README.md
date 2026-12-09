@@ -30,6 +30,22 @@ uv run --extra postgres python -m db.migrate status
 
 The example YAML requires TLS and a CA certificate. For a deliberate local-only development server, set `sslmode: disable` and remove `sslrootcert`. All settings and timeout values belong in YAML. The CLI reads credential values only from the configured `.env` file, without shell-variable overrides or dotenv interpolation. Never commit that file.
 
+## Reset experiment data
+
+For a clean PostgreSQL/MinIO experiment store, preview the reset from the repository root:
+
+```powershell
+uv run --extra postgres python scripts/reset_store.py --config data/deployment.yaml
+```
+
+The preview prints the target database, schema, store UUID, row counts and MinIO object counts. Stop the UI, simulation workers and other storage writers, then apply using the exact UUID from the preview:
+
+```powershell
+uv run --extra postgres python scripts/reset_store.py --config data/deployment.yaml --apply --confirm-store "PASTE_STORE_UUID_FROM_PREVIEW" --writers-stopped
+```
+
+This clears all Quorum storage tables and objects beneath the configured MinIO prefix while preserving the schema, migration history, store UUID and bucket. Add `--whole-bucket` only when every object in the bucket should be erased, including objects outside the configured prefix. The script does not delete local recording spool files. The reset is irreversible; take a backup first if the data might be needed.
+
 `init-db` creates the configured database through the maintenance database. It requires an existing role with CREATEDB permission; managed deployments can provision the database externally and skip this command. It never drops or replaces a database. Database creation is separate because PostgreSQL does not allow it inside a transaction ([PostgreSQL documentation](https://www.postgresql.org/docs/current/sql-createdatabase.html)). Provision production roles/grants externally; do not give runtime services the migration credentials.
 
 `apply` creates the dedicated schema and bootstrap migration ledger, then executes

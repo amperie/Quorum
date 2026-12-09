@@ -16,7 +16,7 @@ from quorum.storage.common import TABLES
 
 def reset_tables(tables):
     # SQL-only reverse references are not exposed through the logical storage API.
-    known = set(TABLES) | {'store_metadata', 'record_payload_links'}
+    known = set(TABLES) | {'store_metadata', 'record_payload_links', 'record_gc_candidates'}
     required = {'runs', 'experiments', 'store_metadata', 'schema_migrations'}
     unknown, missing = tables - known, required - tables
     if unknown or missing:
