@@ -308,7 +308,7 @@ export function RunView({
       </p>
       <div id="run-facts" className="facts">
         {[
-          ["Status", run.status],
+          ["Status", run.recording_error ? "Recovery required" : run.status],
           ["Seed", run.continuation_seed],
           ["Planned rounds", plannedRounds(run.config_json) ?? "Not recorded"],
           [
@@ -352,6 +352,8 @@ export function RunView({
         ))}
       </nav>
       <div ref={branch} />
+      {run.recording_error && <p role="alert">{run.recording_error}</p>}
+      {run.recording_pending && <p role="status">Evidence has not been published yet. Local stopped recordings are recovered automatically; recordings on another host must be recovered there before deletion. Refresh to see the latest status.</p>}
       {tab === 6 && <MarketDiagnostics runId={run.id} view={view} axis={decisionAxis} horizon={run.horizon} axisMode={axisMode} />}
       {tab === 7 && <AgentsSpaces key={run.id} run={run} view={view} axis={decisionAxis} />}
       {tab === 8 && <TaskPanels key={run.id} runId={run.id} view={view} panels={data.presentation?.panels||[]} />}

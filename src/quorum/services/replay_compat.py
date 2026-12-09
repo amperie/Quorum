@@ -1,4 +1,4 @@
-"""Narrow compatibility bridge for the lossless artifact-layout-only recorder change."""
+"""Pinned compatibility bridges for storage-only recording changes."""
 from hashlib import sha256
 from pathlib import Path
 
@@ -23,6 +23,26 @@ def previous_layout_fingerprint(*, windows: bool = False) -> str | None:
     return digest_json(entries)
 
 
+# Execution ownership/recovery changes no commands, observations, or state hashes.
+RECOVERY_CURRENT = "ff7cc3c41b357e51c604693f5ab58dbd0d8ad0571102c0aea34136bdd4214593"
+RECOVERY_PREVIOUS = ("66175da05885087976c5dddb0f3ec4250387b4808fddb95d155b52ec62f536d0",
+                     "3ee896ddb6f2cdb6581713921342f56352a24478a1bf6bee4fb9e09b854f35c5")
+
+
+def previous_recovery_fingerprints() -> set[str]:
+    package = Path(__file__).resolve().parents[1]
+    engine = package / "services/engine_runs.py"
+    if sha256(engine.read_bytes().replace(b"\r\n", b"\n")).hexdigest() != RECOVERY_CURRENT:
+        return set()
+    paths = sorted((package / "core").rglob("*.py"))
+    paths += [package / name for name in ("runner.py", "bootstrap.py", "services/engine_runs.py",
+              "services/engine_recording.py", "services/branching.py")]
+    entries = {p.relative_to(package).as_posix(): sha256(p.read_bytes()).hexdigest() for p in paths}
+    layouts = [{}, PREVIOUS, PREVIOUS_WINDOWS] if previous_layout_fingerprint() else [{}]
+    return {digest_json({**entries, **layout, "services/engine_runs.py": engine_hash})
+            for engine_hash in RECOVERY_PREVIOUS for layout in layouts}
+
+
 def storage_layout_compatible(recorded_hash: object) -> bool:
     previous = previous_layout_fingerprint()
-    return isinstance(recorded_hash, str) and previous is not None and recorded_hash in {previous, previous_layout_fingerprint(windows=True)}
+    return isinstance(recorded_hash, str) and recorded_hash in ({previous, previous_layout_fingerprint(windows=True)} | previous_recovery_fingerprints())

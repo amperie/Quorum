@@ -852,8 +852,10 @@ class TransactionalBackend(ExplorerReads, StorageBackend):
     def deletion_blockers(self, run_ids):
         self._researcher()
         with self._transaction() as state:
-            return [f"active:{r['id']}" for r in select(state, "runs", {"id": run_ids})
-                    if r["status"] in {"queued", "running", "deleting"} or r.get("recording_pending")]
+            return [(f"recording_pending:{r['id']} ({r.get('recording_error') or 'Evidence is still recording or awaiting recovery on its execution host.'})"
+                     if r.get("recording_pending") or r.get("recording_error") else f"active:{r['id']}")
+                    for r in select(state, "runs", {"id": run_ids})
+                    if r["status"] in {"queued", "running", "deleting"} or r.get("recording_pending") or r.get("recording_error")]
 
     def _delete_experiment_prefix(self, experiment_id):
         raise NotImplementedError

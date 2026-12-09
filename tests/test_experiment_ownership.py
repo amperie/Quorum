@@ -173,14 +173,22 @@ def test_sql_rejects_cross_experiment_record_references(remote_backend):
     assert store.read_commits(first.id)[0]["record_json"] == payload
 
 
-def test_pre_layout_recorder_replays_after_backfill(explorer_store, monkeypatch):
+def test_pre_layout_recorder_replays_only_while_bridge_is_pinned(explorer_store, monkeypatch):
     from quorum.services import engine_runs
     from quorum.services.replay_compat import previous_layout_fingerprint, storage_layout_compatible
     source = Path("tests/fixtures/engine_recorder_before_artifact_views.txt").read_text()
     namespace = {"__name__": "legacy_recorder"}
     exec(compile(source, "legacy_recorder", "exec"), namespace)
     previous = previous_layout_fingerprint()
-    assert previous and storage_layout_compatible(previous)
+    if previous is None:
+        # A later recorder edit intentionally retires this exact compatibility bridge.
+        # Reconstruct its old candidate only to prove production still rejects it.
+        with monkeypatch.context() as patch:
+            patch.setattr("quorum.services.replay_compat.CURRENT", {})
+            retired = previous_layout_fingerprint()
+        assert retired and not storage_layout_compatible(retired)
+        return
+    assert storage_layout_compatible(previous)
     assert storage_layout_compatible(previous_layout_fingerprint(windows=True))
     assert not storage_layout_compatible("0" * 64)
     assert not storage_layout_compatible([])

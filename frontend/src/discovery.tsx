@@ -456,7 +456,7 @@ export function Runs({ page, navigate, remove, revision }: Props) {
                   )}
                   <td>{run.continuation_seed}</td>
                   <td>
-                    <span className={"badge " + run.status}>{run.status}</span>
+                    <span className={"badge " + run.status}>{run.recording_error ? "Recovery required" : run.status}</span>
                   </td>
                   <td>{plannedRounds(run.config_json) ?? "Not recorded"}</td>
                   <td>
@@ -608,7 +608,7 @@ export function Conditions({
                                   {run.name || `Seed ${run.continuation_seed}`}
                                 </button>
                                 <span className={"badge " + run.status}>
-                                  {run.status}
+                                  {run.recording_error ? "Recovery required" : run.status}
                                 </span>
                                 <small>{run.description}</small>
                               </div>

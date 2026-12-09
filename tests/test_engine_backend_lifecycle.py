@@ -52,9 +52,7 @@ def test_failed_required_artifact_never_marks_run_completed(storage, monkeypatch
     run_id = uid()
     with pytest.raises(OSError):
         EngineRuns(storage).execute(load_config(Path("configs/toy.yaml")), run_id=run_id)
-    assert storage.has_pending_recording(run_id)
-    assert storage.get_run(run_id)["status"] == "queued"
-    storage.ingest_recording(run_id, recover=True)
+    assert not storage.has_pending_recording(run_id)
     assert storage.get_run(run_id)["status"] == "incomplete"
 
 
@@ -82,3 +80,26 @@ def test_new_runs_work_after_store_transfer(storage, tmp_path):
     with create_backend(StorageConfig(file={"root": tmp_path / "destination"})) as destination:
         destination.import_bundle(bundle, key="cutover")
         assert EngineRuns(destination).execute(config)["status"] == "completed"
+
+
+@pytest.mark.parametrize("phase", ["projection", "finalize"])
+def test_keyboard_interrupt_preserves_evidence_and_releases_execution(storage, monkeypatch, phase):
+    def interrupt(*args, **kwargs):
+        raise KeyboardInterrupt()
+    if phase == "projection":
+        from quorum.services.projections import ProjectionBuilder
+        monkeypatch.setattr(ProjectionBuilder, "finish", interrupt)
+    else:
+        original = storage.finalize_run
+        def finalize(run_id, status, **kwargs):
+            if status == "completed":
+                interrupt()
+            return original(run_id, status, **kwargs)
+        monkeypatch.setattr(storage, "finalize_run", finalize)
+    id = uid()
+    with pytest.raises(KeyboardInterrupt):
+        EngineRuns(storage).execute(load_config(Path("configs/toy.yaml")), run_id=id)
+    assert storage.get_run(id)["status"] == "incomplete"
+    assert not storage.has_pending_recording(id)
+    assert storage.read_commits(id)
+    assert not storage._raw_path(id).with_suffix(".execution").exists()

@@ -32,6 +32,7 @@ from quorum.services.deletion_jobs import DeletionJobs
 from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import DiffRequest, InspectionRequest, InspectionService
 from quorum.services.overview import OverviewRequest, OverviewService
+from quorum.services.recording_jobs import RecordingJobs
 from quorum.services.story import StoryRequest, StoryService
 from quorum.storage.errors import (
     AccessDenied,
@@ -85,14 +86,17 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         raise ValueError("Configure a random explorer token of at least 32 characters")
     branch_jobs = BranchJobs(service.storage)
     deletion_jobs = DeletionJobs(service.storage)
+    recording_jobs = RecordingJobs(service.storage)
     bundle_slot = BoundedSemaphore(1)
     bundle_jobs = AnalysisBundleJobs(service, bundle_slot)
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         deletion_jobs.start()
+        recording_jobs.start()
         try:
             yield
         finally:
+            recording_jobs.close()
             deletion_jobs.close()
             branch_jobs.close()
             bundle_jobs.close()

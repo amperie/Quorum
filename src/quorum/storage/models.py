@@ -110,6 +110,8 @@ class Run(Root):
     execution_mode: Literal["fresh", "replay"] = "fresh"
     status: Status = "queued"
     recording_pending: bool = False
+    recording_host: str | None = None
+    recording_error: str | None = None
     config_json: dict[str, Any] = Field(default_factory=dict)
     code_fingerprint: str = ""
     dependency_versions_json: dict = Field(default_factory=dict)

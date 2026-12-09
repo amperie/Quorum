@@ -40,6 +40,14 @@ class StorageBackend(ABC):
         """Backends may defer query publication until the recording is closed."""
         yield self
 
+    @contextmanager
+    def execution_session(self, run_id):
+        """Own a local execution through final query publication."""
+        yield
+
+    def recover_recordings(self, *, limit=8):
+        return []
+
     def put_artifact_view(self, spec, source_id, offset, size_bytes, checksum, *, key):
         raise UnsupportedCapability("Artifact views are unavailable")
 

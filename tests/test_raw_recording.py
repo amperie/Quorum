@@ -107,7 +107,7 @@ def test_session_defers_queries_and_preserves_raw_as_managed_artifact(tmp_path, 
                 recorder = BackendRecorder(writer, run.id, engine)
                 assert engine.run().status == "completed"
             assert reader.read_commits(run.id) == []
-            assert reader.get_run(run.id)["status"] == "queued"
+            assert reader.get_run(run.id)["status"] == "running"
             import portalocker
             with pytest.raises(portalocker.exceptions.LockException):
                 with reader.recording_session(run.id):
@@ -150,7 +150,7 @@ def test_ingestion_failure_publishes_nothing_and_retry_reuses_raw(tmp_path, monk
         assert len(store.read_commits(run.id)) == len(engine.commits) + 1
 
 
-def test_interrupted_session_requires_recovery_and_cannot_be_overwritten(tmp_path):
+def test_interrupted_session_recovers_automatically_and_cannot_be_overwritten(tmp_path):
     with create_backend(StorageConfig(file={"root": tmp_path})) as store:
         _, _, run = seed(store)
         with pytest.raises(RuntimeError):
@@ -158,11 +158,10 @@ def test_interrupted_session_requires_recovery_and_cannot_be_overwritten(tmp_pat
                 engine = build_engine(load_config(Path("configs/toy.yaml")))
                 BackendRecorder(writer, run.id, engine)
                 raise RuntimeError("interrupted")
-        assert store.has_pending_recording(run.id)
+        assert not store.has_pending_recording(run.id)
         with pytest.raises(Conflict):
             with store.recording_session(run.id):
                 pass
-        store.ingest_recording(run.id, recover=True)
         assert store.get_run(run.id)["last_commit_seq"] == 1
         assert store.get_run(run.id)["status"] == "incomplete"
 
