@@ -31,7 +31,8 @@ def test_deletion_failure_reason_and_preview_retry(browser_app, explorer_store, 
     expect(confirm).to_be_enabled()
     confirm.click()
     expect(dialog).to_have_count(0)
-    expect(page.locator('#deletion-progress')).to_contain_text('Deletion complete.')
+    page.wait_for_function("async () => (await window.quorum.api('/deletions')).data.every(job => job.state === 'succeeded')")
+    expect(page.locator('#deletion-progress')).to_have_count(0)
     assert errors == []
 
 
@@ -67,7 +68,8 @@ def test_bulk_experiment_checkboxes_paging_cancel_delete_and_reload(browser_app,
     expect(dialog).to_have_count(0)
     expect(page.locator('#navigation .experiment-card')).to_have_count(1)
     expect(page.locator('#navigation')).to_contain_text('Keep this study')
-    expect(page.locator('#deletion-progress')).to_contain_text('Deletion complete.')
+    page.wait_for_function("async () => (await window.quorum.api('/deletions')).data.every(job => job.state === 'succeeded')")
+    expect(page.locator('#deletion-progress')).to_have_count(0)
     for id in (original['id'], empty.id):
         with pytest.raises(NotFound):
             explorer_store.get_experiment(id)

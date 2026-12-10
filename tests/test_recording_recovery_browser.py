@@ -43,5 +43,6 @@ def test_recovery_status_refresh_and_experiment_deletion(browser_app, explorer_s
     expect(confirm).to_be_enabled()
     confirm.click()
     expect(dialog).to_have_count(0)
-    expect(page.locator("#deletion-progress")).to_contain_text("Deletion complete.")
+    page.wait_for_function("async () => (await window.quorum.api('/deletions')).data.every(job => job.state === 'succeeded')")
+    expect(page.locator("#deletion-progress")).to_have_count(0)
     assert not errors

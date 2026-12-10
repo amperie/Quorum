@@ -149,6 +149,8 @@ export function Cleanup({
             if (stopped) return;
             tracked.current.set(id, completed.data[0]);
           }
+        for (const [id, job] of tracked.current)
+          if (job.state === "succeeded") tracked.current.delete(id);
         setJobs([...tracked.current.values()]);
         setError("");
         if (
@@ -181,30 +183,17 @@ export function Cleanup({
         jobs.map((job) => (
           <div key={job.operation_id}>
             <p role="status">
-              {job.state === "succeeded"
-                ? "Deletion complete."
-                : job.phase === "database"
+              {job.phase === "database"
                   ? `Removed from workspace. Deleting database records: ${job.database_batches ?? 0} batches completed.`
                 : job.phase === "prefix"
-                  ? "Removing remaining files in the experiment folder…"
+                  ? "Removing remaining files in the experiment folderâ€¦"
                 : `Removed from workspace. Cleaning stored objects: ${job.completed_objects} of ${job.total_objects}.`}
             </p>
-            {job.state === "succeeded" ? (
-              <button
-                onClick={() => {
-                  tracked.current.delete(job.operation_id);
-                  setJobs([...tracked.current.values()]);
-                }}
-              >
-                Dismiss
-              </button>
-            ) : (
-              <progress
-                max={Math.max(1, job.total_objects)}
-                value={job.phase === "database" || job.phase === "prefix" ? undefined : job.completed_objects}
-                aria-label={job.phase === "database" ? "Database cleanup in progress" : job.phase === "prefix" ? "Experiment folder cleanup in progress" : "Stored objects removed"}
-              />
-            )}
+            <progress
+              max={Math.max(1, job.total_objects)}
+              value={job.phase === "database" || job.phase === "prefix" ? undefined : job.completed_objects}
+              aria-label={job.phase === "database" ? "Database cleanup in progress" : job.phase === "prefix" ? "Experiment folder cleanup in progress" : "Stored objects removed"}
+            />
             {job.retrying_objects > 0 && (
               <p>
                 Automatic retry pending; cleanup resumes after a server restart.
