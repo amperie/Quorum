@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
+from .analysis import ANALYSIS_TABLES
 from .blob_codec import encode as encode_blob
 from .blob_codec import prepare as prepare_blob
 from .common import TABLES, require
@@ -40,7 +41,7 @@ from .models import (
 from .references import reachable
 from .selection import select
 
-TRANSFER = tuple(t for t in TABLES if t not in {"schema_migrations", "upload_intents", "object_jobs"})
+TRANSFER = tuple(t for t in TABLES if t not in {"schema_migrations", "upload_intents", "object_jobs", *ANALYSIS_TABLES})
 MODELS = {"experiments": Experiment, "episodes": Episode, "runs": Run, "artifacts": Artifact,
           "events": Event, "model_calls": ModelCall, "checkpoints": Checkpoint, "state_records": StateRecord,
           "metric_definitions": MetricDefinition, "metric_results": MetricResult, "analyses": Analysis}
@@ -263,6 +264,8 @@ def export_bundle(backend, path):
     if path.exists():
         raise Conflict("Export destination already exists")
     with backend._transaction() as state:
+        if any(p["history"] != "materialized" for p in state["analysis_publications"].values()):
+            raise Conflict("Materialize archived runs before exporting a combined history bundle")
         if any(op["state"] == "pending" and op["kind"] != "maintenance_delete" for op in state["operations"].values()):
             raise Conflict("Finish pending operations before exporting")
         tables = {t: deepcopy(state[t]) for t in TRANSFER}
@@ -356,7 +359,7 @@ def import_bundle(backend, path, key):
     return _import_bundle(backend, manifest, contents, key)
 
 
-def _import_bundle(backend, manifest, contents, key):
+def _import_bundle(backend, manifest, contents, key, *, required_run=None):
     tables = manifest["tables"]
     from .ownership import scope_tables
     contents = scope_tables(tables, contents)
@@ -384,6 +387,8 @@ def _import_bundle(backend, manifest, contents, key):
     else:  # Resume reservations made by the previous standalone-object importer.
         physical = {identity: prepare_blob(content) for identity, content in contents.items()}
     def reserve(state, op):
+        if required_run is not None:
+            backend._run(state, required_run)
         backend._prepare_import(state, tables)
         owners = {}
         # Fail before uploading if an immutable domain identity conflicts.

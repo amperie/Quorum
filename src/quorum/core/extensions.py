@@ -12,6 +12,7 @@ from quorum.core.config import RunConfig
 from quorum.core.contracts import RunResult
 
 if TYPE_CHECKING:
+    from quorum.core.analysis import AnalysisRecord
     from quorum.core.contracts import AgentView, Record
     from quorum.core.engine import Engine
     from quorum.core.experiments import ArmSpec
@@ -59,6 +60,15 @@ class ScenarioPlugin(ABC):
 
     def artifacts(self, engine: "Engine") -> dict[str, str]:
         return {}
+
+    def analysis_records(self, engine: "Engine") -> tuple[AnalysisRecord, ...]:
+        """Pure domain projections. No storage, provider calls, or framework namespaces."""
+        return ()
+
+    def critical_artifacts(self, config: dict[str, Any]) -> tuple[str, ...]:
+        """Pack reports needed without archive materialization; logical names only."""
+        presentation = self.presentation()
+        return tuple(panel.artifact for panel in presentation.panels) if presentation else ()
 
     def presentation(self) -> ScenarioPresentation | None:
         """Describe recorded data; never construct an engine or call a provider."""

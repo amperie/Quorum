@@ -294,6 +294,19 @@ class InspectionService:
 
     @read_snapshot
     def descriptors(self, run_id: str, view: ReadView) -> dict[str, Any]:
+        coverage = self.store.analysis_publication(run_id)
+        if coverage and coverage["critical"] == "available" and coverage["source_commit_seq"] == view.runs[run_id].commit_seq:
+            page = self.store.query_analysis(run_id, kind="metric_definition", limit=1000)
+            if page["next_cursor"]:
+                raise InvalidQuery("Too many metric definitions")
+            plugin, _ = self.pack_series(run_id, view)
+            presentation = plugin.presentation() if plugin else None
+            return self.envelope(dict(series=[r["payload"] for r in page["items"]],
+                decision_axis={"steps": [], "groups": []}, featured_series=presentation.featured_series if presentation else (),
+                state_history_label=presentation.state_history_label if presentation else "Agent state",
+                state_kinds=[], restore=False, restore_reason="History materialization is separate from checkpoint restore",
+                renderer="recorded-json-v1", series_codec="quorum.metric-series.v1",
+                series_codecs=["quorum.metric-series.v1", "quorum.metric-series.v2"], coverage=coverage), view)
         metrics = self.rows("metrics", run_id, view)
         plugin, declared = self.pack_series(run_id, view)
         series = {m["metric_key"]: {"key": m["metric_key"], "label": m["metric_key"]}
@@ -475,6 +488,27 @@ class InspectionService:
                end_us: int | None = None, points: int = 500, exact: bool = False) -> dict[str, Any]:
         if points > self.limits["max_points"] or points < 2 or end_us is not None and end_us < start_us:
             raise InvalidQuery("Invalid series range or point budget")
+        description = self.store.metric_description(run_id, metric_key)
+        if description and len(self.segments(run_id, view)) == 1:
+            result = self.store.query_metric_samples(run_id, metric_key,
+                metric_version=description["metric_version"], participant=description.get("participant"),
+                start_us=start_us, end_us=end_us, points=points, exact=exact,
+                source_commit_seq=view.runs[run_id].commit_seq)
+            rows = result.pop("items")
+            round_series = any(row["round_index"] is not None for row in rows)
+            chart = []
+            for row in rows:
+                point = {"time_us": row["time_us"], "value": row["value"]}
+                if row["round_index"] is not None:
+                    status = ("missing" if row["value"] is None else "unclassified" if row["expected_low"] is None
+                        else "within" if row["expected_low"] <= row["value"] <= row["expected_high"] else "outside")
+                    point.update({key: row[key] for key in ("expected_low", "expected_high", "missing_reason",
+                        "explanation", "round_index", "event_id")})
+                    point.update(status=status, source_run_id=run_id, commit_seq=row["source_commit_seq"])
+                chart.append(point)
+            return self.envelope({**result, "availability": "available", "metric": {"metric_key": metric_key},
+                "definition": {**description, "version": description["metric_version"]}, "points": chart,
+                "codec": "quorum.metric-series.v2" if round_series else "quorum.metric-series.v1"}, view)
         recorded = self.round_series(run_id, view, metric_key=metric_key).get(metric_key)
         if recorded:
             round_rows = [p for p in recorded["points"] if p["time_us"] >= start_us and (end_us is None or p["time_us"] <= end_us)]

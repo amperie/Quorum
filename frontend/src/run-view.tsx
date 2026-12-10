@@ -8,8 +8,14 @@ import { AgentState } from "./agent-state";
 import { MarketDiagnostics } from "./market-diagnostics";
 import { AgentsSpaces } from "./agents-spaces";
 import { TaskPanels } from "./task-panels";
+import { CriticalRun } from "./critical-run";
 
-export function RunView({
+export function RunView(props: {run: Run; view: RecordData; explanation: RecordData; navigate: (page: PageState) => void}) {
+  return props.run.analysis_coverage && props.run.analysis_coverage.history !== "materialized"
+    ? <CriticalRun {...props}/> : <FullRunView {...props}/>;
+}
+
+function FullRunView({
   run,
   view,
   explanation,
@@ -310,6 +316,7 @@ export function RunView({
         {[
           ["Status", run.recording_error ? "Recovery required" : run.status],
           ["Seed", run.continuation_seed],
+          ...(run.analysis_coverage ? [["Analysis", run.analysis_coverage.critical], ["Archive", run.analysis_coverage.archive], ["History", run.analysis_coverage.history]] : []),
           ["Planned rounds", plannedRounds(run.config_json) ?? "Not recorded"],
           [
             "Elapsed run time",

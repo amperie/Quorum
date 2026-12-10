@@ -35,6 +35,8 @@ class BackendRecorder:
         self.created_at, self.revision = run["created_at"], run["revision"]
         from quorum.services.projections import ProjectionBuilder
         self.projection = ProjectionBuilder(run) if run["config_json"].get("scenario") and not continuation else None
+        from quorum.services.analysis_projection import AnalysisBuilder
+        self.analysis = AnalysisBuilder(run) if run["config_json"].get("scenario") and not continuation else None
         self.sequence, self.previous_hash = 0, None
         self.failed = False
         self.pending_calls: list[str] = []
@@ -104,6 +106,8 @@ class BackendRecorder:
                   for event, payload in zip(commit.events, encoded_events, strict=True)]
         self._commit({"engine_schema": 1, "engine_commit": encoded}, commit.state_hash,
                      commit.command.due_time_us, int(commit.command.phase), events)
+        if self.analysis is not None:
+            self.analysis.append(events, self.sequence, self.codec)
         if commit.command.kind == "core.decide" and isinstance(commit.command.payload, DecisionTick):
             log.info("Simulation: decision round %s committed", commit.command.payload.decision_index + 1,
                      extra={"execution_progress": {"rounds": commit.command.payload.decision_index + 1}})
@@ -148,6 +152,8 @@ class BackendRecorder:
                              input_tokens=result.input_tokens if result.input_tokens is None or result.input_tokens >= 0 else None,
                              output_tokens=result.output_tokens if result.output_tokens is None or result.output_tokens >= 0 else None)
             self._write(lambda: self.storage.record_model_call(call, key=f"{self.run_id}:model:{key}"))
+            if self.analysis is not None:
+                self.analysis.model(call, encoded, self.sequence + 1, self.engine.scheduler.time_us)
         except Exception:
             self.failed = True
             raise

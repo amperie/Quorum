@@ -29,6 +29,10 @@ class EngineReplay:
         started = perf_counter()
         log.info("Replay: loading and verifying stored evidence (no provider calls)")
         run = self.storage.get_run(run_id)
+        coverage = self.storage.analysis_publication(run_id)
+        if coverage and coverage["history"] != "materialized":
+            from quorum.storage.errors import UnsupportedCapability
+            raise UnsupportedCapability("Full history is archived; materialize the archive before replay")
         if run["status"] not in {"completed", "failed", "cancelled"}:
             raise IncompleteRunError(f"Run not finalized; last durable boundary {run['last_commit_seq']}")
         artifacts = {a.logical_name: a.id for a in self.storage.list_artifacts(Owner(kind="run", id=run_id))}

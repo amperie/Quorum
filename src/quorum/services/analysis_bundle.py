@@ -128,7 +128,7 @@ class AnalysisBundle:
         context = self.store.get_public_context()
         experiment = self.store.get_experiment(experiment_id)
         limit = min(1000, context['limits']['max_page_size'])
-        budget = self.store.config.artifacts.max_bundle_bytes
+        budget = self.store.artifact_limits()["max_bundle_bytes"]
         stream = cast(BinaryIO, TemporaryFile(mode='w+b'))
         inventory, boundaries, definitions, seen = {}, {}, set(), set()
         pending = set()

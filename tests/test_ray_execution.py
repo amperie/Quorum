@@ -52,10 +52,10 @@ def test_provisional_summary_survives_failed_import_without_publishing_run(tmp_p
     result, content = run_worker(task, code_fingerprint(), environment_metadata(), 10000000)
     with create_backend(StorageConfig(file={'root':tmp_path/'target'}, recording={'root':tmp_path/'recordings'})) as store:
         store.create_experiment(Experiment.model_validate(task['experiment']), key='experiment')
-        original = store.import_bundle
+        original = store.publish_bundle
         def fail(*args, **kwargs):
             raise RuntimeError('interrupted import')
-        monkeypatch.setattr(store,'import_bundle',fail)
+        monkeypatch.setattr(store,'publish_bundle',fail)
         with pytest.raises(RuntimeError, match='interrupted'):
             ingest_result(store,task,result,content,10000000)
         with pytest.raises(NotFound):
@@ -64,7 +64,7 @@ def test_provisional_summary_survives_failed_import_without_publishing_run(tmp_p
         preview = charts.read(task['experiment']['id'])['data']
         assert preview['run_count'] == 0 and len(preview['pending_runs']) == 1
         assert preview['pending_runs'][0]['status'] == 'evidence_importing'
-        monkeypatch.setattr(store,'import_bundle',original)
+        monkeypatch.setattr(store,'publish_bundle',original)
         ingest_result(store,task,result,content,10000000)
         assert charts.read(task['experiment']['id'])['data']['pending_runs'] == []
 
@@ -116,6 +116,7 @@ def test_worker_transfer_and_replay(tmp_path, monkeypatch, profile):
         # Repeat delivery is idempotent.
         ingest_result(storage, task, result, bundle, 10000000)
         monkeypatch.setattr(ModelGateway, "_call", lambda *a: pytest.fail("provider during replay"))
+        storage.materialize_archive(task["run_id"])
         replay = EngineReplay(storage).replay(task["run_id"])
         assert replay["final_hash"] == result["final_hash"]
         with pytest.raises(ValueError, match="identity"):
@@ -132,10 +133,10 @@ def test_failed_import_retains_worker_evidence(tmp_path, monkeypatch):
     task = job()
     result, bundle = run_worker(task, code_fingerprint(), environment_metadata(), 10000000)
     with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as storage:
-        original = storage.import_bundle
+        original = storage.publish_bundle
         def fail(*args, **kwargs):
             raise Conflict("injected import failure")
-        monkeypatch.setattr(storage, "import_bundle", fail)
+        monkeypatch.setattr(storage, "publish_bundle", fail)
         with pytest.raises(Conflict):
             ingest_result(storage, task, result, bundle, 10000000)
         saved = list((storage.recording_root / "ray-results").glob("*.zip"))
@@ -159,19 +160,20 @@ def test_three_concurrent_remote_run_imports_replay(remote_backend, monkeypatch)
     evidence = [run_worker(task, code_fingerprint(), environment_metadata(), 10000000) for task in tasks]
     remote_backend.create_experiment(Experiment.model_validate(experiment), key="shared-experiment")
     barrier = threading.Barrier(3, timeout=20)
-    original = remote_backend.import_bundle
+    original = remote_backend.publish_bundle
 
     def overlapping_import(*args, **kwargs):
         barrier.wait()
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(remote_backend, "import_bundle", overlapping_import)
+    monkeypatch.setattr(remote_backend, "publish_bundle", overlapping_import)
     with ThreadPoolExecutor(max_workers=3) as pool:
         imports = [pool.submit(ingest_result, remote_backend, task, result, bundle, 10000000)
                    for task, (result, bundle) in zip(tasks, evidence, strict=True)]
         results = [future.result(timeout=60) for future in imports]
     for task, result in zip(tasks, results, strict=True):
         assert remote_backend.get_run(task["run_id"])["status"] == "completed"
+        remote_backend.materialize_archive(task["run_id"])
         assert EngineReplay(remote_backend).replay(task["run_id"])["final_hash"] == result["final_hash"]
 
 
@@ -196,6 +198,7 @@ def test_real_ray_experiment_and_replay(tmp_path, monkeypatch, profile):
             (r["seed"], r["arm"], r["result_hash"]) for r in serial["runs"]]
         monkeypatch.setattr(ModelGateway, "_call", lambda *a: pytest.fail("provider during replay"))
         for entry in parallel["runs"]:
+            storage.materialize_archive(entry["run_id"])
             assert EngineReplay(storage).replay(entry["run_id"])["final_hash"] == entry["result_hash"]
         assert "report.json" in service.report(parallel["experiment_id"])
 
@@ -229,6 +232,7 @@ def test_q_ray_end_to_end(tmp_path, monkeypatch, capsys, experiment):
         entries = result["runs"] if experiment else [dict(run_id=result["run_id"], result_hash=result["final_hash"])]
         for entry in entries:
             assert "execution" not in storage.get_run(entry["run_id"])["config_json"]
+            storage.materialize_archive(entry["run_id"])
             assert EngineReplay(storage).replay(entry["run_id"])["final_hash"] == entry["result_hash"]
 
 
@@ -311,7 +315,7 @@ def test_bounded_out_of_order_and_remote_configuration(monkeypatch):
     monkeypatch.setattr(module, "ingest_result", lambda store, job, result, *a: result)
     execution = ExecutionConfig(backend="ray", mode="remote", address="ray://managed:10001",
                                 runtime_env={"pip": ["example-pack==1.0"]})
-    outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{} for _ in range(5)], execution))
+    outcomes = list(module.execute_jobs(worker_storage(), [{} for _ in range(5)], execution))
     assert sorted(index for index, _, _ in outcomes) == list(range(5))
     assert outcomes[0] == (1, None, "RuntimeError")
     assert 2 <= ray.peak <= 4 and ray.stopped  # Includes completed references awaiting import.
@@ -357,7 +361,7 @@ def test_import_concurrency_is_bounded_and_failures_are_isolated(monkeypatch, pa
     monkeypatch.setattr(module, "import_module", lambda _: ray)
     monkeypatch.setattr(module, "ingest_result", ingest)
     settings = {} if parallel == 3 else {"max_parallel_imports": parallel}
-    outcomes = module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 12,
+    outcomes = module.execute_jobs(worker_storage(), [{}] * 12,
                                   ExecutionConfig(backend="ray", **settings))
     with ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(list, outcomes)
@@ -394,7 +398,7 @@ def test_generator_close_waits_for_active_imports(monkeypatch):
 
     monkeypatch.setattr(module, "import_module", lambda _: ray)
     monkeypatch.setattr(module, "ingest_result", ingest)
-    outcomes = module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 2,
+    outcomes = module.execute_jobs(worker_storage(), [{}] * 2,
                                   ExecutionConfig(backend="ray"))
     assert next(outcomes)[0] == 1
     with ThreadPoolExecutor(max_workers=1) as pool:
@@ -419,7 +423,7 @@ def test_paced_live_jobs_pass_one_shared_gate_to_every_worker(monkeypatch):
     monkeypatch.setattr(module, "shared_pacer", lambda *args: gate)
     monkeypatch.setattr(module, "ingest_result", lambda store, job, result, *args: result)
     jobs = [{"config": {"profiles": {"test": {"live": True, "requests_per_minute": 10}}}} for _ in range(3)]
-    results = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), jobs, ExecutionConfig(backend="ray")))
+    results = list(module.execute_jobs(worker_storage(), jobs, ExecutionConfig(backend="ray")))
     assert len(results) == len(submissions) == 3
     assert all(args[-1] is gate for args in submissions)
 
@@ -440,7 +444,7 @@ def test_timeout_stops_dispatch_and_cancels(monkeypatch, cancel_fails):
         return [], refs
     monkeypatch.setattr(ray, "wait", wait)
     monkeypatch.setattr(module, "monotonic", lambda: clock[0])
-    outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 4,
+    outcomes = list(module.execute_jobs(worker_storage(), [{}] * 4,
         ExecutionConfig(backend="ray", task_timeout_seconds=1, shutdown_grace_seconds=0)))
     assert [row[2] for row in outcomes] == ["RayTaskTimeout"] * 2 + ["RayBatchStopped"] * 2
     assert ray.cancelled == [0, 1] and ray.next == 2 and ray.stopped
@@ -455,7 +459,7 @@ def test_slow_import_does_not_cancel_ready_results(monkeypatch):
         clock[0] += 20
         return result
     monkeypatch.setattr(module, "ingest_result", slow_import)
-    outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 3,
+    outcomes = list(module.execute_jobs(worker_storage(), [{}] * 3,
         ExecutionConfig(backend="ray", max_parallel_runs=3, task_timeout_seconds=10)))
     assert len(outcomes) == 3 and all(error is None for _, _, error in outcomes)
     assert ray.cancelled == [] and ray.stopped
@@ -471,7 +475,7 @@ def test_timeout_grace_allows_worker_to_return_partial_bundle(monkeypatch):
         return ([], refs) if clock[0] == 2 else ([max(refs)], [])
     monkeypatch.setattr(ray, 'wait', wait)
     monkeypatch.setattr(module, 'ingest_result', lambda *args: {'status': 'cancelled'})
-    outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}],
+    outcomes = list(module.execute_jobs(worker_storage(), [{}],
         ExecutionConfig(backend='ray', task_timeout_seconds=1, shutdown_grace_seconds=10)))
     assert outcomes == [(0, {'status': 'cancelled'}, None)]
     assert not ray.cancelled
@@ -494,7 +498,7 @@ def test_one_expired_task_does_not_cancel_a_younger_worker(monkeypatch):
     monkeypatch.setattr(module, 'import_module', lambda _: ray)
     monkeypatch.setattr(module, 'monotonic', lambda: clock[0])
     monkeypatch.setattr(module, 'ingest_result', lambda *args: {'status': 'completed'})
-    outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}]*2,
+    outcomes = list(module.execute_jobs(worker_storage(), [{}]*2,
         ExecutionConfig(backend='ray', task_timeout_seconds=1, shutdown_grace_seconds=10)))
     assert outcomes == [(0, None, 'RayTaskTimeout'), (1, {'status': 'completed'}, None)]
     assert ray.cancelled == [0]
@@ -522,6 +526,7 @@ def test_worker_deadline_exports_cancelled_evidence(tmp_path, monkeypatch):
     with create_backend(StorageConfig(file={'root': tmp_path/'target'})) as store:
         ingest_result(store, task, result, content, 10000000)
         assert store.get_run(task['run_id'])['status'] == 'cancelled'
+        store.materialize_archive(task['run_id'])
         assert store.read_commits(task['run_id'])
         assert store.read_model_calls(task['run_id'])
         from quorum.services.engine_replay import EngineReplay
@@ -556,7 +561,7 @@ def test_ray_progress_heartbeat_and_completion_on_stderr(monkeypatch, capsys):
     with console_progress():
         jobs = [{"run_id": "run-a", "episode": {"seed": "42"}, "arm": "baseline"},
                 {"run_id": "run-b", "episode": {"seed": "43"}, "arm": "baseline"}]
-        outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), jobs, ExecutionConfig(backend="ray")))
+        outcomes = list(module.execute_jobs(worker_storage(), jobs, ExecutionConfig(backend="ray")))
     output = capsys.readouterr()
     assert output.out == ""
     assert len(outcomes) == 2
@@ -578,7 +583,7 @@ def test_ray_progress_distinguishes_failure_from_success(monkeypatch, caplog):
     monkeypatch.setattr(module, "import_module", lambda _: ray)
     monkeypatch.setattr(module, "ingest_result", lambda *a: {"status": "failed"})
     with caplog.at_level("INFO", logger="quorum.progress"):
-        list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 2, ExecutionConfig(backend="ray")))
+        list(module.execute_jobs(worker_storage(), [{}] * 2, ExecutionConfig(backend="ray")))
     assert "incomplete (RuntimeError)" in caplog.text
     assert "2/2 runs finished (100%) | succeeded 0, failed 1, incomplete 1" in caplog.text
     assert "rough ETA finished" in caplog.text
@@ -613,7 +618,7 @@ def test_generator_close_cancels_outstanding_work(monkeypatch):
     ray = FakeRay()
     monkeypatch.setattr(module, "import_module", lambda _: ray)
     monkeypatch.setattr(module, "ingest_result", lambda *a: {})
-    outcomes = module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 5, ExecutionConfig(backend="ray"))
+    outcomes = module.execute_jobs(worker_storage(), [{}] * 5, ExecutionConfig(backend="ray"))
     next(outcomes)
     outcomes.close()
     assert ray.cancelled == [0] and ray.stopped
@@ -650,6 +655,7 @@ ray.shutdown()
             with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as storage:
                 result = execute_run(storage, load_config(Path("configs/toy.yaml")), settings)
                 assert result["status"] == "completed", result
+                storage.materialize_archive(result["run_id"])
                 assert EngineReplay(storage).replay(result["run_id"])["final_hash"] == result["final_hash"]
             assert process.poll() is None  # Detaching did not stop the externally owned cluster.
         finally:
@@ -700,7 +706,7 @@ def test_scheduler_passes_storage_limits_without_credentials(monkeypatch):
     monkeypatch.setattr(module, "import_module", lambda _: ray)
     monkeypatch.setattr(module, "ingest_result", lambda *a: {"status": "completed"})
     config = StorageConfig(artifacts={"max_upload_bytes": 10737418240, "max_bundle_bytes": 21474836480})
-    list(module.execute_jobs(SimpleNamespace(config=config), [{}], ExecutionConfig(backend="ray", max_result_bytes=123)))
+    list(module.execute_jobs(worker_storage(config), [{}], ExecutionConfig(backend="ray", max_result_bytes=123)))
     assert submitted[0][3:5] == (123, config.artifacts.model_dump())
     assert submitted[0][5] == (None, 0)  # Telemetry identity, never storage credentials.
 
@@ -744,3 +750,9 @@ def test_real_ray_progress_reports_model_calls_during_blocked_import(tmp_path, m
     assert final["phase"] == "completed" and final["rounds"] == final["total_rounds"] == 5
     assert final["calls"] == final["successes"] == 1
     assert final["retries"] == final["failures"] == 0
+
+
+def worker_storage(config=None):
+    config = config or StorageConfig()
+    return SimpleNamespace(artifact_limits=lambda: config.artifacts.model_dump(),
+        worker_recovery_root=lambda: config.recording.root / "ray-workers")

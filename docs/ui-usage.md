@@ -1,5 +1,11 @@
 # Running the Quorum explorer
 
+Runs published with critical-only materialization show coverage for immediate
+analysis, the verified archive, and full history. Charts and paginated activity
+are available immediately; exact model content loads when opened. Use
+**Materialize full history** to prepare journal/snapshot inspection and replay.
+See [publication and archive controls](critical-analysis.md).
+
 ## New features on existing runs
 
 Refresh the application to use the latest UI (restart a running server after a

@@ -8,6 +8,7 @@ from copy import deepcopy
 from hashlib import sha256
 from uuid import UUID
 
+from .analysis import ANALYSIS_TABLES, AnalysisStorage
 from .base import StorageBackend
 from .blob_codec import encode as encode_blob
 from .blob_codec import prepare as prepare_blob
@@ -54,7 +55,7 @@ from .selection import RUN_TABLES, record_blockers, remove, select
 TABLES = ("experiments", "episodes", "runs", "run_lineage", "run_commits", "events", "event_links",
           "model_calls", "checkpoints", "state_records", "metric_definitions", "metric_results",
           "analyses", "analysis_runs", "blobs", "artifacts", "artifact_dependencies", "operations",
-          "upload_intents", "object_jobs", "commit_artifacts", "commit_model_calls", "schema_migrations", "record_payloads")
+          "upload_intents", "object_jobs", "commit_artifacts", "commit_model_calls", "schema_migrations", "record_payloads", *ANALYSIS_TABLES)
 TERMINAL = {"completed", "failed", "cancelled", "incomplete"}
 OWNER_TABLE = {"run": "runs", "experiment": "experiments", "analysis": "analyses"}
 
@@ -75,7 +76,7 @@ def require(state, table, id):
         raise NotFound(f"{table} record not found") from None
 
 
-class TransactionalBackend(ExplorerReads, StorageBackend):
+class TransactionalBackend(AnalysisStorage, ExplorerReads, StorageBackend):
     @abstractmethod
     def _transaction(self, write=False): ...
 

@@ -22,6 +22,9 @@ from .sql_table import SQLTable
 
 
 class PostgresMinioStorageBackend(OwnedDeletion, PostgresExplorerReads, RawRecordingStore, TransactionalBackend):
+    def requires_local_archive(self):
+        return True
+
     def open(self):
         import boto3
         from botocore.config import Config

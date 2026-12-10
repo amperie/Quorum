@@ -223,6 +223,9 @@ class FileStorageBackend(RawRecordingStore, TransactionalBackend):
                 self._snapshot, self._snapshot_bytes = envelope["body"], raw_snapshot
             state = {k: v.copy() for k, v in self._snapshot["state"].items()}
             state.setdefault("record_payloads", {})
+            from .analysis import ANALYSIS_TABLES
+            for table in ANALYSIS_TABLES:
+                state.setdefault(table, {})
             previous = self._snapshot["last_hash"]
             self._journal_count = 0
             self._journal_bytes = 0

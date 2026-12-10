@@ -18,3 +18,5 @@ migrations:
     file: 0008_record_gc_queue.sql
   - id: 0009_experiment_ownership
     file: 0009_experiment_ownership.sql
+  - id: 0010_critical_analysis
+    file: 0010_critical_analysis.sql

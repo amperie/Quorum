@@ -96,7 +96,7 @@ class ExplorerService:
         view = ReadView.model_validate(view) if view is not None else self.capture(ViewRequest(run_ids=[id]))
         for row in self.storage.get_view_runs(view):
             if row["id"] == id:
-                return {"data": row, "meta": self.metadata(view)}
+                return {"data": {**row, "analysis_coverage": self.storage.analysis_publication(id)}, "meta": self.metadata(view)}
         raise NotFound("Run is outside the read view")
 
     def evidence(self, query: EvidenceQuery) -> dict[str, Any]:

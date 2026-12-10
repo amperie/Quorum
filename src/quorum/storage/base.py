@@ -9,6 +9,34 @@ from .models import AccessContext
 class StorageBackend(ABC):
     """Only this boundary may access persisted results or object locators."""
 
+    def requires_local_archive(self):
+        return False
+
+    def artifact_limits(self):
+        return self.config.artifacts.model_dump()
+
+    def worker_recovery_root(self):
+        return self.config.recording.root / "ray-workers"
+
+    def query_metric_samples(self, run_id, metric_key, *, metric_version="1", participant=None,
+                             start_us=0, end_us=None, points=500, exact=False, source_commit_seq=None):
+        raise UnsupportedCapability("Metric sample queries are unavailable")
+
+    def metric_description(self, run_id, metric_key):
+        return None
+
+    def read_analysis_content(self, run_id, key):
+        raise UnsupportedCapability("Critical content is unavailable")
+
+    def request_archive_materialization(self, run_id):
+        raise UnsupportedCapability("Archive jobs are unavailable")
+
+    def process_archive_jobs(self, limit=1):
+        return []
+
+    def archive_job(self, run_id):
+        return None
+
     def __init__(self, config, access=None):
         self.config = config
         self.access = access or AccessContext()
@@ -209,6 +237,25 @@ class StorageBackend(ABC):
 
     def import_bundle(self, path, *, key):
         raise UnsupportedCapability("import_bundle")
+
+    def publication_policy(self):
+        return self.config.recording.publication
+
+    def publish_bundle(self, path, *, key, materialize=None):
+        raise UnsupportedCapability("publish_bundle")
+
+    def materialize_archive(self, run_id):
+        raise UnsupportedCapability("materialize_archive")
+
+    def publish_analysis(self, run_id, document, *, archive_id=None, history="materialized", ready=True):
+        raise UnsupportedCapability("publish_analysis")
+
+    def analysis_publication(self, run_id):
+        raise UnsupportedCapability("analysis_publication")
+
+    def query_analysis(self, run_id, *, namespace=None, kind=None, actor_id=None,
+                       start_us=0, end_us=None, after=None, limit=100):
+        raise UnsupportedCapability("query_analysis")
 
     def optional_query(self, capability):
         raise UnsupportedCapability(capability)

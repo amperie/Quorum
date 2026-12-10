@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from pydantic import Field, model_validator
 
 from db.migrate import read_yaml
+from quorum.core.analysis import PublicationPolicy
 
 from .models import Model
 
@@ -18,6 +19,7 @@ class FileConfig(Model):
 class RecordingConfig(Model):
     # Remote-backed execution spools locally before publishing into PostgreSQL/MinIO.
     root: Path = Path("data/recordings")
+    publication: PublicationPolicy = Field(default_factory=PublicationPolicy)
 
 
 class PostgresConfig(Model):

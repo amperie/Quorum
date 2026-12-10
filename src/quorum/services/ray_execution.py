@@ -76,7 +76,9 @@ def ingest_result(storage, job, result, content, limit):
                 media_type='application/json', created_at=job['experiment']['created_at'])
             storage.put_artifact(artifact,content_preview,key=name)
         try:
-            storage.import_bundle(path, key="ray-result:" + job["run_id"])
+            policy = job.get("publication")
+            storage.publish_bundle(path, key="ray-result:" + job["run_id"],
+                materialize=policy["materialization"] == "full" if policy else None)
         except Exception:
             recovery = Path(storage.recording_root) / "ray-results" / f"{UUID(job['run_id'])}-{uuid4().hex}.zip"
             try:
@@ -99,6 +101,8 @@ def execute_jobs(storage, jobs, execution):
     """Yield (input index, result, error); completion order never assigns identities."""
     if execution.backend != "ray":
         raise ValueError("Ray execution must be explicitly selected")
+    if execution.publication is not None:
+        jobs = [{**job, "publication": execution.publication.model_dump()} for job in jobs]
     log = BatchLog(progress_log, {"batch": uuid4().hex[:8]})
     log.info("Ray: preparing %s runs with up to %s workers (%s mode)",
              len(jobs), execution.max_parallel_runs, execution.mode)
@@ -198,10 +202,10 @@ def execute_jobs(storage, jobs, execution):
                 next_index += 1
                 try:
                     ref = remote.remote(jobs[index], fingerprint, environment, execution.max_result_bytes,
-                                        storage.config.artifacts.model_dump(),
+                                        storage.artifact_limits(),
                                         (monitor.mailbox, index) if monitor else None,
                                         {"timeout_seconds": execution.task_timeout_seconds,
-                                         "recovery_root": str(storage.config.recording.root / "ray-workers")}, pacer)
+                                         "recovery_root": str(storage.worker_recovery_root())}, pacer)
                     pending[ref] = (index, monotonic())
                     if monitor:
                         monitor.batch.phase(index, "starting")

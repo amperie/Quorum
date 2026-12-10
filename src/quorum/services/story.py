@@ -88,6 +88,8 @@ class StoryService:
             raise NotFound("Run is outside the read view")
         runs = [dict(indexed[id]) for id in request.run_ids]
         for run in runs:
+            run["analysis_coverage"] = self.store.analysis_publication(run["id"])
+        for run in runs:
             run["elapsed_seconds"] = None
             page = self.store.query_evidence(EvidenceQuery(kind="artifacts", run_id=run["id"],
                 view=request.view, filters={"logical_name": "timing.json"}, limit=1))

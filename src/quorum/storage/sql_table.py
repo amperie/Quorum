@@ -44,6 +44,29 @@ class SQLTable(MutableMapping):
                 key = str(identity)
                 self.original[key], self.loaded[key] = row, deepcopy(row)
 
+    def analysis_page(self, criteria, start, end, after, limit):
+        """Bounded index-backed reads; never hydrate an entire run's evidence."""
+        from psycopg import sql
+
+        allowed = {"run_id", "namespace", "kind", "actor_id", "metric_key", "metric_version", "participant"}
+        if set(criteria) - allowed:
+            raise ValueError("Unknown analysis filter")
+        conditions, params = [sql.SQL("time_us >= %s")], [start]
+        for field, values in criteria.items():
+            cast = "uuid" if field == "run_id" else "text"
+            conditions.append(sql.SQL("{} = ANY(%s::{}[])").format(sql.Identifier(field), sql.SQL(cast)))
+            params.append(list(values))
+        if end is not None:
+            conditions.append(sql.SQL("time_us <= %s"))
+            params.append(end)
+        if after is not None:
+            conditions.append(sql.SQL("(time_us,id) > (%s,%s::uuid)"))
+            params.extend(after)
+        params.append(limit)
+        query = sql.SQL("SELECT data FROM {} WHERE {} ORDER BY time_us,id LIMIT %s").format(
+            self.name, sql.SQL(" AND ").join(conditions))
+        return [row[0] for row in self.conn.execute(query, params)]
+
     def read_ids(self, keys):
         """Read a bounded batch without growing the transaction's mutation cache."""
         from psycopg import sql

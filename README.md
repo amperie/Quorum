@@ -51,6 +51,7 @@ model prompts and history, tool results, and final turn outcomes.
 ## Guides
 
 - [Using the workspace](docs/ui-usage.md)
+- [Critical analysis, indexed charts, and retained archives](docs/critical-analysis.md)
 - [Agent runtime, tools, and custom agents](docs/agent-runtime.md)
 - [Information-space descriptions and advertised claims](docs/information-space-descriptions.md)
 - [Creating scenario packs](docs/specs/contracts/creating-a-pack.md)

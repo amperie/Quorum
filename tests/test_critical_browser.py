@@ -1,0 +1,74 @@
+import json
+import socket
+import threading
+import time
+from pathlib import Path
+
+import uvicorn
+from playwright.sync_api import expect, sync_playwright
+
+from quorum.core.config import load_config
+from quorum.services.engine_runs import EngineRuns
+from quorum.services.explorer import ExplorerService
+from quorum.storage import StorageConfig, create_backend
+from quorum.web.app import create_app
+
+
+def test_archived_run_charts_content_spaces_and_materialization(tmp_path):
+    output = Path("data/validation/critical-ui")
+    output.mkdir(parents=True, exist_ok=True)
+    with create_backend(StorageConfig(file={"root": tmp_path / "source"})) as source:
+        run = EngineRuns(source).execute(load_config(Path("configs/market/market_space_descriptions.yaml")))
+        bundle = tmp_path / "run.zip"
+        source.export_bundle(bundle)
+    token = "critical-analysis-browser-token-" * 2
+    with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as target:
+        target.publish_bundle(bundle, key="browser")
+        server = uvicorn.Server(uvicorn.Config(create_app(ExplorerService(target), token), log_level="warning"))
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        thread = threading.Thread(target=lambda: server.run(sockets=[listener]), daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 20
+            while not server.started:
+                assert time.monotonic() < deadline
+                time.sleep(.02)
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 1000})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(f"http://127.0.0.1:{listener.getsockname()[1]}")
+                page.get_by_label("Explorer access token").fill(token)
+                page.get_by_role("button", name="Connect to workspace").click()
+                expect(page.locator("#workspace")).to_be_visible()
+                page.evaluate("id=>window.quorum.openRun(id)", run["run_id"])
+                expect(page.locator(".critical-run")).to_be_visible()
+                page.get_by_label("Analysis section", exact=True).select_option("information_space")
+                expect(page.locator(".space-description").first).to_be_visible()
+                page.screenshot(path=str(output / "spaces-desktop.png"))
+                page.get_by_label("Analysis section", exact=True).select_option("charts")
+                expect(page.locator(".chart-box")).to_be_visible()
+                page.get_by_role("button", name="Show recorded charts", exact=True).click()
+                page.get_by_label("Chart series", exact=True).select_option("market.price:ACME")
+                expect(page.locator(".chart-box svg").first).to_be_visible()
+                page.screenshot(path=str(output / "charts-desktop.png"))
+                page.get_by_label("Analysis section", exact=True).select_option("model_call")
+                page.get_by_role("button", name="Inspect recorded details").first.click()
+                expect(page.get_by_role("dialog", name="Recorded details")).to_contain_text("Framework system prompt")
+                page.get_by_text("Framework system prompt", exact=True).click()
+                page.set_viewport_size({"width": 390, "height": 844})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                page.screenshot(path=str(output / "details-mobile.png"))
+                page.get_by_role("button", name="Close details").click()
+                page.get_by_role("button", name="Materialize full history", exact=True).click()
+                expect(page.get_by_role("button", name="Open materialized history")).to_be_visible(timeout=30000)
+                assert target.analysis_publication(run["run_id"])["history"] == "materialized"
+                assert not errors, errors
+                (output / "browser.json").write_text(json.dumps({"errors": errors, "run_id": run["run_id"]}))
+                browser.close()
+        finally:
+            server.should_exit = True
+            thread.join(timeout=20)
+            listener.close()

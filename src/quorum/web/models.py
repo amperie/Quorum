@@ -32,6 +32,15 @@ class ViewParams(Model):
     view: str = Field(max_length=16000)
 
 
+class AnalysisParams(ViewParams):
+    kind: str | None = Field(default=None, max_length=120)
+    actor_id: str | None = Field(default=None, max_length=256)
+    start_us: int = Field(default=0, ge=0)
+    end_us: int | None = Field(default=None, ge=0)
+    cursor: str | None = Field(default=None, max_length=2048)
+    limit: int = Field(default=100, ge=1, le=1000)
+
+
 class PanelParams(ViewParams):
     offset: int = Field(default=0, ge=0)
     limit: int = Field(default=25, ge=1, le=50)

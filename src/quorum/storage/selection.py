@@ -37,7 +37,8 @@ RECORD_ARTIFACTS = {"events": ("payload_artifact_id",),
     "checkpoints": ("manifest_artifact_id",), "state_records": ("artifact_id",),
     "metric_results": ("series_artifact_id",), "commit_artifacts": ("artifact_id",)}
 RUN_TABLES = ("run_commits", "events", "event_links", "model_calls", "checkpoints",
-              "state_records", "metric_results", "analysis_runs", "commit_artifacts", "commit_model_calls")
+              "state_records", "metric_results", "analysis_runs", "commit_artifacts", "commit_model_calls",
+              "analysis_publications", "analysis_records", "analysis_contents", "metric_samples", "archive_jobs")
 
 
 def record_blockers(state, runs, artifacts):

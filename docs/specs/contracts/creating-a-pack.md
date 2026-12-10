@@ -4,6 +4,12 @@ For framework-managed LLM calls, tools, custom agents, and loops, use the
 [agent runtime API](../../agent-runtime.md). The pack supplies domain prompts and
 model profiles; the framework supplies system prompts and model invocation.
 
+For persisted metrics and critical/archive publication, use the
+[analysis projection API](../../critical-analysis.md#framework-and-pack-api).
+Packs own measurement formulas, labels, state facts, and optional compact domain
+records. The framework owns storage, indexing, shared content, archive jobs and
+chart queries. Experiment configuration selects the publication policy.
+
 **Implementation specification for an AI coding agent. Reviewed 2026-11-28 against
 the public interfaces in this checkout.** Implement the contracts below, not the
 older class diagrams in the original design exports. Read this guide together

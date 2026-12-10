@@ -60,7 +60,7 @@ class EngineExperiments:
             from quorum.services.ray_execution import execute_jobs
             outcomes = execute_jobs(self.storage, jobs, execution)
         else:
-            outcomes = self._serial(jobs)
+            outcomes = self._serial(jobs, execution.publication)
         try:
             for completed, (index, result, error) in enumerate(outcomes, 1):
                 entry = manifest["runs"][index]
@@ -86,12 +86,12 @@ class EngineExperiments:
             self._artifact(experiment, name, content.encode())
         return manifest
 
-    def _serial(self, jobs):
+    def _serial(self, jobs, publication=None):
         for index, job in enumerate(jobs):
             try:
                 result = EngineRuns(self.storage).execute(RunConfig.model_validate(job["config"]),
                     run_id=job["run_id"], experiment_id=job["experiment"]["id"],
-                    episode_id=job["episode"]["id"], arm=job["arm"])
+                    episode_id=job["episode"]["id"], arm=job["arm"], publication=publication)
             except Exception as exc:
                 log.exception("Run %s failed (seed=%s, arm=%s)", job["run_id"], job["config"]["engine"]["seed"], job["arm"])
                 yield index, None, type(exc).__name__

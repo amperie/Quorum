@@ -21,6 +21,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from quorum.services.analysis_bundle_jobs import AnalysisBundleJobs
+from quorum.services.archive_jobs import ArchiveJobs
 from quorum.services.branch_jobs import BranchJobs, BranchSummary, LaunchBranches
 from quorum.services.deletion import (
     ExperimentDeletion,
@@ -53,6 +54,7 @@ from quorum.storage.queries import (
 )
 
 from .models import (
+    AnalysisParams,
     DiscoveryParams,
     Envelope,
     EvidenceParams,
@@ -87,16 +89,19 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     branch_jobs = BranchJobs(service.storage)
     deletion_jobs = DeletionJobs(service.storage)
     recording_jobs = RecordingJobs(service.storage)
+    archive_jobs = ArchiveJobs(service.storage)
     bundle_slot = BoundedSemaphore(1)
     bundle_jobs = AnalysisBundleJobs(service, bundle_slot)
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         deletion_jobs.start()
         recording_jobs.start()
+        archive_jobs.start()
         try:
             yield
         finally:
             recording_jobs.close()
+            archive_jobs.close()
             deletion_jobs.close()
             branch_jobs.close()
             bundle_jobs.close()
@@ -312,6 +317,27 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     @api.post("/comparisons/diff", response_model=Envelope)
     def comparison(request: DiffRequest) -> Response:
         return respond(inspector.diff(request))
+
+    @api.post("/runs/{run_id}/materialize-archive", response_model=Envelope)
+    def materialize_archive(run_id: str, view: ReadView) -> Response:
+        from quorum.services.critical_analysis import CriticalAnalysis
+        return respond(CriticalAnalysis(service).materialize(run_id, view))
+
+    @api.get("/runs/{run_id}/archive-job", response_model=Envelope)
+    def archive_job(run_id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        from quorum.services.critical_analysis import CriticalAnalysis
+        return respond(CriticalAnalysis(service).job(run_id, ReadView.model_validate_json(params.view)))
+
+    @api.get("/runs/{run_id}/critical-analysis", response_model=Envelope)
+    def critical_analysis(run_id: str, params: Annotated[AnalysisParams, Query()]) -> Response:
+        from quorum.services.critical_analysis import CriticalAnalysis
+        options = params.model_dump(exclude={"view"})
+        return respond(CriticalAnalysis(service).page(run_id, ReadView.model_validate_json(params.view), **options))
+
+    @api.get("/runs/{run_id}/critical-content/{key}", response_model=Envelope)
+    def critical_content(run_id: str, key: str, params: Annotated[ViewParams, Query()]) -> Response:
+        from quorum.services.critical_analysis import CriticalAnalysis
+        return respond(CriticalAnalysis(service).content(run_id, ReadView.model_validate_json(params.view), key))
 
     @api.get("/runs/{run_id}/metric-series", response_model=Envelope)
     def metric_series(run_id: str, params: Annotated[SeriesParams, Query()]) -> Response:

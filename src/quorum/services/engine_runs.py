@@ -38,11 +38,16 @@ class EngineRuns:
     def __init__(self, storage: StorageBackend):
         self.storage = storage
 
-    def execute(self, config: RunConfig, *, run_id=None, experiment_id=None, episode_id=None, arm="default", branch=None, should_stop=None):
+    def execute(self, config: RunConfig, *, run_id=None, experiment_id=None, episode_id=None, arm="default", branch=None, should_stop=None, publication=None):
+        if (not isinstance(self.storage, TimedStorage) and self.storage.requires_local_archive()
+                and (publication or self.storage.publication_policy()).materialization == "critical" and branch is None):
+            from quorum.services.critical_execution import execute
+            return execute(self.storage, config, run_id=run_id, experiment_id=experiment_id,
+                episode_id=episode_id, arm=arm, should_stop=should_stop)
         # A new service instance scopes counters to this execution.
         if not isinstance(self.storage, TimedStorage):
             return EngineRuns(cast(StorageBackend, TimedStorage(self.storage))).execute(
-                config, run_id=run_id, experiment_id=experiment_id, episode_id=episode_id, arm=arm, branch=branch, should_stop=should_stop)
+                config, run_id=run_id, experiment_id=experiment_id, episode_id=episode_id, arm=arm, branch=branch, should_stop=should_stop, publication=publication)
         started = perf_counter()
         log.info("Execution: preparing engine and recording", extra={"execution_progress": {"phase": "preparing"}})
         if (experiment_id is None) != (episode_id is None):
@@ -98,7 +103,12 @@ class EngineRuns:
                                      "metrics.json": recorder.codec.dumps(engine.metrics_result),
                                      "final_state.json": recorder.codec.dumps(engine.snapshot()),
                                      **run_artifacts(engine)}
+                        if recorder.analysis is not None:
+                            from quorum.storage.archive import ANALYSIS_ARTIFACT
+                            analysis_document = recorder.analysis.finish(engine, artifacts, recorder.sequence, recorder.previous_hash)
                         required = [manifest_id]
+                        if recorder.analysis is not None:
+                            required.append(recorder.artifact(ANALYSIS_ARTIFACT, canonical(analysis_document), kind="analysis_projection"))
                         from quorum.services.projections import NAME
                         projection = None
                         try:
@@ -136,6 +146,8 @@ class EngineRuns:
                            for name, value in values.items()]
                 self.storage.finalize_run(run.id, result.status, expected_revision=recorder.revision,
                                           metrics=metrics, required_artifacts=required, key=run.id + ":finalize")
+                if recorder.analysis is not None:
+                    self.storage.publish_analysis(run.id, analysis_document)
                 timing = self.storage.report()
                 timing.update(total_seconds=perf_counter() - started, simulation_seconds=simulation_seconds,
                               model_seconds=engine.models.provider_wait_seconds if engine.models else 0.0,

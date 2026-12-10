@@ -21,7 +21,7 @@ from quorum.storage.config import default_config_path
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="quorum store")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("validate", "run", "experiment", "replay", "report", "ingest"):
+    for name in ("validate", "run", "experiment", "replay", "report", "ingest", "materialize", "backfill-analysis"):
         command = sub.add_parser(name)
         add_logging_arguments(command)
         command.add_argument("--storage-config", type=Path, default=default_config_path())
@@ -30,7 +30,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             command.add_argument("--seed", type=int)
         if name == "experiment":
             command.add_argument("--seeds", required=True, help="start:end, end exclusive")
-        if name in {"replay", "ingest"}:
+        if name in {"replay", "ingest", "materialize", "backfill-analysis"}:
             command.add_argument("--run", required=True, help="Stored run UUID")
         if name == "ingest":
             command.add_argument("--recover", action="store_true", help="Import an interrupted recording as incomplete")
@@ -66,6 +66,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = EngineReplay(storage).replay(args.run)
             elif args.command == "ingest":
                 result = storage.ingest_recording(args.run, recover=args.recover)
+            elif args.command == "materialize":
+                result = storage.materialize_archive(args.run)
+            elif args.command == "backfill-analysis":
+                from quorum.services.analysis_backfill import backfill
+                result = backfill(storage, args.run)
             else:
                 result = EngineExperiments(storage).report(args.experiment)
             print(json.dumps(result, sort_keys=True))

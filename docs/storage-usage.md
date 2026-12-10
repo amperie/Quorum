@@ -1,5 +1,10 @@
 # Using run storage
 
+See [critical analysis and archives](critical-analysis.md) for the two-tier
+publication policy, indexed metrics, on-demand history materialization and
+legacy backfill commands. Apply migration `0010_critical_analysis` before using
+this version against PostgreSQL.
+
 The runner, UI, and analysis code depend on `StorageBackend` and typed models. Select the implementation only at application startup with `create_backend(load_config("config.yaml"))`. Do not branch on backend type or access private attributes in application code. Architecture tests enforce that recording, replay, and service adapters do not import SQL/S3/filesystem implementations.
 
 ## File mode

@@ -20,4 +20,4 @@ def test_application_layers_do_not_import_persistence_details():
                 if node.attr == "config":
                     # Engine scientific config is legitimate; deployment config is not.
                     receiver = node.value.id if isinstance(node.value, ast.Name) else getattr(node.value, "attr", "")
-                    assert receiver == "engine", path
+                    assert receiver in {"engine", "args"}, path  # CLI input is a composition-root concern.

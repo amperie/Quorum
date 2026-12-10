@@ -122,6 +122,8 @@ Running q without arguments prints this help and exits.
         with console_progress(live_view=args.live):
             storage_path = default_config_path()
             settings = load_storage(storage_path)
+            if execution.publication is not None:
+                settings.recording.publication = execution.publication
             logging.getLogger("quorum.cli").info("Storage: backend=%s; config=%s", settings.backend, storage_path.resolve())
             with create_backend(settings) as storage:
                 if experiment is None:

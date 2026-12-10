@@ -4,10 +4,12 @@ from typing import Any, Literal, Self
 
 from pydantic import Field, model_validator
 
+from quorum.core.analysis import PublicationPolicy
 from quorum.core.config import StrictConfig
 
 
 class ExecutionConfig(StrictConfig):
+    publication: PublicationPolicy | None = None
     backend: Literal["serial", "ray"] = "serial"
     mode: Literal["local", "remote"] = "local"
     address: str | None = None
