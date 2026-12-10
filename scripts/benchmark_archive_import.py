@@ -68,6 +68,8 @@ def main():
                 report["stored_rows"] = {name: len(state[name]) for name in (
                     "run_commits", "events", "model_calls", "metric_results", "metric_samples",
                     "analysis_records", "analysis_contents", "artifacts", "blobs")}
+                report["physical_blob_bytes"] = sum(row.get("stored_size_bytes", row["size_bytes"])
+                    for row in state["blobs"].values() if row["state"] == "ready")
             assert bool(report["stored_rows"]["run_commits"]) == args.full
             explorer = ExplorerService(store)
             view = explorer.capture(ViewRequest(run_ids=[run["id"]]))

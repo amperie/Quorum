@@ -54,6 +54,12 @@ format. Branch execution keeps its existing full-history path.
 | Pack-defined final state facts and critical reports | Analysis rows or declared report artifacts | Yes |
 | Full commit journal, snapshots, replay/checkpoint records, raw domain events | Only after full materialization | Yes |
 
+Decision details retain actions and emitted events. Repeated full observation
+snapshots inside decision batches remain in the archive, explicitly marked as
+archived in the projection. Exact LLM inputs are retained separately as model
+content; the critical store does not duplicate whole growing world views for
+every decision.
+
 Content identities include access scope and subject. They are scoped to their
 run in storage. Researcher endpoints never grant an agent access to another
 agent's messages. Identical scoped content shares references; delivery records

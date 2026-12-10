@@ -15,6 +15,12 @@ def test_pack_neutral_critical_projection(tmp_path, name):
         run_id = result["run_id"]
         publication = store.analysis_publication(run_id)
         assert publication["critical"] == "available"
+        decisions = [r for r in store.query_analysis(run_id, kind="event")["items"]
+                     if r["payload"]["type"] == "core.decided"]
+        for row in decisions:
+            assert row["payload"]["observation_snapshots"] == "archived"
+            content = store.read_analysis_content(run_id, row["payload"]["content_key"])
+            assert "views" not in content and "requests" in content and "events" in content
         if name.startswith("market"):
             spaces = store.query_analysis(run_id, kind="information_space")["items"]
             assert any(r["payload"]["description"] for r in spaces)

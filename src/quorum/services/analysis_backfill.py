@@ -43,7 +43,7 @@ def _project(storage, run, artifacts):
     def records(kind):
         query = EvidenceQuery(run_id=run_id, kind=kind, view=view, limit=100)
         while True:
-            page = storage.query_evidence(query, compact=kind == "commits")
+            page = storage.query_evidence(query, compact=kind == "commits", shared_payloads=kind == "events")
             yield from page.items
             if not page.next_cursor:
                 return

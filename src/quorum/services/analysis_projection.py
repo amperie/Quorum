@@ -35,13 +35,17 @@ class AnalysisBuilder:
 
         for event in events:
             self.event_sequence += 1
-            raw = {**event.model_dump(mode="json"), "run_id": self.run["id"], "source_run_id": self.run["id"],
+            raw = {**{name: getattr(event, name) for name in type(event).model_fields}, "run_id": self.run["id"], "source_run_id": self.run["id"],
                 "inherited": False, "commit_seq": sequence, "seq": self.event_sequence}
             compact = compact_event(raw, self.run["config_json"], self.plugin, self.publications)
-            decoded = codec.decode(event.payload_json["engine_event"]) if event.type.startswith("core.") else None
+            decoded = codec.decode(event.payload_json["engine_event"]) if event.type.startswith("core.") and event.type != "core.decided" else None
             actor_id = decoded.payload.actor_id if decoded and isinstance(decoded.payload, (AgentTurnRecord, ToolCallRecord)) else event.actor_id
             communication = self.communication(event, decoded.payload, sequence, codec) if decoded else False
-            if event.type.startswith("core.") and not communication:
+            if event.type == "core.decided":
+                decision = event.payload_json["engine_event"]["fields"]["payload"]["fields"]
+                compact["content_key"] = self.content({k: v for k, v in decision.items() if k != "views"})
+                compact["observation_snapshots"] = "archived"
+            elif event.type.startswith("core.") and not communication:
                 compact["content_key"] = self.content(event.payload_json)
             self.records.append(AnalysisRecord(namespace="core", kind="event", entity_id=event.id,
                 time_us=event.sim_time_us, source_commit_seq=sequence, actor_id=actor_id, payload=compact))
