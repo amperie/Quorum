@@ -121,6 +121,7 @@ def worker_progress(channel):
 class BatchProgress:
     def __init__(self, jobs, parallel, logger, clock=monotonic):
         self.clock, self.parallel, self.log = clock, parallel, logger
+        self.import_parallel = 1
         self.lock = threading.RLock()
         self.rows = []
         self.import_times = []
@@ -183,7 +184,8 @@ class BatchProgress:
                         row["eta"] = seconds(remaining) + " sim"
                     (queued if row["phase"] == "queued" else lanes).append(remaining)
                 else:
-                    lanes.append(0)
+                    if row["phase"] not in {"ready for import", "importing"}:
+                        lanes.append(0)
                     if row['phase'] == 'ready for import':
                         row['eta'] = 'queued for import'
                         continue
@@ -204,7 +206,8 @@ class BatchProgress:
                     heapq.heapreplace(heap, heap[0] + work)
                 estimate = "simulation: ~" + seconds(max(heap, default=0))
             if active:
-                saving = seconds(statistics.median(self.import_times) * len(active)) if self.import_times else "learning"
+                waves = (len(active) + self.import_parallel - 1) // self.import_parallel
+                saving = seconds(statistics.median(self.import_times) * waves) if self.import_times else "learning"
                 worker_saving = seconds(statistics.median(saves)) + "/run" if saves else "learning"
                 estimate += f" | worker saving/export: ~{worker_saving} | result imports: ~{saving}"
             for row in rows:

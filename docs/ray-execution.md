@@ -57,6 +57,7 @@ execution:
   backend: ray
   mode: local
   max_parallel_runs: 2
+  max_parallel_imports: 3
   cpus_per_run: 1
 ```
 
@@ -160,7 +161,22 @@ paths nor access to PostgreSQL/MinIO. Identical metric definitions registered by
 different workers may have different registration timestamps; import retains
 the existing timestamp and still rejects differences in all semantic fields.
 
-Submission is bounded by `max_parallel_runs`. `max_result_bytes` defaults to
+Simulation concurrency is bounded by `max_parallel_runs`. The coordinator imports
+up to `execution.max_parallel_imports` run bundles concurrently (default **3**,
+range 1–32); set it to 1 for sequential imports. This applies to local and remote
+Ray execution. Simulation dispatch continues while imports run, with at most two
+waves of outstanding simulation/result references. Completed results wait in Ray's
+object store until an import slot opens; only active imports materialize bundles
+in coordinator memory. Each import publishes atomically and reports its own
+failure. Coordinator shutdown waits for active imports before closing storage.
+
+`storage.artifacts.import_workers` separately limits object transfers **per import**
+(default 4), so the defaults allow up to 12 simultaneous object transfers across
+three imports. Packing happens before this upload pass. Reduce either setting if
+memory or storage throughput becomes the bottleneck. Serial execution does not
+use this import pool.
+
+`max_result_bytes` defaults to
 256 MiB per run; both worker export and coordinator ingestion enforce limits.
 `max_result_bytes` limits only the compressed ZIP transferred by Ray. Workers
 inherit `storage.artifacts.max_upload_bytes` (per artifact, including the raw

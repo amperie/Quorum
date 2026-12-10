@@ -71,6 +71,23 @@ Checkpoint manifests use kind `checkpoint_manifest` and UTF-8 JSON of the form `
 
 Export/import uses bounded portable ZIP bundles, preserving scientific identities, graph dependencies, and canonical hashes while remapping physical blob locations. Only the administrative API accepts bundle paths; the UI/runner does not inspect bundle contents or store paths.
 
+Imports prepare the final physical layout locally before uploading: small artifacts
+are compressed into bounded chunks, and matching model-request artifacts become
+byte-range views of their model records. Only the final chunks and standalone large
+objects are uploaded and verified; PostgreSQL references are published atomically
+after verification. There is no automatic upload-then-compact pass. Logical artifact
+identities, access controls and exact bytes are preserved. `chunk_enabled`,
+`chunk_target_bytes`, `chunk_member_bytes` and `chunk_max_artifacts` control packing;
+`import_workers` bounds object transfer concurrency per import. Ray coordinators
+import up to `execution.max_parallel_imports` run bundles concurrently (default 3);
+with the default 4 object workers per import, up to 12 transfers can overlap.
+Each run still has one upload pass and an atomic metadata publication.
+
+Interrupted imports retain their original packing settings for retry. Reservations
+created by older versions resume their original standalone-object layout. Explicit
+compaction remains available for existing stores; a re-import does not repack
+already-present artifacts. Imports still buffer the bounded bundle in memory.
+
 ```powershell
 uv run python -m quorum.storage --config source.yaml export data/cutover.zip
 uv run --extra postgres python -m quorum.storage --config destination.yaml import data/cutover.zip --key cutover-1

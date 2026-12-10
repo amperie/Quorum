@@ -71,6 +71,13 @@
           "title": "Max Parallel Runs",
           "type": "integer"
         },
+        "max_parallel_imports": {
+          "default": 3,
+          "maximum": 32,
+          "minimum": 1,
+          "title": "Max Parallel Imports",
+          "type": "integer"
+        },
         "cpus_per_run": {
           "default": 1,
           "minimum": 1,

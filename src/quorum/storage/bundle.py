@@ -353,20 +353,36 @@ def read_bundle(backend, path):
 def import_bundle(backend, path, key):
     backend._researcher()
     manifest, contents = read_bundle(backend, path)
-    receipt = _import_bundle(backend, manifest, contents, key)
-    from .backfill import compact_run
-    for run_id in manifest["tables"]["runs"]:
-        compact_run(backend, run_id, imported=True)
-    return receipt
+    return _import_bundle(backend, manifest, contents, key)
 
 
 def _import_bundle(backend, manifest, contents, key):
     tables = manifest["tables"]
     from .ownership import scope_tables
     contents = scope_tables(tables, contents)
-    physical = {key: prepare_blob(content) for key, content in contents.items()}
     for op in tables["operations"].values():
         op["key"] = f"import:{manifest['source_store_id']}:{op['id']}"
+    request = digest(manifest)
+    # Inspect existing artifacts without changing their physical representation.
+    # Persist packing settings so an interrupted import resumes the same objects.
+    with backend._transaction() as state:
+        previous = backend._find_operation(state, key)
+        existing_ids = ({a['id'] for a in select(state, 'artifacts', {'id': tables['artifacts']}, fields=('id',))}
+                        if previous is None else set())
+        packing = previous['result'].get('packing') if previous else {
+            'limits': backend.config.artifacts.model_dump(),
+            'preserved': sorted({a['blob_id'] for a in tables['artifacts'].values()
+                                 if a['id'] in existing_ids})}
+        if previous and previous['state'] == 'succeeded':
+            if previous['request_hash'] != backend._request_hash({'kind': 'import', 'request': request}):
+                raise Conflict('Idempotency key reused with different content')
+            return Receipt(operation_id=previous['id'], result=deepcopy(previous['result']))
+    if packing is not None:
+        from .import_packing import pack_import
+        limits = type(backend.config.artifacts).model_validate(packing['limits'])
+        physical = pack_import(tables, contents, limits, packing['preserved'])
+    else:  # Resume reservations made by the previous standalone-object importer.
+        physical = {identity: prepare_blob(content) for identity, content in contents.items()}
     def reserve(state, op):
         backend._prepare_import(state, tables)
         owners = {}
@@ -380,11 +396,14 @@ def _import_bundle(backend, manifest, contents, key):
             if table in {"experiments", "episodes", "runs", "analyses"}:
                 owners[table] = [id for id in rows if id in state[table]]
         existing_members = {}
+        existing_artifacts = {a['id']: a for a in select(state, 'artifacts', {'id': tables['artifacts']})}
         for identity, artifact in tables['artifacts'].items():
-            existing = state['artifacts'].get(identity)
+            existing = existing_artifacts.get(identity)
             if existing is not None:
                 if not equivalent('artifacts', existing, artifact):
                     raise Conflict('Import would overwrite an existing artifact')
+                if packing is not None and artifact['blob_id'] not in packing['preserved']:
+                    raise Conflict('Artifacts appeared during import preparation; retry the import')
                 if existing.get('storage_slice') is not None or existing.get('storage_projection') is not None:
                     existing_members[artifact['blob_id']] = deepcopy(existing)
         mapping, intents, slices = {}, [], {}
@@ -408,13 +427,15 @@ def _import_bundle(backend, manifest, contents, key):
                 "state": "pending", "started_at": time.time(), "spec": {"owner": {"kind": "analysis", "id": op["id"]}}}
             intents.append(id)
         op["state"] = "pending"
-        return {"mapping": mapping, "intents": intents, "owners": owners, "slices": slices}
-    receipt = backend._mutation("import", digest(manifest), key, reserve,
+        return {"mapping": mapping, "intents": intents, "owners": owners, "slices": slices, "packing": packing}
+    receipt = backend._mutation("import", request, key, reserve,
                                 transaction=lambda: backend._import_transaction(key))
     if receipt.state == "succeeded":
         return receipt
     if receipt.state != "pending":
         raise Conflict("Import was cancelled; cleanup before retrying with a new operation")
+    if receipt.result.get('packing') != packing:
+        raise Conflict('Concurrent import reserved a different packing layout; retry the import')
     versions = {}
     # One metadata read, rather than one transaction/store load per artifact.
     with backend._transaction() as state:
@@ -428,13 +449,25 @@ def _import_bundle(backend, manifest, contents, key):
         blob = blobs[blob_id]
         member = receipt.result.get('slices', {}).get(source_id)
         if member is not None:
-            if backend.read_artifact(member['id']) != contents[source_id]:
+            from .chunks import decode_member, member_slice
+            projection = member.get('storage_projection')
+            source = ({**member, 'sha256': projection['source_sha256'],
+                       'size_bytes': projection['source_size_bytes']} if projection else member)
+            if member.get('storage_slice') is not None:
+                part = member_slice(member, blob)
+                content = decode_member(source, part,
+                    backend._read_blob_range(blob, part['offset'], part['stored_size_bytes']))
+            else:
+                content = backend._read_blob(blob)
+            if projection:
+                content = content[projection['offset']:projection['offset'] + member['size_bytes']]
+            if content != contents[source_id]:
                 raise IntegrityError('Existing chunk member differs from imported evidence')
             return blob_id, blob.get('version_id')
         metadata, encoded = physical[source_id]
         if blob.get("encoding", "identity") != metadata["encoding"]:
             encoded = encode_blob(contents[source_id], blob.get("encoding", "identity"))
-        version = backend._write_blob(blob, encoded)
+        version = blob.get('version_id') if blob['state'] == 'ready' else backend._write_blob(blob, encoded)
         content = backend._read_blob({**blob, "version_id": version})
         if sha256(content).hexdigest() != blob["sha256"] or len(content) != blob["size_bytes"]:
             raise IntegrityError("Imported object failed verification")

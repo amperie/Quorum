@@ -194,6 +194,13 @@ YAML execution settings apply, defaulting to serial. The option works for normal
 runs and framework experiments; custom pack-owned studies reject it. Ray is a
 standard dependency, so no extra installation flag is needed.
 
+Set `execution.max_parallel_imports` in the run or experiment YAML to control
+concurrent Ray result imports (default **3**, range 1–32). It is independent of
+`max_parallel_runs`; use 1 for sequential imports. `--ray-workers` preserves this
+setting. Each import prepares its final chunks before uploading them, with
+`storage.artifacts.import_workers` controlling object transfer concurrency per
+import. See [Ray execution](ray-execution.md) for buffering and shutdown behavior.
+
 | Configuration | Framework behavior |
 |---|---|
 | Standard `RunConfig` with `scenario`, `engine`, `actors`, etc. | Validate the selected installed plugin, execute one run through `EngineRuns`, print the stored result UUID/status |

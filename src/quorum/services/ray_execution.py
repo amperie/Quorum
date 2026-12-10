@@ -5,6 +5,8 @@ import logging
 import shlex
 import shutil
 import sys
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import suppress
 from importlib import import_module
 from pathlib import Path
@@ -118,7 +120,9 @@ def execute_jobs(storage, jobs, execution):
                        include_dashboard=False)
     else:
         options["address"] = execution.address
-    pending = {}
+    pending, importing = {}, {}
+    ready_results = deque()
+    import_pool = ThreadPoolExecutor(max_workers=execution.max_parallel_imports, thread_name_prefix="quorum-import")
     next_index = finished = succeeded = failed = incomplete = 0
     started = last_update = monotonic()
     monitor = None
@@ -129,12 +133,13 @@ def execute_jobs(storage, jobs, execution):
         elapsed = last_update - started
         eta = monitor.batch.snapshot()[1] if monitor else "learning (workers starting)"
         log.info("Ray: %s/%s runs finished (%.0f%%) | succeeded %s, failed %s, incomplete %s | "
-                 "in flight %s, queued %s | elapsed %s | rough ETA %s",
+                 "in flight %s, queued %s | importing %s/%s, awaiting import %s | elapsed %s | rough ETA %s",
                  finished, len(jobs), 100 * finished / len(jobs) if jobs else 100,
                  succeeded, failed, incomplete, len(pending), len(jobs) - next_index,
+                 len(importing), execution.max_parallel_imports, len(ready_results),
                  duration(round(elapsed * 1000000)), eta,
                  extra={"activity": f"Ray: {finished}/{len(jobs)} runs finished; "
-                        f"{len(pending)} in flight (includes worker startup)"})
+                        f"{len(pending)} in flight, {len(importing)} importing, {len(ready_results)} awaiting import"})
 
     def identity(index):
         job = jobs[index]
@@ -164,6 +169,7 @@ def execute_jobs(storage, jobs, execution):
         if jobs:
             try:
                 monitor = ProgressMonitor(ray, jobs, execution.max_parallel_runs, log, worker_options)
+                monitor.batch.import_parallel = execution.max_parallel_imports
             except Exception:
                 log.warning("Per-run telemetry unavailable; execution will continue")
         log.info("Ray: runtime ready; preparing run inputs")
@@ -171,9 +177,23 @@ def execute_jobs(storage, jobs, execution):
         fingerprint, environment = code_fingerprint(), environment_metadata()
         started = monotonic()
         progress()
-        while pending or next_index < len(jobs):
+        while pending or ready_results or importing or next_index < len(jobs):
+            for future in list(importing):
+                if not future.done():
+                    continue
+                index = importing.pop(future)
+                try:
+                    result = future.result()
+                except Exception as exc:
+                    log.exception("Ray run %s import failed", jobs[index].get("run_id", index))
+                    yield finish(index, error=type(exc).__name__)
+                else:
+                    yield finish(index, result)
             submitted = 0
-            while next_index < len(jobs) and len(pending) < execution.max_parallel_runs:
+            # Ready bundles stay in Ray's object store until an import slot opens.
+            # Bound outstanding references while allowing another simulation wave.
+            while (next_index < len(jobs) and len(pending) < execution.max_parallel_runs
+                   and len(pending) + len(ready_results) < 2 * execution.max_parallel_runs):
                 index = next_index
                 next_index += 1
                 try:
@@ -193,23 +213,29 @@ def execute_jobs(storage, jobs, execution):
             if submitted:
                 log.info("Ray: submitted %s runs (in flight includes waiting for worker startup)", submitted)
                 progress()
-            if not pending:
-                continue
-            ready, _ = ray.wait(list(pending), num_returns=1, timeout=1)
+            ready, _ = ray.wait(list(pending), num_returns=1, timeout=1) if pending else ([], [])
             for ref in ready:
                 index, _ = pending.pop(ref)
+                ready_results.append((ref, index))
+                if monitor:
+                    monitor.batch.phase(index, "ready for import")
+            while ready_results and len(importing) < execution.max_parallel_imports:
+                ref, index = ready_results.popleft()
                 try:
                     log.info("[%s] collecting and storing results", identity(index),
                              extra={"activity": f"Ray: importing results — {identity(index)}"})
                     result, content = ray.get(ref)
                     if monitor:
                         monitor.batch.phase(index, "importing", result.pop("_progress", None))
-                    result = ingest_result(storage, jobs[index], result, content, execution.max_result_bytes)
+                    future = import_pool.submit(ingest_result, storage, jobs[index], result, content,
+                                                execution.max_result_bytes)
+                    importing[future] = index
+                    del result, content
                 except Exception as exc:
                     log.exception("Ray run %s failed", jobs[index].get("run_id", index))
                     yield finish(index, error=type(exc).__name__)
-                else:
-                    yield finish(index, result)
+            if not pending and importing:
+                wait(importing, timeout=1, return_when=FIRST_COMPLETED)
             if monotonic() - last_update >= 10:
                 progress()
             expired = [ref for ref, (_, start) in pending.items()
@@ -241,10 +267,22 @@ def execute_jobs(storage, jobs, execution):
             # A disconnected cluster must not prevent other cancellation attempts or detach.
             with suppress(Exception):
                 ray.cancel(ref, force=True)
+        # Never let imports outlive the storage backend owned by the caller.
+        # Running imports finish atomically (or retain their failed bundles).
+        import_pool.shutdown(wait=True)
         if monitor:
             with suppress(Exception):
                 for index, _ in pending.values():
                     monitor.batch.phase(index, "incomplete")
+                for _, index in ready_results:
+                    monitor.batch.phase(index, "incomplete")
+                for future, index in importing.items():
+                    try:
+                        result = future.result()
+                    except Exception:
+                        monitor.batch.phase(index, "incomplete")
+                    else:
+                        monitor.batch.phase(index, result.get("status", "completed"))
                 for index in range(next_index, len(jobs)):
                     monitor.batch.phase(index, "incomplete")
                 monitor.close()

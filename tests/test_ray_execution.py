@@ -29,6 +29,7 @@ def job(profile="configs/toy.yaml"):
     {"mode": "remote", "address": "https://jobs.example"},
     {"max_parallel_runs": 0}, {"cpus_per_run": 0}, {"max_result_bytes": 0},
     {"max_parallel_runs": True},
+    {"max_parallel_imports": 0}, {"max_parallel_imports": True}, {"max_parallel_imports": 33},
 ])
 def test_invalid_execution(settings):
     with pytest.raises(ValueError):
@@ -39,6 +40,7 @@ def test_remote_execution():
     config = ExecutionConfig(backend="ray", mode="remote", address="ray://cluster:10001")
     assert config.address == "ray://cluster:10001"
     assert ExecutionConfig().backend == "serial"
+    assert ExecutionConfig().max_parallel_imports == 3
 
 
 def test_provisional_summary_survives_failed_import_without_publishing_run(tmp_path, monkeypatch):
@@ -140,6 +142,37 @@ def test_failed_import_retains_worker_evidence(tmp_path, monkeypatch):
         assert len(saved) == 1 and saved[0].read_bytes() == bundle
         original(saved[0], key="retry-retained")
         assert storage.get_run(task["run_id"])["status"] == "completed"
+
+
+def test_three_concurrent_remote_run_imports_replay(remote_backend, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from quorum.services.engine_replay import EngineReplay
+    from quorum.services.ray_execution import ingest_result
+
+    tasks = [job() for _ in range(3)]
+    experiment = tasks[0]["experiment"]
+    for index, task in enumerate(tasks):
+        task["experiment"] = experiment
+        task["episode"].update(experiment_id=experiment["id"], episode_key=f"episode-{index}")
+    evidence = [run_worker(task, code_fingerprint(), environment_metadata(), 10000000) for task in tasks]
+    remote_backend.create_experiment(Experiment.model_validate(experiment), key="shared-experiment")
+    barrier = threading.Barrier(3, timeout=20)
+    original = remote_backend.import_bundle
+
+    def overlapping_import(*args, **kwargs):
+        barrier.wait()
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(remote_backend, "import_bundle", overlapping_import)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        imports = [pool.submit(ingest_result, remote_backend, task, result, bundle, 10000000)
+                   for task, (result, bundle) in zip(tasks, evidence, strict=True)]
+        results = [future.result(timeout=60) for future in imports]
+    for task, result in zip(tasks, results, strict=True):
+        assert remote_backend.get_run(task["run_id"])["status"] == "completed"
+        assert EngineReplay(remote_backend).replay(task["run_id"])["final_hash"] == result["final_hash"]
 
 
 @pytest.mark.parametrize("profile", ["configs/toy.yaml", "configs/market/market_cash_single.yaml"])
@@ -281,10 +314,97 @@ def test_bounded_out_of_order_and_remote_configuration(monkeypatch):
     outcomes = list(module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{} for _ in range(5)], execution))
     assert sorted(index for index, _, _ in outcomes) == list(range(5))
     assert outcomes[0] == (1, None, "RuntimeError")
-    assert ray.peak == 2 and ray.stopped
+    assert 2 <= ray.peak <= 4 and ray.stopped  # Includes completed references awaiting import.
     assert ray.options == dict(address=execution.address, namespace="quorum",
                                runtime_env=execution.runtime_env, logging_level=30)
     assert ray.task_options == dict(num_cpus=1, max_retries=0)
+
+
+@pytest.mark.parametrize("parallel", [1, 2, 3])
+def test_import_concurrency_is_bounded_and_failures_are_isolated(monkeypatch, parallel):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from quorum.services import ray_execution as module
+    ray = FakeRay()
+    release, saturated, queued = threading.Event(), threading.Event(), threading.Event()
+    lock = threading.Lock()
+    active = peak = 0
+    original_wait = ray.wait
+
+    def ready(refs, **kwargs):
+        if ray.next >= parallel + 4:
+            queued.set()
+        return original_wait(refs, **kwargs)
+
+    def ingest(store, job, result, *args):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+            if active == parallel:
+                saturated.set()
+        try:
+            assert release.wait(10), "imports never released"
+            if result["index"] == 1:
+                raise ValueError("injected import failure")
+            return result
+        finally:
+            with lock:
+                active -= 1
+
+    monkeypatch.setattr(ray, "wait", ready)
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    monkeypatch.setattr(module, "ingest_result", ingest)
+    settings = {} if parallel == 3 else {"max_parallel_imports": parallel}
+    outcomes = module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 12,
+                                  ExecutionConfig(backend="ray", **settings))
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(list, outcomes)
+        try:
+            assert saturated.wait(10)
+            assert queued.wait(10)  # Simulation dispatch continues while imports are blocked.
+            assert ray.next <= parallel + 4  # Two bounded simulation waves, plus active imports.
+            assert len(ray.active) == 4  # Queued bundles have not been materialized by ray.get.
+        finally:
+            release.set()
+        results = future.result(timeout=15)
+    assert peak == parallel and active == 0 and ray.stopped
+    assert len(results) == 12 and len({i for i, _, _ in results}) == 12
+    assert [(i, error) for i, _, error in results if error] == [(1, "ValueError")]
+    assert all(result["index"] == i for i, result, error in results if not error)
+
+
+def test_generator_close_waits_for_active_imports(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from quorum.services import ray_execution as module
+    ray = FakeRay()
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    def ingest(store, job, result, *args):
+        if result["index"] == 0:
+            entered.set()
+            assert release.wait(10)
+            finished.set()
+        else:
+            assert entered.wait(10)
+        return result
+
+    monkeypatch.setattr(module, "import_module", lambda _: ray)
+    monkeypatch.setattr(module, "ingest_result", ingest)
+    outcomes = module.execute_jobs(SimpleNamespace(config=StorageConfig()), [{}] * 2,
+                                  ExecutionConfig(backend="ray"))
+    assert next(outcomes)[0] == 1
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        closing = pool.submit(outcomes.close)
+        try:
+            assert not closing.done() and not ray.stopped
+        finally:
+            release.set()
+        closing.result(timeout=10)
+    assert finished.is_set() and ray.stopped
 
 
 def test_paced_live_jobs_pass_one_shared_gate_to_every_worker(monkeypatch):

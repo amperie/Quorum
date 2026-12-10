@@ -294,7 +294,7 @@ def test_malformed_record_scope_fails_as_integrity_error():
         pool.decode(value)
 
 
-def test_import_compaction_failure_can_retry_without_losing_evidence(explorer_store, tmp_path, monkeypatch):
+def test_import_chunk_publication_failure_is_atomic_and_retryable(explorer_store, tmp_path, monkeypatch):
     from quorum.storage import StorageConfig, create_backend
     bundle = tmp_path / "retry-import.zip"
     with create_backend(StorageConfig(file={"root": tmp_path / "import-source"})) as source:
@@ -304,16 +304,17 @@ def test_import_compaction_failure_can_retry_without_losing_evidence(explorer_st
         source.finalize_run(run.id, "incomplete", expected_revision=source.get_run(run.id)["revision"], key="close")
         source.export_bundle(bundle)
     store = explorer_store
-    publish = store._publish_recording_blob
+    publish = store._write_blob
     with monkeypatch.context() as patch:
         def fail(blob, content):
             if blob.get("chunk_format"):
-                raise Unavailable("compaction interrupted")
+                raise Unavailable("chunk publication interrupted")
             return publish(blob, content)
-        patch.setattr(store, "_publish_recording_blob", fail)
-        with pytest.raises(Unavailable, match="compaction interrupted"):
+        patch.setattr(store, "_write_blob", fail)
+        with pytest.raises(Unavailable, match="chunk publication interrupted"):
             store.import_bundle(bundle, key="retry-compaction")
-    assert store.read_artifact(spec.id) == b"original evidence"
+    with pytest.raises(NotFound):
+        store.read_artifact(spec.id)
     assert store.import_bundle(bundle, key="retry-compaction").state == "succeeded"
     assert store.get_artifact(spec.id).storage_slice is not None
     assert store.read_artifact(spec.id) == b"original evidence"

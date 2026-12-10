@@ -65,6 +65,8 @@ def test_graph_validation_streams_shared_payloads_and_preserves_legacy_literals(
 
 def test_parallel_remote_import_is_bounded_and_preserves_bytes(source, remote_backend, tmp_path, monkeypatch):
     import threading
+    monkeypatch.setattr(remote_backend, 'config', remote_backend.config.model_copy(update={
+        'artifacts': remote_backend.config.artifacts.model_copy(update={'chunk_max_artifacts': 4})}))
     _, _, run = seed(source)
     specs = [artifact(source,run,name=f'blob-{i}',content=f'payload-{i}'.encode()) for i in range(16)]
     commit(source,run,artifact_ids=[a.id for a in specs])

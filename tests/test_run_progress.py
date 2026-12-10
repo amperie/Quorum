@@ -25,6 +25,23 @@ def test_ready_import_never_claims_zero_seconds_remaining():
     assert batch.snapshot()[0][0]['eta'] == 'queued for import'
 
 
+def test_import_eta_accounts_for_parallel_waves():
+    batch = BatchProgress(jobs(4), 2, logging.getLogger("test"))
+    batch.import_parallel = 3
+    batch.import_times = [20]
+    for i in range(4):
+        batch.phase(i, "ready for import")
+    assert "imports: ~40.0 seconds" in batch.snapshot()[1]
+
+
+def test_imports_do_not_add_simulation_capacity_to_eta():
+    batch = BatchProgress(jobs(6), 1, logging.getLogger("test"))
+    for i in range(3):
+        batch.phase(i, "importing", dict(simulation_seconds=100, rounds=100))
+    # Three queued runs still need one simulation worker, despite three active imports.
+    assert "simulation: ~5.0 minutes" in batch.snapshot()[1]
+
+
 def test_worker_counts_attempts_without_counting_retries_as_rounds(monkeypatch):
     from quorum.services import run_progress as module
     clock = [0]

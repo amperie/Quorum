@@ -12,6 +12,7 @@ class ExecutionConfig(StrictConfig):
     mode: Literal["local", "remote"] = "local"
     address: str | None = None
     max_parallel_runs: int = Field(default=2, ge=1, le=256)
+    max_parallel_imports: int = Field(default=3, ge=1, le=32)
     cpus_per_run: int = Field(default=1, ge=1)
     runtime_env: dict[str, Any] = Field(default_factory=dict)
     namespace: str = "quorum"
