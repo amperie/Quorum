@@ -36,6 +36,21 @@ def test_file_roundtrip_and_ui_boundary(source, tmp_path):
             ResultsService(target, expected_store_id=source.health()["store_id"])
 
 
+def test_export_reuses_one_snapshot_for_artifact_reads(source, tmp_path, monkeypatch):
+    _, _, run = seed(source)
+    for index in range(3):
+        artifact(source, run, name=f"part-{index}", content=str(index).encode())
+    original, snapshots = source.read_artifact, []
+    def read(identity):
+        snapshot = source._read_state.get()
+        assert snapshot is not None
+        snapshots.append(snapshot)
+        return original(identity)
+    monkeypatch.setattr(source, "read_artifact", read)
+    source.export_bundle(tmp_path / "snapshot.zip")
+    assert len(snapshots) == 3 and all(s is snapshots[0] for s in snapshots)
+
+
 def test_graph_validation_streams_shared_payloads_and_preserves_legacy_literals(source, tmp_path, monkeypatch):
     from copy import deepcopy
 

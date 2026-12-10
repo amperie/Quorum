@@ -291,20 +291,24 @@ def export_bundle(backend, path):
         total = len(canonical(manifest))
         if total > backend.config.artifacts.max_bundle_bytes:
             raise ValueError("Bundle exceeds configured size limit")
-        with ZipFile(temporary, "x", compression=ZIP_DEFLATED, compresslevel=6) as bundle:
-            bundle.writestr("manifest.json", canonical(manifest))
-            seen = set()
-            for blob in blobs.values():
-                if blob["sha256"] in seen:
-                    continue
-                content = backend.read_artifact(sources[blob['id']])
-                if len(content) != blob["size_bytes"] or sha256(content).hexdigest() != blob["sha256"]:
-                    raise IntegrityError("Cannot export corrupt artifact bytes")
-                total += len(content)
-                if total > backend.config.artifacts.max_bundle_bytes:
-                    raise ValueError("Bundle exceeds configured size limit")
-                bundle.writestr("blobs/" + blob["sha256"], content)
-                seen.add(blob["sha256"])
+        with backend.read_session():
+            with backend._transaction() as state:
+                if state["meta"]["revision"] != meta["revision"]:
+                    raise Conflict("Source changed during export; retry from a stable boundary")
+            with ZipFile(temporary, "x", compression=ZIP_DEFLATED, compresslevel=6) as bundle:
+                bundle.writestr("manifest.json", canonical(manifest))
+                seen = set()
+                for blob in blobs.values():
+                    if blob["sha256"] in seen:
+                        continue
+                    content = backend.read_artifact(sources[blob['id']])
+                    if len(content) != blob["size_bytes"] or sha256(content).hexdigest() != blob["sha256"]:
+                        raise IntegrityError("Cannot export corrupt artifact bytes")
+                    total += len(content)
+                    if total > backend.config.artifacts.max_bundle_bytes:
+                        raise ValueError("Bundle exceeds configured size limit")
+                    bundle.writestr("blobs/" + blob["sha256"], content)
+                    seen.add(blob["sha256"])
         with backend._transaction() as state:
             if state["meta"]["revision"] != meta["revision"]:
                 raise Conflict("Source changed during export; retry from a stable boundary")
