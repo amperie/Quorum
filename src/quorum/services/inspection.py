@@ -69,12 +69,12 @@ class InspectionService:
         self.store.get_view_runs(view)  # Reject a mutation during multi-read assembly.
         return {"data": data, "meta": self.explorer.metadata(view)}
 
-    def rows(self, kind, run_id, view, **kwargs):
+    def rows(self, kind, run_id, view, *, compact=False, **kwargs):
         query = EvidenceQuery(kind=kind, run_id=run_id, view=view,
                               limit=min(1000, self.limits["max_page_size"]), **kwargs)
         result = []
         while True:
-            page = self.store.query_evidence(query)
+            page = self.store.query_evidence(query, compact=compact)
             result.extend(page.items)
             if len(result) > self.limits["max_event_range"]:
                 raise InvalidQuery("Inspection exceeds record budget; narrow the time range")
@@ -289,7 +289,7 @@ class InspectionService:
         return result
 
     def decision_axis(self, run_id, view):
-        events = self.history("events", run_id, view, filters={"type": "core.decided"})
+        events = self.history("events", run_id, view, filters={"type": "core.decided"}, compact=True)
         return {"steps": [str(e["sim_time_us"]) for e in events], "groups": []}
 
     @read_snapshot

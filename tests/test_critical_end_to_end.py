@@ -57,8 +57,13 @@ def test_legacy_backfill_uses_recorded_values(tmp_path, monkeypatch):
         def headers_only(request, **kwargs):
             if request.kind == "commits":
                 assert kwargs.get("compact"), "Backfill must not expand full journal payloads"
+            if request.filters.get("type") == "core.decided":
+                assert kwargs.get("compact"), "Round axes must not expand observation snapshots"
             return query(request, **kwargs)
         monkeypatch.setattr(store, "query_evidence", headers_only)
+        explorer = ExplorerService(store)
+        view = explorer.capture(ViewRequest(run_ids=[result["run_id"]]))
+        assert InspectionService(explorer).decision_axis(result["run_id"], view)["steps"]
         assert backfill(store, result["run_id"])["critical"] == "available"
         assert store.query_analysis(result["run_id"], kind="metric_definition")["items"]
         assert backfill(store, result["run_id"])["critical"] == "available"

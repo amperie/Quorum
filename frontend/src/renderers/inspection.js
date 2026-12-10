@@ -96,6 +96,20 @@ export default function register(q, panels) {
     chartInfo.classList.add("metric-explanation");
     const chartFrom=input("Chart from · seconds",initialRange?.[0] || "0"),chartThrough=input("Chart through · seconds",initialRange?.[1] || timeValue(horizon));
     const seriesSelect = select("Chart series", [["", "Choose a recorded series"]]);
+    let inventoryLabel = "Agent state";
+    const loadStateCharts = button("Load agent state charts", async () => {
+      loadStateCharts.disabled = true;
+      try {
+        inventoryRows = (await api(`/runs/${runs[0].id}/agent-state-history?${query({view})}`)).data;
+        if (!current()) return;
+        inventoryChoices = stateChartChoices(inventoryRows, inventoryLabel);
+        const group = node("optgroup"); group.label = inventoryLabel;
+        for (const [key, choice] of inventoryChoices) {const option=node("option",choice.label);option.value=key;group.append(option);}
+        seriesSelect.append(group); loadStateCharts.hidden = true;
+        if (!inventoryChoices.size) chartInfo.textContent = "No agent state chart measurements were recorded.";
+      } finally {loadStateCharts.disabled = false;}
+    });
+    loadStateCharts.hidden = true;
     const hiddenRuns = new Set(), legend = node("div", undefined, "activity-controls");
     const colors = runs.map(run=>{if(!runColors.has(run.id)){const i=runColors.size;runColors.set(run.id,i===0?"#254edb":i===1?"#b85b21":`hsl(${(i*137.5)%360} 65% 38%)`);}return runColors.get(run.id);});
     runs.forEach((run,index)=>{const toggle=node("input");toggle.type="checkbox";toggle.checked=true;
@@ -121,7 +135,7 @@ export default function register(q, panels) {
     const chartRange=node("div",undefined,"activity-controls");
     chartRange.append(label("Chart from · seconds",chartFrom),label("Chart through · seconds",chartThrough),button("Apply chart range",()=>draw()));
     chartRange.hidden=Boolean(onChartTime);
-    chartBox.append(node("h3", onChartTime?"Run charts":"Recorded series"), showCharts, seriesSelect, axisChoice, chartRange, chartInfo, chart);
+    chartBox.append(node("h3", onChartTime?"Run charts":"Recorded series"), showCharts, seriesSelect, loadStateCharts, axisChoice, chartRange, chartInfo, chart);
     if(runs.length>1)chartBox.insertBefore(legend,chart);
     if(fixedSeries){
       seriesSelect.setAttribute("aria-label",fixedSeries[1]+" featured series");
@@ -429,15 +443,9 @@ export default function register(q, panels) {
           keys.set(key, `All agents · ${group[0].comparison_label || group[0].label}`);
         }
       }
-      let inventoryError = "";
-      if (onChartTime && runs.length === 1 && !fixedSeries) {
-        try {
-          inventoryRows = (await api(`/runs/${runs[0].id}/agent-state-history?${query({view})}`)).data;
-          if (!current()) return;
-          inventoryChoices = stateChartChoices(inventoryRows, descriptors[0].data.state_history_label);
-          for (const [key, choice] of inventoryChoices) keys.set(key, choice.label);
-        } catch (error) {inventoryError = ` Agent state charts unavailable: ${error.message}. Refresh to retry.`;}
-      }
+      inventoryLabel = descriptors[0].data.state_history_label || "Agent state";
+      loadStateCharts.hidden = !(onChartTime && runs.length === 1 && !fixedSeries
+        && (!descriptors[0].data.coverage || descriptors[0].data.coverage.history === "materialized"));
       seriesSelect.replaceChildren(seriesSelect.options[0]);
       const comparisons = node("optgroup"); comparisons.label = "Agent comparisons";
       const individual = node("optgroup"); individual.label = "Individual recorded series";
@@ -446,7 +454,7 @@ export default function register(q, panels) {
       if (comparisons.children.length) seriesSelect.append(comparisons);
       seriesSelect.append(individual);
       seriesSelect.hidden = false;
-      chartInfo.textContent = (keys.size ? "Choose a recorded series. A chart is not the horizon-averaged primary outcome." : "No recorded series for these runs.") + inventoryError;
+      chartInfo.textContent = keys.size ? "Choose a recorded series. A chart is not the horizon-averaged primary outcome." : "No recorded series for these runs.";
       if(onChartTime&&!fixedSeries){
         mount.querySelectorAll(".featured-chart").forEach(child=>child.remove());
         const featured=(descriptors[0].data.featured_series||[]).filter(key=>keys.has(key));

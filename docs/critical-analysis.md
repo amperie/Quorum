@@ -99,6 +99,8 @@ they exceed the budget, narrow the range. Exact queries reject oversized results
 Chart requests do not download the journal, final snapshot, or a series artifact
 when indexed samples are available. The existing pack descriptions continue to
 define labels, units, display scaling and agent-comparison groups.
+Agent state charts have a separate **Load agent state charts** action when full
+history is available. Ordinary metric choices do not wait for snapshot loading.
 When recorded round boundaries are unavailable, critical charts explicitly use
 simulation time. They do not infer rounds from point positions.
 

@@ -38,6 +38,8 @@ def test_archived_run_charts_content_spaces_and_materialization(tmp_path):
                 browser = playwright.chromium.launch()
                 page = browser.new_page(viewport={"width": 1440, "height": 1000})
                 errors = []
+                requests = []
+                page.on("request", lambda request: requests.append(request.url))
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{listener.getsockname()[1]}")
                 page.get_by_label("Explorer access token").fill(token)
@@ -53,6 +55,7 @@ def test_archived_run_charts_content_spaces_and_materialization(tmp_path):
                 page.get_by_role("button", name="Show recorded charts", exact=True).click()
                 page.get_by_label("Chart series", exact=True).select_option("market.price:ACME")
                 expect(page.locator(".chart-box svg").first).to_be_visible()
+                assert not any("agent-state-history" in url for url in requests)
                 page.screenshot(path=str(output / "charts-desktop.png"))
                 page.get_by_label("Analysis section", exact=True).select_option("model_call")
                 page.get_by_role("button", name="Inspect recorded details").first.click()
