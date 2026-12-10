@@ -16,10 +16,22 @@ def backfill(storage, run_id):
     coverage = storage.analysis_publication(run_id)
     if coverage and coverage["critical"] == "available":
         return coverage
-    run = storage.get_run(run_id)
-    artifacts = {a.logical_name: a for a in storage.list_artifacts(Owner(kind="run", id=run_id))}
-    if ANALYSIS_ARTIFACT in artifacts:
-        return storage.publish_analysis(run_id, json.loads(storage.read_artifact(artifacts[ANALYSIS_ARTIFACT].id)))
+    with storage.read_session():
+        run = storage.get_run(run_id)
+        artifacts = {a.logical_name: a for a in storage.list_artifacts(Owner(kind="run", id=run_id))}
+        document = (json.loads(storage.read_artifact(artifacts[ANALYSIS_ARTIFACT].id)) if ANALYSIS_ARTIFACT in artifacts
+                    else _project(storage, run, artifacts))
+    if ANALYSIS_ARTIFACT not in artifacts:
+        from quorum.storage.analysis import identity
+        from quorum.storage.models import ArtifactSpec
+        spec = ArtifactSpec(id=identity(run_id, ["backfill", 1]), owner=Owner(kind="run", id=run_id),
+            logical_name=ANALYSIS_ARTIFACT, media_type="application/json", kind="analysis_projection", created_at=run["created_at"])
+        storage.put_artifact(spec, canonical(document), key="analysis-backfill:" + run_id)
+    return storage.publish_analysis(run_id, document)
+
+
+def _project(storage, run, artifacts):
+    run_id = run["id"]
     builder = AnalysisBuilder(run)
     if type(builder.plugin).analysis_records is not ScenarioPlugin.analysis_records:
         raise UnsupportedCapability("This pack requires a custom legacy projection; original evidence remains available")
@@ -31,7 +43,7 @@ def backfill(storage, run_id):
     def records(kind):
         query = EvidenceQuery(run_id=run_id, kind=kind, view=view, limit=100)
         while True:
-            page = storage.query_evidence(query)
+            page = storage.query_evidence(query, compact=kind == "commits")
             yield from page.items
             if not page.next_cursor:
                 return
@@ -54,11 +66,4 @@ def backfill(storage, run_id):
     if "final_state.json" not in sources:
         raise UnsupportedCapability("Legacy run lacks its final snapshot")
     context = SimpleNamespace(scheduler=SimpleNamespace(time_us=final_time))
-    document = builder.finish(context, sources, run["last_commit_seq"], run["last_commit_hash"], pack_records=())
-    # Store the same portable projection used by new workers for later transfers.
-    from quorum.storage.analysis import identity
-    from quorum.storage.models import ArtifactSpec
-    spec = ArtifactSpec(id=identity(run_id, ["backfill", 1]), owner=Owner(kind="run", id=run_id),
-        logical_name=ANALYSIS_ARTIFACT, media_type="application/json", kind="analysis_projection", created_at=run["created_at"])
-    storage.put_artifact(spec, canonical(document), key="analysis-backfill:" + run_id)
-    return storage.publish_analysis(run_id, document)
+    return builder.finish(context, sources, run["last_commit_seq"], run["last_commit_hash"], pack_records=())

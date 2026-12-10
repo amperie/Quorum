@@ -53,6 +53,12 @@ def test_legacy_backfill_uses_recorded_values(tmp_path, monkeypatch):
     with create_backend(StorageConfig(file={"root": tmp_path / "source"})) as store:
         result = EngineRuns(store).execute(load_config(Path("configs/cooperative.yaml")))
         assert store.analysis_publication(result["run_id"]) is None
+        query = store.query_evidence
+        def headers_only(request, **kwargs):
+            if request.kind == "commits":
+                assert kwargs.get("compact"), "Backfill must not expand full journal payloads"
+            return query(request, **kwargs)
+        monkeypatch.setattr(store, "query_evidence", headers_only)
         assert backfill(store, result["run_id"])["critical"] == "available"
         assert store.query_analysis(result["run_id"], kind="metric_definition")["items"]
         assert backfill(store, result["run_id"])["critical"] == "available"
