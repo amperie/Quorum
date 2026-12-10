@@ -1,8 +1,9 @@
 # Critical analysis and archival publication
 
 Implemented in seven phases on main, 2026-12-09. Existing model-rate changes are
-preserved. Validation uses disposable stores and recorded/fake model responses;
-it does not run paid experiments or migrate the Z440 production database.
+preserved. Initial phase validation used disposable stores and recorded/fake
+model responses. Subsequent Z440 deployment, production-sized benchmarks and
+scale-test fixes are documented in [production validation](critical-analysis-production-validation.md).
 
 Ownership: the framework supplies storage-neutral contracts, integrity/access
 checks, publication, indexing, queries, jobs and rendering. Packs supply domain
@@ -98,8 +99,8 @@ with engine-only custom projections require a pack-specific backfill. Critical
 charts use simulation time when round boundaries are unavailable. Individual
 details must fit the configured content-pack limit; oversized details fail
 publication explicitly rather than being truncated. Bundle verification still
-loads portable contents in memory; streaming multi-gigabyte imports and a
-production-scale benchmark remain separate work.
+loads portable contents in memory; streaming multi-gigabyte imports remain
+separate work. Production-sized import measurements are in the report above.
 
 ## Recovery prerequisite
 

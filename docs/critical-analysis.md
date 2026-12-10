@@ -171,3 +171,5 @@ Apply database migration `0010_critical_analysis` through the normal deployment
 migration workflow before running this version against PostgreSQL. Validation
 status and outstanding checks are recorded in
 [the implementation ledger](analysis-publication-progress.md).
+Deployment findings and retained-run import measurements are documented in
+[Z440 production validation](critical-analysis-production-validation.md).

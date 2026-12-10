@@ -14,6 +14,14 @@ application startup does not migrate automatically. For a native Linux server,
 [the setup script](../docs/linux-setup.md) provisions the database, runs migrations
 and starts Quorum against existing PostgreSQL and MinIO services.
 
+For an existing setup-managed Linux deployment, run `bash setup.sh --migrate-only`.
+It stops the UI, reads migration credentials from the repository `.env`, applies
+pending migrations and runtime grants, then restarts the service after health
+checks. The generated `data/deployment.yaml` points to `data/runtime.env`, which
+deliberately excludes migration credentials; do not use that runtime file as an
+administration credential source. Critical analysis requires migration
+`0010_critical_analysis`; see [critical analysis and archives](../docs/critical-analysis.md).
+
 ## Initial setup
 
 From the repository root:
