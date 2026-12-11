@@ -33,6 +33,8 @@ class ViewParams(Model):
 
 
 class AnalysisParams(ViewParams):
+    space_id: str | None = Field(default=None, max_length=256)
+    routine: bool = True
     kind: str | None = Field(default=None, max_length=120)
     actor_id: str | None = Field(default=None, max_length=256)
     start_us: int = Field(default=0, ge=0)

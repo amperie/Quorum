@@ -2,6 +2,8 @@
 import { formatNumber } from "../format";
 import { decisionAxis } from "../decision-axis";
 import { stateChartChoices, drawStateChart } from "./state-charts";
+import { runLabel } from "../run-label";
+import { mountComparisonAnalysis } from "./comparison-analysis";
 export default function register(q, panels) {
   const runColors = new Map();
   const {state, $, node, api, post, query, failure, limit, timeValue, timeMicros, formatTimeNumber, timeText} = q;
@@ -74,7 +76,7 @@ export default function register(q, panels) {
   function button(text, action) { const b = node("button", text); b.type = "button"; b.onclick = () => Promise.resolve().then(action).catch(failure); return b; }
   function select(name, options) { const s = node("select"); s.setAttribute("aria-label", name); for (const [value, text] of options) { const o = node("option", text); o.value = value; s.append(o); } return s; }
 
-  async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}, onChartTime = null, fixedSeries = null, initialRange = null) {
+  async function mount(mount, runs, view, epoch, initialInspect = true, eventLabels = {}, onChartTime = null, fixedSeries = null, initialRange = null, indexedComparison = false) {
     const seriesRequests = new Map();
     let inventoryRows = [], inventoryChoices = new Map(), agentGroups = new Map();
     const hiddenAgents = new Set();
@@ -147,9 +149,9 @@ export default function register(q, panels) {
     }
     controls.append(label("Simulation time · seconds", clock), label("Time scrubber", scrub), label("What to inspect", perspective), label("Subject", subject), subjects, button("Inspect time", () => inspect()));
     mount.replaceChildren(node("h3", "Follow the recorded sequence"), node("p", "Choose an event below to inspect what was recorded at that moment. To see an agent’s recorded input, choose Agent view and enter its ID. This shows evidence, not inferred reasoning. Snapshots retain their actual observation time.", "muted"), controls, boundary, chartBox, panels);
-    if(onChartTime)mount.replaceChildren(chartBox);
+    if(onChartTime||indexedComparison)mount.replaceChildren(chartBox);
     else if(runs.length===1)chartBox.remove();
-    const lanes = (onChartTime?[]:runs).map((run, index) => {
+    const lanes = (onChartTime||indexedComparison?[]:runs).map((run, index) => {
       const formatTime=value=>decisionAxis(run.decision_axis,run.horizon).label(value,q.seconds);
       const lane = node("section", undefined, "inspection-lane"), status = node("p", "Loading…", "muted"), snapshot = node("div"), models = node("div"), eventDetail = node("div"), events = node("div", undefined, "event-list");
       if (runs.length > 1) lane.append(node("h3", `${index ? "Treatment" : "Baseline"} · ${run.name || run.id}`));
@@ -323,13 +325,14 @@ export default function register(q, panels) {
       }
       results.forEach((r,i)=>{if(group ? hiddenAgents.has(targets[i].participant) : hiddenRuns.has(targets[i].id))r.data={...r.data,availability:"hidden",points:[]};});
       const axes=targets.map(r=>decisionAxis(r.decision_axis,r.horizon,onChartTime?r.axis_mode||"steps":axisChoice.value));
-      const rounds=axes.every(axis=>axis.enabled);
+      const indexedRounds=(onChartTime?runs[0].axis_mode||"steps":axisChoice.value)==="steps"&&results.some(r=>r.data.points?.length)&&results.every(r=>(r.data.points||[]).every(p=>Number.isSafeInteger(p.round_index)&&p.round_index>=0));
+      const rounds=indexedRounds||axes.every(axis=>axis.enabled);
       chartAxis=rounds?axes[0]:decisionAxis(null,horizon,"time");
       for (const [index,{data}] of results.entries()) {
         const divisor = data.definition?.display_divisor || 1;
         if (data.definition) data.definition = {...data.definition, units: data.definition.display_units || data.definition.units};
-        data.points = (data.points || []).map(p => ({...p, axisPosition:rounds?axes[index].position(p.time_us):BigInt(p.time_us),
-          axisLabel:rounds?axes[index].label(p.time_us,q.seconds):q.seconds(p.time_us,targets[index].horizon), value:p.value==null?null:Number(p.value)/divisor,
+        data.points = (data.points || []).map(p => ({...p, axisPosition:indexedRounds?BigInt(p.round_index+1)*1000000n:rounds?axes[index].position(p.time_us):BigInt(p.time_us),
+          axisLabel:indexedRounds?`Round ${p.round_index+1}`:rounds?axes[index].label(p.time_us,q.seconds):q.seconds(p.time_us,targets[index].horizon), value:p.value==null?null:Number(p.value)/divisor,
           expected_low:p.expected_low==null?null:Number(p.expected_low)/divisor,expected_high:p.expected_high==null?null:Number(p.expected_high)/divisor}));
       }
       const available = results.map(r => r.data).filter(r => r.availability === "available" && r.points.length);
@@ -396,13 +399,13 @@ export default function register(q, panels) {
               chartInfo.append(node("strong","Measurement explanation"),node("span",result.definition.description),node("span",measured.explanation));
               if(measured.expected_low!=null)chartInfo.append(node("span",`Expected range: ${display(measured.expected_low)}–${display(measured.expected_high)} ${result.definition.units} · ${measured.status}`));
               if(measured.missing_reason)chartInfo.append(node("span",measured.missing_reason));
-              if(measured.event_id)chartInfo.append(button("Open recorded round",async()=>{
+              if(measured.event_id&&(!targets[index].analysis_coverage||targets[index].analysis_coverage.history==="materialized"))chartInfo.append(button("Open recorded round",async()=>{
                 const evidence=await api(`/runs/${measured.source_run_id}/events/${measured.event_id}?${query({view})}`);
                 if(current())await q.openRun(targets[index].id,view,{...evidence.data,source_run_id:measured.source_run_id});
               }));
             }
             clock.value = timeValue(point.time_us);
-            if(onChartTime){time=BigInt(point.time_us);markChart();chartNavigation++;try{await onChartTime(point.time_us);}finally{chartNavigation--;}}else await inspect();
+            if(onChartTime){time=BigInt(point.time_us);markChart();chartNavigation++;try{await onChartTime(point.time_us);}finally{chartNavigation--;}}else if(!indexedComparison)await inspect();
           };
           dot.onclick = () => pick().catch(failure); dot.onkeydown = event => {if (["Enter", " "].includes(event.key)) {event.preventDefault(); pick().catch(failure);}}; svg.append(dot);
         }
@@ -465,6 +468,14 @@ export default function register(q, panels) {
       }
     }
     await Promise.all([...(fixedSeries?[draw()]:[]), ...(initialInspect ? [inspect()] : []), ...lanes.map(l => l.load())]);
+    if(indexedComparison){
+      await loadSeries();if(!current())return;
+      showCharts.hidden=true;
+      const preferred=initialDescriptors[0].data.featured_series||[];
+      seriesSelect.value=preferred.find(key=>[...seriesSelect.options].some(o=>o.value===key))||seriesSelect.options[1]?.value||"";
+      if(seriesSelect.value)await draw();
+      await mountComparisonAnalysis(mount,runs,view,current,q);
+    }
     return async (value, event = null) => {
       clock.value = timeValue(value);
       if (event) {phase = event.phase; through = {[event.source_run_id]: event.commit_seq};}
@@ -488,13 +499,14 @@ export default function register(q, panels) {
     if(result.data.interventions?.some(Boolean)&&panels.compareBranchRuns)return panels.compareBranchRuns(ids);
     state.view = view;
     const data = result.data, box = $("comparison"), content = node("div"), table = node("table"), body = node("tbody");
-    box.replaceChildren(node("h2", "Compare recorded runs"), node("p", `Baseline: ${data.baseline.name} → Treatment: ${data.treatment.name}`), button("Swap baseline", () => q.compareRuns([...ids].reverse())), button("Close comparison", () => q.closeComparison()));
+    const historyAvailable=data.history_comparison?.available!==false;
+    box.replaceChildren(node("h2", "Compare recorded runs"), node("p", `Baseline: ${runLabel(data.baseline)} → Treatment: ${runLabel(data.treatment)}`), button("Swap baseline", () => q.compareRuns([...ids].reverse())), button("Close comparison", () => q.closeComparison()));
     if (data.warnings.length) box.append(node("p", data.warnings.join(" · ") + ". Numeric differences are suppressed.", "missing"));
     const header = node("tr"); for (const title of ["Full-run metric", "Baseline", "Treatment", "Treatment − baseline"]) header.append(node("th", title)); table.append(header, body);
     const value = m => !m || m.missing_reason ? "Unavailable" : typeof m.value_json === "object" ? "Structured result" : m.value_json;
     for (const m of data.metrics) {const row = node("tr"); row.append(node("td", m.metric_key), node("td", value(m.baseline)), node("td", value(m.treatment)), node("td", m.difference ?? (m.compatible ? "Unavailable" : "Incompatible / missing"))); body.append(row);}
-    const wrap = node("div", undefined, "table-wrap"); wrap.append(table); const audit = node("details"); audit.append(node("summary", "Technical comparison evidence"), wrap, details("Configuration comparison", {equal: data.config_equal, baseline: data.baseline.config_json, treatment: data.treatment.config_json}));
-    for (const [key, title] of [["first_divergence", "First recorded event difference"], ["first_observation_difference", "First recorded observation difference"], ["first_action_difference", "First recorded proposed-action difference"], ["first_state_difference", "First differing recorded snapshot"]]) audit.append(details(title, data[key] || "No difference found in available evidence"));
+    const wrap = node("div", undefined, "table-wrap"); wrap.append(table);box.append(node("h3","Recorded final outcomes"),wrap); const audit = node("details"); audit.append(node("summary", "Technical comparison evidence"), details("Configuration comparison", {equal: data.config_equal, baseline: data.baseline.config_json, treatment: data.treatment.config_json}));
+    for (const [key, title] of [["first_divergence", "First recorded event difference"], ["first_observation_difference", "First recorded observation difference"], ["first_action_difference", "First recorded proposed-action difference"], ["first_state_difference", "First differing recorded snapshot"]]) audit.append(details(title, data[key] || (historyAvailable?"No difference found in available evidence":data.history_comparison.reason)));
     audit.append(node("p", data.interpretation, "muted"), node("p", data.state_divergence, "muted"), details(`${data.differences.length} differing event groups · unmatched events retained`, data.differences));
     const descriptor=(await api(`/runs/${data.baseline.id}/views?${query({view})}`)).data;
     if(epoch!==state.detailEpoch)return;
@@ -502,12 +514,13 @@ export default function register(q, panels) {
     const overview = node("div", undefined, "run-outcomes");
     for (const [key,title] of [["first_divergence","Events"],["first_observation_difference","Recorded observations"],["first_action_difference","Proposed actions"],["first_state_difference","Recorded snapshots"]]) {
       const found=data[key], card=node("section",undefined,"run-outcome");
-      card.append(node("h3",title),node("strong",found ? "Difference found" : "No difference found"),node("p",found?.sim_time_us != null ? "First recorded difference at " + differenceAxis.label(found.sim_time_us,q.seconds) : "Within the available recorded evidence.","muted")); overview.append(card);
+      card.append(node("h3",title),node("strong",!historyAvailable?"History archived":found ? "Difference found" : "No difference found"),node("p",!historyAvailable?data.history_comparison.reason:found?.sim_time_us != null ? "First recorded difference at " + differenceAxis.label(found.sim_time_us,q.seconds) : "Within the available recorded evidence.","muted")); overview.append(card);
     }
     box.append(node("p","This compares recorded evidence. A difference alone does not establish a treatment effect; use the scenario's experiment summary for supported outcome comparisons.","muted"),overview,audit,content);
     box.hidden = false;
     q.notice();
-    const jump = await mount(content, [data.baseline, data.treatment], view, epoch, false);
+    const displayRuns=[data.baseline,data.treatment].map(run=>({...run,name:runLabel(run)}));
+    const jump = await mount(content, displayRuns, view, epoch, false,{},null,null,null,!historyAvailable);
     if (epoch === state.detailEpoch && jump && data.first_divergence) box.insertBefore(button("Jump to first event difference", () => jump(data.first_divergence.sim_time_us)), content);
   };
 

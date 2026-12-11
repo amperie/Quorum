@@ -2,6 +2,8 @@
 import { decisionAxis } from "../decision-axis";
 import { formatNumber } from "../format";
 
+const runLabel = s => `${s.arm || s.name || s.run_id} · seed ${s.seed ?? "unknown"}`;
+
 export async function loadChartRuns(ids, fetchRun, receive, active) {
   let next = 0, stopped = false;
   await Promise.all(Array.from({length: Math.min(3, ids.length)}, async () => {
@@ -79,7 +81,7 @@ export default function register(q, panels) {
           if(!colors.has(s.run_id))colors.set(s.run_id,`hsl(${Math.max(0, ids.indexOf(s.run_id)) * 137.508 % 360} 65% 36%)`);
           const identity=`${s.name} · seed ${s.seed} · ${s.arm} · ${s.run_id} · ${s.status}`;
           const check = node("input"); check.type = "checkbox";check.setAttribute("aria-label",`Show ${identity}`);checks.set(s.run_id,check);
-          const item = node("label"), swatch=node("span",undefined,"run-swatch"),text=node("span",s.name);
+          const item = node("label"), swatch=node("span",undefined,"run-swatch"),text=node("span",runLabel(s));
           swatch.style.background=colors.get(s.run_id);swatch.setAttribute("aria-hidden","true");
           item.title=identity;item.dataset.search=identity.toLowerCase();
           if(s.status!=="completed")text.append(node("small",s.status));
@@ -105,7 +107,7 @@ export default function register(q, panels) {
       data.series.forEach(s => {
         checks.get(s.run_id).checked=!hidden.has(s.run_id);
         if (hidden.has(s.run_id)) return;
-        if (s.availability !== "available" || !s.points.length) {missing.push(`${s.name}: ${s.reason || "No recorded points"}`); return;}
+        if (s.availability !== "available" || !s.points.length) {missing.push(`${runLabel(s)}: ${s.reason || "No recorded points"}`); return;}
         if (!groups.has(s.group)) groups.set(s.group, []);
         groups.get(s.group).push({...s, color:colors.get(s.run_id)});
       });
@@ -115,18 +117,27 @@ export default function register(q, panels) {
       if(!count)plot.append(node("p","No runs selected. Choose a run or Show all to display the chart.","empty"));
       for (const rawValues of groups.values()) {
         const axes=rawValues.map(s=>decisionAxis(s.decision_axis,s.horizon||s.points.at(-1).time_us,axisChoice.value));
-        const rounds=axes.every(axis=>axis.enabled);
+        const indexedRounds=axisChoice.value==="steps"&&rawValues.every(s=>s.points.every(p=>Number.isSafeInteger(p.round_index)&&p.round_index>=0));
+        const rounds=indexedRounds||axes.every(axis=>axis.enabled);
         const values=rawValues.map((s,i)=>({...s,points:s.points.map(p=>({...p,
-          position:rounds?axes[i].position(p.time_us):BigInt(p.time_us),
-          axisLabel:rounds?axes[i].label(p.time_us,seconds):seconds(p.time_us,s.horizon||s.points.at(-1).time_us)}))}));
+          position:indexedRounds?BigInt(p.round_index+1)*1000000n:rounds?axes[i].position(p.time_us):BigInt(p.time_us),
+          axisLabel:indexedRounds?`Round ${p.round_index+1}`:rounds?axes[i].label(p.time_us,seconds):seconds(p.time_us,s.horizon||s.points.at(-1).time_us)}))}));
         const box = node("section"), definition = values[0].definition, units = definition.display_units || definition.units, divisor = definition.display_divisor || 1;
+        const arms=[...new Set(values.map(s=>s.arm||s.name||"Unnamed arm"))];
+        const title=`${arms.join(" / ")} · ${values.length} ${values.length===1?"run":"runs"}`;
+        const localLegend=node("ul",undefined,"chart-run-labels");localLegend.setAttribute("aria-label",`Runs in ${title}`);
+        for(const s of values){
+          const item=node("li"),swatch=node("span",undefined,"run-swatch");swatch.style.background=s.color;swatch.setAttribute("aria-hidden","true");
+          item.append(swatch,node("span",`${runLabel(s)} · ${s.run_id.slice(0,8)}`));localLegend.append(item);
+        }
+        box.append(node("h4",title),node("p","Each line is one recorded run. Colors identify runs, not individual agents.","muted"),localLegend);
         const pts = values.flatMap(s => s.points), numeric = pts.filter(p => p.value != null && Number.isFinite(Number(p.value)/divisor));
         if (!numeric.length) {plot.append(node("p", "No numeric measurements in this group.")); continue;}
         const loT = pts.reduce((a,p) => p.position<a?p.position:a, pts[0].position);
         const hiT = pts.reduce((a,p) => p.position>a?p.position:a, loT);
         const ys = numeric.map(p => Number(p.value)/divisor), loY = Math.min(...ys), hiY = Math.max(...ys);
         if (!Number.isFinite(hiY-loY)) {plot.append(node("p", "Values exceed browser plotting range.")); continue;}
-        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 800 280"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", `Experiment ${choice.value} · ${units}`);
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 800 280"); svg.setAttribute("role", "group"); svg.setAttribute("aria-label", `${title} · ${choice.value} · ${units}`);
         const mark = (tag, attrs, text) => {const e=document.createElementNS(svg.namespaceURI,tag); for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v); if(text!=null)e.textContent=text; svg.append(e); return e;};
         const x=p=>90+Number((p.position-loT)*660000n/(hiT-loT||1n))/1000;
         const y=p=>220-(Number(p.value)/divisor-loY)/(hiY-loY||1)*180;
@@ -140,11 +151,13 @@ export default function register(q, panels) {
           const flush=()=>{if(segment.length>1)mark("polyline",{points:segment.map(p=>`${x(p)},${y(p)}`).join(" "),fill:"none",stroke:s.color,"stroke-width":2,"data-run-id":s.run_id});segment=[];};
           for(const p of s.points){if(p.value==null){flush();continue;} segment.push(p);
             const dot=mark("circle",{cx:x(p),cy:y(p),r:3,fill:s.color,tabindex:0,"data-run-id":s.run_id});
-            const info=[s.name,`Run: ${s.run_id}`,`Seed ${s.seed} · ${s.arm} · ${s.status}`,`${rounds?"Round":"Time"}: ${p.axisLabel}`,`Recorded time: ${seconds(p.time_us,s.horizon||s.points.at(-1).time_us)}`,`Value: ${formatNumber(Number(p.value)/divisor)} ${units}`,`${s.returned_count}/${s.original_count} points · ${s.method}`,p.explanation||""];
+            const info=[runLabel(s),`Run: ${s.run_id}`,`Seed ${s.seed} · ${s.arm} · ${s.status}`,`${rounds?"Round":"Time"}: ${p.axisLabel}`,`Recorded time: ${seconds(p.time_us,s.horizon||s.points.at(-1).time_us)}`,`Value: ${formatNumber(Number(p.value)/divisor)} ${units}`,`${s.returned_count}/${s.original_count} points · ${s.method}`,p.explanation||""];
             dot.setAttribute("aria-label",info.slice(0,6).join(" · ")); tooltip(dot,info);
           } flush();
         }
-        box.append(svg,node("p", values[0].method === "final-summary" ? "Final summary values shown at each run’s planned horizon; these are not time-series observations." : (rounds?"Recorded decision rounds. ":axisChoice.value==="steps"?"Round boundaries unavailable or ambiguous in this group; showing simulation time. ":"Recorded simulation time. ")+"Lines connect available samples; hover or focus a point for run identity and value (up to two decimals).","muted")); plot.append(box);
+        box.append(svg);
+        if(values[0].method === "final-summary")box.append(node("p","Final summary values shown at each run’s planned horizon; these are not time-series observations.","muted"));
+        plot.append(box);
       }
       for(const text of missing)plot.append(node("p",text,"muted"));
     }

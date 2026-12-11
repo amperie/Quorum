@@ -3,10 +3,11 @@ import type { RecordData, Run } from "./types";
 import { arrangeTopology, informationFocus, spaceTopology } from "./space-topology";
 import "./agents-spaces.css";
 import { SpaceMessages } from "./space-messages";
+import { CriticalSpaceFlow } from "./critical-space-flow";
 import { SpaceDescription } from './space-description-card';
 import { spaceDescriptionLines } from './space-description.js';
 
-export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:RecordData|null}) {
+export function AgentsSpaces({run,view,axis,showMessages=true}: {run:Run;view:RecordData;axis:RecordData|null;showMessages?:boolean}) {
   const topology=useMemo(()=>spaceTopology(run.config_json||{}),[run.config_json]);
   const [selected,setSelected]=useState(""),[search,setSearch]=useState("");
   const [eventSelection,setEventSelection]=useState<RecordData|null>(null);
@@ -49,7 +50,7 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
   </g>;
   return <section className="agents-spaces" aria-label="Agents and information spaces">
     <h2>Agents &amp; spaces</h2>
-    <p>Select an agent or space to see its connections. Select a message event to see where that message went.</p>
+    <p>Select an agent or space to see its connections. {run.analysis_coverage?.history === "archived" ? "Open a message in the information-flow panel to inspect its recorded content." : "Select a message event to see where that message went."}</p>
     <div className="topology-and-flow"><div>
     <div className="activity-controls">
       <label>Find agent or space<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
@@ -91,6 +92,8 @@ export function AgentsSpaces({run,view,axis}: {run:Run;view:RecordData;axis:Reco
     </section>
     {routes.length>0&&<details><summary>Configured space-to-space routes ({routes.length})</summary><p>Routes may transform or delay information. They do not grant membership or establish receipt.</p>
       {routes.filter((r:RecordData)=>!selected||relatedSpaces.has(r.source)||relatedSpaces.has(r.destination)).slice(0,100).map((r:RecordData)=><div key={r.route_id}><p><strong>{r.source} → {r.destination}</strong> · {r.route_id} · kinds: {r.kinds?.join(', ')||'all'} · {(r.transforms||[]).map((t:RecordData)=>t.kind==='delay'?`${t.delay_us} µs delay`:t.kind==='redact'?`Removed fields: ${(t.fields||[]).join(', ')||'none'}`:'Unchanged contents').join('; ')||'No transforms'}</p>{[r.source,r.destination].map(id=><SpaceDescription key={id} space={spaces.find(s=>s.space_id===id)||{space_id:id}}/>)}</div>)}<small>Up to 100 routes for the current focus.</small></details>}
-    </div>{spaces.length>0&&<SpaceMessages run={run} view={view} axis={axis} space={space?.space_id} participant={agent?.id} onEvent={showEvent}/>}</div>
+    </div>{showMessages&&spaces.length>0&&(run.analysis_coverage?.history === "archived"
+      ? <CriticalSpaceFlow key={selected} run={run} view={view} space={space?.space_id} participant={agent?.id}/>
+      : <SpaceMessages run={run} view={view} axis={axis} space={space?.space_id} participant={agent?.id} onEvent={showEvent}/>)}</div>
   </section>;
 }

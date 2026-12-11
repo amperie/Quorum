@@ -70,13 +70,17 @@ def test_market_efficiency_badge_uses_unique_final_whole_run_metric(page, value,
 
 def test_experiment_outcome_tooltip_names_both_axes_and_sample_size(page):
     page.evaluate('''async () => {
-      window.fetch=async()=>({ok:true,json:async()=>({data:{runs:3,seeds:3,note:'Recorded outcomes.',pairs:[],
-        metrics:[{key:'efficiency',label:'Efficiency',units:'%',scope:'Full run'}],
+      window.fetch=async()=>({ok:true,json:async()=>({data:{runs:3,seeds:3,note:'Recorded outcomes.',default_metric:'efficiency',pairs:[{metric:'efficiency',treatment:'other',baseline:'baseline',n:3,mean_difference:1}],
+        metrics:[{key:'samples',label:'Samples',units:'samples',scope:'Full run'},{key:'efficiency',label:'Efficiency',units:'%',scope:'Full run'}],
         arms:[{arm:'baseline',runs:3,seeds:3,statuses:{completed:3},missing_seeds:0,examples:[],
           metrics:{efficiency:{n:3,missing_or_duplicate:0,mean:50,min:25,max:75,sd:25}}}]}})});
       const root=document.createElement('div');document.body.append(root);
       await window.mountExperimentOverview(root,'study',()=>true);
     }''')
+    expect(page.get_by_label('Compare outcome', exact=True)).to_be_hidden()
+    page.get_by_role('heading', name='Across all recorded repetitions').click()
+    expect(page.get_by_label('Compare outcome', exact=True)).to_have_value('efficiency')
+    expect(page.get_by_text('other minus baseline', exact=False)).to_have_count(0)
     point = page.locator('svg circle')
     point.hover()
     expect(page.get_by_role('tooltip')).to_contain_text('Series: Efficiency')

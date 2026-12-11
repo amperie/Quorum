@@ -82,9 +82,14 @@ from full journal rows. Final metrics reference these boundaries; importing
 metrics does not require importing journal payloads. Later materialization must
 match the same hashes. Deleting a run removes its boundary records as well.
 
-The critical-only run screen provides outcomes, charts, activity, model calls,
-communications, deliveries, spaces and transformations. Detailed content loads
-on demand. The full-history screen remains available after materialization.
+The critical-only run screen provides a timeline, agent/space access graph,
+outcomes, charts, model calls, communications, deliveries, and transformations.
+The timeline hides routine events by default using the scenario pack's event
+presentation metadata. Filtering changes display, not retention. The graph's
+message panel queries indexed publications, routing and recipient deliveries;
+detailed content loads on demand. Comparisons show indexed metrics and evidence
+without claiming that unavailable full histories are identical. Snapshot
+inspection and replay remain available after full-history materialization.
 Legacy runs without critical projections retain their existing read path.
 
 ## Charts

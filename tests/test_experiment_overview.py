@@ -17,6 +17,7 @@ def test_experiment_summary_counts_seeds_and_arms(tmp_path):
         assert result["runs"] == 4 and result["seeds"] == 2
         assert {a["arm"] for a in result["arms"]} == {"control", "held"}
         assert all(a["statuses"] == {"completed": 2} and a["missing_seeds"] == 0 for a in result["arms"])
+        assert result["default_metric"] == result["metrics"][0]["key"]
 
 
 def test_experiment_statistics_and_duplicate_seeds(tmp_path, monkeypatch):
@@ -25,11 +26,12 @@ def test_experiment_statistics_and_duplicate_seeds(tmp_path, monkeypatch):
         manifest = EngineExperiments(store).execute(load_config(Path("configs/toy.yaml")), [0, 1])
         def summary(self, request):
             runs = {r["id"]: r for r in self.store.get_view_runs(request.view)}
-            return {"data": {"outcomes": {id: [{"key": "test", "label": "Test", "units": "units", "scope": "run",
+            return {"data": {"presentation": {"headline_metric": "test"}, "outcomes": {id: [{"key": "test", "label": "Test", "units": "units", "scope": "run",
                 "value": int(runs[id]["continuation_seed"]) + (10 if runs[id]["arm"] == "held" else 0)}] for id in request.run_ids}}}
         monkeypatch.setattr(StoryService, "summary", summary)
         service = ExperimentOverview(ExplorerService(store))
         result = service.summary(manifest["experiment_id"])["data"]
+        assert next(m for m in result["metrics"] if m["key"] == result["default_metric"])["label"] == "Test"
         values = {a["arm"]: next(iter(a["metrics"].values())) for a in result["arms"]}
         assert values["control"]["mean"] == .5
         assert values["held"]["mean"] == 10.5

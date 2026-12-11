@@ -395,6 +395,7 @@ class InspectionService:
         if request.end_us is not None and request.end_us < request.start_us:
             raise InvalidQuery("Invalid comparison time range")
         runs = [self.explorer.run(id, request.view)["data"] for id in (request.baseline_id, request.treatment_id)]
+        history_available = all(not r.get("analysis_coverage") or r["analysis_coverage"]["history"] == "materialized" for r in runs)
         warnings = [f"Different {key}" for key in ("episode_id", "continuation_seed", "horizon", "code_fingerprint", "models_json") if runs[0][key] != runs[1][key]]
         experiments = [self.store.get_experiment(r["experiment_id"]) for r in runs]
         warnings += [f"Different {key}" for key in ("scenario", "scenario_version") if experiments[0][key] != experiments[1][key]]
@@ -410,7 +411,7 @@ class InspectionService:
                                    {s[2:] for s in model_signatures[1] if s[:2] == key} for key in shared)
         if model_difference:
             warnings.append("Different recorded model identities or coverage")
-        histories = [self.history("events", r["id"], request.view, start_us=request.start_us, end_us=request.end_us) for r in runs]
+        histories = [self.history("events", r["id"], request.view, start_us=request.start_us, end_us=request.end_us) if history_available else [] for r in runs]
         groups = []
         for rows in histories:
             grouped = defaultdict(list)
@@ -436,7 +437,7 @@ class InspectionService:
         snapshots = []
         for run in runs:
             state_values = {}
-            for row in self.history("state", run["id"], request.view, start_us=request.start_us, end_us=request.end_us):
+            for row in self.history("state", run["id"], request.view, start_us=request.start_us, end_us=request.end_us) if history_available else []:
                 if row["kind"] in {"engine_snapshot", "json"} and not row["base_state_id"]:
                     value = self.json_artifact(row["artifact_id"], request.view)
                     state_values[(row["sim_time_us"], row["phase"], row["kind"], row["subject_id"] or "")] = (row, fields(value).get("state") if row["kind"] == "engine_snapshot" else value)
@@ -448,7 +449,7 @@ class InspectionService:
                 first_state = {"sim_time_us": key[0], "phase": key[1], "baseline": a_state[0], "treatment": b_state[0]}
                 break
         paired = []
-        series = [self.round_series(r["id"], request.view) for r in runs]
+        series = [self.round_series(r["id"], request.view) if history_available else {} for r in runs]
         metric_differences = []
         for metric_key in series[0].keys() & series[1].keys():
             left, right = series[0][metric_key], series[1][metric_key]
@@ -473,6 +474,7 @@ class InspectionService:
             paired.append({"metric_key": key, "baseline": a, "treatment": b, "compatible": compatible,
                            "difference": delta})
         return self.envelope({"baseline": runs[0], "treatment": runs[1], "warnings": warnings, "metrics": paired,
+                              "history_comparison": {"available": history_available, "reason": None if history_available else "Full-history differences require materialized history for both runs. Indexed metrics and analysis remain available."},
                               "shared_checkpoint": ancestry[0][0]["checkpoint_id"] if siblings else None,
                               "interventions": [a[0]["changes_json"] if a else None for a in ancestry],
                               "first_divergence": differences[0] if differences else None, "differences": differences,

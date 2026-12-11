@@ -21,9 +21,14 @@ def test_archived_run_charts_content_spaces_and_materialization(tmp_path):
         run = EngineRuns(source).execute(load_config(Path("configs/market/market_space_descriptions.yaml")))
         bundle = tmp_path / "run.zip"
         source.export_bundle(bundle)
+    with create_backend(StorageConfig(file={"root": tmp_path / "source2"})) as source:
+        other = EngineRuns(source).execute(load_config(Path("configs/market/market_space_descriptions.yaml")))
+        bundle2 = tmp_path / "other.zip"
+        source.export_bundle(bundle2)
     token = "critical-analysis-browser-token-" * 2
     with create_backend(StorageConfig(file={"root": tmp_path / "target"})) as target:
         target.publish_bundle(bundle, key="browser")
+        target.publish_bundle(bundle2, key="browser2")
         server = uvicorn.Server(uvicorn.Config(create_app(ExplorerService(target), token), log_level="warning"))
         listener = socket.socket()
         listener.bind(("127.0.0.1", 0))
@@ -47,7 +52,13 @@ def test_archived_run_charts_content_spaces_and_materialization(tmp_path):
                 expect(page.locator("#workspace")).to_be_visible()
                 page.evaluate("id=>window.quorum.openRun(id)", run["run_id"])
                 expect(page.locator(".critical-run")).to_be_visible()
+                expect(page.get_by_role("heading", name="Timeline & decisions", exact=True)).to_be_visible()
+                expect(page.get_by_label("Show routine events", exact=True)).not_to_be_checked()
+                expect(page.locator(".evidence-card").first).to_be_visible()
                 page.get_by_label("Analysis section", exact=True).select_option("information_space")
+                expect(page.get_by_role("group", name="Configured information access")).to_be_visible()
+                expect(page.get_by_role("heading", name="Recorded information flow")).to_be_visible()
+                expect(page.locator(".space-flow li").first).to_be_visible()
                 expect(page.locator(".space-description").first).to_be_visible()
                 page.screenshot(path=str(output / "spaces-desktop.png"))
                 page.get_by_label("Analysis section", exact=True).select_option("charts")
@@ -65,6 +76,16 @@ def test_archived_run_charts_content_spaces_and_materialization(tmp_path):
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
                 page.screenshot(path=str(output / "details-mobile.png"))
                 page.get_by_role("button", name="Close details").click()
+                page.set_viewport_size({"width": 1440, "height": 1000})
+                page.evaluate("ids=>window.quorum.compareRuns(ids)", [run["run_id"], other["run_id"]])
+                expect(page.get_by_role("heading", name="Recorded final outcomes")).to_be_visible()
+                expect(page.locator("#comparison .chart-box svg").first).to_be_visible()
+                page.locator("#comparison .chart-box svg circle").first.press("Enter")
+                expect(page.locator("#comparison .inspection-lane details").first).to_be_visible()
+                expect(page.locator("#comparison")).not_to_contain_text("No difference found")
+                page.screenshot(path=str(output / "comparison-desktop.png"))
+                page.evaluate("id=>window.quorum.openRun(id)", run["run_id"])
+                expect(page.locator(".critical-run")).to_be_visible()
                 page.get_by_role("button", name="Materialize full history", exact=True).click()
                 expect(page.get_by_role("button", name="Open materialized history")).to_be_visible(timeout=30000)
                 assert target.analysis_publication(run["run_id"])["history"] == "materialized"

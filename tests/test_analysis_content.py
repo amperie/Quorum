@@ -34,3 +34,40 @@ def test_content_hash_is_verified(tmp_path):
         with pytest.raises(IntegrityError):
             store.publish_analysis(doc["run_id"], doc)
         assert store.analysis_publication(doc["run_id"]) is None
+
+
+def test_important_events_paginate_and_space_filter(tmp_path):
+    from quorum.services.critical_analysis import CriticalAnalysis
+    from quorum.services.explorer import ExplorerService
+    from quorum.storage.queries import ViewRequest
+
+    with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as store:
+        doc = document(store)
+        for i, record in enumerate(doc["records"]):
+            record.update(kind="event", space_id="public" if i < 4 else "private",
+                payload={"presentation": {"routine": i < 3}})
+        store.publish_analysis(doc["run_id"], doc)
+        explorer = ExplorerService(store)
+        view = explorer.capture(ViewRequest(run_ids=[doc["run_id"]]))
+        service = CriticalAnalysis(explorer)
+        first = service.page(doc["run_id"], view, kind="event", routine=False, limit=1)
+        assert [r["time_us"] for r in first["data"]] == [3]
+        second = service.page(doc["run_id"], view, kind="event", routine=False, limit=1, cursor=first["page"]["next_cursor"])
+        assert [r["time_us"] for r in second["data"]] == [4]
+        assert second["page"]["next_cursor"] is None
+        filtered = service.page(doc["run_id"], view, kind="event", space_id="private")
+        assert [r["time_us"] for r in filtered["data"]] == [4]
+
+
+def test_sql_space_filter_uses_record_payload():
+    pytest.importorskip("psycopg")
+    from quorum.storage.sql_table import SQLTable
+
+    class Connection:
+        def execute(self, query, params):
+            assert "data->>'space_id' = ANY(%s::text[])" in query.as_string()
+            assert ["private"] in params
+            return []
+
+    assert SQLTable(Connection(), "analysis_records").analysis_page(
+        {"space_id": {"private"}}, 0, None, None, 25) == []

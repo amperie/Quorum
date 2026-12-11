@@ -48,13 +48,14 @@ class SQLTable(MutableMapping):
         """Bounded index-backed reads; never hydrate an entire run's evidence."""
         from psycopg import sql
 
-        allowed = {"run_id", "namespace", "kind", "actor_id", "metric_key", "metric_version", "participant"}
+        allowed = {"run_id", "namespace", "kind", "actor_id", "space_id", "metric_key", "metric_version", "participant"}
         if set(criteria) - allowed:
             raise ValueError("Unknown analysis filter")
         conditions, params = [sql.SQL("time_us >= %s")], [start]
         for field, values in criteria.items():
             cast = "uuid" if field == "run_id" else "text"
-            conditions.append(sql.SQL("{} = ANY(%s::{}[])").format(sql.Identifier(field), sql.SQL(cast)))
+            column = sql.SQL("data->>'space_id'") if field == "space_id" else sql.Identifier(field)
+            conditions.append(sql.SQL("{} = ANY(%s::{}[])").format(column, sql.SQL(cast)))
             params.append(list(values))
         if end is not None:
             conditions.append(sql.SQL("time_us <= %s"))

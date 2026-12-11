@@ -1,4 +1,5 @@
 import { plannedRounds } from "./decision-axis";
+import { runLabel } from "./run-label";
 import { useEffect, useState } from "react";
 import { api, q, query } from "./runtime";
 import { Status, useResource } from "./components";
@@ -407,7 +408,7 @@ export function Runs({ page, navigate, remove, revision }: Props) {
                     <input
                       type="checkbox"
                       data-run-id={run.id}
-                      aria-label={"Select " + run.name}
+                      aria-label={"Select " + runLabel(run)}
                       checked={selected.includes(run.id)}
                       onChange={(e) =>
                         setSelected((old) =>
@@ -420,10 +421,10 @@ export function Runs({ page, navigate, remove, revision }: Props) {
                   </td>
                   <td>
                     <button
-                      data-run-name={run.name}
+                      data-run-name={runLabel(run)}
                       onClick={() => q.openRun(run.id)}
                     >
-                      {run.name || "Recorded run"}
+                      {runLabel(run)}
                     </button>
                     <span
                       ref={(el) => {
@@ -461,7 +462,7 @@ export function Runs({ page, navigate, remove, revision }: Props) {
                   <td>{plannedRounds(run.config_json) ?? "Not recorded"}</td>
                   <td>
                     <button
-                      aria-label={"Delete " + run.name}
+                      aria-label={"Delete " + runLabel(run)}
                       onClick={() => remove({ kind: "runs", items: [run] })}
                     >
                       Delete
@@ -605,7 +606,7 @@ export function Conditions({
                                     })
                                   }
                                 >
-                                  {run.name || `Seed ${run.continuation_seed}`}
+                                  {runLabel(run)}
                                 </button>
                                 <span className={"badge " + run.status}>
                                   {run.recording_error ? "Recovery required" : run.status}

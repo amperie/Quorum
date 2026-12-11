@@ -113,7 +113,9 @@ export default function register(q, panels) {
     const data=(await api(`/experiments/${id}/overview`)).data;if(!current())return;
     const metric=select("Choose a metric"),body=node("div"),chart=node("div");
     for(const m of data.metrics)metric.append(new Option(`${m.label} · ${m.units} · ${m.scope}`,m.key));
-    root.replaceChildren(node("h3","Across all recorded repetitions"),node("p",`${data.runs} runs · ${data.seeds} seeds · ${data.arms.length} arms`),field("Compare outcome",metric),chart,body,node("p",data.note,"muted"));
+    const fold=node("details"),heading=node("summary");
+    heading.append(node("h3","Across all recorded repetitions"),node("span",`${data.runs} runs · ${data.seeds} seeds · ${data.arms.length} arms`));
+    fold.append(heading,field("Compare outcome",metric),chart,body,node("p",data.note,"muted"));root.replaceChildren(fold);
     const fmt=v=>v==null?"Unavailable":Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
     function draw(){
       const m=data.metrics.find(m=>m.key===metric.value),table=node("table"),head=node("tr");
@@ -133,8 +135,7 @@ export default function register(q, panels) {
         for(const [title,run] of v?[["Representative",v.representative],["Lowest",v.lowest],["Highest",v.highest]]:a.examples.map(e=>[e.status,e.id]))if(run)links.append(button(title,()=>q.openRun(run)));
         row.append(node("td",a.arm||"Default"),node("td",`${a.runs} · ${Object.entries(a.statuses).map(([k,v])=>`${v} ${k}`).join(", ")}`),node("td",a.missing_seeds),node("td",v?`${v.n} / ${v.missing_or_duplicate}`:"Unavailable"),node("td",fmt(v?.mean)),node("td",fmt(v?.sd)),node("td",v?`${fmt(v.min)}–${fmt(v.max)}`:"Unavailable"),links);table.append(row);
       }
-      for(const pair of data.pairs.filter(p=>p.metric===metric.value))body.append(node("p",`${pair.treatment} minus ${pair.baseline}: ${pair.n} matched seeds; mean difference ${fmt(pair.mean_difference)}, range ${fmt(pair.min_difference)}–${fmt(pair.max_difference)} ${m?.units||""}. Descriptive, not a causal claim.`));
     }
-    metric.onchange=draw;if(data.metrics.length)metric.value=data.metrics[0].key;draw();
+    metric.onchange=draw;if(data.metrics.length)metric.value=data.metrics.find(m=>m.key===data.default_metric)?.key||data.metrics[0].key;draw();
   };
 }

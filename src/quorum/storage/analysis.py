@@ -180,7 +180,7 @@ class AnalysisStorage:
                 **coverage.model_dump())
         return self.analysis_publication(run_id)
 
-    def query_analysis(self, run_id, *, namespace=None, kind=None, actor_id=None,
+    def query_analysis(self, run_id, *, namespace=None, kind=None, actor_id=None, space_id=None,
                        start_us=0, end_us=None, after=None, limit=100):
         self._researcher()
         if (type(limit) is not int or type(start_us) is not int or not 1 <= limit <= 1000
@@ -193,7 +193,7 @@ class AnalysisStorage:
                 UUID(after[1])
             except (TypeError, ValueError, AttributeError, KeyError, IndexError) as exc:
                 raise InvalidQuery("Invalid analysis cursor") from exc
-        filters = {"namespace": namespace, "kind": kind, "actor_id": actor_id}
+        filters = {"namespace": namespace, "kind": kind, "actor_id": actor_id, "space_id": space_id}
         return self._analysis_page("analysis_records", run_id, filters, start_us, end_us, after, limit)
 
     def _analysis_page(self, table, run_id, filters, start_us, end_us, after, limit):

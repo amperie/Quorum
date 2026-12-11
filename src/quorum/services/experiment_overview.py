@@ -29,6 +29,8 @@ class ExperimentOverview:
             query.cursor = page.next_cursor
         arms: dict[str, Any] = {}
         metrics = {}
+        headline_keys = set()
+        preferred_metrics = set()
         seeds = {r["continuation_seed"] for r in runs}
         outcomes = {}
         size = min(20, self.explorer.context["limits"]["max_selected_runs"])
@@ -37,6 +39,9 @@ class ExperimentOverview:
             view = self.explorer.capture(ViewRequest(run_ids=ids, include_ancestors=False))
             result = StoryService(self.explorer).summary(StoryRequest(run_ids=ids, view=view))["data"]
             outcomes.update(result.get("outcomes", {}))
+            headline = (result.get("presentation") or {}).get("headline_metric")
+            if headline:
+                headline_keys.add(headline)
         for run in runs:
             arm = arms.setdefault(run["arm"], {"arm": run["arm"], "runs": 0, "statuses": Counter(), "seeds": set(), "metrics": {}, "examples": []})
             arm["runs"] += 1
@@ -51,6 +56,8 @@ class ExperimentOverview:
                                 "runtime": run.get("dependency_versions_json"), "scenario_version": run.get("scenario_version"),
                                 "models": run.get("config_json", {}).get("scenario_params", {}).get("models")})
                 metrics[key] = {"key": key, "label": outcome["label"], "units": outcome["units"], "scope": outcome["scope"]}
+                if outcome["key"] in headline_keys:
+                    preferred_metrics.add(key)
                 entries = arm["metrics"].setdefault(key, [])
                 entries.append({"value": outcome["value"], "seed": run["continuation_seed"], "run_id": run["id"]})
         for arm in arms.values():
@@ -84,5 +91,6 @@ class ExperimentOverview:
                 metric.pop("by_seed")
         if self.store.get_public_context()["revision"] != revision:
             raise Conflict("Experiment changed while summarizing")
-        return {"data": {"arms": list(arms.values()), "metrics": list(metrics.values()), "runs": len(runs), "seeds": len(seeds), "pairs": pairs,
+        default_metric = next((key for key in metrics if key in preferred_metrics), next(iter(metrics), None))
+        return {"data": {"arms": list(arms.values()), "metrics": list(metrics.values()), "default_metric": default_metric, "runs": len(runs), "seeds": len(seeds), "pairs": pairs,
             "note": "Descriptive summaries, not causal estimates. Only compatible, completed metric values are included; duplicate seeds within an arm are excluded. SD is sample standard deviation, not uncertainty of the mean. Missing seeds are relative to the observed seed union; unscheduled or unrecorded runs cannot be inferred. Paired differences compare adjacent arm names using matching seeds; configuration equivalence is not asserted."}, "meta": self.explorer.metadata()}

@@ -29,10 +29,18 @@ class CriticalAnalysis:
         return dict(data=self.store.archive_job(run_id), meta=self.explorer.metadata())
 
     @read_snapshot
-    def page(self, run_id, view, *, kind=None, actor_id=None, start_us=0, end_us=None, cursor=None, limit=100) -> dict[str, Any]:
+    def page(self, run_id, view, *, kind=None, actor_id=None, space_id=None, start_us=0, end_us=None, cursor=None, limit=100, routine=True) -> dict[str, Any]:
         self.coverage(run_id, view)
-        result = self.store.query_analysis(run_id, kind=kind, actor_id=actor_id,
+        result = self.store.query_analysis(run_id, kind=kind, actor_id=actor_id, space_id=space_id,
             start_us=start_us, end_us=end_us, after=json.loads(cursor) if cursor else None, limit=limit)
+        if kind == "event" and not routine:
+            # Bounded scanning preserves pagination without reading the archive.
+            for attempt in range(10):
+                result["items"] = [r for r in result["items"] if not (r["payload"].get("presentation") or {}).get("routine")]
+                if result["items"] or not result["next_cursor"] or attempt == 9:
+                    break
+                result = self.store.query_analysis(run_id, kind=kind, actor_id=actor_id, space_id=space_id,
+                    start_us=start_us, end_us=end_us, after=result["next_cursor"], limit=limit)
         return dict(data=result["items"], meta=self.explorer.metadata(view), page=dict(
             next_cursor=json.dumps(result["next_cursor"]) if result["next_cursor"] else None,
             coverage=result["coverage"]))
