@@ -97,11 +97,23 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
   const clusters:RecordData[][]=[];
   for(const trade of trades){const last=clusters.at(-1);if(last&&Math.abs(x(trade.time_us)-x(last[0].time_us))<64)last.push(trade);else clusters.push([trade]);}
   const singles=clusters.filter(group=>group.length===1).map(group=>group[0]);
+  const connections=clusters.filter(group=>group.length>1).flatMap((group,index)=>{
+    const pairs=new Map<string,RecordData[]>();
+    for(const trade of group){
+      if(!agents.includes(trade.seller)||!agents.includes(trade.buyer))continue;
+      const key=JSON.stringify([trade.seller,trade.buyer]);
+      const items=pairs.get(key);
+      if(items)items.push(trade);else pairs.set(key,[trade]);
+    }
+    return [...pairs.entries()].map(([key,items],i)=>({key:`${index}:${key}`,items,
+      seller:items[0].seller,buyer:items[0].buyer,quantity:items.reduce((sum,t)=>sum+t.quantity,0),
+      anchor:x(group[0].time_us)+19,bend:x(group[0].time_us)+39+(i%4)*4}));
+  });
   const decisionGroups:RecordData[][]=[];
   for(const actor of agents){let group:RecordData[]=[];for(const d of decisions.filter(d=>d.actor_id===actor)){
     if(group.length&&x(d.time_us)-x(group[0].time_us)>=22){decisionGroups.push(group);group=[];}group.push(d);
   }if(group.length)decisionGroups.push(group);}
-  const crowded=clusters.length*agents.length+decisionGroups.length>2000;
+  const crowded=clusters.length*agents.length+decisionGroups.length+connections.length>2000;
   return <section className="market-summary" aria-label="Market run summary">
     <h2>Trading summary</h2>
     <div className="summary-controls"><label>Symbol<select value={symbol} onChange={e=>setSymbol(e.target.value)}>{data.symbols.map((s:string)=><option key={s}>{s}</option>)}</select></label>
@@ -122,7 +134,7 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
       {metric&&<RecordedMetric {...chartProps} title={metrics.find(d=>d.key===metric)?.label||metric} run={run} view={view} metricKey={metric} start={low} end={high}/>}
       <h3>Agent holdings and decisions · {symbol}</h3>
       {crowded?<p role="status">This range contains {trades.length} trades and {decisions.length} decisions. Narrow the range to show up to 2,000 grouped lane markers.</p>:<svg viewBox={`0 0 1100 ${agents.length*94+60}`} aria-label={`${symbol} holdings and transfers`} onMouseMove={e=>{const box=e.currentTarget.getBoundingClientRect();moveCursor(Math.max(180,Math.min(1060,(e.clientX-box.left)/box.width*1100)));}}>
-        <defs>{agents.map(a=><marker key={a} id={`transfer-${data.agents.indexOf(a)}`} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill={color(a)}/></marker>)}</defs>
+        <defs>{agents.map(a=><marker key={a} id={`transfer-${data.agents.indexOf(a)}`} markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill={color(a)}/></marker>)}</defs>
         {ticks.map((tick,i)=><g key={i}><line x1={180+(tick-start)/span*880} x2={180+(tick-start)/span*880} y1="20" y2={agents.length*94+10} stroke="#e1e7f0"/><text x={180+(tick-start)/span*880} y="15" textAnchor="middle">{axis.enabled?`Round ${number(tick)}`:`${number(tick)} s`}</text></g>)}
         {agents.map(a=>{
           let holdings=data.holdings_available?data.initial[symbol]?.[a]:null,last=180;
@@ -148,6 +160,19 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
           <line x1={x(t.time_us)} x2={x(t.time_us)} y1={y(t.seller)} y2={y(t.buyer)} stroke="transparent" strokeWidth="14"/>
           <text className="transfer-quantity" x={x(t.time_us)+5} y={(y(t.seller)+y(t.buyer))/2}>−{t.quantity} / +{t.quantity}</text>
         </g>)}
+        {connections.map(c=>{
+          const path=`M${c.anchor},${y(c.seller)} C${c.bend},${y(c.seller)} ${c.bend},${y(c.buyer)} ${c.anchor},${y(c.buyer)}`;
+          const choose=()=>c.items.length===1?setSelected(c.items[0]):setCluster(c.items);
+          return <g key={c.key} className="grouped-transfer" role="button" tabIndex={0} data-quantity={c.quantity}
+            data-seller={c.seller} data-buyer={c.buyer}
+            aria-label={`${c.seller} sells ${c.quantity} ${symbol} to ${c.buyer} across ${c.items.length} grouped trades`}
+            onClick={choose} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose();}}}>
+            <title>{c.seller} → {c.buyer}: {c.quantity} shares across {c.items.length} trades. Select for individual executions.</title>
+            <path className="transfer-link" d={path} fill="none" stroke={color(c.seller)} strokeWidth="2" markerEnd={`url(#transfer-${data.agents.indexOf(c.seller)})`}/>
+            <path d={path} fill="none" stroke="transparent" strokeWidth="12"/>
+            <text className="transfer-quantity" x={c.anchor+(c.bend-c.anchor)*.75+3} y={y(c.buyer)+(y(c.buyer)>y(c.seller)?-26:26)} fill={color(c.seller)}>+{count(c.quantity)}</text>
+          </g>;
+        })}
         {singles.flatMap(t=>[...new Set([t.buyer,t.seller])].filter(a=>agents.includes(a)).map(a=><g key={`${t.trade_id}:${a}`} role="button" tabIndex={0} aria-label={`${a}: ${number(t.buyer===a?t.buyer_after:t.seller_after)} shares after trade ${t.trade_id}`} onClick={()=>setSelected(t)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelected(t);}}}>
           <title>{a}: {number(t.buyer===a?t.buyer_after:t.seller_after)} shares after this trade</title><circle cx={x(t.time_us)} cy={y(a)} r="14" fill="white" stroke={color(a)} strokeWidth="2"/><text x={x(t.time_us)} y={y(a)+4} textAnchor="middle">{count(t.buyer===a?t.buyer_after:t.seller_after)}</text>
         </g>))}
@@ -162,7 +187,7 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
         </g>;})}
         <line className="summary-cursor" visibility={cursor!=null?"visible":"hidden"} x1={cursor??180} x2={cursor??180} y1="20" y2={agents.length*94+10} stroke="#17283d" strokeDasharray="4 4"/>
       </svg>}</div></div>
-    {clusters.some(group=>group.length>1)&&<p>Nearby trades are grouped; the rounded box shows holdings after the group. Select it to inspect each execution at its recorded time.</p>}
+    {clusters.some(group=>group.length>1)&&<p>Nearby trades are grouped; boxes show final holdings and curved arrows show shares sold from one agent to another within the group. Opposite directions remain separate. Select an arrow or box to inspect the individual executions at their recorded times.</p>}
     {cluster&&<GroupDetails items={cluster} label={label} choose={item=>{setCluster(null);setSelected(item);}} close={()=>setCluster(null)}/>}
     {!trades.length&&<p>No executed trades for {symbol} in this range.</p>}
     <details><summary>Trades in this range ({trades.length})</summary><div className="summary-table"><table><thead><tr><th>Round / time</th><th>Seller</th><th>Buyer</th><th>Shares</th><th>Price</th><th>Inspect</th></tr></thead><tbody>{trades.slice(0,600).map(t=><tr key={t.trade_id}><td>{label(t.time_us)}</td><td>{t.seller}</td><td>{t.buyer}</td><td>{t.quantity}</td><td>{t.price_label||money(t.price,data.instruments[symbol])}</td><td><button onClick={()=>setSelected(t)}>Trade details</button></td></tr>)}</tbody></table>{trades.length>600&&<p>Narrow the range to inspect the remaining trades.</p>}</div></details>

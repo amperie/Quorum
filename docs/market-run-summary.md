@@ -15,7 +15,10 @@ are included. Hiding an agent removes its lane, not its trades from accounting.
 
 Nearby trades and decisions are grouped without changing their recorded times.
 Grouped holdings show inventory after the group's final execution. Opening a
-group lists its individual records. The folded trades table provides another
+group lists its individual records. Curved arrows connect each seller/buyer pair
+within the group, labeled with the total shares sold in that direction. Opposite
+directions are kept separate, not netted. Selecting an arrow opens the matching
+execution or its list of executions. The folded trades table provides another
 accessible route to individual executions. Diamond markers inspect decisions,
 including decisions that submitted no order.
 

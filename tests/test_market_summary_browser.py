@@ -88,6 +88,7 @@ def test_market_summary_trades_decisions_and_prompts(tmp_path):
                 page.set_viewport_size({"width": 1440, "height": 1000})
                 # Synthetic stress fixture: 100 rounds, 10 agents, 1,000 decisions,
                 # and 300 nearby trades. This tests rendering, not model performance.
+                expected_pairs = {}
                 def dense_summary(route):
                     response = route.fetch()
                     body = response.json()
@@ -100,6 +101,8 @@ def test_market_summary_trades_decisions_and_prompts(tmp_path):
                     trades = []
                     for i in range(300):
                         seller, buyer = data["agents"][i % 10], data["agents"][(i + 1) % 10]
+                        if i % 30 == 1:
+                            seller, buyer = buyer, seller
                         trade = dict(trade_id=f"synthetic-{i}", symbol="ACME", time_us=(i // 3) * 30000 + i % 3,
                             buyer=buyer, seller=seller, quantity=1, price=10000, buyer_fee=0, seller_fee=0,
                             buyer_before=inventory[buyer], seller_before=inventory[seller], buy_decision=None, sell_decision=None)
@@ -107,6 +110,10 @@ def test_market_summary_trades_decisions_and_prompts(tmp_path):
                         inventory[seller] -= 1
                         trades.append({**trade, "buyer_after": inventory[buyer], "seller_after": inventory[seller]})
                     data["transfers"] = trades
+                    expected_pairs.clear()
+                    for trade in trades:
+                        pair = (trade["seller"], trade["buyer"])
+                        expected_pairs[pair] = expected_pairs.get(pair, 0) + trade["quantity"]
                     route.fulfill(response=response, json=body)
 
                 def dense_views(route):
@@ -126,6 +133,18 @@ def test_market_summary_trades_decisions_and_prompts(tmp_path):
                 expect(page.get_by_text("Trades in this range (300)", exact=True)).to_be_visible()
                 assert lane.locator('[role="button"]').count() > 300
                 assert lane.locator('[role="button"]').count() < 1000
+                links = lane.locator(".grouped-transfer")
+                assert links.count() > 0
+                actual_pairs = {}
+                for link in links.evaluate_all("nodes=>nodes.map(n=>({...n.dataset}))"):
+                    pair = (link["seller"], link["buyer"])
+                    actual_pairs[pair] = actual_pairs.get(pair, 0) + int(link["quantity"])
+                assert actual_pairs == expected_pairs
+                links.first.press("Enter")
+                expect(page.get_by_role("dialog", name="Grouped activity")).to_be_visible()
+                page.get_by_role("dialog", name="Grouped activity").get_by_role("button").nth(1).click()
+                expect(page.get_by_role("dialog", name="Trade details")).to_be_visible()
+                page.get_by_role("button", name="Close details", exact=True).click()
                 lane.locator('[aria-label*="nearby trades"]').first.press("Enter")
                 expect(page.get_by_role("dialog", name="Grouped activity")).to_be_visible()
                 page.get_by_role("button", name="Close group", exact=True).click()

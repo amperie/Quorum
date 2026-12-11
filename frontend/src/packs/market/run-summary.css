@@ -17,6 +17,8 @@
 .summary-scroll svg [role=button]:focus { outline:2px solid #2459a6; }
 .summary-cursor { pointer-events:none; }
 .transfer-quantity { paint-order:stroke; stroke:white; stroke-width:4px; }
+.grouped-transfer .transfer-link { opacity:.7; }
+.grouped-transfer:hover .transfer-link,.grouped-transfer:focus .transfer-link { opacity:1; stroke-width:4px; }
 .summary-key { font-size:.9rem; color:#4d6078; }
 .summary-scroll-hint { display:none; font-size:.85rem; }
 @media(max-width:900px) { .summary-scroll-hint { display:block; } }
