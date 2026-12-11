@@ -5,6 +5,7 @@ from typing import Any
 from quorum.bootstrap import core_registry
 from quorum.core.agent_runtime import AgentStep
 from quorum.core.agents import ActorBinding
+from quorum.core.analysis import AnalysisRecord
 from quorum.core.codec import canonical_json
 from quorum.core.config import RunConfig
 from quorum.core.contracts import AgentView, Record
@@ -19,6 +20,7 @@ from quorum.core.models import (
 from quorum.core.presentation import (
     EventSummary,
     MetricDescription,
+    OutcomeReport,
     ScenarioPresentation,
     StateFact,
 )
@@ -275,6 +277,36 @@ class MarketPlugin(ScenarioPlugin):
     def state_facts(self, snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:
         from quorum.packs.market.presentation import state_facts
         return state_facts(snapshot, config)
+
+    def outcome_artifacts(self, config: dict[str, Any]) -> tuple[str, ...]:
+        from quorum.packs.market.outcomes import ARTIFACTS
+        return ARTIFACTS
+
+    def analysis_records(self, engine: Engine) -> tuple[AnalysisRecord, ...]:
+        from quorum.packs.market.run_summary import records
+        return records(engine)
+
+    def summary_record_kinds(self) -> tuple[str, ...]:
+        return ("summary_manifest", "transfer", "decision")
+
+    def requires_custom_legacy_projection(self) -> bool:
+        # Compact trade events remain useful without exact order-to-decision links.
+        return False
+
+    def summary_event_types(self, records: list[dict[str, Any]]) -> tuple[str, ...]:
+        return () if any(r["kind"] == "summary_manifest" for r in records) else ("market.trade",)
+
+    def run_summary(self, config: dict[str, Any], records: list[dict[str, Any]]) -> dict[str, Any]:
+        from quorum.packs.market.run_summary import summary
+        return summary(config, records)
+
+    def outcomes(self, config: dict[str, Any], artifacts: dict[str, Any]) -> OutcomeReport:
+        from quorum.packs.market.outcomes import report
+        return report(config, artifacts)
+
+    def communication_summary(self, content: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
+        from quorum.packs.market.outcomes import communication
+        return communication(content, config)
 
     def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
         from quorum.packs.market.presentation import event_summary

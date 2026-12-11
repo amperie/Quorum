@@ -1,8 +1,10 @@
 // Indexed evidence stays usable without expanding either run's archive.
+import { decisionAxis } from "../decision-axis";
 export async function mountComparisonAnalysis(root, runs, view, current, q) {
   const {node, api, query} = q;
   const lanes=node("div",undefined,"inspection-lanes");root.append(lanes);
   await Promise.all(runs.map(async (run,index)=>{
+    const axis=decisionAxis(run.decision_axis,run.horizon);
     const lane=node("section",undefined,"inspection-lane");lanes.append(lane);
     lane.append(node("h3",`${index?"Treatment":"Baseline"} · ${run.name}`));
     const open=node("button","Open run details");open.onclick=()=>q.openRun(run.id);lane.append(open);
@@ -20,7 +22,7 @@ export async function mountComparisonAnalysis(root, runs, view, current, q) {
         cursor=result.page.next_cursor;list.replaceChildren();
         if(!result.data.length)list.append(node("p","No records in this section."));
         for(const row of result.data){
-          const payload=row.payload,item=node("details"),summary=node("summary",`${q.seconds(row.time_us,run.horizon)} · ${payload.presentation?.title||payload.type||row.kind}${row.actor_id?" · "+row.actor_id:""}`);
+          const payload=row.payload,item=node("details"),summary=node("summary",`${axis.label(row.time_us,q.seconds)} · ${payload.presentation?.title||payload.type||row.kind}${row.actor_id?" · "+row.actor_id:""}`);
           item.append(summary);list.append(item);
           item.ontoggle=async()=>{
             if(!item.open||item.dataset.loaded)return;item.dataset.loaded="true";

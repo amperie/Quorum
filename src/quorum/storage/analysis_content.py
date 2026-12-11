@@ -1,5 +1,6 @@
 """Small indexed references into bounded, shared critical content objects."""
 import json
+from functools import lru_cache
 from hashlib import sha256
 
 from .analysis import identity
@@ -42,7 +43,13 @@ def publish_contents(backend, run, contents):
     return rows
 
 
-def read_content(backend, run_id, key):
+def read_contents(backend, run_id, keys):
+    """Reuse shared packs within one bounded page; never cache across access contexts."""
+    read = lru_cache(maxsize=2)(backend.read_artifact)
+    return {key: read_content(backend, run_id, key, read=read) for key in dict.fromkeys(keys)}
+
+
+def read_content(backend, run_id, key, *, read=None):
     backend._researcher()
     with backend._transaction() as state:
         backend._run(state, run_id)
@@ -50,7 +57,7 @@ def read_content(backend, run_id, key):
         if not row:
             raise NotFound("Critical content is unavailable")
         row = dict(row)
-    packed = backend.read_artifact(row["artifact_id"])
+    packed = (read or backend.read_artifact)(row["artifact_id"])
     content = packed[row["offset"]:row["offset"] + row["size_bytes"]]
     if sha256(content).hexdigest() != row["sha256"]:
         raise IntegrityError("Critical content checksum differs")

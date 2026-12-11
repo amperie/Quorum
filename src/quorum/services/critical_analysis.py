@@ -29,11 +29,36 @@ class CriticalAnalysis:
         return dict(data=self.store.archive_job(run_id), meta=self.explorer.metadata())
 
     @read_snapshot
-    def page(self, run_id, view, *, kind=None, actor_id=None, space_id=None, start_us=0, end_us=None, cursor=None, limit=100, routine=True) -> dict[str, Any]:
+    def page(self, run_id, view, *, kind=None, actor_id=None, space_id=None, start_us=0, end_us=None, cursor=None, limit=100, routine=True, flow="all") -> dict[str, Any]:
         self.coverage(run_id, view)
+        timeline = kind == "timeline"
+        if timeline:
+            kind = ("event", "model_call")
+        if kind in ("communication", "delivery"):
+            limit = min(limit, 25)
+        filters = {}
+        if kind == "communication":
+            config = self.explorer.run(run_id, view)["data"]["config_json"]
+            actors = tuple(a["actor_id"] for a in config.get("actors", []))
+            if flow == "agents" or actor_id and flow != "updates":
+                filters["publication_authors"] = (actor_id,) if actor_id else actors
+            if flow == "updates":
+                filters["excluded_authors"] = actors
+                filters["publication_stages"] = ("source", "published")
+                topology = config.get("engine", {}).get("information_spaces") or {}
+                if actor_id or space_id:
+                    sources = {space_id} if space_id else {s["space_id"] for s in topology.get("spaces", []) if actor_id in s.get("readers", [])}
+                    # Include upstream sources; these are configured paths, not proof of receipt.
+                    while True:
+                        expanded = sources | {r["source"] for r in topology.get("routes", []) if r["destination"] in sources}
+                        if expanded == sources:
+                            break
+                        sources = expanded
+                    space_id = tuple(sorted(sources))
+            actor_id = None  # Publication authors are recorded on the message, not necessarily the event.
         result = self.store.query_analysis(run_id, kind=kind, actor_id=actor_id, space_id=space_id,
-            start_us=start_us, end_us=end_us, after=json.loads(cursor) if cursor else None, limit=limit)
-        if kind == "event" and not routine:
+            start_us=start_us, end_us=end_us, after=json.loads(cursor) if cursor else None, limit=limit, **filters)
+        if (timeline or kind == "event") and not routine:
             # Bounded scanning preserves pagination without reading the archive.
             for attempt in range(10):
                 result["items"] = [r for r in result["items"] if not (r["payload"].get("presentation") or {}).get("routine")]
@@ -41,6 +66,27 @@ class CriticalAnalysis:
                     break
                 result = self.store.query_analysis(run_id, kind=kind, actor_id=actor_id, space_id=space_id,
                     start_us=start_us, end_us=end_us, after=result["next_cursor"], limit=limit)
+        if kind in ("communication", "delivery"):
+            from quorum.core.extensions import load_plugin
+            from quorum.storage.analysis_content import read_contents
+            config = self.explorer.run(run_id, view)["data"]["config_json"]
+            try:
+                plugin = load_plugin(config["scenario"])
+            except ValueError:
+                plugin = None
+            summaries = {}
+            contents = read_contents(self.store, run_id,
+                [r["payload"]["content_key"] for r in result["items"] if r["payload"].get("content_key")])
+            for row in result["items"]:
+                key = row["payload"].get("content_key")
+                if key and key not in summaries:
+                    content = contents[key]
+                    try:
+                        summary = plugin.communication_summary(content, config) if plugin else None
+                    except (ValueError, TypeError, KeyError, AttributeError):
+                        summary = None  # Interpretation must not block the recorded evidence.
+                    summaries[key] = summary.model_dump() if summary else None
+                row["payload"] = {**row["payload"], "presentation": summaries.get(key)}
         return dict(data=result["items"], meta=self.explorer.metadata(view), page=dict(
             next_cursor=json.dumps(result["next_cursor"]) if result["next_cursor"] else None,
             coverage=result["coverage"]))

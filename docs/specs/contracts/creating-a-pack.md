@@ -1,5 +1,9 @@
 # Creating a scenario pack
 
+For readable run results and communication content, implement the optional
+[outcome and communication hooks](../../outcome-presentation.md). Keep domain
+definitions in the pack; the framework renders the returned sections and tables.
+
 For framework-managed LLM calls, tools, custom agents, and loops, use the
 [agent runtime API](../../agent-runtime.md). The pack supplies domain prompts and
 model profiles; the framework supplies system prompts and model invocation.

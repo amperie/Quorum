@@ -253,7 +253,8 @@ class StorageBackend(ABC):
     def analysis_publication(self, run_id):
         raise UnsupportedCapability("analysis_publication")
 
-    def query_analysis(self, run_id, *, namespace=None, kind=None, actor_id=None, space_id=None,
+    def query_analysis(self, run_id, *, namespace=None, kind=None, actor_id=None, space_id=None, event_type=None,
+                       publication_authors=None, excluded_authors=None, publication_stages=None,
                        start_us=0, end_us=None, after=None, limit=100):
         raise UnsupportedCapability("query_analysis")
 

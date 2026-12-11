@@ -53,7 +53,7 @@ def generate(root: Path = ROOT) -> tuple[dict, dict]:
     params["exchange"]["reject_outside_collar"] = True
     params["model_profiles"] = {name: dict(provider="bedrock", model=model, live=True,
         aws_region="us-west-2", input_token_limit=16384, max_output_tokens=tokens,
-        requests_per_minute=20)
+        requests_per_minute=20 if name == "nova_2_lite" else 80)
         for name, (model, tokens) in PROFILES.items()}
     for actor in base["actors"]:
         actor["params"].update(quantity=8, model_profile="gpt_oss_120b", portfolio_assistance=False,

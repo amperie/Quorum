@@ -9,6 +9,8 @@ import { MarketDiagnostics } from "./market-diagnostics";
 import { AgentsSpaces } from "./agents-spaces";
 import { TaskPanels } from "./task-panels";
 import { CriticalRun } from "./critical-run";
+import { RunSummary } from "./run-summary";
+import { RunOutcomes } from "./run-outcomes";
 
 export function RunView(props: {run: Run; view: RecordData; explanation: RecordData; navigate: (page: PageState) => void}) {
   return props.run.analysis_coverage && props.run.analysis_coverage.history !== "materialized"
@@ -53,7 +55,6 @@ function FullRunView({
     overview = useRef<HTMLDivElement>(null),
     activity = useRef<HTMLDivElement>(null),
     charts = useRef<HTMLDivElement>(null),
-    outcomes = useRef<HTMLDivElement>(null),
     advanced = useRef<HTMLDivElement>(null),
     states = useRef<HTMLDivElement>(null),
     branch = useRef<HTMLDivElement>(null);
@@ -71,7 +72,6 @@ function FullRunView({
     let alive = true,
       selection: RecordData | null = null,
       activityControl: RecordData | null = null,
-      decisionControl: RecordData | null = null,
       overviewControl: RecordData | null = null;
     const current = () =>
       alive && epoch === q.state.detailEpoch && q.state.view === view;
@@ -97,18 +97,6 @@ function FullRunView({
           selection,
         );
         if (current() && selection) await activityControl?.filter(selection);
-      });
-    const loadDecisions = () =>
-      once("outcomes", async () => {
-        decisionControl = await panels.mountActivity(
-          outcomes.current,
-          { ...run, presentation: data.presentation },
-          view,
-          epoch,
-          selection,
-          true,
-        );
-        if (current() && selection) await decisionControl?.filter(selection);
       });
     const loadCharts = () =>
       once("charts", () =>
@@ -180,7 +168,6 @@ function FullRunView({
           );
           if (activityControl) await activityControl.filter(chosen);
           if (!current() || selection !== chosen) return;
-          if (decisionControl) await decisionControl.filter(chosen);
           if (!current() || selection !== chosen) return;
           charts.current?.dispatchEvent(
             new CustomEvent("quorum:range", { detail: chosen }),
@@ -198,7 +185,6 @@ function FullRunView({
     const filtering = (event: Event) => {
       for (const root of [
         activity.current,
-        outcomes.current,
         charts.current,
         overview.current,
       ]) {
@@ -223,7 +209,6 @@ function FullRunView({
         if (index === 1) await loadActivity();
         else if (index === 2) await loadTechnical();
         else if (index === 3) await loadCharts();
-        else if (index === 4) await loadDecisions();
       },
       advanced: () =>
         once("advanced", () =>
@@ -364,8 +349,8 @@ function FullRunView({
       {tab === 6 && <MarketDiagnostics runId={run.id} view={view} axis={decisionAxis} horizon={run.horizon} axisMode={axisMode} />}
       {tab === 7 && <AgentsSpaces key={run.id} run={run} view={view} axis={decisionAxis} />}
       {tab === 8 && <TaskPanels key={run.id} runId={run.id} view={view} panels={data.presentation?.panels||[]} />}
-      <div ref={filters} className="shared-filters" hidden={tab === 7 || tab === 8} />
-      <p className="scope-note" hidden={tab === 7 || tab === 8}>
+      <div ref={filters} className="shared-filters" hidden={tab === 4 || tab === 7 || tab === 8} />
+      <p className="scope-note" hidden={tab === 4 || tab === 7 || tab === 8}>
         Time and participant filters apply to activity and participant
         summaries. Charts use the time window and their declared series scope.
         Full-run results and technical evidence remain unchanged.
@@ -378,6 +363,7 @@ function FullRunView({
         </p>
       )}
       <section id="run-overview" hidden={tab !== 0}>
+        {tab === 0 && <RunSummary run={run} view={view}/>}
         <h2>What this run tells us</h2>
         <p>
           {run.status === "completed"
@@ -446,7 +432,7 @@ function FullRunView({
         <div ref={charts} className="run-charts" />
       </section>
       <section className="extra-run-pane" hidden={tab !== 4}>
-        <div ref={outcomes} />
+        {tab === 4 && <RunOutcomes run={run} view={view}/>}
       </section>
       <section id="run-technical" hidden={tab !== 2}>
         <div id="run-provenance" />

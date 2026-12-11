@@ -71,3 +71,23 @@ def test_sql_space_filter_uses_record_payload():
 
     assert SQLTable(Connection(), "analysis_records").analysis_page(
         {"space_id": {"private"}}, 0, None, None, 25) == []
+
+
+def test_timeline_combines_model_calls_and_uses_recorded_rounds(tmp_path):
+    from quorum.services.critical_analysis import CriticalAnalysis
+    from quorum.services.explorer import ExplorerService
+    from quorum.services.inspection import InspectionService
+    from quorum.storage.queries import ViewRequest
+
+    with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as store:
+        doc = document(store)
+        for i, row in enumerate(doc["records"]):
+            row.update(kind="model_call" if i % 2 else "event", time_us=i * 7000000,
+                payload={"type": "core.decided", "presentation": {"routine": False}})
+        store.publish_analysis(doc["run_id"], doc)
+        explorer = ExplorerService(store)
+        view = explorer.capture(ViewRequest(run_ids=[doc["run_id"]]))
+        page = CriticalAnalysis(explorer).page(doc["run_id"], view, kind="timeline", limit=2)
+        assert [r["kind"] for r in page["data"]] == ["event", "model_call"]
+        assert page["page"]["next_cursor"]
+        assert InspectionService(explorer).decision_axis(doc["run_id"], view)["steps"] == ["0", "14000000", "28000000"]

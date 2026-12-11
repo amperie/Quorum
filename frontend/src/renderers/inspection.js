@@ -452,8 +452,11 @@ export default function register(q, panels) {
       seriesSelect.replaceChildren(seriesSelect.options[0]);
       const comparisons = node("optgroup"); comparisons.label = "Agent comparisons";
       const individual = node("optgroup"); individual.label = "Individual recorded series";
-      for (const [key, text] of keys) {const o = node("option", text); o.value = key;
-        (agentGroups.has(key) ? comparisons : individual).append(o);}
+      const shared = node("optgroup"); shared.label = "Whole run · All agents / shared metrics";
+      const participants=new Set(descriptors.flatMap(d=>d.data.series).filter(s=>s.participant).map(s=>s.key));
+      for (const [key, text] of [...keys].sort((a,b)=>a[1].localeCompare(b[1],undefined,{numeric:true}))) {const o = node("option", text); o.value = key;
+        (agentGroups.has(key) ? comparisons : participants.has(key) ? individual : shared).append(o);}
+      if (shared.children.length) seriesSelect.append(shared);
       if (comparisons.children.length) seriesSelect.append(comparisons);
       seriesSelect.append(individual);
       seriesSelect.hidden = false;

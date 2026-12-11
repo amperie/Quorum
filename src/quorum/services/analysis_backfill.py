@@ -3,7 +3,6 @@ import json
 from types import SimpleNamespace
 
 from quorum.core.config import RunConfig
-from quorum.core.extensions import ScenarioPlugin
 from quorum.runner import build_engine
 from quorum.services.analysis_projection import AnalysisBuilder
 from quorum.storage.archive import ANALYSIS_ARTIFACT
@@ -33,7 +32,7 @@ def backfill(storage, run_id):
 def _project(storage, run, artifacts):
     run_id = run["id"]
     builder = AnalysisBuilder(run)
-    if type(builder.plugin).analysis_records is not ScenarioPlugin.analysis_records:
+    if builder.plugin.requires_custom_legacy_projection():
         raise UnsupportedCapability("This pack requires a custom legacy projection; original evidence remains available")
     if storage.get_lineage(run_id):
         raise UnsupportedCapability("Legacy branch backfill requires ancestor-aware projection")

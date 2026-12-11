@@ -1,5 +1,9 @@
 # Scenario-owned presentation
 
+The [outcome and communication presentation API](../../outcome-presentation.md)
+defines pack-owned result tables, readable message summaries, and the separate
+Final state details section used by the shared UI.
+
 ## Framework runtime and space metadata
 
 `EventSummary.space_details` carries recorded space IDs, authored descriptions,
@@ -417,3 +421,9 @@ agent-written notes; show the versions used for the decision. Do not imply the
 acceptance should include two readers with different delays/redactions, a held
 item, a nonmember, and an attempted write rejection. Verify that filters and
 grouped headlines do not turn publication into a claim of receipt.
+
+## Pack-owned run summaries
+
+Optional summary record hooks and renderer dispatch are described in
+[Market trading summary](../../market-run-summary.md). The framework loads bounded,
+pinned critical records; packs own their accounting, labels, and specialized UI.

@@ -48,13 +48,23 @@ class SQLTable(MutableMapping):
         """Bounded index-backed reads; never hydrate an entire run's evidence."""
         from psycopg import sql
 
-        allowed = {"run_id", "namespace", "kind", "actor_id", "space_id", "metric_key", "metric_version", "participant"}
+        allowed = {"run_id", "namespace", "kind", "actor_id", "space_id", "event_type", "metric_key", "metric_version", "participant", "publication_authors", "excluded_authors", "publication_stages"}
         if set(criteria) - allowed:
             raise ValueError("Unknown analysis filter")
         conditions, params = [sql.SQL("time_us >= %s")], [start]
         for field, values in criteria.items():
             cast = "uuid" if field == "run_id" else "text"
             column = sql.SQL("data->>'space_id'") if field == "space_id" else sql.Identifier(field)
+            if field == "event_type":
+                column = sql.SQL("data->'payload'->>'type'")
+            if field in {"publication_authors", "excluded_authors"}:
+                column = sql.SQL("coalesce(nullif(data->'payload'->>'origin',''), data->'payload'->>'sender_id', '')")
+            if field == "publication_stages":
+                column = sql.SQL("data->'payload'->>'stage'")
+            if field == "excluded_authors":
+                conditions.append(sql.SQL("NOT ({} = ANY(%s::text[]))").format(column))
+                params.append(list(values))
+                continue
             conditions.append(sql.SQL("{} = ANY(%s::{}[])").format(column, sql.SQL(cast)))
             params.append(list(values))
         if end is not None:

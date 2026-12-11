@@ -90,6 +90,11 @@ message panel queries indexed publications, routing and recipient deliveries;
 detailed content loads on demand. Comparisons show indexed metrics and evidence
 without claiming that unavailable full histories are identical. Snapshot
 inspection and replay remain available after full-history materialization.
+Timeline cards and rail markers open a detail panel. Model attempts share the
+timeline; their prompts and response are readable directly, while the complete
+record remains collapsed. Round labels use recorded decision boundaries from
+the critical index, including for existing archived runs. Shared run-wide chart
+metrics are listed separately from per-agent series and agent comparisons.
 Legacy runs without critical projections retain their existing read path.
 
 ## Charts

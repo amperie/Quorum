@@ -50,15 +50,16 @@ export function AgentsSpaces({run,view,axis,showMessages=true}: {run:Run;view:Re
   </g>;
   return <section className="agents-spaces" aria-label="Agents and information spaces">
     <h2>Agents &amp; spaces</h2>
-    <p>Select an agent or space to see its connections. {run.analysis_coverage?.history === "archived" ? "Open a message in the information-flow panel to inspect its recorded content." : "Select a message event to see where that message went."}</p>
+    <p>Inspect recorded messages and updates. Filter by author or recipient, or by the space where activity was recorded. Configured access is separate from actual communication.</p>
     <div className="topology-and-flow"><div>
     <div className="activity-controls">
-      <label>Find agent or space<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
-      <label>Focus connection<select value={selected} onChange={e=>select(e.target.value)}><option value="">All connections</option>
+      <label>Filter activity by agent or space<select aria-label="Focus connection" value={selected} onChange={e=>select(e.target.value)}><option value="">All agents and spaces</option>
         <optgroup label="Agents">{agents.map(a=><option key={a.id} value={`agent:${a.id}`}>{a.label} ({a.id})</option>)}</optgroup>
         <optgroup label="Spaces">{spaces.map(s=><option key={s.space_id} value={`space:${s.space_id}`}>{s.space_id}</option>)}</optgroup>
-      </select></label><button onClick={()=>{select("");setSearch("");}}>Reset graph</button>
+      </select></label><button onClick={()=>{select("");setSearch("");}}>Clear activity filter</button>
     </div>
+    <p>This is configuration, not evidence of messages sent or received.</p>
+    <label>Find configured agent or space<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
     <p>{agents.length} agents · {spaces.length} spaces · {edges.length} access connections · {routes.length} configured routes.</p>
     {focus&&<div className="event-graph-focus" role="status"><strong>Selected event: {focus.label}</strong><p>{focus.note}</p><button onClick={clearEvent}>Clear event highlight</button></div>}
     {!spaces.length?<p>No named information spaces were recorded. This run may use legacy delivery channels; their topology is not inferred.</p>:<>
@@ -79,21 +80,20 @@ export function AgentsSpaces({run,view,axis,showMessages=true}: {run:Run;view:Re
           {visibleSpaces.map(s=>node('space',s.space_id,s.space_id,`${s.kind} · ${s.readers.length} readers · ${s.system_write?'system writes':`${s.writers.length} writers`}`,570,sy.get(s.space_id)!))}
         </svg>
       </div>
-      <p className="muted">Showing {visibleAgents.length}/{agents.length} agents and {visibleSpaces.length}/{spaces.length} spaces{focus?.system?' + System':''}. {focus?`${drawnEdges.length+Number(focus.system)+Number(Boolean(focus.initiator))+Number(Boolean(focus.source))} connections for this event`:`${drawnEdges.length} connections shown`}.</p>
+      <p className="muted">Showing {visibleAgents.length}/{agents.length} agents and {visibleSpaces.length}/{spaces.length} spaces{focus?.system?' + System':''}. {focus?`${drawnEdges.length+Number(focus.system)+Number(Boolean(focus.initiator))+Number(Boolean(focus.source))} recorded links for this event`:`${drawnEdges.length} configured access links shown; these are permissions, not observed exchanges`}.</p>
       <p>Descriptions and advertised capabilities are scenario-author or publisher statements. Configured access and route transformations are shown separately.</p>
-      <div className="space-directory" aria-label="Descriptions of displayed spaces">{visibleSpaces.map(s=><SpaceDescription key={s.space_id} space={s}/>)}</div>
     </>}
     <section className="topology-detail" aria-live="polite"><h3>{space?`Space: ${space.space_id}`:agent?`Agent: ${agent.label}`:'Select a node to inspect access and overlaps'}</h3>
       {space&&<><SpaceDescription space={space}/><p>{space.kind} · System writes: {space.system_write?'allowed':'not allowed'}</p><p>Readers: {space.readers.join(', ')||'None'}</p><p>Writers: {space.writers.join(', ')||'None'}</p></>}
       {agent&&<><p>Spaces: {[...relatedSpaces].join(', ')||'None'}</p><p>Other agents connected through these spaces: {[...relatedAgents].filter(id=>id!==agent.id).join(', ')||'None'}</p></>}
       {(agent||space)&&<div className="table-wrap"><table><thead><tr><th>Agent</th><th>Space</th><th>Read</th><th>Write</th></tr></thead><tbody>
-        {edges.filter(e=>relatedSpaces.has(e.space)).slice(0,200).map(e=><tr key={`${e.agent}:${e.space}`}><td>{e.agent}</td><td><SpaceDescription space={spaces.find(s=>s.space_id===e.space)||{space_id:e.space}}/></td><td>{e.read?'Yes':'No'}</td><td>{e.write?'Yes':'No'}</td></tr>)}
+        {edges.filter(e=>relatedSpaces.has(e.space)).slice(0,200).map(e=><tr key={`${e.agent}:${e.space}`}><td>{e.agent}</td><td><button onClick={()=>select(`space:${e.space}`)}>{e.space}</button></td><td>{e.read?'Yes':'No'}</td><td>{e.write?'Yes':'No'}</td></tr>)}
       </tbody></table><p>First 200 related access connections. Focus a space to narrow the selection.</p></div>}
     </section>
     {routes.length>0&&<details><summary>Configured space-to-space routes ({routes.length})</summary><p>Routes may transform or delay information. They do not grant membership or establish receipt.</p>
       {routes.filter((r:RecordData)=>!selected||relatedSpaces.has(r.source)||relatedSpaces.has(r.destination)).slice(0,100).map((r:RecordData)=><div key={r.route_id}><p><strong>{r.source} → {r.destination}</strong> · {r.route_id} · kinds: {r.kinds?.join(', ')||'all'} · {(r.transforms||[]).map((t:RecordData)=>t.kind==='delay'?`${t.delay_us} µs delay`:t.kind==='redact'?`Removed fields: ${(t.fields||[]).join(', ')||'none'}`:'Unchanged contents').join('; ')||'No transforms'}</p>{[r.source,r.destination].map(id=><SpaceDescription key={id} space={spaces.find(s=>s.space_id===id)||{space_id:id}}/>)}</div>)}<small>Up to 100 routes for the current focus.</small></details>}
-    </div>{showMessages&&spaces.length>0&&(run.analysis_coverage?.history === "archived"
-      ? <CriticalSpaceFlow key={selected} run={run} view={view} space={space?.space_id} participant={agent?.id}/>
+    </div>{showMessages&&(run.analysis_coverage?.critical === "available"
+      ? <CriticalSpaceFlow key={selected} run={{...run,decision_axis:axis}} view={view} space={space?.space_id} participant={agent?.id}/>
       : <SpaceMessages run={run} view={view} axis={axis} space={space?.space_id} participant={agent?.id} onEvent={showEvent}/>)}</div>
   </section>;
 }

@@ -59,6 +59,29 @@ class StateFact(BaseModel):
     chart_key: str | None = None  # Pack-defined grouping across subjects; never infer from labels/IDs.
 
 
+class OutcomeTable(BaseModel):
+    """Pack-owned column meanings, rendered without domain logic in the UI."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    title: str
+    description: str
+    columns: tuple[str, ...]
+    rows: tuple[tuple[str, ...], ...] = ()
+
+    @model_validator(mode="after")
+    def matching_columns(self) -> "OutcomeTable":
+        if not self.columns or any(len(row) != len(self.columns) for row in self.rows):
+            raise ValueError("Outcome rows must match the declared columns")
+        return self
+
+
+class OutcomeReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    title: str = "Run results"
+    description: str = "Recorded results for the entire run."
+    sections: tuple[EventSection, ...] = ()
+    tables: tuple[OutcomeTable, ...] = ()
+
+
 class MetricDescription(Description):
     participant: str | None = None
     comparison_group: str | None = None

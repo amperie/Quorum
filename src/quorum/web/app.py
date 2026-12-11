@@ -328,6 +328,21 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         from quorum.services.critical_analysis import CriticalAnalysis
         return respond(CriticalAnalysis(service).job(run_id, ReadView.model_validate_json(params.view)))
 
+    @api.get("/runs/{run_id}/outcomes", response_model=Envelope)
+    def outcomes(run_id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        from quorum.services.run_outcomes import RunOutcomes
+        return respond(RunOutcomes(service).report(run_id, ReadView.model_validate_json(params.view)))
+
+    @api.get("/runs/{run_id}/run-summary", response_model=Envelope)
+    def run_summary(run_id: str, params: Annotated[ViewParams, Query()]) -> Response:
+        from quorum.services.run_summary import RunSummary
+        return respond(RunSummary(service).report(run_id, ReadView.model_validate_json(params.view)))
+
+    @api.get("/runs/{run_id}/final-state-details", response_model=Envelope)
+    def final_state_details(run_id: str, params: Annotated[AnalysisParams, Query()]) -> Response:
+        from quorum.services.run_outcomes import RunOutcomes
+        return respond(RunOutcomes(service).final_state(run_id, ReadView.model_validate_json(params.view), params.cursor))
+
     @api.get("/runs/{run_id}/critical-analysis", response_model=Envelope)
     def critical_analysis(run_id: str, params: Annotated[AnalysisParams, Query()]) -> Response:
         from quorum.services.critical_analysis import CriticalAnalysis

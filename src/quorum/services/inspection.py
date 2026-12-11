@@ -289,6 +289,17 @@ class InspectionService:
         return result
 
     def decision_axis(self, run_id, view):
+        coverage = self.store.analysis_publication(run_id)
+        if coverage and coverage["critical"] == "available" and coverage["source_commit_seq"] == view.runs[run_id].commit_seq:
+            steps, cursor = [], None
+            while True:
+                page = self.store.query_analysis(run_id, kind="event", event_type="core.decided", after=cursor, limit=1000)
+                steps.extend(str(row["time_us"]) for row in page["items"])
+                cursor = page["next_cursor"]
+                if not cursor:
+                    return {"steps": steps, "groups": []}
+                if len(steps) >= self.limits["max_scan_records"]:
+                    raise InvalidQuery("Round boundaries exceed scan budget")
         events = self.history("events", run_id, view, filters={"type": "core.decided"}, compact=True)
         return {"steps": [str(e["sim_time_us"]) for e in events], "groups": []}
 
@@ -302,7 +313,7 @@ class InspectionService:
             plugin, _ = self.pack_series(run_id, view)
             presentation = plugin.presentation() if plugin else None
             return self.envelope(dict(series=[r["payload"] for r in page["items"]],
-                decision_axis={"steps": [], "groups": []}, featured_series=presentation.featured_series if presentation else (),
+                decision_axis=self.decision_axis(run_id, view), featured_series=presentation.featured_series if presentation else (),
                 state_history_label=presentation.state_history_label if presentation else "Agent state",
                 state_kinds=[], restore=False, restore_reason="History materialization is separate from checkpoint restore",
                 renderer="recorded-json-v1", series_codec="quorum.metric-series.v1",

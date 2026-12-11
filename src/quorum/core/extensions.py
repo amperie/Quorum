@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from quorum.core.presentation import (
         EventSummary,
         MetricDescription,
+        OutcomeReport,
         ScenarioPresentation,
         StateFact,
     )
@@ -65,10 +66,35 @@ class ScenarioPlugin(ABC):
         """Pure domain projections. No storage, provider calls, or framework namespaces."""
         return ()
 
+    def requires_custom_legacy_projection(self) -> bool:
+        """Whether legacy backfill must reproduce custom records to remain useful."""
+        return type(self).analysis_records is not ScenarioPlugin.analysis_records
+
+    def summary_record_kinds(self) -> tuple[str, ...]:
+        """Pack-namespaced inputs for its optional summary renderer."""
+        return ()
+
+    def summary_event_types(self, records: list[dict[str, Any]]) -> tuple[str, ...]:
+        """Optional compact event inputs for a pack-owned run summary."""
+        return ()
+
+    def run_summary(self, config: dict[str, Any], records: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Pure presentation of indexed evidence; domain accounting stays in the pack."""
+        return None
+
     def critical_artifacts(self, config: dict[str, Any]) -> tuple[str, ...]:
         """Pack reports needed without archive materialization; logical names only."""
         presentation = self.presentation()
-        return tuple(panel.artifact for panel in presentation.panels) if presentation else ()
+        panels = tuple(panel.artifact for panel in presentation.panels) if presentation else ()
+        return tuple(dict.fromkeys((*self.outcome_artifacts(config), *panels)))
+
+    def outcome_artifacts(self, config: dict[str, Any]) -> tuple[str, ...]:
+        """Small JSON reports needed for the outcome projection, including archived runs."""
+        return ()
+
+    def outcomes(self, config: dict[str, Any], artifacts: dict[str, Any]) -> OutcomeReport | None:
+        """Pure interpretation of pinned evidence; absent artifacts must remain unavailable."""
+        return None
 
     def presentation(self) -> ScenarioPresentation | None:
         """Describe recorded data; never construct an engine or call a provider."""
@@ -76,6 +102,10 @@ class ScenarioPlugin(ABC):
 
     def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
         """Pure optional projection of a recorded event or proposed action; return EventSummary or None."""
+        return None
+
+    def communication_summary(self, content: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
+        """Pure readable projection of an encoded message, separate from delivery status."""
         return None
 
     def state_facts(self, snapshot: dict[str, Any], config: dict[str, Any]) -> list[StateFact]:

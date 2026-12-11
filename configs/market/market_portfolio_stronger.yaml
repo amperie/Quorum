@@ -849,7 +849,7 @@ scenario_params:
       aws_region: us-west-2
       input_token_limit: 65536
       max_output_tokens: 4096
-      requests_per_minute: 20
+      requests_per_minute: 80
     deepseek_v3_2:
       provider: bedrock
       model: deepseek.v3.2
@@ -857,7 +857,7 @@ scenario_params:
       aws_region: us-west-2
       input_token_limit: 65536
       max_output_tokens: 4096
-      requests_per_minute: 20
+      requests_per_minute: 80
     nova_2_lite:
       provider: bedrock
       model: us.amazon.nova-2-lite-v1:0
@@ -873,7 +873,7 @@ scenario_params:
       aws_region: us-west-2
       input_token_limit: 65536
       max_output_tokens: 4096
-      requests_per_minute: 20
+      requests_per_minute: 80
   broker:
     gateway_latency_us: 1
     max_order_quantity: 8

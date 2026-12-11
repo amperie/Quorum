@@ -180,7 +180,8 @@ class AnalysisStorage:
                 **coverage.model_dump())
         return self.analysis_publication(run_id)
 
-    def query_analysis(self, run_id, *, namespace=None, kind=None, actor_id=None, space_id=None,
+    def query_analysis(self, run_id, *, namespace=None, kind=None, actor_id=None, space_id=None, event_type=None,
+                       publication_authors=None, excluded_authors=None, publication_stages=None,
                        start_us=0, end_us=None, after=None, limit=100):
         self._researcher()
         if (type(limit) is not int or type(start_us) is not int or not 1 <= limit <= 1000
@@ -194,6 +195,11 @@ class AnalysisStorage:
             except (TypeError, ValueError, AttributeError, KeyError, IndexError) as exc:
                 raise InvalidQuery("Invalid analysis cursor") from exc
         filters = {"namespace": namespace, "kind": kind, "actor_id": actor_id, "space_id": space_id}
+        if event_type is not None:
+            filters["event_type"] = event_type
+        for key, value in (("publication_authors", publication_authors), ("excluded_authors", excluded_authors), ("publication_stages", publication_stages)):
+            if value is not None:
+                filters[key] = value
         return self._analysis_page("analysis_records", run_id, filters, start_us, end_us, after, limit)
 
     def _analysis_page(self, table, run_id, filters, start_us, end_us, after, limit):
@@ -202,12 +208,20 @@ class AnalysisStorage:
             coverage = state["analysis_publications"].get(run_id)
             if not coverage or coverage["critical"] != "available":
                 raise NotFound("Critical analysis has not been published")
-            criteria = {"run_id": {run_id}, **{k: {v} for k, v in filters.items() if v is not None}}
+            criteria = {"run_id": {run_id}, **{k: set(v) if isinstance(v, tuple) else {v} for k, v in filters.items() if v is not None}}
             target = state[table]
             if hasattr(target, "analysis_page"):
                 rows = target.analysis_page(criteria, start_us, end_us, after, limit + 1)
             else:
+                event_types = criteria.pop("event_type", None)
+                authors = criteria.pop("publication_authors", None)
+                excluded = criteria.pop("excluded_authors", set())
+                stages = criteria.pop("publication_stages", None)
                 rows = sorted((r for r in select(state, table, criteria)
+                    if (event_types is None or r["payload"].get("type") in event_types)
+                    if (authors is None or (r["payload"].get("origin") or r["payload"].get("sender_id")) in authors)
+                    if (r["payload"].get("origin") or r["payload"].get("sender_id")) not in excluded
+                    if stages is None or r["payload"].get("stage") in stages
                     if r["time_us"] >= start_us and (end_us is None or r["time_us"] <= end_us)
                     and (after is None or (r["time_us"], r["id"]) > tuple(after))),
                     key=lambda r: (r["time_us"], r["id"]))[:limit + 1]

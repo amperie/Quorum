@@ -13,9 +13,12 @@ conditions. A delivered-information deterministic heuristic supplies a control;
 a GPT-OSS assisted condition has one economic shock at round 50. Ten arms give
 200 runs, 180 of them model-driven: up to 180,000 decisions before retries.
 Ray concurrency is 16. Shared request-rate ceilings across workers on the same
-Ray cluster are configured at 20/minute per model, including retries. These are
-conservative application settings, not verified account quotas. More parallel runs
-do not multiply them. Haiku, Nova Pro and all other previous model profiles are
+Ray cluster are configured at 80/minute for Qwen3 Next, DeepSeek V3.2 and GPT-OSS,
+and 20/minute for Nova 2 Lite, including retries. The `qc` account's us-west-2
+Service Quotas were checked on 2026-12-09: 100 requests/minute for the first three
+and 20/minute for Nova's US cross-region profile. More parallel runs do not multiply
+these limits. Running workers retain their loaded settings; editing configuration
+does not update an active run. Haiku, Nova Pro and all other previous model profiles are
 excluded from this study and its smoke configs; historical experiments remain unchanged.
 A 48-hour per-run
 deadline and one-hour finalization grace preserve bounded failure handling.

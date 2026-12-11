@@ -680,3 +680,7 @@ dialog::backdrop {
   margin: 0.5rem 0;
   accent-color: var(--blue);
 }
+.critical-timeline-controls .routine-toggle { flex-direction: row; align-items: center; gap: 8px; }
+.critical-timeline-controls input[type=checkbox] { width: auto; margin: 0; }
+.critical-timeline .activity-panel { top: 90px; }
+@media (max-width: 900px) { .critical-timeline .activity-panel > button:first-child { position: static; } }

@@ -33,6 +33,7 @@ class ViewParams(Model):
 
 
 class AnalysisParams(ViewParams):
+    flow: Literal["all", "agents", "updates"] = "all"
     space_id: str | None = Field(default=None, max_length=256)
     routine: bool = True
     kind: str | None = Field(default=None, max_length=120)
