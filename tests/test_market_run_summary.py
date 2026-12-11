@@ -43,6 +43,13 @@ def test_recorded_trades_link_both_orders_to_model_decisions(tmp_path):
                 assert decision["actions"] and decision["model_calls"]
                 assert decision["time_us"] <= trade["time_us"]
         assert sum(last.values()) == 20
+        legacy_rows = store.query_analysis(run["run_id"], kind="event", event_type=("market.trade", "core.decided"))["items"]
+        legacy_rows += store.query_analysis(run["run_id"], kind="model_call")["items"]
+        legacy = summary(trading_config().model_dump(), legacy_rows)
+        first = legacy["decisions"][0]
+        batch = store.read_analysis_content(run["run_id"], first["batch_content_key"])
+        assert first["actor_id"] in batch["actor_order"]["tuple"]
+        assert batch["requests"]["tuple"]
 
 
 def test_partial_sale_existing_inventory_and_legacy_unknown_links():
@@ -73,5 +80,5 @@ def test_market_summary_can_use_legacy_critical_records():
     from quorum.core.extensions import load_plugin
     plugin = load_plugin("market")
     assert not plugin.requires_custom_legacy_projection()
-    assert plugin.summary_event_types([]) == ("market.trade",)
+    assert plugin.summary_event_types([]) == ("market.trade", "core.decided")
     assert not plugin.summary_event_types([{"kind": "summary_manifest"}])

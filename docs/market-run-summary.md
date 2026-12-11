@@ -22,6 +22,20 @@ execution or its list of executions. The folded trades table provides another
 accessible route to individual executions. Diamond markers inspect decisions,
 including decisions that submitted no order.
 
+Transfer lines start hidden. **Show transfer lines** displays all connections
+between visible agents at low opacity. Hovering or keyboard-focusing a trade
+circle or grouped box always reveals its incoming and outgoing connections at
+full opacity, including when the toggle is off. Connected holdings markers are
+highlighted too. Clicking a marker or visible connection still opens details.
+
+Decision-marker hover/focus previews show submitted actions (Hold, Buy, Sell,
+Cancel, Replace, or Message), quantities and prices. The grouped-decision dialog
+shows these summaries beside each detail button. Executed quantities appear only
+when the recorded order links support them; a submitted buy is not labeled a fill.
+Failed turns are not labeled Hold. For legacy imports, previews lazily read the
+saved decision batch at that boundary, verify the actor/index, and reuse its
+content across agents. Missing or ambiguous evidence is labeled unavailable.
+
 Trade details show price, quantity, counterparties, before/after holdings, fees,
 and decisions linked through the executed order IDs. Decision panels show
 submitted actions and model attempts. Expanding an attempt loads readable system
@@ -46,7 +60,7 @@ unavailable). Recorded metrics retain their definitions and display units.
 
 ## Framework and pack boundary
 
-`GET /api/runs/{id}/run-summary?view=...` validates the pinned read view and critical
+`GET /api/v1/runs/{id}/run-summary?view=...` validates the pinned read view and critical
 publication, pages indexed metadata, and enforces 25,000-record and 8 MiB limits.
 It performs no archive reconstruction or model calls. Prompts are retrieved
 separately through the existing lazy critical-content API.

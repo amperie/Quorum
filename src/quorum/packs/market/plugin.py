@@ -294,7 +294,7 @@ class MarketPlugin(ScenarioPlugin):
         return False
 
     def summary_event_types(self, records: list[dict[str, Any]]) -> tuple[str, ...]:
-        return () if any(r["kind"] == "summary_manifest" for r in records) else ("market.trade",)
+        return () if any(r["kind"] == "summary_manifest" for r in records) else ("market.trade", "core.decided")
 
     def run_summary(self, config: dict[str, Any], records: list[dict[str, Any]]) -> dict[str, Any]:
         from quorum.packs.market.run_summary import summary

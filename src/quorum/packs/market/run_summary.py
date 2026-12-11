@@ -3,6 +3,7 @@ from collections import defaultdict
 from dataclasses import asdict
 from typing import Any
 
+from quorum.core.agent_runtime import AgentTurnRecord
 from quorum.core.agents import DecisionBatch, DecisionTick
 from quorum.core.analysis import AnalysisRecord
 from quorum.core.engine import Engine
@@ -35,6 +36,7 @@ def records(engine: Engine) -> tuple[AnalysisRecord, ...]:
                     result.append(AnalysisRecord(namespace="market", kind="decision", entity_id=identity,
                         actor_id=actor, time_us=command.due_time_us, source_commit_seq=seq-offset+1,
                         payload=dict(id=identity, actor_id=actor, decision_index=index, time_us=command.due_time_us,
+                            turn_status=next((e.payload.status for e in batch.events if isinstance(e.payload, AgentTurnRecord) and e.payload.actor_id == actor), None),
                             actions=[{**asdict(r.payload), "command_kind": r.kind, "client_action_id": r.client_action_id} for r in own])))
         if decision:
             commands[command.command_id] = decision
@@ -66,11 +68,14 @@ def summary(config: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any
     reliable = reliable and all(r["payload"].get("complete_history", True) for r in rows if r["kind"] == "summary_manifest")
     projected = any(r["kind"] == "summary_manifest" for r in rows)
     trades, decisions, calls = [], {}, defaultdict(list)
+    batches: dict[int, list[str]] = defaultdict(list)
     for row in rows:
         p = row["payload"]
         if row["kind"] == "transfer":
             trades.append(dict(p))
         elif row["kind"] == "event" and not projected:
+            if p.get("type") == "core.decided" and p.get("content_key"):
+                batches[int(row["time_us"])].append(p["content_key"])
             presentation = p.get("presentation") or {}
             f = presentation.get("fields", {})
             if p.get("type") == "market.trade" and all(k in f for k in ("Buyer", "Seller", "Shares", "Asset")):
@@ -98,6 +103,9 @@ def summary(config: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any
         trade.update(buyer_after=inventory.get(buyer) if known else None, seller_after=inventory.get(seller) if known else None)
     for key, decision in decisions.items():
         decision["model_calls"] = sorted(calls[key], key=lambda c: (c["purpose"] or "", c["attempt"] or 0, c["id"] or ""))
+        candidates = batches[int(decision["time_us"])]
+        if decision.get("actions") is None and len(candidates) == 1:
+            decision["batch_content_key"] = candidates[0]
     return dict(renderer="market-ownership-v1", symbols=symbols, agents=agents, initial=initial,
         instruments={i["symbol"]: dict(currency=i.get("currency", ""), display_divisor=100) for i in params.get("instruments", [])},
         holdings_available=reliable, transfers=trades, decisions=sorted(decisions.values(), key=lambda d: (d["time_us"], d["actor_id"])),
