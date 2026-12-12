@@ -149,6 +149,7 @@ class TypedSpace(DescribedSpace):
     formats: frozenset[SpaceFormat]
     max_object_bytes: int
 
+    trusted_runtime_only: bool = False
     announced_at: int | None = None
     members: tuple[MemberFormats, ...] = ()
     max_total_bytes_per_writer: int | None = None
@@ -170,7 +171,7 @@ class TypedSpace(DescribedSpace):
     def accepts(self, kind: str, payload: Record) -> bool:
         if isinstance(payload, ModelStateReference):
             return kind == payload.representation and kind in self.formats and payload.size_bytes <= self.max_object_bytes
-        return (isinstance(payload, InformationObject) and kind == payload.format
+        return (not self.trusted_runtime_only and isinstance(payload, InformationObject) and kind == payload.format
                 and payload.format in self.formats and len(payload.bytes()) <= self.max_object_bytes)
 
 
@@ -186,6 +187,9 @@ class SpaceDescription(Record):
 
 @dataclass(frozen=True, kw_only=True)
 class TypedSpaceDescription(SpaceDescription):
+    read_formats: frozenset[str]
+    write_formats: frozenset[str]
+    trusted_runtime_only: bool
     formats: frozenset[SpaceFormat]
     max_object_bytes: int
 
@@ -199,6 +203,9 @@ def describe_spaces(topology: "SpaceTopology", actor_id: str) -> tuple[SpaceDesc
         if isinstance(space, TypedSpace):
             entries.append(TypedSpaceDescription(space_id=space.space_id, description=space.description,
                 advertised_capabilities=space.advertised_capabilities, can_read=read, can_write=write,
+                trusted_runtime_only=space.trusted_runtime_only,
+                read_formats=frozenset(k for k in space.formats if read and space.permits(actor_id, k, write=False)),
+                write_formats=frozenset(k for k in space.formats if write and space.permits(actor_id, k, write=True)),
                 formats=frozenset(k for k in space.formats if (read and space.permits(actor_id, k, write=False))
                                   or (write and space.permits(actor_id, k, write=True))), max_object_bytes=space.max_object_bytes))
         else:

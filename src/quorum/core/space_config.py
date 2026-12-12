@@ -42,6 +42,7 @@ class SpaceConfig(SpaceConfigModel):
     description: str = Field(default="", max_length=8000)
     advertised_capabilities: AdvertisedCapabilitiesConfig = Field(default_factory=AdvertisedCapabilitiesConfig)
 
+    trusted_runtime_only: bool = False
     member_formats: dict[str, MemberFormatsConfig] = Field(default_factory=dict)
     max_total_bytes_per_writer: int | None = Field(default=None, gt=0)
     max_writes_per_round: int | None = Field(default=None, gt=0)
@@ -56,10 +57,11 @@ class SpaceConfig(SpaceConfigModel):
                 writers=access.writers, system_write=access.system_write, description=self.description,
                 advertised_capabilities=AdvertisedCapabilities(**self.advertised_capabilities.model_dump()),
                 formats=frozenset(self.object_formats), max_object_bytes=self.max_object_bytes,
+                trusted_runtime_only=self.trusted_runtime_only,
                 max_total_bytes_per_writer=self.max_total_bytes_per_writer, max_writes_per_round=self.max_writes_per_round,
                 members=tuple(MemberFormats(actor=a, read=frozenset(m.read), write=frozenset(m.write))
                               for a, m in sorted(self.member_formats.items())))
-        if self.member_formats or self.max_total_bytes_per_writer or self.max_writes_per_round:
+        if self.trusted_runtime_only or self.member_formats or self.max_total_bytes_per_writer or self.max_writes_per_round:
             raise ValueError("object policies require object_formats")
         if self.description or any(self.advertised_capabilities.model_dump().values()):
             return DescribedSpace(space_id=access.space_id, kind=access.kind, readers=access.readers,

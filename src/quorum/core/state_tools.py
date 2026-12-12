@@ -42,7 +42,7 @@ class Staged(ToolPayload):
 
 def state_tools(transfer: StateTransfer, observation_prompt: Callable[[ToolContext], str]) -> tuple[ToolDefinition, ...]:
     def visible(c: ToolContext) -> tuple[SpaceItem, ...]:
-        rooms = {s.space_id: s.formats for s in c.observation.private_data if isinstance(s, TypedSpaceDescription)
+        rooms = {s.space_id: s.read_formats for s in c.observation.private_data if isinstance(s, TypedSpaceDescription)
                  and s.can_read}
         return tuple(v for v in c.observation.private_data + c.observation.public_data
                      if isinstance(v, SpaceItem) and isinstance(v.payload, ModelStateReference)
@@ -61,7 +61,7 @@ def state_tools(transfer: StateTransfer, observation_prompt: Callable[[ToolConte
         args = PublishState.model_validate(a)
         ref = transfer.publication(c.actor_id, args.handle)
         if not any(isinstance(s, TypedSpaceDescription) and s.can_write and s.space_id == args.space_id
-                   and ref.representation in s.formats and ref.size_bytes <= s.max_object_bytes
+                   and ref.representation in s.write_formats and ref.size_bytes <= s.max_object_bytes
                    for s in c.observation.private_data):
             raise PermissionError("unavailable")
         return Proposal(kind="space.write", client_action_id="publish_state", payload=SpaceWrite(

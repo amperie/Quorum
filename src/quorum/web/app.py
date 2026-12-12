@@ -242,7 +242,7 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
             raise HTTPException(422, "Expected one space policy and a schedule")
         policy = draft["policy"]
         if not isinstance(policy, dict) or set(policy) - {"object_formats", "max_object_bytes",
-                "max_total_bytes_per_writer", "max_writes_per_round", "member_formats"}:
+                "max_total_bytes_per_writer", "max_writes_per_round", "member_formats", "trusted_runtime_only"}:
             raise HTTPException(422, "Invalid communication policy fields")
         space = next((s for s in topology["spaces"] if s["space_id"] == draft["space_id"]), None)
         if space is None:

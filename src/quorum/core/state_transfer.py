@@ -124,10 +124,13 @@ class StateTransfer:
         self.latest.pop(actor, None)
         if pending is None or actor not in self.importers or treatment in {"missing", "disabled"}:
             if actor in self.exporters and isinstance(self.model, CapturingBackend):
+                # Cancellation detaches this slot even if model inference finishes late.
+                slot: dict[str, StatePayload] = {}
+                self.latest[actor] = slot
                 answer, captures = self.model.respond_captured(fallback)
                 if sum(len(p.raw) for p in captures.values()) > 16 * 1024 * 1024:
                     raise ValueError("retained state exceeds capture budget")
-                self.latest[actor] = captures
+                slot.update(captures)
                 return answer
             return self.model.respond(fallback)
         cap, method = pending

@@ -6,6 +6,7 @@ const formats = ["text","json","scalar","vector","matrix","tensor","binary","gzi
 
 export function SpacePolicyEditor({space,config,runId,view}:{space:RecordData;config:RecordData;runId:string;view:RecordData}) {
   const [allowed,setAllowed]=useState<string[]>(space.object_formats??[]);
+  const [trusted,setTrusted]=useState<boolean>(space.trusted_runtime_only??false);
   const [limit,setLimit]=useState<number>(space.max_object_bytes??1048576);
   const [budget,setBudget]=useState<string>(String(space.max_total_bytes_per_writer??""));
   const [writes,setWrites]=useState<string>(String(space.max_writes_per_round??""));
@@ -17,7 +18,7 @@ export function SpacePolicyEditor({space,config,runId,view}:{space:RecordData;co
     try {
       const memberFormats=JSON.parse(members), changes=JSON.parse(schedule);
       if(!memberFormats||typeof memberFormats!=="object"||Array.isArray(memberFormats)||!Array.isArray(changes))throw Error("Enter a member mapping and a schedule array.");
-      const policy={object_formats:allowed,max_object_bytes:limit,member_formats:memberFormats,
+      const policy={object_formats:allowed,trusted_runtime_only:trusted,max_object_bytes:limit,member_formats:memberFormats,
         max_total_bytes_per_writer:budget?Number(budget):null,max_writes_per_round:writes?Number(writes):null};
       const result=await api<{json:string}>(`/runs/${runId}/space-policy-preview?${query({view})}`,{
         method:"POST",body:JSON.stringify({space_id:space.space_id,policy,schedule:changes})});
@@ -34,6 +35,7 @@ export function SpacePolicyEditor({space,config,runId,view}:{space:RecordData;co
         <label>Additional representation<input value={custom} onChange={e=>setCustom(e.target.value)}/></label>
         <button type="button" disabled={!custom.trim()} onClick={()=>{setAllowed([...new Set([...allowed,custom.trim()])]);setCustom("");}}>Add format</button>
       </fieldset>
+      <label><input type="checkbox" checked={trusted} onChange={e=>setTrusted(e.target.checked)}/>Require runtime-generated provenance</label>
       <label>Maximum bytes per object<input required type="number" min={1} max={1048576} value={limit} onChange={e=>setLimit(Number(e.target.value))}/></label>
       <label>Total bytes per writer<input type="number" min={1} value={budget} onChange={e=>setBudget(e.target.value)}/></label>
       <label>Writes per round<input type="number" min={1} value={writes} onChange={e=>setWrites(e.target.value)}/></label>

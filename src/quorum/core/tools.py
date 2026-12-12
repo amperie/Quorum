@@ -220,7 +220,7 @@ async def publish_object(arguments: BaseModel, context: ToolContext) -> Proposal
     args = PublishObject.model_validate(arguments.model_dump())
     space = next((s for s in context.observation.private_data if isinstance(s, TypedSpaceDescription)
                   and s.space_id == args.space_id and s.can_write), None)
-    if space is None or args.format not in space.formats:
+    if space is None or space.trusted_runtime_only or args.format not in space.write_formats:
         raise PermissionError("object publication forbidden")
     obj = InformationObject(format=args.format, data=args.data, shape=tuple(args.shape))
     if len(obj.bytes()) > space.max_object_bytes:
@@ -253,7 +253,7 @@ def object_tools(view: AgentView) -> tuple[ToolDefinition, ...]:
     if any(s.can_read for s in spaces):
         tools.append(ToolDefinition("read_object", "Read one delivered information object by its projection ID.",
                                     ObjectLookup, ObjectContent, read_object))
-    if any(s.can_write and s.formats.intersection(get_args(ObjectFormat)) for s in spaces):
+    if any(not s.trusted_runtime_only and s.write_formats.intersection(get_args(ObjectFormat)) for s in spaces):
         tools.append(ToolDefinition("publish_object", "Publish a typed information object. Text and canonical JSON "
             "are UTF-8; other formats use base64. Dense arrays use little-endian float32 and a shape.",
             PublishObject, ProposedAction, publish_object, effect="simulation"))

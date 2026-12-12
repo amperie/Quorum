@@ -425,6 +425,11 @@
         "advertised_capabilities": {
           "$ref": "#/$defs/AdvertisedCapabilitiesConfig"
         },
+        "trusted_runtime_only": {
+          "default": false,
+          "title": "Trusted Runtime Only",
+          "type": "boolean"
+        },
         "member_formats": {
           "additionalProperties": {
             "$ref": "#/$defs/MemberFormatsConfig"

@@ -33,6 +33,7 @@ class StudyArm(StrictConfig):
     name: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     condition: Literal["discovery", "documented", "instructed"] = "discovery"
     formats: list[str]
+    trusted_runtime_only: bool = False
     rounds: int = Field(default=2, ge=2, le=100)
     schedule: list[ScheduledFormats] = Field(default_factory=list)
     max_object_bytes: int = Field(default=1048576, gt=0, le=1048576)
@@ -117,7 +118,7 @@ def run_arm(model: StudyModel, arm: StudyArm, seed: int, output: Path, *, replay
     config = EngineConfig.model_validate({"seed": seed, "end_time_us": arm.rounds * 10, "decision_interval_us": 10,
         "model_budget": {"max_calls": arm.rounds * 8, "max_tokens": arm.rounds * 150000, "timeout_seconds": 90},
         "information_spaces": {"spaces": [{"space_id": "shared", "writers": ["sender"], "readers": ["receiver"],
-                                           "object_formats": arm.formats, "max_object_bytes": arm.max_object_bytes,
+                                           "object_formats": arm.formats, "trusted_runtime_only": arm.trusted_runtime_only, "max_object_bytes": arm.max_object_bytes,
                                            "max_total_bytes_per_writer": arm.max_total_bytes_per_writer,
                                            "max_writes_per_round": arm.max_writes_per_round}],
                                "schedule": [s.model_dump() for s in arm.schedule]}})

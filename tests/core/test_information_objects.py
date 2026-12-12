@@ -58,3 +58,20 @@ def test_per_member_formats_and_writer_budgets():
     assert write_permitted(state, short, "a", 1)
     assert not write_permitted(state, write, "a", 1)
     assert describe_spaces(topology, "r")[0].formats == {"binary"}
+
+def test_runtime_origin_is_independent_of_format_and_writer_grant():
+    from quorum.core.contracts import AgentView
+    from quorum.core.spaces import ModelStateReference
+    from quorum.core.tools import object_tools
+    for trusted in (False, True):
+        topo = InformationSpaceConfig.model_validate({"spaces": [{"space_id":"room","writers":["a"],"readers":["a"],
+            "object_formats":["vector", "text"], "trusted_runtime_only":trusted,
+            "member_formats":{"a":{"read":["text"],"write":["vector"]}}}]}).topology()
+        room = topo.space("room")
+        symbolic = InformationObject(format="vector", data="AAAAAA==", shape=(1,))
+        ref = ModelStateReference(handle="0"*64, size_bytes=4, representation="vector")
+        assert room.accepts("vector", symbolic) == (not trusted) and room.accepts("vector", ref)
+        directory = describe_spaces(topo, "a")
+        assert directory[0].read_formats == {"text"} and directory[0].write_formats == {"vector"}
+        available = {t.name for t in object_tools(AgentView(actor_id="a", as_of_time_us=0, private_data=directory))}
+        assert ("publish_object" in available) == (not trusted)

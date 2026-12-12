@@ -56,3 +56,29 @@ def test_retained_inference_is_private_and_expires(tmp_path):
     store.cancel("a")
     with pytest.raises(ValueError, match="not retained"):
         store.export("a", "", "opaque", "previous_inference")
+
+def test_cancel_during_inference_discards_late_capture(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from quorum.core.state_transfer import StatePayload
+    started, release = Event(), Event()
+
+    class Adapter:
+        def mechanisms(self):
+            return {"vector": ("apply",)}
+
+        def respond_captured(self, prompt):
+            started.set()
+            assert release.wait(3)
+            return "", {"vector": StatePayload(b"private", {})}
+
+    store = StateTransfer(Adapter(), tmp_path/"artifact", frozenset({"sender"}), frozenset())
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        completed = pool.submit(store.infer, "sender", "prompt")
+        assert started.wait(3)
+        store.cancel("sender")
+        release.set()
+        completed.result()
+    with pytest.raises(ValueError, match="not retained"):
+        store.export("sender", "", "vector", "previous_inference")
