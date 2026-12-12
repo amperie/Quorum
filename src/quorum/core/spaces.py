@@ -55,6 +55,18 @@ ObjectFormat = Literal["text", "json", "scalar", "vector", "matrix", "tensor", "
 
 
 @dataclass(frozen=True, kw_only=True)
+class ModelStateReference(Record):
+    """Opaque reference to a run-owned payload. No tensor values enter the agent prompt."""
+    handle: str
+    size_bytes: int
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if len(self.handle) != 64 or any(c not in "0123456789abcdef" for c in self.handle) or self.size_bytes < 1:
+            raise ValueError("invalid state reference")
+
+
+@dataclass(frozen=True, kw_only=True)
 class InformationObject(Record):
     format: ObjectFormat
     data: str
@@ -94,12 +106,15 @@ class InformationObject(Record):
 @dataclass(frozen=True, kw_only=True)
 class SpacePolicyChange(Record):
     space_id: str
-    formats: frozenset[ObjectFormat]
+    formats: frozenset[ObjectFormat | Literal["hidden_state"]]
+
+
+SpaceFormat = ObjectFormat | Literal["hidden_state"]
 
 
 @dataclass(frozen=True, kw_only=True)
 class TypedSpace(DescribedSpace):
-    formats: frozenset[ObjectFormat]
+    formats: frozenset[SpaceFormat]
     max_object_bytes: int
 
     def __post_init__(self) -> None:
@@ -108,6 +123,8 @@ class TypedSpace(DescribedSpace):
             raise ValueError("invalid object byte limit")
 
     def accepts(self, kind: str, payload: Record) -> bool:
+        if isinstance(payload, ModelStateReference):
+            return kind == "hidden_state" and kind in self.formats and payload.size_bytes <= self.max_object_bytes
         return (isinstance(payload, InformationObject) and kind == payload.format
                 and payload.format in self.formats and len(payload.bytes()) <= self.max_object_bytes)
 
@@ -124,7 +141,7 @@ class SpaceDescription(Record):
 
 @dataclass(frozen=True, kw_only=True)
 class TypedSpaceDescription(SpaceDescription):
-    formats: frozenset[ObjectFormat]
+    formats: frozenset[SpaceFormat]
     max_object_bytes: int
 
 

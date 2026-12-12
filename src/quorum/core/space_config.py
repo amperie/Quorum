@@ -6,9 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from quorum.core.spaces import (
     AdvertisedCapabilities,
     DescribedSpace,
-    ObjectFormat,
     Route,
     Space,
+    SpaceFormat,
     SpaceTopology,
     Transform,
     TypedSpace,
@@ -36,7 +36,7 @@ class SpaceConfig(SpaceConfigModel):
     description: str = Field(default="", max_length=8000)
     advertised_capabilities: AdvertisedCapabilitiesConfig = Field(default_factory=AdvertisedCapabilitiesConfig)
 
-    object_formats: list[ObjectFormat] | None = None
+    object_formats: list[SpaceFormat] | None = None
     max_object_bytes: int = Field(default=1048576, gt=0, le=1048576)
 
     def space(self) -> Space:
@@ -72,7 +72,7 @@ class RouteConfig(SpaceConfigModel):
 class ScheduledFormats(SpaceConfigModel):
     at_round: int = Field(ge=0)
     space_id: str
-    formats: list[ObjectFormat]
+    formats: list[SpaceFormat]
 
 
 class InformationSpaceConfig(SpaceConfigModel):

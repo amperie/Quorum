@@ -1,9 +1,11 @@
 """Pure space publication/routing; the engine commits and delivers the results."""
 import hashlib
+from collections.abc import Callable
 
 from quorum.core.composition import compose
 from quorum.core.indexes import IdentityCache
 from quorum.core.spaces import (
+    ModelStateReference,
     ProjectedItem,
     SourceItem,
     SpaceItem,
@@ -25,8 +27,15 @@ def projection_by_id(state: SpaceState, item_id: str) -> ProjectedItem | None:
     return _INDEX.get(state)[1].get(item_id)
 
 
+StateVerifier = Callable[[str | None, ModelStateReference], bool]
+
+
+def authentic(write: SpaceWrite, origin: str | None, verify: StateVerifier | None) -> bool:
+    return not isinstance(write.payload, ModelStateReference) or (verify is not None and verify(origin, write.payload))
+
+
 def publish(state: SpaceState, write: SpaceWrite, origin: str | None, source_id: str,
-            now: int, available_at: int) -> tuple[SpaceState, SourceItem, ProjectedItem]:
+            now: int, available_at: int, verify: StateVerifier | None = None) -> tuple[SpaceState, SourceItem, ProjectedItem]:
     if type(available_at) is not int or available_at < now:
         raise ValueError("space availability precedes publication")
     if not state.topology.can_write(write.space_id, origin):
@@ -34,6 +43,8 @@ def publish(state: SpaceState, write: SpaceWrite, origin: str | None, source_id:
     space = state.topology.space(write.space_id)
     if isinstance(space, TypedSpace) and not space.accepts(write.kind, write.payload):
         raise ValueError("space object forbidden")
+    if not authentic(write, origin, verify):
+        raise ValueError("untrusted model state")
     if source_id in _INDEX.get(state)[0]:
         raise ValueError("duplicate space source")
     source = SourceItem(source_id=source_id, space_id=write.space_id, origin=origin,

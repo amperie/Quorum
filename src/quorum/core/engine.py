@@ -33,7 +33,7 @@ from quorum.core.models import ModelCallRecord, ModelGateway
 from quorum.core.observers import HoldOutcome, HoldRequest, Observation, Observe, ObserverRuntime
 from quorum.core.registry import Registry
 from quorum.core.scheduler import Scheduler, SchedulerProtocol, SchedulerSnapshot
-from quorum.core.space_runtime import forward, projection_by_id, publish
+from quorum.core.space_runtime import StateVerifier, authentic, forward, projection_by_id, publish
 from quorum.core.spaces import (
     ProjectedItem,
     SpaceDescription,
@@ -90,7 +90,8 @@ class Engine:
                  namespace: str = "run", actors: tuple[ActorBinding, ...] = (),
                  models: ModelGateway | None = None, episode_id: str = "episode",
                  observers: ObserverRuntime | None = None,
-                 scheduler: SchedulerProtocol | None = None) -> None:
+                 scheduler: SchedulerProtocol | None = None, verify_state: StateVerifier | None = None) -> None:
+        self.verify_state = verify_state
         registration = registry.scenarios.get(scenario_name)
         self.round_metrics: Callable[[Record, tuple[AgentView, ...], int, int], tuple[RoundMetric, ...]] | None = None
         # Optional pack-owned terminal condition; queued actions/deliveries still drain.
@@ -284,7 +285,7 @@ class Engine:
                 available = command.due_time_us + int(command.phase > Phase.DELIVERY)
                 origin = command.actor_id if command.kind == "space.write" else None
                 spaces, source, root = publish(spaces, event.payload, origin,
-                    f"{command.command_id}:space:{index}", command.due_time_us, available)
+                    f"{command.command_id}:space:{index}", command.due_time_us, available, self.verify_state)
                 projections += (root,)
                 audit_events += (DomainEvent(kind="core.space_source", payload=source),)
             if event.kind == "core.publish":
@@ -361,6 +362,8 @@ class Engine:
             except ValueError:
                 return ValidationResult(accepted=False, reason_code="unknown_space")
             space = self.spaces.topology.space(command.payload.space_id)
+            if allowed and not authentic(command.payload, command.actor_id, self.verify_state):
+                return ValidationResult(accepted=False, reason_code="untrusted_model_state")
             if allowed and isinstance(space, TypedSpace) and not space.accepts(command.payload.kind, command.payload.payload):
                 return ValidationResult(accepted=False, reason_code="space_object_forbidden")
             return ValidationResult(accepted=allowed, reason_code=None if allowed else "space_write_forbidden")
