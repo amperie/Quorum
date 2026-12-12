@@ -33,6 +33,4 @@
 .summary-decision details { margin:.75rem 0; }
 .summary-activity-row { display:flex; align-items:center; gap:1rem; margin:.65rem 0; flex-wrap:wrap; }
 .decision-result { font-weight:600; overflow-wrap:anywhere; }
-.decision-preview { position:fixed; right:1rem; bottom:1rem; z-index:60; width:26rem; max-width:calc(100vw - 2rem); max-height:45vh; overflow:hidden; box-sizing:border-box; pointer-events:none; background:#18263b; color:white; border-radius:.6rem; padding:1rem; box-shadow:0 6px 24px #14233d33; }
-.decision-preview div { margin-top:.4rem; }
 .summary-table th,.summary-table td { padding:.6rem; text-align:left; }

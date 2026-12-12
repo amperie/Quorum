@@ -6,7 +6,7 @@ import { decisionAxis } from "../../decision-axis";
 import type { RecordData, Run } from "../../types";
 import "./run-summary.css";
 import { RecordedMetric, SummaryChart } from "./summary-charts";
-import { decisionText, recordedDecision } from "./decision-summary";
+import { decisionText } from "./decision-summary";
 
 const colors=["#2459a6","#a13d32","#20817c","#7750aa","#9a650d","#ad3372","#38692c","#4d6084","#b45309","#5650ca"];
 const number=(value:unknown)=>value==null?"Unavailable":Number(value).toLocaleString(undefined,{maximumFractionDigits:2});
@@ -52,12 +52,12 @@ function Details({selected,data,run,view,close}:{selected:RecordData;data:Record
   </dialog>;
 }
 
-function GroupDetails({items,label,describe,choose,close}:{items:RecordData[];label:(time:string|number)=>string;describe:(item:RecordData)=>string;choose:(item:RecordData)=>void;close:()=>void}) {
+function GroupDetails({items,label,choose,close}:{items:RecordData[];label:(time:string|number)=>string;choose:(item:RecordData)=>void;close:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const previous=document.activeElement as HTMLElement;ref.current?.showModal();return()=>previous?.focus();},[]);
   return <dialog ref={ref} className="evidence-dialog market-trade-dialog" aria-label="Grouped activity" onCancel={close}><button onClick={close}>Close group</button><h2>Activity at nearby times</h2>
     <p>Choose an individual recorded event. The chart groups close markers without changing their execution times.</p>
-    {items.map((item,i)=><div className="summary-activity-row" key={i}><button onClick={()=>choose(item)}>{label(item.time_us)} · {item.trade_id?`${item.seller} → ${item.buyer} · ${item.quantity} shares`:`${item.actor_id} · Decision ${Number(item.decision_index)+1}`}</button>{!item.trade_id&&<span className="decision-result">{describe(item)}</span>}</div>)}
+    {items.map((item,i)=><div className="summary-activity-row" key={i}><button onClick={()=>choose(item)}>{label(item.time_us)} · {item.trade_id?`${item.seller} → ${item.buyer} · ${item.quantity} shares`:`${item.actor_id} · Decision ${Number(item.decision_index)+1}`}</button></div>)}
   </dialog>;
 }
 
@@ -71,8 +71,8 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
   const highlighted=(items:RecordData[])=>items.some(t=>activeTrades.has(t.trade_id));
   const transferClass=(items:RecordData[])=>`transfer-edge${highlighted(items)?" is-active":showTransfers?" is-muted":" is-hidden"}`;
   const highlightEvents=(items:RecordData[])=>({
-    onMouseEnter:()=>{setDecisionHover(null);setHoveredTrades(items.map(t=>t.trade_id));},onMouseLeave:()=>setHoveredTrades(null),
-    onFocus:()=>{setDecisionHover(null);setFocusedTrades(items.map(t=>t.trade_id));},onBlur:()=>setFocusedTrades(null),
+    onMouseEnter:()=>{setHoveredTrades(items.map(t=>t.trade_id));},onMouseLeave:()=>setHoveredTrades(null),
+    onFocus:()=>{setFocusedTrades(items.map(t=>t.trade_id));},onBlur:()=>setFocusedTrades(null),
   });
   const [range,setRange]=useState<[number,number]>([axis.enabled?1:0,axis.count||Number(run.horizon)/1e6]);
   useEffect(()=>{setHoveredTrades(null);setFocusedTrades(null);},[symbol,hidden,range]);
@@ -84,28 +84,6 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
   });};
   const [focusRound,setFocusRound]=useState<number|null>(null);
   const [cluster,setCluster]=useState<RecordData[]|null>(null);
-  const [decisionOverrides,setDecisionOverrides]=useState<Record<string,RecordData>>({});
-  const [decisionHover,setDecisionHover]=useState<RecordData[]|null>(null);
-  const batches=useRef(new Map<string,Promise<RecordData>>()),alive=useRef(true);
-  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
-  const loadDecisions=async (items:RecordData[])=>{
-    // Hover/group previews are bounded and reuse each shared decision batch.
-    const pending=items.filter(d=>d.actions==null&&d.batch_content_key&&!decisionOverrides[d.id]).slice(0,20);
-    for(let offset=0;offset<pending.length&&alive.current;offset+=3)await Promise.all(pending.slice(offset,offset+3).map(async d=>{
-      try{
-        const key=d.batch_content_key;
-        if(!batches.current.has(key)){
-          batches.current.set(key,api(`/runs/${run.id}/critical-content/${key}?${query({view})}`).then(r=>r.data));
-          if(batches.current.size>128)batches.current.delete(batches.current.keys().next().value!);
-        }
-        const resolved=recordedDecision(d,await batches.current.get(key)!);
-        if(alive.current)setDecisionOverrides(old=>({...old,[d.id]:resolved}));
-      }catch{if(alive.current)setDecisionOverrides(old=>({...old,[d.id]:{...d,summary_error:true}}));}
-    }));
-  };
-  const executions=new Map<string,RecordData[]>();
-  for(const trade of data.transfers)for(const id of new Set([trade.buy_decision,trade.sell_decision].filter(Boolean))){const rows=executions.get(id as string)||[];rows.push(trade);executions.set(id as string,rows);}
-  const describeDecision=(d:RecordData)=>decisionText(decisionOverrides[d.id]||d,data.instruments,executions.get(d.id)||[]);
   const metrics:RecordData[]=[...(descriptors.series||[])].sort((a,b)=>a.label.localeCompare(b.label));
   const [metric,setMetric]=useState<string>(metrics.find(d=>d.key==="market.allocative_efficiency_percent")?.key||descriptors.featured_series?.find((key:string)=>metrics.some(d=>d.key===key))||metrics[0]?.key||"");
   const position=(time:string|number)=>Number(axis.position(time))/1e6;
@@ -116,7 +94,6 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
   const allTrades:RecordData[]=data.transfers.filter((t:RecordData)=>t.symbol===symbol);
   const trades=allTrades.filter(t=>inRange(t.time_us));
   const agents:string[]=data.agents.filter((a:string)=>!hidden.includes(a));
-  const decisions:RecordData[]=data.decisions.filter((d:RecordData)=>agents.includes(d.actor_id)&&inRange(d.time_us));
   const color=(actor:string)=>colors[data.agents.indexOf(actor)%colors.length];
   const y=(actor:string)=>55+agents.indexOf(actor)*94;
   const label=(time:string|number)=>axis.enabled?axis.label(time,()=>""):`${number(Number(time)/1e6)} seconds`;
@@ -142,11 +119,7 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
       seller:items[0].seller,buyer:items[0].buyer,quantity:items.reduce((sum,t)=>sum+t.quantity,0),
       anchor:x(group[0].time_us)+19,bend:x(group[0].time_us)+39+(i%4)*4}));
   });
-  const decisionGroups:RecordData[][]=[];
-  for(const actor of agents){let group:RecordData[]=[];for(const d of decisions.filter(d=>d.actor_id===actor)){
-    if(group.length&&x(d.time_us)-x(group[0].time_us)>=22){decisionGroups.push(group);group=[];}group.push(d);
-  }if(group.length)decisionGroups.push(group);}
-  const crowded=clusters.length*agents.length+decisionGroups.length+connections.length>2000;
+  const crowded=clusters.length*agents.length+connections.length>2000;
   return <section className="market-summary" aria-label="Market run summary">
     <h2>Trading summary</h2>
     <div className="summary-controls"><label>Symbol<select value={symbol} onChange={e=>setSymbol(e.target.value)}>{data.symbols.map((s:string)=><option key={s}>{s}</option>)}</select></label>
@@ -159,7 +132,7 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
     <details className="summary-agents"><summary>Agents · {agents.length} of {data.agents.length} shown</summary>
       <button onClick={()=>setHidden([])}>Show all agents</button>{data.agents.map((a:string)=><label key={a}><input type="checkbox" checked={!hidden.includes(a)} onChange={()=>setHidden(old=>old.includes(a)?old.filter(v=>v!==a):[...old,a])}/><span style={{color:color(a)}}>●</span> {a}</label>)}
     </details>
-    <p className="summary-key">○ Holdings after trade · ━ Holding interval · ↓ Executed transfer · ◆ Agent decision</p>
+    <p className="summary-key">○ Holdings after trade · ━ Holding interval · ↓ Executed transfer</p>
     <p className="summary-key">Hover or keyboard-focus a trade marker to reveal its incoming and outgoing transfers. Connections are shown between visible agents.</p>
     <p>{data.note}</p>
     <p className="summary-scroll-hint">Scroll the charts horizontally to follow later rounds. All charts and lanes scroll together.</p>
@@ -167,13 +140,13 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
       <RecordedMetric {...chartProps} title={`${symbol} price`} run={run} view={view} metricKey={`market.price:${symbol}`} start={low} end={high}/>
       {volumes.size<=500?<SummaryChart {...chartProps} title={`${symbol} executed volume${axis.enabled?" per round":" per timestamp"}`} units="shares" points={[...volumes.values()]} bars/>:<p>Narrow the range to show executed volume at up to 500 recorded rounds or timestamps.</p>}
       {metric&&<RecordedMetric {...chartProps} title={metrics.find(d=>d.key===metric)?.label||metric} run={run} view={view} metricKey={metric} start={low} end={high}/>}
-      <h3>Agent holdings and decisions · {symbol}</h3>
-      {decisionHover&&<aside className="decision-preview" role="status"><strong>Recorded decisions</strong>{decisionHover.slice(0,20).map(d=><div key={d.id}>{label(d.time_us)} · {d.actor_id}: {describeDecision(d)}</div>)}{decisionHover.length>20&&<p>First 20 decisions shown. Open an individual decision for details.</p>}</aside>}
-      {crowded?<p role="status">This range contains {trades.length} trades and {decisions.length} decisions. Narrow the range to show up to 2,000 grouped lane markers.</p>:<svg viewBox={`0 0 1100 ${agents.length*94+60}`} aria-label={`${symbol} holdings and transfers`} onMouseMove={e=>{const box=e.currentTarget.getBoundingClientRect();moveCursor(Math.max(180,Math.min(1060,(e.clientX-box.left)/box.width*1100)));}}>
+      <h3>Agent holdings and trades · {symbol}</h3>
+      {crowded?<p role="status">This range contains {trades.length} trades. Narrow the range to show up to 2,000 grouped lane markers.</p>:<svg viewBox={`0 0 1100 ${agents.length*94+60}`} aria-label={`${symbol} holdings and transfers`} onMouseMove={e=>{const box=e.currentTarget.getBoundingClientRect();moveCursor(Math.max(180,Math.min(1060,(e.clientX-box.left)/box.width*1100)));}}>
         <defs>{agents.map(a=><marker key={a} id={`transfer-${data.agents.indexOf(a)}`} markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill={color(a)}/></marker>)}</defs>
         {ticks.map((tick,i)=><g key={i}><line x1={180+(tick-start)/span*880} x2={180+(tick-start)/span*880} y1="20" y2={agents.length*94+10} stroke="#e1e7f0"/><text x={180+(tick-start)/span*880} y="15" textAnchor="middle">{axis.enabled?`Round ${number(tick)}`:`${number(tick)} s`}</text></g>)}
         {agents.map(a=>{
-          let holdings=data.holdings_available?data.initial[symbol]?.[a]:null,last=180;
+          const initial=data.holdings_available?data.initial[symbol]?.[a]:null;
+          let holdings=initial,last=180;
           const segments:RecordData[]=[];
           for(const t of allTrades){if(t.buyer!==a&&t.seller!==a)continue;if(BigInt(t.time_us)<BigInt(low)){holdings=t.buyer===a?t.buyer_after:t.seller_after;continue;}if(BigInt(t.time_us)>BigInt(high))break;
             segments.push({from:last,to:x(t.time_us),holdings});last=x(t.time_us);holdings=t.buyer===a?t.buyer_after:t.seller_after;
@@ -187,7 +160,8 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
           }
           return <g key={a}><text x="8" y={y(a)+4} fill={color(a)} fontWeight="700">{a}</text><line x1="180" x2="1060" y1={y(a)} y2={y(a)} stroke="#dde4ed"/>
             {intervals.map((s,i)=><line key={i} x1={s.from} x2={s.to} y1={y(a)} y2={y(a)} stroke={color(a)} strokeWidth="5"><title>{a}: {s.holdings==null?"positive holdings; inspect executions for quantities":`${s.holdings} shares held`}</title></line>)}
-            <text x="145" y={y(a)+4} textAnchor="end">{data.holdings_available?number(segments[0]?.holdings):"?"}</text>
+            <text className="starting-shares" x="8" y={y(a)+20} fontSize="10" fill="#4d6078">Start: {initial==null?"unavailable":`${number(initial)} shares`}<title>{a}: {initial==null?"starting holdings unavailable":`${number(initial)} ${symbol} shares at the start of the run`}</title></text>
+            {segments[0]?.holdings!=null&&segments[0].holdings!==initial&&<text x="8" y={y(a)+34} fontSize="10" fill="#4d6078">Range start: {number(segments[0].holdings)} shares</text>}
           </g>;
         })}
         {singles.filter(t=>agents.includes(t.buyer)&&agents.includes(t.seller)).map(t=><g key={t.trade_id} className={transferClass([t])} {...highlightEvents([t])} role="button" tabIndex={showTransfers||highlighted([t])?0:-1} aria-label={`${label(t.time_us)}: ${t.seller} sells ${t.quantity} ${symbol} to ${t.buyer}`} onClick={()=>setSelected(t)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setSelected(t);}}}>
@@ -218,15 +192,12 @@ export function MarketRunSummary({run,view,data,descriptors}:{run:Run;view:Recor
             <title>{a}: {number(last.buyer===a?last.buyer_after:last.seller_after)} shares after {own.length} trades</title><rect x={x(group[0].time_us)-19} y={y(a)-17} width="38" height="34" rx="9" fill="white" stroke={color(a)} strokeWidth="2"/><text x={x(group[0].time_us)} y={y(a)+4} textAnchor="middle">{count(last.buyer===a?last.buyer_after:last.seller_after)}</text><text x={x(group[0].time_us)} y={y(a)-24} textAnchor="middle">{own.length} trades</text>
           </g>;
         }))}
-        {decisionGroups.map(group=>{const d=group[0],preview=()=>{setDecisionHover(group);void loadDecisions(group);},choose=()=>{void loadDecisions(group);group.length>1?setCluster(group):setSelected(d);};return <g key={d.id} className="decision-marker" role="button" tabIndex={0} aria-label={`${label(d.time_us)}: ${d.actor_id} ${group.length>1?`${group.length} decisions`:`decision ${Number(d.decision_index)+1}`}`} onMouseEnter={preview} onMouseLeave={()=>setDecisionHover(null)} onFocus={preview} onBlur={()=>setDecisionHover(null)} onClick={choose} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose();}}}>
-          <rect x={x(d.time_us)-10} y={y(d.actor_id)+20} width="20" height="24" fill="transparent"/><path d={`M${x(d.time_us)},${y(d.actor_id)+24} l6,6 -6,6 -6,-6 z`} fill={color(d.actor_id)}/><title>{group.slice(0,20).map(item=>`${label(item.time_us)} · ${item.actor_id}: ${describeDecision(item)}`).join("\n")}</title>{group.length>1&&<text x={x(d.time_us)} y={y(d.actor_id)+52} textAnchor="middle">{group.length}</text>}
-        </g>;})}
         <line className="summary-cursor" visibility={cursor!=null?"visible":"hidden"} x1={cursor??180} x2={cursor??180} y1="20" y2={agents.length*94+10} stroke="#17283d" strokeDasharray="4 4"/>
       </svg>}</div></div>
     {clusters.some(group=>group.length>1)&&<p>Nearby trades are grouped; boxes show final holdings and curved arrows show shares sold from one agent to another within the group. Opposite directions remain separate. Select an arrow or box to inspect the individual executions at their recorded times.</p>}
-    {cluster&&<GroupDetails items={cluster} label={label} describe={describeDecision} choose={item=>{void loadDecisions([item]);setCluster(null);setSelected(item);}} close={()=>setCluster(null)}/>}
+    {cluster&&<GroupDetails items={cluster} label={label} choose={item=>{setCluster(null);setSelected(item);}} close={()=>setCluster(null)}/>}
     {!trades.length&&<p>No executed trades for {symbol} in this range.</p>}
     <details><summary>Trades in this range ({trades.length})</summary><div className="summary-table"><table><thead><tr><th>Round / time</th><th>Seller</th><th>Buyer</th><th>Shares</th><th>Price</th><th>Inspect</th></tr></thead><tbody>{trades.slice(0,600).map(t=><tr key={t.trade_id}><td>{label(t.time_us)}</td><td>{t.seller}</td><td>{t.buyer}</td><td>{t.quantity}</td><td>{t.price_label||money(t.price,data.instruments[symbol])}</td><td><button onClick={()=>setSelected(t)}>Trade details</button></td></tr>)}</tbody></table>{trades.length>600&&<p>Narrow the range to inspect the remaining trades.</p>}</div></details>
-    {selected&&<Details selected={decisionOverrides[selected.id]||selected} data={data} run={run} view={view} close={()=>setSelected(null)}/>}
+    {selected&&<Details selected={selected} data={data} run={run} view={view} close={()=>setSelected(null)}/>}
   </section>;
 }

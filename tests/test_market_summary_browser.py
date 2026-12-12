@@ -6,7 +6,6 @@ from pathlib import Path
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
-from quorum.packs.market.run_summary import summary
 from quorum.services.engine_runs import EngineRuns
 from quorum.services.explorer import ExplorerService
 from quorum.storage import StorageConfig, create_backend
@@ -95,24 +94,7 @@ def test_market_summary_trades_decisions_and_prompts(tmp_path):
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
                 page.screenshot(path=str(output / "swimlanes-mobile.png"))
                 page.set_viewport_size({"width": 1440, "height": 1000})
-                page.locator(".decision-marker").first.hover()
-                expect(page.locator(".decision-preview")).to_contain_text("Buy 1 ACME")
-                # Old imports resolve real saved decision batches lazily, without model prompts.
-                legacy_rows = target.query_analysis(run["run_id"], kind="event", event_type=("market.trade", "core.decided"))["items"]
-                legacy_rows += target.query_analysis(run["run_id"], kind="model_call")["items"]
-                legacy = summary(config.model_dump(), legacy_rows)
-                summary_url = f"**/runs/{run['run_id']}/run-summary?*"
-                def legacy_summary(route):
-                    route.fulfill(json={"data": legacy})
-                page.route(summary_url, legacy_summary)
-                page.reload()
-                expect(page.locator(".summary-metric svg")).to_have_count(3)
-                page.locator(".decision-marker").first.hover()
-                expect(page.locator(".decision-preview")).to_contain_text("Buy 1 ACME")
-                page.locator(".decision-marker").first.press("Enter")
-                expect(page.get_by_role("dialog", name="Decision details").locator(".decision-result")).to_contain_text("Buy 1 ACME")
-                page.get_by_role("button", name="Close details", exact=True).click()
-                page.unroute(summary_url, legacy_summary)
+                expect(page.locator(".decision-marker")).to_have_count(0)
                 # Synthetic stress fixture: 100 rounds, 10 agents, 1,000 decisions,
                 # and 300 nearby trades. This tests rendering, not model performance.
                 expected_pairs = {}
@@ -157,15 +139,11 @@ def test_market_summary_trades_decisions_and_prompts(tmp_path):
                 lane = page.locator('svg[aria-label="ACME holdings and transfers"]')
                 expect(lane).to_be_visible()
                 expect(page.locator(".summary-metric svg")).to_have_count(3)
-                lane.locator(".decision-marker").first.hover()
-                expect(page.locator(".decision-preview")).to_contain_text("Hold")
-                lane.locator(".decision-marker").first.press("Enter")
-                expect(page.get_by_role("dialog", name="Grouped activity").locator(".decision-result").first).to_contain_text("Hold")
-                page.get_by_role("dialog", name="Grouped activity").screenshot(path=str(output / "decision-group-results.png"))
-                page.get_by_role("button", name="Close group", exact=True).click()
+                expect(lane.locator(".starting-shares").first).to_contain_text("Start: 20 shares")
+                expect(lane.locator(".decision-marker")).to_have_count(0)
                 expect(page.get_by_label("Through round", exact=True)).to_have_value("100")
                 expect(page.get_by_text("Trades in this range (300)", exact=True)).to_be_visible()
-                assert lane.locator('[role="button"]').count() > 300
+                assert lane.locator('[role="button"]').count() > 0
                 assert lane.locator('[role="button"]').count() < 1000
                 links = lane.locator(".grouped-transfer")
                 assert links.count() > 0
