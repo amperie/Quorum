@@ -22,7 +22,7 @@ from quorum.core.models import (
     parse_json,
 )
 from quorum.core.spaces import SpaceDescription, space_directory_prompt
-from quorum.core.tools import ToolCallRecord, ToolContext, ToolDefinition, ToolSession
+from quorum.core.tools import ToolCallRecord, ToolContext, ToolDefinition, ToolSession, object_tools
 
 
 @dataclass(frozen=True)
@@ -81,7 +81,7 @@ class AgentTurn:
                  replay: tuple[ToolCallRecord, ...] | None = None) -> None:
         self.observation, self.context, self.profile, self.codec = observation, context, profile, codec
         self.output_types, self.run_id, self.limits = dict(output_types), run_id, limits
-        self.tool_session = ToolSession(tools, ToolContext(observation, codec), context.decision_index,
+        self.tool_session = ToolSession(tools + object_tools(observation), ToolContext(observation, codec), context.decision_index,
                                         replay, limits.max_tool_bytes)
         self.spaces = tuple(s for s in observation.private_data if isinstance(s, SpaceDescription))
         self.action_descriptions, self.allowed_actions = action_descriptions, allowed_actions

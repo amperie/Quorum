@@ -40,6 +40,7 @@ from quorum.core.spaces import (
     SpaceItem,
     SpaceState,
     SpaceWrite,
+    TypedSpace,
     describe_spaces,
 )
 from quorum.core.state_identity import StateIdentity
@@ -343,6 +344,9 @@ class Engine:
                 allowed = self.spaces.topology.can_write(command.payload.space_id, command.actor_id)
             except ValueError:
                 return ValidationResult(accepted=False, reason_code="unknown_space")
+            space = self.spaces.topology.space(command.payload.space_id)
+            if allowed and isinstance(space, TypedSpace) and not space.accepts(command.payload.kind, command.payload.payload):
+                return ValidationResult(accepted=False, reason_code="space_object_forbidden")
             return ValidationResult(accepted=allowed, reason_code=None if allowed else "space_write_forbidden")
         if command.kind.startswith("core."):
             if command.actor_id is not None:

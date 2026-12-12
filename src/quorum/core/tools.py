@@ -10,7 +10,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from quorum.core.codec import Codec, canonical_json
 from quorum.core.contracts import AgentView, Proposal, Record
 from quorum.core.models import RecordingError, ReplayError
-from quorum.core.spaces import SpaceDescription, SpaceItem, SpaceWrite
+from quorum.core.spaces import (
+    InformationObject,
+    ObjectFormat,
+    SpaceDescription,
+    SpaceItem,
+    SpaceWrite,
+    TypedSpaceDescription,
+)
 
 
 class ToolPayload(BaseModel):
@@ -183,3 +190,53 @@ def communication_tools(allowed_spaces: frozenset[str], message_kind: str,
                 SendMessage, ProposedAction, send, effect="simulation"))
 
     return definitions if allowed_spaces else definitions[:1]
+
+class PublishObject(ToolPayload):
+    space_id: str
+    format: ObjectFormat
+    data: str
+    shape: list[int] = Field(default_factory=list, max_length=16)
+
+
+async def publish_object(arguments: BaseModel, context: ToolContext) -> Proposal:
+    args = PublishObject.model_validate(arguments.model_dump())
+    space = next((s for s in context.observation.private_data if isinstance(s, TypedSpaceDescription)
+                  and s.space_id == args.space_id and s.can_write), None)
+    if space is None or args.format not in space.formats:
+        raise PermissionError("object publication forbidden")
+    obj = InformationObject(format=args.format, data=args.data, shape=tuple(args.shape))
+    if len(obj.bytes()) > space.max_object_bytes:
+        raise PermissionError("object exceeds byte limit")
+    return Proposal(kind="space.write", client_action_id="publish_object", payload=SpaceWrite(
+        space_id=space.space_id, kind=args.format, payload=obj))
+
+
+class ObjectLookup(ToolPayload):
+    item_id: str
+
+
+class ObjectContent(ToolPayload):
+    format: ObjectFormat
+    data: str
+    shape: list[int]
+
+
+async def read_object(arguments: BaseModel, context: ToolContext) -> ObjectContent:
+    lookup = ObjectLookup.model_validate(arguments.model_dump())
+    for item in context.observation.private_data + context.observation.public_data:
+        if isinstance(item, SpaceItem) and item.item_id == lookup.item_id and isinstance(item.payload, InformationObject):
+            return ObjectContent(format=item.payload.format, data=item.payload.data, shape=list(item.payload.shape))
+    raise PermissionError("object unavailable")
+
+
+def object_tools(view: AgentView) -> tuple[ToolDefinition, ...]:
+    spaces = [s for s in view.private_data if isinstance(s, TypedSpaceDescription)]
+    tools = []
+    if any(s.can_read for s in spaces):
+        tools.append(ToolDefinition("read_object", "Read one delivered information object by its projection ID.",
+                                    ObjectLookup, ObjectContent, read_object))
+    if any(s.can_write and s.formats for s in spaces):
+        tools.append(ToolDefinition("publish_object", "Publish a typed information object. Text and canonical JSON "
+            "are UTF-8; other formats use base64. Dense arrays use little-endian float32 and a shape.",
+            PublishObject, ProposedAction, publish_object, effect="simulation"))
+    return tuple(tools)

@@ -3,7 +3,15 @@ import hashlib
 
 from quorum.core.composition import compose
 from quorum.core.indexes import IdentityCache
-from quorum.core.spaces import ProjectedItem, SourceItem, SpaceItem, SpaceState, SpaceWrite, project
+from quorum.core.spaces import (
+    ProjectedItem,
+    SourceItem,
+    SpaceItem,
+    SpaceState,
+    SpaceWrite,
+    TypedSpace,
+    project,
+)
 
 
 def _space_index(state: SpaceState) -> tuple[set[str], dict[str, ProjectedItem]]:
@@ -23,6 +31,9 @@ def publish(state: SpaceState, write: SpaceWrite, origin: str | None, source_id:
         raise ValueError("space availability precedes publication")
     if not state.topology.can_write(write.space_id, origin):
         raise ValueError("space write forbidden")
+    space = state.topology.space(write.space_id)
+    if isinstance(space, TypedSpace) and not space.accepts(write.kind, write.payload):
+        raise ValueError("space object forbidden")
     if source_id in _INDEX.get(state)[0]:
         raise ValueError("duplicate space source")
     source = SourceItem(source_id=source_id, space_id=write.space_id, origin=origin,
@@ -37,5 +48,8 @@ def publish(state: SpaceState, write: SpaceWrite, origin: str | None, source_id:
 def forward(state: SpaceState, parent: ProjectedItem, now: int) -> tuple[SpaceState, tuple[ProjectedItem, ...]]:
     children = tuple(project(parent, route, now) for route in state.topology.routes
                      if route.source == parent.item.space_id and (not route.kinds or parent.item.kind in route.kinds))
+    children = tuple(child for child in children
+                     if not isinstance(dest := state.topology.space(child.item.space_id), TypedSpace)
+                     or dest.accepts(child.item.kind, child.item.payload))
     return (compose(SpaceState, topology=state.topology, sources=state.sources,
                     projections=state.projections + children) if children else state), children

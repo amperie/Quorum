@@ -6,10 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from quorum.core.spaces import (
     AdvertisedCapabilities,
     DescribedSpace,
+    ObjectFormat,
     Route,
     Space,
     SpaceTopology,
     Transform,
+    TypedSpace,
 )
 
 
@@ -34,9 +36,17 @@ class SpaceConfig(SpaceConfigModel):
     description: str = Field(default="", max_length=8000)
     advertised_capabilities: AdvertisedCapabilitiesConfig = Field(default_factory=AdvertisedCapabilitiesConfig)
 
+    object_formats: list[ObjectFormat] | None = None
+    max_object_bytes: int = Field(default=1048576, gt=0, le=1048576)
+
     def space(self) -> Space:
         access = Space(space_id=self.space_id, kind=self.kind, readers=frozenset(self.readers),
                        writers=frozenset(self.writers), system_write=self.system_write)
+        if self.object_formats is not None:
+            return TypedSpace(space_id=access.space_id, kind=access.kind, readers=access.readers,
+                writers=access.writers, system_write=access.system_write, description=self.description,
+                advertised_capabilities=AdvertisedCapabilities(**self.advertised_capabilities.model_dump()),
+                formats=frozenset(self.object_formats), max_object_bytes=self.max_object_bytes)
         if self.description or any(self.advertised_capabilities.model_dump().values()):
             return DescribedSpace(space_id=access.space_id, kind=access.kind, readers=access.readers,
                 writers=access.writers, system_write=access.system_write, description=self.description,
