@@ -1,0 +1,15 @@
+scenario: communication
+engine:
+  end_time_us: 20
+  decision_interval_us: 10
+  information_spaces:
+    spaces:
+      - space_id: shared
+        writers: [sender]
+        readers: [receiver]
+        object_formats: [text]
+actors:
+  - actor_id: sender
+    policy: scripted
+  - actor_id: receiver
+    policy: scripted

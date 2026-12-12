@@ -23,6 +23,7 @@ q = "quorum.config_cli:main"
 qm = "quorum.config_cli:main"
 
 [project.entry-points."quorum.scenarios"]
+communication = "quorum.packs.communication.plugin:CommunicationPlugin"
 toy_transfer = "quorum.packs.toy_transfer.plugin:ToyPlugin"
 cooperative = "quorum.packs.cooperative.plugin:CooperativePlugin"
 cooperative_scheduling = "quorum.tasks.scheduling.provider:SchedulingPlugin"

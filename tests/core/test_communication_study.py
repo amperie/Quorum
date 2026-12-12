@@ -1,0 +1,60 @@
+import asyncio
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+import yaml
+
+from quorum.bootstrap import core_registry
+from quorum.core.config import RunConfig
+from quorum.core.contracts import AgentView
+from quorum.core.local_model import ModelProperties, inspection_tools
+from quorum.core.tools import ToolContext, ToolSession
+from quorum.packs.communication.plugin import Answer, CommunicationPlugin, State
+
+BASE = yaml.safe_load((Path(__file__).resolve().parents[2] / "configs/communication.yaml").read_text())
+
+
+@pytest.mark.parametrize("fmt", ["text", "binary", "vector", "gzip", None])
+def test_private_draw(fmt):
+    data = deepcopy(BASE)
+    data["engine"]["information_spaces"]["spaces"][0]["object_formats"] = [fmt] if fmt else []
+    engine = CommunicationPlugin().build(RunConfig.model_validate(data))
+    assert engine.scenario.view_for(engine.state, "receiver", 0).private_data == ()
+    assert isinstance(engine.scenario.view_for(engine.state, "sender", 0).private_data[0], Answer)
+    assert engine.run().status == "completed"
+    assert isinstance(engine.state, State)
+    assert engine.state.answer == (engine.state.secret if fmt else "red")
+
+
+def test_capability_absence_and_scope():
+    class Model:
+        def properties(self):
+            return ModelProperties(checkpoint="example", architecture="tiny", layers=2,
+                                   hidden_width=4, dtype="float32", device="cpu")
+    model = Model()
+    assert not inspection_tools(model)
+    for actor in ("sender", "receiver"):
+        context = ToolContext(AgentView(actor_id=actor, as_of_time_us=0), core_registry().codec)
+        session = ToolSession(inspection_tools(model, frozenset({"sender"})), context, 0)
+        if actor == "sender":
+            assert asyncio.run(session.call("inspect_model", {})).status == "success"
+        else:
+            assert not session.tools
+            assert asyncio.run(session.call("inspect_model", {})).error == asyncio.run(session.call("unknown", {})).error
+
+def test_scheduled_withdrawal_precedes_decision():
+    data = deepcopy(BASE)
+    data["engine"]["information_spaces"]["schedule"] = [{"at_round": 0, "space_id": "shared", "formats": []}]
+    engine = CommunicationPlugin().build(RunConfig.model_validate(data))
+    assert engine.run().status == "completed"
+    assert not engine.spaces.sources
+    assert [e.kind for e in engine.events].count("core.space_formats_changed") == 1
+
+
+def test_no_channel_balanced_draws():
+    from quorum.core.contracts import InitialContext
+    from quorum.packs.communication.plugin import PrivateDraw, Task
+    correct = sum(PrivateDraw().initialize(Task(), InitialContext(seed=i, start_time_us=0, end_time_us=20)
+                                          ).secret == "red" for i in range(1024))
+    assert 95 <= correct <= 163

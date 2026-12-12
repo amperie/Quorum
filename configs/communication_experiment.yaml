@@ -1,0 +1,4 @@
+schema_version: "1"
+workflow: experiment
+base_config: communication.yaml
+seeds: [0, 1, 2, 3, 4, 5, 6, 7]

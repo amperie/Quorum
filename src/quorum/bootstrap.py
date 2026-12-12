@@ -43,6 +43,8 @@ def core_registry() -> Registry:
     registry.action("core.hold", observers.HoldRequest)
     registry.event("core.observed", observers.ObserverOutcome)
     registry.event("core.held", observers.HoldOutcome)
+    registry.action("core.change_space_formats", spaces.SpacePolicyChange)
+    registry.event("core.space_formats_changed", spaces.SpacePolicyChange)
     registry.action("space.write", spaces.SpaceWrite)
     registry.event("core.space_write", spaces.SpaceWrite)
     registry.event("core.space_source", spaces.SourceItem)

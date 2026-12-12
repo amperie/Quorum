@@ -69,7 +69,14 @@ class RouteConfig(SpaceConfigModel):
     transforms: list[TransformConfig] = Field(default_factory=list)
 
 
+class ScheduledFormats(SpaceConfigModel):
+    at_round: int = Field(ge=0)
+    space_id: str
+    formats: list[ObjectFormat]
+
+
 class InformationSpaceConfig(SpaceConfigModel):
+    schedule: list[ScheduledFormats] = Field(default_factory=list)
     spaces: list[SpaceConfig]
     routes: list[RouteConfig] = Field(default_factory=list)
 
@@ -91,5 +98,10 @@ class InformationSpaceConfig(SpaceConfigModel):
 
     @model_validator(mode="after")
     def valid_topology(self) -> "InformationSpaceConfig":
-        self.topology()
+        topology = self.topology()
+        keys = {(entry.at_round, entry.space_id) for entry in self.schedule}
+        if len(keys) != len(self.schedule):
+            raise ValueError("duplicate scheduled space change")
+        if any(not isinstance(topology.space(entry.space_id), TypedSpace) for entry in self.schedule):
+            raise ValueError("scheduled changes require typed spaces")
         return self

@@ -92,6 +92,12 @@ class InformationObject(Record):
 
 
 @dataclass(frozen=True, kw_only=True)
+class SpacePolicyChange(Record):
+    space_id: str
+    formats: frozenset[ObjectFormat]
+
+
+@dataclass(frozen=True, kw_only=True)
 class TypedSpace(DescribedSpace):
     formats: frozenset[ObjectFormat]
     max_object_bytes: int

@@ -1,6 +1,6 @@
 """Transactional execution independent of any scenario domain."""
 from copy import deepcopy
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from typing import Any, Callable, Protocol
 
 from quorum.core.agents import ActorBinding, CommandReceipt, DecisionTick, TurnContext, decide_all
@@ -38,6 +38,7 @@ from quorum.core.spaces import (
     ProjectedItem,
     SpaceDescription,
     SpaceItem,
+    SpacePolicyChange,
     SpaceState,
     SpaceWrite,
     TypedSpace,
@@ -140,6 +141,14 @@ class Engine:
         for request in self.scenario.initial_schedule(deepcopy(self.state)):
             registry.validate_payload(request.kind, request.payload)
             self.scheduler.schedule(request)
+        if config.information_spaces:
+            for change in config.information_spaces.schedule:
+                due = config.start_time_us + change.at_round * config.decision_interval_us
+                if due >= config.end_time_us:
+                    raise ValueError("scheduled space change outside run")
+                self.scheduler.schedule(ScheduledRequest(due_time_us=due, phase=Phase.CONTROL,
+                    kind="core.change_space_formats", payload=SpacePolicyChange(
+                        space_id=change.space_id, formats=frozenset(change.formats))))
         if actors:
             self.scheduler.schedule(ScheduledRequest(
                 due_time_us=config.start_time_us, phase=Phase.DECISION,
@@ -222,6 +231,13 @@ class Engine:
             for request in transition.scheduled_requests:
                 self.registry.validate_payload(request.kind, request.payload)
                 pending.append(queue.schedule(request))
+            if command.kind == "core.change_space_formats":
+                assert spaces is not None and isinstance(command.payload, SpacePolicyChange)
+                change = command.payload
+                members = tuple(replace(s, formats=change.formats)
+                    if isinstance(s, TypedSpace) and s.space_id == change.space_id else s
+                    for s in spaces.topology.spaces)
+                spaces = replace(spaces, topology=replace(spaces.topology, spaces=members))
             if command.kind == "core.hold":
                 assert isinstance(command.payload, HoldRequest)
                 delivery = hold(delivery, command.payload.message_id).state
@@ -355,6 +371,8 @@ class Engine:
         return self.scenario.validate(deepcopy(self.state), deepcopy(command))
 
     def _transition(self, command: CommandEnvelope) -> TransitionResult:
+        if command.kind == "core.change_space_formats":
+            return self._unchanged(events=(DomainEvent(kind="core.space_formats_changed", payload=command.payload),))
         if command.kind == "space.write":
             return self._unchanged(
                 events=(DomainEvent(kind="core.space_write", payload=command.payload),))
