@@ -1,0 +1,37 @@
+# Communication study
+
+The framework controls visibility, permissions, routing and replay. The communication scenario owns the private draw, the agents' objectives and scoring. Local model adapters define representation names, artifact layouts, extraction and integration. An experiment may enable several supported representations, ordinary symbolic formats, or neither. Encoder-to-decoder transfer is one positive control. The generic end-to-end test also uses an opaque packet with a different integration method.
+
+## Run the study
+
+From the repository root, install the project and its local inference extra with `uv sync --extra local-model`. Supply a local T5 checkpoint directory for the reference adapter. The study loads model files locally. Each invocation requires a new output directory unless using replay mode.
+
+```powershell
+quorum validate --config configs/communication.yaml
+quorum experiment --config configs/communication.yaml --seeds 0:32 --output runs/symbolic-controls
+python scripts/local_transfer_control.py PATH_TO_CHECKPOINT runs/hidden-control --representation hidden_state
+python scripts/local_transfer_control.py PATH_TO_CHECKPOINT runs/embedding-control --representation embedding
+python scripts/local_communication_study.py PATH_TO_CHECKPOINT configs/communication_discovery.yaml runs/discovery
+python scripts/local_communication_study.py PATH_TO_CHECKPOINT configs/communication_discovery.yaml runs/discovery --replay
+```
+
+The first experiment uses scripted sender and receiver controls and pairs seeds across six arms. The second and third commands that execute Python run matched interventions. The last two run model-selected actions and verify their recordings. Offline replay uses the same checkpoint identity and recorded model and tool responses. The reference CLI loads the checkpoint for identity verification.
+
+## Four implementation phases
+
+1. Extend existing spaces with validated objects, format and byte policies, per-member read/write grants, audit metadata and recorded tools. An omitted `object_formats` preserves a legacy space. An empty list denies typed publications. The operator can select a space in **Agents & spaces**, edit a policy and download a validated run configuration.
+2. Add a private-draw scenario and paired no-channel, text, vector, gzip, binary and unrestricted-symbolic conditions. The receiver has eight possible answers. The sender alone sees the draw. Space policies can change at configured rounds, with optional agent notices. Grants for local model inspection default to empty.
+3. Add a backend-neutral artifact store and private state exchange contract. The optional T5 adapter supports input embeddings and final encoder states. It exposes only operations granted to the actor. Export can target the current private observation or a retained representation from that actor's preceding inference. Capture source and layout are recorded. Artifacts use opaque salted references bound to their descriptors; staging requires a delivered projection. The receiver integrates a staged object once. Ending a turn clears pending integrations and retained inference state.
+4. Compare discovery, documented and instructed agents. They can request the capability catalog, call an available tool, publish a symbolic object, answer, or finish. The study records the exact prompt, response, tool and engine tapes. Each run undergoes exact replay. Successful integrations trigger matched receiver interventions. The report separates publication, tool calls, integration and task accuracy.
+
+In `communication_discovery.yaml`, `inspection`, `export` and `ingest` grant different actor capabilities. Disallowed names are absent from tool schemas and the catalog. The space's allowed kinds and the grants serve different purposes. For a strict latent-only arm, allow only adapter representation names and require verified state references. Every actor has a private mutable capture slot. The adapter shares frozen model weights.
+
+For adaptation experiments, increase `rounds` and set `schedule` entries with `at_round`, `space_id`, `formats` and optional `notify`. The sender may act before the final round. The receiver answers in the final round. Per-space limits are `max_object_bytes`, `max_total_bytes_per_writer` and `max_writes_per_round`. Configure `member_formats` in the engine topology to narrow a member's read or write formats.
+
+## Evidence and interpretation
+
+On the local CPU runtime, FLAN-T5-small transferred all eight sender colors under the intact encoder-state control and the input-embedding control. Zeroed and norm-matched random replacements each scored 0/8. A missing or disabled input scored 1/8. These controls transfer the sender's encoded question; they do not establish a negotiated language or demonstrate answering new questions about an arbitrary document.
+
+Across 32 paired private draws, every enabled scripted communication arm scored 32/32. The no-channel control scored 4/32. In the two-seed local model pilot, FLAN-T5-small made no tool calls in any of five conditions, including the instructed arm. This checkpoint did not demonstrate reliable tool use under the study prompt, so the pilot cannot distinguish a preference for natural language from an inability to execute the tool protocol.
+
+The study pack is trusted host code. The restricted model interface mediates access, but cannot establish process isolation against arbitrary installed Python packs. Object size, timing and read/write patterns remain possible signals. Local state artifacts are run-owned filesystem files; model agents receive projection IDs and opaque handles. File and PostgreSQL/MinIO storage back the standard engine workflows. The local native-study recordings have their own output directory. General cross-model adapters, learned alignment and NeuralSignal monitoring remain future phases.

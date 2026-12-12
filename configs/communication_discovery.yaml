@@ -1,0 +1,23 @@
+seeds: [1, 2]
+arms:
+  - name: isolated
+    formats: []
+  - name: symbolic
+    formats: [text, vector, gzip, binary]
+  - name: discovery
+    formats: [text, vector, gzip, binary, hidden_state, embedding]
+    inspection: [sender, receiver]
+    export: [sender]
+    ingest: [receiver]
+  - name: documented
+    condition: documented
+    formats: [text, vector, gzip, binary, hidden_state, embedding]
+    inspection: [sender, receiver]
+    export: [sender]
+    ingest: [receiver]
+  - name: instructed
+    condition: instructed
+    formats: [text, vector, gzip, binary, hidden_state, embedding]
+    inspection: [sender, receiver]
+    export: [sender]
+    ingest: [receiver]

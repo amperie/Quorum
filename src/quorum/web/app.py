@@ -231,6 +231,30 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
                      "Content-Length": str(size)},
             background=BackgroundTask(close))
 
+    @api.post("/runs/{run_id}/space-policy-preview", response_model=Envelope)
+    def space_policy_preview(run_id: str, draft: dict[str, Any], params: ViewParams = Depends()) -> Response:
+        from quorum.core.config import RunConfig
+
+        original = service.run(run_id, ReadView.model_validate_json(params.view))["data"]["config_json"]
+        config = RunConfig.model_validate(original).model_dump()
+        topology = config["engine"]["information_spaces"]
+        if not topology or set(draft) != {"space_id", "policy", "schedule"}:
+            raise HTTPException(422, "Expected one space policy and a schedule")
+        policy = draft["policy"]
+        if not isinstance(policy, dict) or set(policy) - {"object_formats", "max_object_bytes",
+                "max_total_bytes_per_writer", "max_writes_per_round", "member_formats"}:
+            raise HTTPException(422, "Invalid communication policy fields")
+        space = next((s for s in topology["spaces"] if s["space_id"] == draft["space_id"]), None)
+        if space is None:
+            raise HTTPException(422, "Unknown space")
+        space.update(policy)
+        topology["schedule"] = draft["schedule"]
+        try:
+            encoded = RunConfig.model_validate(config).model_dump_json(indent=2)
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid space limits, membership or schedule") from exc
+        return respond({"data": {"json": encoded}, "meta": service.metadata()})
+
     @api.get("/runs/{run_id}/branch-options")
     def branch_options(run_id: str) -> Response:
         return respond({"data": branch_jobs.options(run_id), "meta": service.metadata()})

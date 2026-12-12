@@ -58,3 +58,23 @@ def test_no_channel_balanced_draws():
     correct = sum(PrivateDraw().initialize(Task(), InitialContext(seed=i, start_time_us=0, end_time_us=20)
                                           ).secret == "red" for i in range(1024))
     assert 95 <= correct <= 163
+
+@pytest.mark.parametrize("backend_kind", ["file", "remote"])
+def test_stored_typed_run(request, tmp_path, backend_kind):
+    from contextlib import nullcontext
+
+    from quorum.services.engine_replay import EngineReplay
+    from quorum.services.engine_runs import EngineRuns
+    from quorum.storage import StorageConfig, create_backend
+    context = (create_backend(StorageConfig(file={"root": tmp_path / "store"})) if backend_kind == "file"
+               else nullcontext(request.getfixturevalue("remote_backend")))
+    with context as backend:
+        data = deepcopy(BASE)
+        data["engine"]["information_spaces"]["spaces"][0]["object_formats"] = ["vector"]
+        run = EngineRuns(backend).execute(RunConfig.model_validate(data))
+        assert run["status"] == "completed"
+        coverage = backend.analysis_publication(run["run_id"])
+        if coverage and coverage["history"] != "materialized":
+            backend.request_archive_materialization(run["run_id"])
+            backend.process_archive_jobs(limit=1)
+        assert EngineReplay(backend).replay(run["run_id"])["replay_verified"]

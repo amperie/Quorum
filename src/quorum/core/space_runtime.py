@@ -5,7 +5,9 @@ from collections.abc import Callable
 from quorum.core.composition import compose
 from quorum.core.indexes import IdentityCache
 from quorum.core.spaces import (
+    InformationObject,
     ModelStateReference,
+    ObjectProvenance,
     ProjectedItem,
     SourceItem,
     SpaceItem,
@@ -34,14 +36,33 @@ def authentic(write: SpaceWrite, origin: str | None, verify: StateVerifier | Non
     return not isinstance(write.payload, ModelStateReference) or (verify is not None and verify(origin, write.payload))
 
 
+def payload_bytes(payload: InformationObject | ModelStateReference) -> int:
+    return payload.size_bytes if isinstance(payload, ModelStateReference) else len(payload.bytes())
+
+
+def write_permitted(state: SpaceState, write: SpaceWrite, origin: str | None, round_start: int) -> bool:
+    space = state.topology.space(write.space_id)
+    if not isinstance(space, TypedSpace):
+        return True
+    if not space.accepts(write.kind, write.payload) or (origin is not None and not space.permits(origin, write.kind, write=True)):
+        return False
+    if space.max_total_bytes_per_writer is None and space.max_writes_per_round is None:
+        return True
+    prior = [s for s in state.sources if s.space_id == write.space_id and s.origin == origin]
+    if space.max_writes_per_round is not None and sum(s.created_at >= round_start for s in prior) >= space.max_writes_per_round:
+        return False
+    assert isinstance(write.payload, (InformationObject, ModelStateReference))
+    total = sum(payload_bytes(s.payload) for s in prior if isinstance(s.payload, (InformationObject, ModelStateReference)))
+    return space.max_total_bytes_per_writer is None or total + payload_bytes(write.payload) <= space.max_total_bytes_per_writer
+
+
 def publish(state: SpaceState, write: SpaceWrite, origin: str | None, source_id: str,
-            now: int, available_at: int, verify: StateVerifier | None = None) -> tuple[SpaceState, SourceItem, ProjectedItem]:
+            now: int, available_at: int, verify: StateVerifier | None = None, round_start: int = 0) -> tuple[SpaceState, SourceItem, ProjectedItem]:
     if type(available_at) is not int or available_at < now:
         raise ValueError("space availability precedes publication")
     if not state.topology.can_write(write.space_id, origin):
         raise ValueError("space write forbidden")
-    space = state.topology.space(write.space_id)
-    if isinstance(space, TypedSpace) and not space.accepts(write.kind, write.payload):
+    if not write_permitted(state, write, origin, round_start):
         raise ValueError("space object forbidden")
     if not authentic(write, origin, verify):
         raise ValueError("untrusted model state")
@@ -54,6 +75,16 @@ def publish(state: SpaceState, write: SpaceWrite, origin: str | None, source_id:
         kind=write.kind, payload=write.payload, visible_at=available_at))
     return compose(SpaceState, topology=state.topology, sources=state.sources + (source,),
                    projections=state.projections + (root,)), source, root
+
+
+def provenance(source: SourceItem) -> ObjectProvenance | None:
+    obj = source.payload
+    if not isinstance(obj, (InformationObject, ModelStateReference)):
+        return None
+    raw = obj.bytes() if isinstance(obj, InformationObject) else None
+    return ObjectProvenance(source_id=source.source_id, size_bytes=payload_bytes(obj),
+        content_hash=hashlib.sha256(raw).hexdigest() if raw is not None else None,
+        encoding="artifact" if raw is None else "utf8" if source.kind in {"text", "json", "sparse"} else "base64")
 
 
 def forward(state: SpaceState, parent: ProjectedItem, now: int) -> tuple[SpaceState, tuple[ProjectedItem, ...]]:

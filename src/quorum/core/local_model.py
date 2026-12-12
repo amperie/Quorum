@@ -13,6 +13,9 @@ class ModelProperties(ToolPayload):
     layers: int
     dtype: str
     device: str
+    context_limit: int | None = None
+    tokenizer: str | None = None
+    quantization: str | None = None
 
 
 class LocalModel(Protocol):

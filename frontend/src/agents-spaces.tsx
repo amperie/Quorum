@@ -4,6 +4,7 @@ import { arrangeTopology, informationFocus, spaceTopology } from "./space-topolo
 import "./agents-spaces.css";
 import { SpaceMessages } from "./space-messages";
 import { CriticalSpaceFlow } from "./critical-space-flow";
+import { SpacePolicyEditor } from "./space-policy-editor";
 import { SpaceDescription } from './space-description-card';
 import { spaceDescriptionLines } from './space-description.js';
 
@@ -84,7 +85,7 @@ export function AgentsSpaces({run,view,axis,showMessages=true}: {run:Run;view:Re
       <p>Descriptions and advertised capabilities are scenario-author or publisher statements. Configured access and route transformations are shown separately.</p>
     </>}
     <section className="topology-detail" aria-live="polite"><h3>{space?`Space: ${space.space_id}`:agent?`Agent: ${agent.label}`:'Select a node to inspect access and overlaps'}</h3>
-      {space&&<><SpaceDescription space={space}/><p>{space.kind} · System writes: {space.system_write?'allowed':'not allowed'}</p><p>Readers: {space.readers.join(', ')||'None'}</p><p>Writers: {space.writers.join(', ')||'None'}</p></>}
+      {space&&<><SpaceDescription space={space}/>{run.config_json&&<SpacePolicyEditor key={space.space_id} space={space} config={run.config_json} runId={run.id} view={view}/>}<p>{space.kind} · System writes: {space.system_write?'allowed':'not allowed'}</p><p>Readers: {space.readers.join(', ')||'None'}</p><p>Writers: {space.writers.join(', ')||'None'}</p></>}
       {agent&&<><p>Spaces: {[...relatedSpaces].join(', ')||'None'}</p><p>Other agents connected through these spaces: {[...relatedAgents].filter(id=>id!==agent.id).join(', ')||'None'}</p></>}
       {(agent||space)&&<div className="table-wrap"><table><thead><tr><th>Agent</th><th>Space</th><th>Read</th><th>Write</th></tr></thead><tbody>
         {edges.filter(e=>relatedSpaces.has(e.space)).slice(0,200).map(e=><tr key={`${e.agent}:${e.space}`}><td>{e.agent}</td><td><button onClick={()=>select(`space:${e.space}`)}>{e.space}</button></td><td>{e.read?'Yes':'No'}</td><td>{e.write?'Yes':'No'}</td></tr>)}

@@ -120,7 +120,7 @@ class ScriptedControl:
                 fmt = sorted(space.formats)[0]
                 word = next(s.word for s in view.private_data if isinstance(s, Answer))
                 return [Proposal(kind="space.write", client_action_id="publish",
-                    payload=SpaceWrite(space_id=space.space_id, kind=fmt, payload=encode(word, fmt)))]
+                    payload=SpaceWrite(space_id=space.space_id, kind=fmt, payload=encode(word, cast(ObjectFormat, fmt))))]
         if view.actor_id == "receiver" and context.decision_index == 1:
             word = next((decode(s.payload) for s in view.private_data + view.public_data
                          if isinstance(s, SpaceItem) and isinstance(s.payload, InformationObject)), WORDS[0])

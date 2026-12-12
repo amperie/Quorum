@@ -78,11 +78,11 @@ class AgentTurn:
                  codec: Codec, output_types: dict[str, type[Record]], *, run_id: str,
                  tools: tuple[ToolDefinition, ...] = (), limits: RuntimeLimits = RuntimeLimits(),
                  action_descriptions: tuple[str, ...] = (), allowed_actions: frozenset[str] = frozenset(),
-                 replay: tuple[ToolCallRecord, ...] | None = None) -> None:
+                 replay: tuple[ToolCallRecord, ...] | None = None, catalog: bool = False) -> None:
         self.observation, self.context, self.profile, self.codec = observation, context, profile, codec
         self.output_types, self.run_id, self.limits = dict(output_types), run_id, limits
         self.tool_session = ToolSession(tools + object_tools(observation), ToolContext(observation, codec), context.decision_index,
-                                        replay, limits.max_tool_bytes)
+                                        replay, limits.max_tool_bytes, catalog)
         self.spaces = tuple(s for s in observation.private_data if isinstance(s, SpaceDescription))
         self.action_descriptions, self.allowed_actions = action_descriptions, allowed_actions
         self.model_calls = self.steps = 0
@@ -297,11 +297,14 @@ class RuntimePolicy:
     action_descriptions: tuple[str, ...] = ()
     allowed_actions: frozenset[str] = frozenset()
 
+    catalog: bool = False
+    close_session: Callable[[str], None] | None = None
+
     def decide(self, view: AgentView, context: DecisionContext) -> list[Proposal]:
         replay = getattr(context, "tool_replay", None)
         turn = AgentTurn(view, context, self.profile, self.codec, self.output_types, run_id=self.run_id,
                          tools=self.tools, limits=self.limits, action_descriptions=self.action_descriptions,
-                         allowed_actions=self.allowed_actions, replay=replay)
+                         allowed_actions=self.allowed_actions, replay=replay, catalog=self.catalog)
         status: Literal["finished", "incomplete", "budget_exhausted", "timeout", "cancelled", "error"] = "finished"
         error = None
 
@@ -325,6 +328,8 @@ class RuntimePolicy:
             status, error = "error", "agent_runtime_error"
         finally:
             turn.closed = True
+            if self.close_session is not None:
+                self.close_session(view.actor_id)
         turn.tool_session.verify_consumed()
         actions = list(turn.actions) if status == "finished" else []
         events = getattr(context, "runtime_events", None)

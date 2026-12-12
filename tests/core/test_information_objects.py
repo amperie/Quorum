@@ -42,3 +42,19 @@ def test_typed_space_policy_route_and_codec():
 def test_malformed_object(args):
     with pytest.raises(ValueError):
         InformationObject(**args)
+
+def test_per_member_formats_and_writer_budgets():
+    from quorum.core.space_runtime import provenance, write_permitted
+    topology = InformationSpaceConfig.model_validate({"spaces": [{"space_id": "shared", "writers": ["a", "b"],
+        "readers": ["r"], "object_formats": ["text", "binary"], "max_total_bytes_per_writer": 3,
+        "max_writes_per_round": 1, "member_formats": {"r": {"read": ["binary"]}, "b": {"write": []}}}]}).topology()
+    write = SpaceWrite(space_id="shared", kind="text", payload=InformationObject(format="text", data="ab"))
+    state = SpaceState(topology=topology)
+    assert not write_permitted(state, write, "b", 0)
+    state, source, _ = publish(state, write, "a", "id", 0, 0)
+    assert provenance(source).size_bytes == 2 and len(provenance(source).content_hash) == 64
+    short = SpaceWrite(space_id="shared", kind="text", payload=InformationObject(format="text", data="a"))
+    assert not write_permitted(state, short, "a", 0)
+    assert write_permitted(state, short, "a", 1)
+    assert not write_permitted(state, write, "a", 1)
+    assert describe_spaces(topology, "r")[0].formats == {"binary"}

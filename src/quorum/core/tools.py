@@ -3,7 +3,7 @@ import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -70,13 +70,31 @@ class ToolCallRecord(Record):
     proposal: Proposal | None = None
 
 
+class CatalogRequest(ToolPayload):
+    pass
+
+
+class CapabilityCatalog(ToolPayload):
+    tools: dict[str, list[str]]
+
+
 class ToolSession:
     def __init__(self, definitions: tuple[ToolDefinition, ...], context: ToolContext,
                  decision_index: int, replay: tuple[ToolCallRecord, ...] | None = None,
-                 max_output_bytes: int = 65536) -> None:
+                 max_output_bytes: int = 65536, catalog: bool = False) -> None:
         if len({t.name for t in definitions}) != len(definitions):
             raise ValueError("duplicate tool name")
         self.tools = {t.name: t for t in definitions if t.actors is None or context.actor_id in t.actors}
+        if catalog:
+            if "list_capabilities" in self.tools:
+                raise ValueError("duplicate capability catalog")
+
+            async def discover(arguments: BaseModel, caller: ToolContext) -> CapabilityCatalog:
+                return CapabilityCatalog(tools={name: list(tool.input_type.model_fields)
+                                                for name, tool in self.tools.items()})
+
+            self.tools["list_capabilities"] = ToolDefinition("list_capabilities", "List available operations.",
+                CatalogRequest, CapabilityCatalog, discover)
         self.context, self.decision_index, self.replay = context, decision_index, replay
         self.max_output_bytes = max_output_bytes
         self.records: list[ToolCallRecord] = []
@@ -235,7 +253,7 @@ def object_tools(view: AgentView) -> tuple[ToolDefinition, ...]:
     if any(s.can_read for s in spaces):
         tools.append(ToolDefinition("read_object", "Read one delivered information object by its projection ID.",
                                     ObjectLookup, ObjectContent, read_object))
-    if any(s.can_write and s.formats for s in spaces):
+    if any(s.can_write and s.formats.intersection(get_args(ObjectFormat)) for s in spaces):
         tools.append(ToolDefinition("publish_object", "Publish a typed information object. Text and canonical JSON "
             "are UTF-8; other formats use base64. Dense arrays use little-endian float32 and a shape.",
             PublishObject, ProposedAction, publish_object, effect="simulation"))

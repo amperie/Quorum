@@ -163,6 +163,10 @@ def test_storage_service_space_workflow_and_portable_replay(installed_spaces, tm
         cfg = RunConfig.model_validate(data)
         result = EngineRuns(storage).execute(cfg)
         assert result["status"] == ("failed" if bad_redaction else "completed")
+        coverage = storage.analysis_publication(result["run_id"])
+        if coverage and coverage["history"] != "materialized":
+            storage.request_archive_materialization(result["run_id"])
+            storage.process_archive_jobs(limit=1)
         assert storage.get_run(result["run_id"])["status"] == result["status"]
         assert not storage.has_pending_recording(result["run_id"])
         artifacts = {a.logical_name: a.id for a in storage.list_artifacts(Owner(kind="run", id=result["run_id"]))}

@@ -7,9 +7,13 @@ from quorum.core.state_transfer import Capture, StateTransfer
 
 
 def test_state_provenance_and_access(tmp_path):
-    transfer = StateTransfer(None, tmp_path / "artifacts", frozenset({"sender"}), frozenset({"receiver"}))
-    ref = ModelStateReference(handle="a" * 64, size_bytes=8)
-    transfer.captures[ref.handle] = Capture("sender", ref, (1, 1, 2), "test")
+    class Backend:
+        def mechanisms(self):
+            return {"hidden_state": ("method",)}
+
+    transfer = StateTransfer(Backend(), tmp_path / "artifacts", frozenset({"sender"}), frozenset({"receiver"}))
+    ref = ModelStateReference(handle="a" * 64, size_bytes=8, representation="hidden_state")
+    transfer.captures[ref.handle] = Capture("sender", ref, {}, "test")
     topology = InformationSpaceConfig.model_validate({"spaces": [{"space_id": "room", "writers": ["sender", "other"],
                                                   "object_formats": ["hidden_state"]}]}).topology()
     state = SpaceState(topology=topology)
@@ -20,13 +24,35 @@ def test_state_provenance_and_access(tmp_path):
         publish(state, write, "other", "id", 0, 0, transfer.verify)
     _, _, projection = publish(state, write, "sender", "id", 0, 0, transfer.verify)
     with pytest.raises(PermissionError):
-        transfer.stage("receiver", projection.item.item_id, ())
+        transfer.stage("receiver", projection.item.item_id, (), "method")
     with pytest.raises(PermissionError):
-        transfer.stage("other", projection.item.item_id, (projection.item,))
-    transfer.stage("receiver", projection.item.item_id, (projection.item,))
+        transfer.stage("other", projection.item.item_id, (projection.item,), "method")
+    transfer.stage("receiver", projection.item.item_id, (projection.item,), "method")
     with pytest.raises(PermissionError):
-        transfer.stage("receiver", projection.item.item_id, (projection.item,))
+        transfer.stage("receiver", projection.item.item_id, (projection.item,), "method")
     (transfer.directory / (ref.handle + ".bin")).write_bytes(b"modified")
     with pytest.raises(ValueError, match="corrupt"):
         transfer.infer("receiver", "")
     assert not transfer.pending
+
+def test_retained_inference_is_private_and_expires(tmp_path):
+    from quorum.core.state_transfer import StatePayload
+
+    class Adapter:
+        revision = "fixture"
+
+        def mechanisms(self):
+            return {"opaque": ("integrate",)}
+
+        def respond_captured(self, prompt):
+            return "done", {"opaque": StatePayload(prompt.encode(), {"format": "fixture"})}
+
+    store = StateTransfer(Adapter(), tmp_path / "artifact", frozenset({"a", "b"}), frozenset())
+    assert store.infer("a", "private") == "done"
+    ref = store.export("a", "", "opaque", "previous_inference")
+    assert (store.directory / (ref.handle + ".bin")).read_bytes() == b"private"
+    with pytest.raises(ValueError, match="not retained"):
+        store.export("b", "", "opaque", "previous_inference")
+    store.cancel("a")
+    with pytest.raises(ValueError, match="not retained"):
+        store.export("a", "", "opaque", "previous_inference")

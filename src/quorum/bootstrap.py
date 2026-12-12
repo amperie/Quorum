@@ -47,6 +47,7 @@ def core_registry() -> Registry:
     registry.event("core.space_formats_changed", spaces.SpacePolicyChange)
     registry.action("space.write", spaces.SpaceWrite)
     registry.event("core.space_write", spaces.SpaceWrite)
+    registry.event("core.object_provenance", spaces.ObjectProvenance)
     registry.event("core.space_source", spaces.SourceItem)
     registry.event("core.space_projected", spaces.ProjectedItem)
     return registry

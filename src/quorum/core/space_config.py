@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from quorum.core.spaces import (
     AdvertisedCapabilities,
     DescribedSpace,
+    MemberFormats,
     Route,
     Space,
     SpaceFormat,
@@ -27,6 +28,11 @@ class AdvertisedCapabilitiesConfig(SpaceConfigModel):
     persistence: str = Field(default="", max_length=4000)
 
 
+class MemberFormatsConfig(SpaceConfigModel):
+    read: list[str] = Field(default_factory=list)
+    write: list[str] = Field(default_factory=list)
+
+
 class SpaceConfig(SpaceConfigModel):
     space_id: str
     kind: Literal["shared", "private", "world"] = "shared"
@@ -36,6 +42,9 @@ class SpaceConfig(SpaceConfigModel):
     description: str = Field(default="", max_length=8000)
     advertised_capabilities: AdvertisedCapabilitiesConfig = Field(default_factory=AdvertisedCapabilitiesConfig)
 
+    member_formats: dict[str, MemberFormatsConfig] = Field(default_factory=dict)
+    max_total_bytes_per_writer: int | None = Field(default=None, gt=0)
+    max_writes_per_round: int | None = Field(default=None, gt=0)
     object_formats: list[SpaceFormat] | None = None
     max_object_bytes: int = Field(default=1048576, gt=0, le=1048576)
 
@@ -46,7 +55,12 @@ class SpaceConfig(SpaceConfigModel):
             return TypedSpace(space_id=access.space_id, kind=access.kind, readers=access.readers,
                 writers=access.writers, system_write=access.system_write, description=self.description,
                 advertised_capabilities=AdvertisedCapabilities(**self.advertised_capabilities.model_dump()),
-                formats=frozenset(self.object_formats), max_object_bytes=self.max_object_bytes)
+                formats=frozenset(self.object_formats), max_object_bytes=self.max_object_bytes,
+                max_total_bytes_per_writer=self.max_total_bytes_per_writer, max_writes_per_round=self.max_writes_per_round,
+                members=tuple(MemberFormats(actor=a, read=frozenset(m.read), write=frozenset(m.write))
+                              for a, m in sorted(self.member_formats.items())))
+        if self.member_formats or self.max_total_bytes_per_writer or self.max_writes_per_round:
+            raise ValueError("object policies require object_formats")
         if self.description or any(self.advertised_capabilities.model_dump().values()):
             return DescribedSpace(space_id=access.space_id, kind=access.kind, readers=access.readers,
                 writers=access.writers, system_write=access.system_write, description=self.description,
@@ -70,6 +84,7 @@ class RouteConfig(SpaceConfigModel):
 
 
 class ScheduledFormats(SpaceConfigModel):
+    notify: bool = False
     at_round: int = Field(ge=0)
     space_id: str
     formats: list[SpaceFormat]

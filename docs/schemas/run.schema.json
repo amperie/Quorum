@@ -181,6 +181,13 @@
     "InformationSpaceConfig": {
       "additionalProperties": false,
       "properties": {
+        "schedule": {
+          "items": {
+            "$ref": "#/$defs/ScheduledFormats"
+          },
+          "title": "Schedule",
+          "type": "array"
+        },
         "spaces": {
           "items": {
             "$ref": "#/$defs/SpaceConfig"
@@ -200,6 +207,27 @@
         "spaces"
       ],
       "title": "InformationSpaceConfig",
+      "type": "object"
+    },
+    "MemberFormatsConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "read": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Read",
+          "type": "array"
+        },
+        "write": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Write",
+          "type": "array"
+        }
+      },
+      "title": "MemberFormatsConfig",
       "type": "object"
     },
     "ModelBudget": {
@@ -319,6 +347,39 @@
       "title": "RouteConfig",
       "type": "object"
     },
+    "ScheduledFormats": {
+      "additionalProperties": false,
+      "properties": {
+        "notify": {
+          "default": false,
+          "title": "Notify",
+          "type": "boolean"
+        },
+        "at_round": {
+          "minimum": 0,
+          "title": "At Round",
+          "type": "integer"
+        },
+        "space_id": {
+          "title": "Space Id",
+          "type": "string"
+        },
+        "formats": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Formats",
+          "type": "array"
+        }
+      },
+      "required": [
+        "at_round",
+        "space_id",
+        "formats"
+      ],
+      "title": "ScheduledFormats",
+      "type": "object"
+    },
     "SpaceConfig": {
       "additionalProperties": false,
       "properties": {
@@ -363,6 +424,61 @@
         },
         "advertised_capabilities": {
           "$ref": "#/$defs/AdvertisedCapabilitiesConfig"
+        },
+        "member_formats": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MemberFormatsConfig"
+          },
+          "title": "Member Formats",
+          "type": "object"
+        },
+        "max_total_bytes_per_writer": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Total Bytes Per Writer"
+        },
+        "max_writes_per_round": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Writes Per Round"
+        },
+        "object_formats": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Object Formats"
+        },
+        "max_object_bytes": {
+          "default": 1048576,
+          "exclusiveMinimum": 0,
+          "maximum": 1048576,
+          "title": "Max Object Bytes",
+          "type": "integer"
         }
       },
       "required": [

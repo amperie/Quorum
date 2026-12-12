@@ -33,12 +33,21 @@ from quorum.core.models import ModelCallRecord, ModelGateway
 from quorum.core.observers import HoldOutcome, HoldRequest, Observation, Observe, ObserverRuntime
 from quorum.core.registry import Registry
 from quorum.core.scheduler import Scheduler, SchedulerProtocol, SchedulerSnapshot
-from quorum.core.space_runtime import StateVerifier, authentic, forward, projection_by_id, publish
+from quorum.core.space_runtime import (
+    StateVerifier,
+    authentic,
+    forward,
+    projection_by_id,
+    provenance,
+    publish,
+    write_permitted,
+)
 from quorum.core.spaces import (
     ProjectedItem,
     SpaceDescription,
     SpaceItem,
     SpacePolicyChange,
+    SpacePolicyNotice,
     SpaceState,
     SpaceWrite,
     TypedSpace,
@@ -113,7 +122,7 @@ class Engine:
         if config.information_spaces is not None:
             topology = config.information_spaces.topology()
             topology.validate_principals(frozenset(a.actor_id for a in actors), frozenset(self.observers.bindings))
-            if any(p.kind in {"core.space_source", "core.space_projected", "core.space_write",
+            if any(p.kind in {"core.object_provenance", "core.space_formats_changed", "core.space_source", "core.space_projected", "core.space_write",
                               "core.decided", "core.decision_override", "core.round_metrics"}
                    and p.access != "privileged" for p in self.observers.projections.values()):
                 raise ValueError("space audit events require privileged observer access")
@@ -149,7 +158,7 @@ class Engine:
                     raise ValueError("scheduled space change outside run")
                 self.scheduler.schedule(ScheduledRequest(due_time_us=due, phase=Phase.CONTROL,
                     kind="core.change_space_formats", payload=SpacePolicyChange(
-                        space_id=change.space_id, formats=frozenset(change.formats))))
+                        space_id=change.space_id, formats=frozenset(change.formats), notify=change.notify)))
         if actors:
             self.scheduler.schedule(ScheduledRequest(
                 due_time_us=config.start_time_us, phase=Phase.DECISION,
@@ -235,7 +244,7 @@ class Engine:
             if command.kind == "core.change_space_formats":
                 assert spaces is not None and isinstance(command.payload, SpacePolicyChange)
                 change = command.payload
-                members = tuple(replace(s, formats=change.formats)
+                members = tuple(replace(s, formats=change.formats, announced_at=command.due_time_us if change.notify else None)
                     if isinstance(s, TypedSpace) and s.space_id == change.space_id else s
                     for s in spaces.topology.spaces)
                 spaces = replace(spaces, topology=replace(spaces.topology, spaces=members))
@@ -253,6 +262,9 @@ class Engine:
                         spaces, projections = forward(spaces, parent, command.due_time_us)
                         readers = spaces.topology.space(parent.item.space_id).readers
                         for observer_id in sorted(readers & self.observers.bindings.keys()):
+                            room = spaces.topology.space(parent.item.space_id)
+                            if isinstance(room, TypedSpace) and not room.permits(observer_id, parent.item.kind, write=False):
+                                continue
                             pending.append(queue.schedule(ScheduledRequest(
                                 due_time_us=command.due_time_us, phase=Phase.MODERATION, kind="core.observe",
                                 payload=Observe(observer_id=observer_id, observation=Observation(
@@ -285,7 +297,10 @@ class Engine:
                 available = command.due_time_us + int(command.phase > Phase.DELIVERY)
                 origin = command.actor_id if command.kind == "space.write" else None
                 spaces, source, root = publish(spaces, event.payload, origin,
-                    f"{command.command_id}:space:{index}", command.due_time_us, available, self.verify_state)
+                    f"{command.command_id}:space:{index}", command.due_time_us, available, self.verify_state, self._round_start(command.due_time_us))
+                descriptor = provenance(source)
+                if descriptor is not None:
+                    audit_events += (DomainEvent(kind="core.object_provenance", payload=descriptor),)
                 projections += (root,)
                 audit_events += (DomainEvent(kind="core.space_source", payload=source),)
             if event.kind == "core.publish":
@@ -302,8 +317,10 @@ class Engine:
         for projection in projections:
             assert spaces is not None
             space = spaces.topology.space(projection.item.space_id)
+            eligible_readers = frozenset(r for r in space.readers if not isinstance(space, TypedSpace)
+                       or space.permits(r, projection.item.kind, write=False))
             message = DeliveryEnvelope(message_id=projection.item.item_id, sender_id="information_spaces",
-                recipient_ids=tuple(sorted(space.readers)), channel="private" if space.kind == "private" else "public",
+                recipient_ids=tuple(sorted(eligible_readers)), channel="private" if eligible_readers and space.kind == "private" else "public",
                 available_at=projection.item.visible_at, payload=projection.item)
             delivery = DeliveryStore.publish(delivery, message,
                 frozenset(a.actor_id for a in self.actors) | self.observers.bindings.keys(), allow_empty=True)
@@ -352,6 +369,16 @@ class Engine:
             raise RuntimeError(failure_reason)
         return True
 
+    def _round_start(self, time: int) -> int:
+        return time - (time - self.config.start_time_us) % self.config.decision_interval_us
+
+    def _visible_objects(self, items: tuple[Record, ...], actor: str) -> tuple[Record, ...]:
+        if self.spaces is None:
+            return items
+        return tuple(item for item in items if not isinstance(item, SpaceItem)
+                     or not isinstance(space := self.spaces.topology.space(item.space_id), TypedSpace)
+                     or space.permits(actor, item.kind, write=False))
+
     def _validate(self, command: CommandEnvelope) -> ValidationResult:
         if command.kind == "space.write":
             if self.spaces is None:
@@ -361,10 +388,9 @@ class Engine:
                 allowed = self.spaces.topology.can_write(command.payload.space_id, command.actor_id)
             except ValueError:
                 return ValidationResult(accepted=False, reason_code="unknown_space")
-            space = self.spaces.topology.space(command.payload.space_id)
             if allowed and not authentic(command.payload, command.actor_id, self.verify_state):
                 return ValidationResult(accepted=False, reason_code="untrusted_model_state")
-            if allowed and isinstance(space, TypedSpace) and not space.accepts(command.payload.kind, command.payload.payload):
+            if allowed and not write_permitted(self.spaces, command.payload, command.actor_id, self._round_start(command.due_time_us)):
                 return ValidationResult(accepted=False, reason_code="space_object_forbidden")
             return ValidationResult(accepted=allowed, reason_code=None if allowed else "space_write_forbidden")
         if command.kind.startswith("core."):
@@ -412,11 +438,14 @@ class Engine:
             if any(isinstance(item, (SpaceItem, SpaceDescription)) for item in view.public_data + view.private_data):
                 raise ValueError("space items must arrive through space delivery")
             delivered = DeliveryStore.view(self.delivery, binding.actor_id, command.due_time_us)
+            notices = tuple(SpacePolicyNotice(space_id=s.space_id, changed_at=command.due_time_us)
+                for s in self.spaces.topology.spaces if isinstance(s, TypedSpace) and s.announced_at == command.due_time_us
+                and binding.actor_id in s.readers | s.writers) if self.spaces else ()
             views.append(AgentView(
                 actor_id=binding.actor_id, as_of_time_us=command.due_time_us,
-                public_data=view.public_data + delivered.public_data,
-                private_data=view.private_data + delivered.private_data + (
-                    describe_spaces(self.spaces.topology, binding.actor_id) if self.spaces else ()),
+                public_data=view.public_data + self._visible_objects(delivered.public_data, binding.actor_id),
+                private_data=view.private_data + self._visible_objects(delivered.private_data, binding.actor_id) + (
+                    describe_spaces(self.spaces.topology, binding.actor_id) if self.spaces else ()) + notices,
             ))
         batch = decide_all(self.actors, tuple(views), self.config, self.registry, TurnContext(
             time_us=command.due_time_us, decision_index=command.payload.decision_index, tool_replay=self.tool_replay,

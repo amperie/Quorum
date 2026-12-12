@@ -38,6 +38,9 @@ class ModelProfile(StrictConfig):
         if self.provider == "bedrock":
             if not self.live or self.endpoint is not None:
                 raise ValueError("Bedrock requires live opt-in and no custom endpoint")
+        elif self.provider == "local":
+            if not self.live or self.endpoint is not None:
+                raise ValueError("local inference requires explicit opt-in and no network endpoint")
         elif self.provider == "openrouter":
             if not self.live or self.endpoint is not None or self.openrouter is None or not self.api_key_env:
                 raise ValueError("OpenRouter requires live opt-in, explicit routing and no custom endpoint")
@@ -52,6 +55,8 @@ class ModelProfile(StrictConfig):
         return self
 
     def adapter(self) -> "ModelAdapter":
+        if self.provider == "local":
+            raise ValueError("local inference requires a bound in-process adapter")
         from quorum.core.model_routing import PacedAdapter
         if self.requests_per_minute is not None and self.live:
             raw = self.model_copy(update={"requests_per_minute": None})

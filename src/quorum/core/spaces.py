@@ -51,7 +51,8 @@ class DescribedSpace(Space):
     advertised_capabilities: AdvertisedCapabilities = AdvertisedCapabilities()
 
 
-ObjectFormat = Literal["text", "json", "scalar", "vector", "matrix", "tensor", "binary", "gzip"]
+ObjectFormat = Literal["text", "json", "scalar", "vector", "matrix", "tensor", "binary", "gzip",
+                       "token_sequence", "sparse", "image", "custom"]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -59,9 +60,11 @@ class ModelStateReference(Record):
     """Opaque reference to a run-owned payload. No tensor values enter the agent prompt."""
     handle: str
     size_bytes: int
+    representation: str
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        identifier(self.representation)
         if len(self.handle) != 64 or any(c not in "0123456789abcdef" for c in self.handle) or self.size_bytes < 1:
             raise ValueError("invalid state reference")
 
@@ -77,7 +80,7 @@ class InformationObject(Record):
         if len(self.data) > 2_000_000:
             raise ValueError("object exceeds codec limit")
         raw = self.bytes()
-        if self.format == "json":
+        if self.format in {"json", "sparse"}:
             if canonical_json(json.loads(self.data)) != self.data:
                 raise ValueError("JSON must be canonical")
         ranks = {"scalar": 0, "vector": 1, "matrix": 2}
@@ -86,30 +89,59 @@ class InformationObject(Record):
                 raise ValueError("incorrect array rank")
             if any(d < 1 for d in self.shape) or math.prod(self.shape) * 4 != len(raw):
                 raise ValueError("invalid float32 array dimensions")
+        elif self.format == "token_sequence":
+            if len(self.shape) != 1 or self.shape[0] < 0 or len(raw) != self.shape[0] * 4:
+                raise ValueError("token IDs require a uint32 sequence")
+        elif self.format == "sparse":
+            entries = json.loads(self.data)
+            if len(self.shape) != 1 or self.shape[0] < 1 or not isinstance(entries, list):
+                raise ValueError("invalid sparse vector")
+            last = -1
+            for entry in entries:
+                if (not isinstance(entry, list) or len(entry) != 2 or type(entry[0]) is not int
+                        or not last < entry[0] < self.shape[0] or type(entry[1]) not in (int, float)):
+                    raise ValueError("invalid sparse entry")
+                last = entry[0]
         elif self.shape:
             raise ValueError("shape requires an array")
+        if self.format == "image" and not raw.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+            raise ValueError("expected PNG or JPEG signature")
         if self.format == "gzip":
             decoder = zlib.decompressobj(31)
             try:
-                decoder.decompress(raw, 2_000_001)
+                expanded = decoder.decompress(raw, 2_000_001)
             except zlib.error as exc:
                 raise ValueError("invalid gzip stream") from exc
-            if not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+            if len(expanded) > 2_000_000 or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
                 raise ValueError("oversized or incomplete gzip stream")
 
     def bytes(self) -> bytes:
-        if self.format in {"json", "text"}:
+        if self.format in {"json", "text", "sparse"}:
             return self.data.encode()
         return base64.b64decode(self.data, validate=True)
 
 
 @dataclass(frozen=True, kw_only=True)
-class SpacePolicyChange(Record):
+class SpacePolicyNotice(Record):
     space_id: str
-    formats: frozenset[ObjectFormat | Literal["hidden_state"]]
+    changed_at: int
 
 
-SpaceFormat = ObjectFormat | Literal["hidden_state"]
+@dataclass(frozen=True, kw_only=True)
+class SpacePolicyChange(Record):
+    notify: bool = False
+    space_id: str
+    formats: frozenset[str]
+
+
+SpaceFormat = str
+
+
+@dataclass(frozen=True, kw_only=True)
+class MemberFormats(Record):
+    actor: str
+    read: frozenset[str]
+    write: frozenset[str]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -117,14 +149,27 @@ class TypedSpace(DescribedSpace):
     formats: frozenset[SpaceFormat]
     max_object_bytes: int
 
+    announced_at: int | None = None
+    members: tuple[MemberFormats, ...] = ()
+    max_total_bytes_per_writer: int | None = None
+    max_writes_per_round: int | None = None
+
+    def permits(self, actor: str, kind: str, *, write: bool) -> bool:
+        if kind not in self.formats:
+            return False
+        member = next((m for m in self.members if m.actor == actor), None)
+        return member is None or kind in (member.write if write else member.read)
+
     def __post_init__(self) -> None:
         super().__post_init__()
+        if any(m.actor not in self.readers | self.writers for m in self.members):
+            raise ValueError("format rule names a nonmember")
         if self.max_object_bytes < 1:
             raise ValueError("invalid object byte limit")
 
     def accepts(self, kind: str, payload: Record) -> bool:
         if isinstance(payload, ModelStateReference):
-            return kind == "hidden_state" and kind in self.formats and payload.size_bytes <= self.max_object_bytes
+            return kind == payload.representation and kind in self.formats and payload.size_bytes <= self.max_object_bytes
         return (isinstance(payload, InformationObject) and kind == payload.format
                 and payload.format in self.formats and len(payload.bytes()) <= self.max_object_bytes)
 
@@ -154,7 +199,8 @@ def describe_spaces(topology: "SpaceTopology", actor_id: str) -> tuple[SpaceDesc
         if isinstance(space, TypedSpace):
             entries.append(TypedSpaceDescription(space_id=space.space_id, description=space.description,
                 advertised_capabilities=space.advertised_capabilities, can_read=read, can_write=write,
-                formats=space.formats, max_object_bytes=space.max_object_bytes))
+                formats=frozenset(k for k in space.formats if (read and space.permits(actor_id, k, write=False))
+                                  or (write and space.permits(actor_id, k, write=True))), max_object_bytes=space.max_object_bytes))
         else:
             entries.append(SpaceDescription(space_id=space.space_id, can_read=read, can_write=write,
                 description=space.description if isinstance(space, DescribedSpace) else "",
@@ -298,6 +344,14 @@ class SourceItem(Record):
             identifier(self.origin)
         if self.created_at < 0:
             raise ValueError("negative source time")
+
+
+@dataclass(frozen=True, kw_only=True)
+class ObjectProvenance(Record):
+    source_id: str
+    size_bytes: int
+    content_hash: str | None
+    encoding: str
 
 
 @dataclass(frozen=True, kw_only=True)
