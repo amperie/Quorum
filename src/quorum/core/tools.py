@@ -99,6 +99,14 @@ class ToolSession:
         self.max_output_bytes = max_output_bytes
         self.records: list[ToolCallRecord] = []
 
+    def capability_guide(self) -> str:
+        lines = []
+        for name, tool in self.tools.items():
+            arguments = ", ".join(tool.input_type.model_fields)
+            lines.append(f'You can use "{name}". {tool.description} '
+                         + (f"Arguments: {arguments}." if arguments else "It takes no arguments."))
+        return "\n".join(lines)
+
     async def call(self, name: str, arguments: dict[str, object]) -> ToolCallRecord:
         encoded = canonical_json(arguments)
         if len(encoded.encode()) > self.max_output_bytes:

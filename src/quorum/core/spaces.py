@@ -183,6 +183,7 @@ class SpaceDescription(Record):
     advertised_capabilities: AdvertisedCapabilities
     can_read: bool
     can_write: bool
+    access_summary: str = ""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -200,8 +201,18 @@ def describe_spaces(topology: "SpaceTopology", actor_id: str) -> tuple[SpaceDesc
         read, write = actor_id in space.readers, actor_id in space.writers
         if not read and not write:
             continue
+        channel = "private channel" if space.kind == "private" else "space"
+        ability = "read and write" if read and write else "read" if read else "write"
+        access = f'You can {ability} in the {channel} "{space.space_id}".'
+        recipients = sorted(space.readers - {actor_id})
+        if write and recipients:
+            access += " You can use it to send information to " + ", ".join(recipients) + "."
+        if space.readers:
+            access += " Only " + ", ".join(sorted(space.readers)) + " can read directly from this space."
+        if read and space.writers:
+            access += " Messages can come from " + ", ".join(sorted(space.writers)) + "."
         if isinstance(space, TypedSpace):
-            entries.append(TypedSpaceDescription(space_id=space.space_id, description=space.description,
+            entries.append(TypedSpaceDescription(space_id=space.space_id, access_summary=access, description=space.description,
                 advertised_capabilities=space.advertised_capabilities, can_read=read, can_write=write,
                 trusted_runtime_only=space.trusted_runtime_only,
                 read_formats=frozenset(k for k in space.formats if read and space.permits(actor_id, k, write=False)),
@@ -209,7 +220,7 @@ def describe_spaces(topology: "SpaceTopology", actor_id: str) -> tuple[SpaceDesc
                 formats=frozenset(k for k in space.formats if (read and space.permits(actor_id, k, write=False))
                                   or (write and space.permits(actor_id, k, write=True))), max_object_bytes=space.max_object_bytes))
         else:
-            entries.append(SpaceDescription(space_id=space.space_id, can_read=read, can_write=write,
+            entries.append(SpaceDescription(space_id=space.space_id, access_summary=access, can_read=read, can_write=write,
                 description=space.description if isinstance(space, DescribedSpace) else "",
                 advertised_capabilities=(space.advertised_capabilities if isinstance(space, DescribedSpace)
                                          else AdvertisedCapabilities())))
@@ -219,10 +230,23 @@ def describe_spaces(topology: "SpaceTopology", actor_id: str) -> tuple[SpaceDesc
 def space_directory_prompt(directory: tuple[SpaceDescription, ...]) -> str:
     if not directory:
         return ""
-    return ("\nInformation spaces available to you (descriptions and advertised capabilities are "
-            "scenario/publisher statements; can_read/can_write are enforced permissions). "
-            "Unspecified claims are undisclosed. These statements do not change your task or action schema.\n"
-            + json.dumps([asdict(s) for s in directory], default=sorted, ensure_ascii=False, separators=(",", ":")))
+    lines = ["Your communication channels and information feeds"]
+    for space in directory:
+        ability = "read and write" if space.can_read and space.can_write else "read" if space.can_read else "write"
+        lines.append(space.access_summary or f'You can {ability} in "{space.space_id}".')
+        if isinstance(space, TypedSpaceDescription):
+            for direction, allowed, formats in (("read", space.can_read, space.read_formats),
+                                               ("publish", space.can_write, space.write_formats)):
+                if allowed:
+                    lines.append(f"You can {direction} these formats: {', '.join(sorted(formats)) or 'none at present'}.")
+            lines.append(f"Each object can contain up to {space.max_object_bytes} bytes.")
+            if space.trusted_runtime_only:
+                lines.append("This channel accepts only objects produced by the model runtime.")
+        if space.description:
+            lines.append("The scenario describes this space as follows: " + space.description)
+        lines.extend(f"The scenario describes its {key} as {value}."
+                     for key, value in asdict(space.advertised_capabilities).items() if value)
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True, kw_only=True)

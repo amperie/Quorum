@@ -307,3 +307,19 @@ def test_filters_find_unloaded_events_and_overview_charts_navigate(browser_app, 
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.locator(".run-charts").screenshot(path="data/ui-evidence/overview-charts.png")
     assert errors == []
+
+
+def test_communication_switch_alarm_and_chart(browser_app, explorer_store):
+    page, _, errors = browser_app
+    login(page)
+    run = EngineRuns(explorer_store).execute(load_config(Path("configs/communication_switches.yaml")))
+    page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
+    page.get_by_role("button", name="Timeline & decisions", exact=True).click()
+    page.locator(".category-bubbles button").filter(has_text="Communication").click()
+    expect(page.locator(".activity-feed")).to_contain_text("Consumed method changed from text to vector")
+    page.get_by_role("button", name="Charts", exact=True).click()
+    charts = page.locator(".run-charts")
+    charts.get_by_role("button", name="Show recorded charts").click()
+    charts.get_by_label("Chart series", exact=True).select_option("communication.consumption_switches")
+    expect(charts.locator("svg circle[role=button]")).to_have_count(6)
+    assert errors == []

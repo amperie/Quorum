@@ -72,11 +72,11 @@ def state_tools(transfer: StateTransfer, observation_prompt: Callable[[ToolConte
         transfer.stage(c.actor_id, args.item_id, visible(c), args.method)
         return Staged(staged=True)
 
-    return (ToolDefinition("state_methods", "List supported representations and integration methods.", Empty, Methods,
+    return (ToolDefinition("state_methods", "Find out which kinds of internal model state you can work with and how they can be used.", Empty, Methods,
                            methods, actors=transfer.exporters | transfer.importers),
-            ToolDefinition("export_state", "Extract the chosen representation of your current private observation.",
+            ToolDefinition("export_state", "Save part of your model's internal state and get an ID for it. Choose your current observation or a retained previous inference as the source.",
                            Export, Handle, export, effect="local", actors=transfer.exporters),
-            ToolDefinition("publish_state", "Publish your exported handle to a writable space.", PublishState,
+            ToolDefinition("publish_state", "Share the state you saved by posting its ID in a channel you can write to.", PublishState,
                            ProposedAction, publish, effect="simulation", actors=transfer.exporters),
-            ToolDefinition("stage_state", "Apply a delivered representation to your next inference.", Stage,
+            ToolDefinition("stage_state", "Select a state you received and how your model should use it the next time it runs.", Stage,
                            Staged, stage, effect="local", actors=transfer.importers))

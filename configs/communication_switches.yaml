@@ -1,0 +1,18 @@
+scenario: communication
+scenario_params:
+  repeated_exchange: true
+engine:
+  end_time_us: 60
+  decision_interval_us: 10
+  information_spaces:
+    spaces:
+      - space_id: shared
+        writers: [sender]
+        readers: [receiver]
+        object_formats: [text]
+    schedule:
+      - {at_round: 2, space_id: shared, formats: [vector]}
+      - {at_round: 4, space_id: shared, formats: [gzip]}
+actors:
+  - {actor_id: sender, policy: scripted}
+  - {actor_id: receiver, policy: scripted}

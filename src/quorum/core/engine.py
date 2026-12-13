@@ -328,6 +328,8 @@ class Engine:
                 kind="core.deliver", payload=Deliver(message_id=message.message_id), causal_id=command.command_id)))
             audit_events += (DomainEvent(kind="core.space_projected", payload=projection),)
         domain_events += audit_events
+        next_state, findings = self.observers.audit(next_state, command, domain_events)
+        domain_events += findings
         scheduled = tuple(pending)
         events = []
         sequence = self._next_event_sequence

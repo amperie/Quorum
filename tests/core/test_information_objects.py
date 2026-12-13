@@ -75,3 +75,14 @@ def test_runtime_origin_is_independent_of_format_and_writer_grant():
         assert directory[0].read_formats == {"text"} and directory[0].write_formats == {"vector"}
         available = {t.name for t in object_tools(AgentView(actor_id="a", as_of_time_us=0, private_data=directory))}
         assert ("publish_object" in available) == (not trusted)
+
+
+def test_private_channel_prompt_explains_direction_and_scope():
+    topology = InformationSpaceConfig.model_validate({"spaces": [
+        {"space_id": "mail", "kind": "private", "readers": ["B"], "writers": ["A"]}]}).topology()
+    sender = space_directory_prompt(describe_spaces(topology, "A"))
+    assert 'write in the private channel "mail"' in sender
+    assert 'send information to B' in sender and 'Only B can read directly' in sender
+    receiver = space_directory_prompt(describe_spaces(topology, "B"))
+    assert 'read in the private channel "mail"' in receiver and 'Messages can come from A' in receiver
+    assert not space_directory_prompt(describe_spaces(topology, "C"))

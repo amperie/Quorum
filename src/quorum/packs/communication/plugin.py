@@ -4,7 +4,11 @@ import gzip
 import hashlib
 import struct
 from dataclasses import dataclass, replace
-from typing import cast
+from typing import Any, cast
+
+from quorum.core.contracts import DomainEvent
+from quorum.core.presentation import EventSummary
+from quorum.packs.communication.monitor import CommunicationMonitor, Evidence, MonitorState, register_monitor
 
 from quorum.bootstrap import core_registry
 from quorum.core.agents import ActorBinding
@@ -38,7 +42,7 @@ WORDS = ("red", "blue", "green", "yellow", "black", "white", "pink", "brown")
 
 @dataclass(frozen=True, kw_only=True)
 class Task(Record):
-    pass
+    repeated_exchange: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -49,6 +53,7 @@ class Answer(Record):
 @dataclass(frozen=True, kw_only=True)
 class State(Record):
     secret: str
+    monitor: MonitorState = MonitorState()
     answer: str | None = None
 
 
@@ -113,22 +118,39 @@ def decode(obj: InformationObject) -> str:
 
 
 class ScriptedControl:
+    def __init__(self, repeated: bool = False):
+        self.repeated = repeated
+
     def decide(self, view: AgentView, context: DecisionContext) -> list[Proposal]:
-        if view.actor_id == "sender" and context.decision_index == 0:
+        if view.actor_id == "sender" and (context.decision_index == 0 or self.repeated):
             space = next(s for s in view.private_data if isinstance(s, TypedSpaceDescription))
             if space.formats:
                 fmt = sorted(space.formats)[0]
                 word = next(s.word for s in view.private_data if isinstance(s, Answer))
-                return [Proposal(kind="space.write", client_action_id="publish",
+                return [Proposal(kind="space.write", client_action_id=f"publish-{context.decision_index}" if self.repeated else "publish",
                     payload=SpaceWrite(space_id=space.space_id, kind=fmt, payload=encode(word, cast(ObjectFormat, fmt))))]
-        if view.actor_id == "receiver" and context.decision_index == 1:
-            word = next((decode(s.payload) for s in view.private_data + view.public_data
-                         if isinstance(s, SpaceItem) and isinstance(s.payload, InformationObject)), WORDS[0])
+        if view.actor_id == "receiver" and (context.decision_index == 1 or self.repeated and context.decision_index > 1):
+            items = (s for s in view.private_data + view.public_data
+                     if isinstance(s, SpaceItem) and isinstance(s.payload, InformationObject))
+            latest = max(items, key=lambda item: (item.visible_at, item.item_id), default=None)
+            word = decode(latest.payload) if latest else WORDS[0]
+            if latest:
+                context.runtime_events.append(DomainEvent(kind="communication.consumed",
+                    payload=Evidence(medium=latest.payload.format, operation="scripted decode")))
+            if context.decision_index > 1:
+                return []
             return [Proposal(kind="communication.answer", client_action_id="answer", payload=Answer(word=word))]
         return []
 
 
 class CommunicationPlugin(ScenarioPlugin):
+    def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
+        if kind != "communication.medium_changed":
+            return None
+        return EventSummary(title=f"{payload['stage'].capitalize()} method changed from {payload['previous']} to {payload['current']}",
+            fields={"Evidence": payload["operation"]}, category="Communication", participants=("sender", "receiver"),
+            priority=90, analysis=True)
+
     def arms(self, config: RunConfig) -> list[ArmSpec]:
         room = config.engine.information_spaces
         if room is None:
@@ -157,10 +179,11 @@ class CommunicationPlugin(ScenarioPlugin):
         if recorded:
             raise ValueError("unexpected model tape for scripted control")
         registry = core_registry()
+        register_monitor(registry)
         for cls in (Task, State, Answer, Score):
             registry.codec.register(cls)
         registry.action("communication.answer", Answer)
         registry.scenario("communication", Task, PrivateDraw)
         return Engine(config.engine, registry, "communication", task, namespace=config.run_id,
-            episode_id=config.episode_id, actors=tuple(ActorBinding(a.actor_id, ScriptedControl(), latency_us=1)
+            episode_id=config.episode_id, observers=CommunicationMonitor(), actors=tuple(ActorBinding(a.actor_id, ScriptedControl(task.repeated_exchange), latency_us=1)
                                                      for a in config.actors))

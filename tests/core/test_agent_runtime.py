@@ -47,7 +47,7 @@ def test_custom_agent_controls_completion_and_framework_context():
     assert len(gateway.records) == 2
     assert len({r.request.key.purpose for r in gateway.records}) == 2
     assert "An authored room" in gateway.records[0].request.prompt
-    assert '"actor_id":"a"' in gateway.records[0].request.system_prompt
+    assert "You are a." in gateway.records[0].request.system_prompt
     assert context.runtime_events[-1].payload.status == "finished"
 
 

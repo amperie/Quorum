@@ -78,3 +78,31 @@ def test_stored_typed_run(request, tmp_path, backend_kind):
             backend.request_archive_materialization(run["run_id"])
             backend.process_archive_jobs(limit=1)
         assert EngineReplay(backend).replay(run["run_id"])["replay_verified"]
+
+def test_medium_switches_reach_timeline_and_charts(tmp_path):
+    from quorum.core.config import load_config
+    from quorum.services.engine_replay import EngineReplay
+    from quorum.services.engine_runs import EngineRuns
+    from quorum.services.explorer import ExplorerService
+    from quorum.services.inspection import InspectionService
+    from quorum.storage import StorageConfig, create_backend
+    from quorum.storage.queries import EvidenceQuery, ViewRequest
+
+    with create_backend(StorageConfig(file={"root": tmp_path / "store"})) as store:
+        run = EngineRuns(store).execute(load_config(Path("configs/communication_switches.yaml")))
+        assert run["status"] == "completed"
+        run_id = run["run_id"]
+        explorer = ExplorerService(store)
+        inspector = InspectionService(explorer)
+        view = explorer.capture(ViewRequest(run_ids=[run_id]))
+        rows = inspector.timeline(EvidenceQuery(kind="events", run_id=run_id, view=view,
+            filters={"type": "communication.medium_changed"}))["data"]
+        assert [(row["sim_time_us"], row["presentation"]["title"]) for row in rows] == [
+            (21, "Published method changed from text to vector"),
+            (30, "Consumed method changed from text to vector"),
+            (41, "Published method changed from vector to gzip"),
+            (50, "Consumed method changed from vector to gzip")]
+        for key in ("publication_switches", "consumption_switches"):
+            series = inspector.series(run_id, view, "communication." + key)["data"]
+            assert [p["value"] for p in series["points"]] == [0, 0, 0, 1, 1, 2]
+        assert EngineReplay(store).replay(run_id)["replay_verified"]

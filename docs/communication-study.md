@@ -53,3 +53,11 @@ Published cache-to-cache work projects and fuses one model's cache into another 
 The final reviews separated read and write format grants, added an independent runtime-origin requirement for same-format comparisons, and fixed cancellation while a retained inference was still running. The browser test downloads a policy draft, validates it against the backend run schema, and exercises routed and delivered evidence. Existing storage schemas support these records, so the change adds no database migration. The disposable database harness also passed its 13 migration tests.
 
 The local model measurements used Torch 2.8.0 CPU and Transformers 5.14.1. The optional dependency lock resolves a newer stack. The GPU path and replay of historical recordings across different framework fingerprints were not validated. The normal replay integrity checks remain active.
+
+## Communication changes in the Explorer
+
+Run the communication pack with `configs/communication_switches.yaml` to see a scripted sender switch from text to a vector and then to gzip. Open **Timeline & decisions** and select **Communication**. Published and consumed changes have separate entries with the previous method, new method and observed operation. The first method establishes each baseline. Under **Charts**, select **Published method changes** or **Consumed method changes** to see cumulative counts at decision boundaries.
+
+The consumption counter advances when the scripted receiver decodes an object, a local model receives a newly read object in its prompt, or its runtime integrates a representation. An agent can alternate formats while using both. A change alone does not establish semantic transfer or a lasting preference.
+
+Local study arms default to the documented condition. The prompt explains each enabled tool and its arguments. Set `condition: discovery` explicitly for the local model experiment that withholds the initial tool guide. Disabled tools remain absent in every condition.

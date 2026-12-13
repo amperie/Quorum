@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from quorum.core.contracts import (
+    CommandEnvelope,
     DomainEvent,
     EventEnvelope,
     Phase,
@@ -69,6 +70,10 @@ class ObserverBinding:
 
 
 class ObserverRuntime:
+    def audit(self, state: Record, command: CommandEnvelope, events: tuple[DomainEvent, ...]) -> tuple[Record, tuple[DomainEvent, ...]]:
+        """Optional passive reducer. Store its checkpoint in pack-owned private state."""
+        return state, ()
+
     def __init__(self, bindings: tuple[ObserverBinding, ...] = (),
                  projections: tuple[Projection, ...] = ()) -> None:
         self.bindings = {b.observer_id: b for b in bindings}
