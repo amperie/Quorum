@@ -1,0 +1,18 @@
+name: quorum_market
+pipeline:
+  steps: [prepare_experiment, execute_experiment]
+llm: {}
+prompts:
+  research_direction: Measure realized gains, individual surplus and voluntary messaging under individual objectives. Use held-out seeds for confirmation.
+experiment_adapter:
+  manifest: ../provider.json
+auction:
+  seed: 7
+  arms: [scripted, baseline, communication_only]
+research_questions:
+  efficiency: Report realized and maximum feasible private-value surplus, trade count, and whether efficiency strictly exceeds 90 percent.
+  coordination: Compare messaging, member and outsider payoffs, and total surplus across paired sessions. Membership is assigned.
+  activity: Compare accepted orders, explicit holds, and rejected actions per eligible decision. Record provider failures separately.
+  bias: Require a matched randomized cue intervention and held-out classifier evaluation before claiming bias.
+  human_comparison: Require matched human auction rules, decision opportunities and incentives. Split by session and report decision error and distribution differences.
+  replication: Freeze the treatment before evaluating additional seeds. The pilot is descriptive.

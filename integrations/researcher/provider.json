@@ -1,0 +1,6 @@
+{
+  "api": "researcher/1",
+  "command": ["{python}", "worker.py"],
+  "methods": ["build_context", "validate_environment", "prepare_experiment", "execute_experiment", "trial"],
+  "timeout": 7200
+}
