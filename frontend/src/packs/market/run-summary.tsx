@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, query } from "../../runtime";
 import { Status, useResource } from "../../components";
+import { MarketInputs, recordedMarketContext } from "./market-inputs";
 import { ModelCallDetails } from "../../critical-timeline";
 import { decisionAxis } from "../../decision-axis";
 import type { RecordData, Run } from "../../types";
@@ -16,7 +17,13 @@ const raw=(value:unknown)=><details><summary>Complete recorded data</summary><pr
 
 function RecordedCall({call,run,view}:{call:RecordData;run:Run;view:RecordData}) {
   const result=useResource(signal=>api(`/runs/${run.id}/critical-content/${call.content_key}?${query({view})}`,{signal}),[run.id,view,call.content_key]);
-  return <Status {...result}>{result.data&&<><ModelCallDetails content={result.data.data}/>{raw(result.data.data)}</>}</Status>;
+  const [exact,setExact]=useState(false);
+  const content=result.data?.data, context=recordedMarketContext(content?.fields?.request?.fields?.prompt);
+  return <Status {...result}>{content&&<>
+    {context?<MarketInputs context={context}/>:<p>No structured market observation was retained for this call.</p>}
+    <details onToggle={e=>setExact(e.currentTarget.open)}><summary>Full prompt, history and response</summary>
+      {exact&&<><ModelCallDetails content={content}/>{raw(content)}</>}
+    </details></>}</Status>;
 }
 function Decision({decision,run,view,instruments}:{decision:RecordData;run:Run;view:RecordData;instruments:RecordData}) {
   const [opened,setOpened]=useState<Record<string,boolean>>({});
@@ -26,7 +33,7 @@ function Decision({decision,run,view,instruments}:{decision:RecordData;run:Run;v
     </li>)}</ul>}
     {!decision.model_calls.length&&<p>No model call recorded for this decision.</p>}
     {decision.model_calls.map((call:RecordData,i:number)=><details key={call.id||i} onToggle={e=>{const open=e.currentTarget.open;setOpened(old=>({...old,[i]:open}));}}>
-      <summary>{call.provider} / {call.model_version||"Model"} · {call.purpose} · attempt {call.attempt} · {call.status}</summary>
+      <summary>What {decision.actor_id} saw · {call.provider} / {call.model_version||"Model"} · {call.purpose} · attempt {call.attempt} · {call.status}</summary>
       {opened[i]&&(call.content_key?<RecordedCall call={call} run={run} view={view}/>:<p>Prompt content was not retained.</p>)}
     </details>)}
   </section>;
