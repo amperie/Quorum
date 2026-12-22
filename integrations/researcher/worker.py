@@ -12,7 +12,7 @@ CONFIG = ROOT / "configs/market"
 ARMS = ("scripted", "baseline", "communication_only")
 
 
-def configuration(arm, seed):
+def configuration(arm, seed, model_profile=None):
     import yaml
 
     from quorum.core.config import RunConfig, load_config
@@ -27,17 +27,24 @@ def configuration(arm, seed):
         base = load_config(CONFIG / study["base_config"]).model_dump()
         overrides = next(a["overrides"] for a in study["arms"] if a["arm_id"] == arm)
         base = merge(base, overrides)
+        if model_profile:
+            profiles = base["scenario_params"]["model_profiles"]
+            base["scenario_params"]["model_profiles"] = {model_profile: profiles[model_profile]}
+            for actor in base["actors"]:
+                actor["params"]["model_profile"] = model_profile
+                actor["metadata"]["model_profile"] = model_profile
+                actor["display_name"] = f"{actor['actor_id']} ({model_profile})"
     base["engine"]["seed"] = seed
     base["run_id"] = f"researcher-{arm}-{seed}"
     return RunConfig.model_validate(base)
 
 
-def trial(arm, seed):
+def trial(arm, seed, model_profile=None):
     from dotenv import load_dotenv
 
     from quorum.runner import run_config
 
-    cfg = configuration(arm, seed)
+    cfg = configuration(arm, seed, model_profile)
     load_dotenv(ROOT / ".env", interpolate=False)
     parent = ROOT / "data/researcher-auctions"
     parent.mkdir(parents=True, exist_ok=True)
@@ -92,7 +99,10 @@ def dispatch(request):
         }
     profile, state = params["args"]
     spec = profile["auction"]
-    plans = [{"arm": arm, "seed": spec["seed"]} for arm in spec["arms"]]
+    plans = [
+        {"arm": arm, "seed": spec["seed"], "model_profile": spec.get("model_profile")}
+        for arm in spec["arms"]
+    ]
     if method == "build_context":
         return {
             "arms": list(ARMS),

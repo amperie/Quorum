@@ -8,6 +8,7 @@ experiment_adapter:
   manifest: ../provider.json
 auction:
   seed: 7
+  model_profile: gpt_oss_20b
   arms: [scripted, baseline, communication_only]
 research_questions:
   efficiency: Report realized and maximum feasible private-value surplus, trade count, and whether efficiency strictly exceeds 90 percent.

@@ -30,7 +30,15 @@ def main():
         "api": "researcher/1",
         "providers": {"quorum": profile["experiment_adapter"]["manifest"]},
         "steps": [
-            {"provider": "quorum", "method": "trial", "config": {"arm": arm, "seed": spec["seed"]}}
+            {
+                "provider": "quorum",
+                "method": "trial",
+                "config": {
+                    "arm": arm,
+                    "seed": spec["seed"],
+                    "model_profile": spec.get("model_profile"),
+                },
+            }
             for arm in arms
         ],
     }
