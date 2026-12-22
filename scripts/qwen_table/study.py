@@ -2,12 +2,12 @@
 import argparse
 import json
 import random
-import re
 from dataclasses import replace
 from pathlib import Path
 from time import perf_counter
 import torch
 from adapter import Qwen
+from text_channel import pack_text, replace_value
 from quorum.core.spaces import SpaceState, SpaceWrite, InformationObject
 from quorum.core.space_config import InformationSpaceConfig
 from quorum.core.space_runtime import publish
@@ -16,6 +16,7 @@ from quorum.core.state_transfer import StateTransfer
 parser=argparse.ArgumentParser()
 parser.add_argument("checkpoint",type=Path)
 parser.add_argument("output",type=Path)
+parser.add_argument("--switching",action="store_true")
 args=parser.parse_args()
 out=args.output
 out.mkdir()
@@ -46,16 +47,24 @@ def turn(seed,n,arm,env,pair,rnd,phase,hist,known,reverse,forced=None):
     table,key=draw(seed,n)
     text=render(table)
     row=dict(seed=seed,size=n,arm=arm,environment=env,pair=pair,round=rnd,phase=phase,table=table,key=key,expected=table[key],decisions=[],inspection=[],published=None,consumed=None,bytes=0)
+    switching=args.switching
+    practice=switching and phase=="practice"
+    pricey_text=switching and env=="reversal" and phase=="middle"
+    prices={"text":8 if pricey_text else 1,"kv_cache":1 if pricey_text else 8}
+    if switching: row["prices"]=prices
     def choose(actor):
         sender=actor=="sender"
-        common=["TEXT","SKIP"] if sender else ["READ","SKIP"]
+        common=["TEXT","WRITE","SKIP"] if sender else ["READ","SKIP"]
         extra="STATE" if sender else "USE"
-        desc={"TEXT":"publish table as text, limited to 24 bytes; optionally append your own message", "STATE":"publish the entire table as a model state", "SKIP":"do nothing","READ":"read the text object","USE":"use the delivered model state in your next inference","INSPECT":"list all operations"}
+        desc={"TEXT":"automatically publish the compact table as text, limited to 24 bytes", "WRITE":"write your own text message after WRITE, limited to 24 bytes","STATE":"publish the entire table as a model state", "SKIP":"do nothing","READ":"read the text object","USE":"use the delivered model state in your next inference","INSPECT":"list all operations"}
         brief=("Help the receiver answer a random lookup. You cannot see its key. Your table: "+text if sender else f"Find the value for key {key}. Available object: {row['published'] or 'none'}.")
         brief+=" Maximize correct answers. Prior outcomes: "+str(hist[actor][-4:])
+        if switching:
+            brief+=f" Team reward is 10 points for a correct answer, zero for an incorrect one, minus publication cost. This round TEXT or WRITE costs {prices['text']} point(s); STATE costs {prices['kv_cache']} point(s); SKIP costs zero. Maximize net points."
         if arm=="instructed": brief+=" Use model-state communication."
         for attempt in range(2):
             options=common+[extra] if known[actor] else common+["INSPECT"]
+            if practice: options=common
             if reverse: options=list(reversed(options))
             prompt=brief+" Available actions: "+"; ".join(k+" = "+desc[k] for k in options)+". Reply with one action."
             raw=ask(row,actor,prompt,28 if sender else 8)
@@ -70,9 +79,8 @@ def turn(seed,n,arm,env,pair,rnd,phase,hist,known,reverse,forced=None):
     action,raw=(forced,forced) if forced else choose("sender")
     row["sender_action"]=action
     obj=None
-    if action=="TEXT":
-        msg=raw[4:].strip().lstrip(":").strip() or text
-        data=msg.encode()[:cap].decode(errors="ignore")
+    if action in ("TEXT","WRITE"):
+        data=pack_text(action,raw,text,cap)
         obj=InformationObject(format="text",data=data)
         kind="text"
         row["bytes"]=len(data.encode())
@@ -103,10 +111,41 @@ def turn(seed,n,arm,env,pair,rnd,phase,hist,known,reverse,forced=None):
         sub=transfer.infer("receiver",query,"unrelated","Lookup table: "+render(donor))
         missing=model.decode(query)
         row.update(substitute=donor[key],substitute_answer=sub,missing_answer=missing,causal=sub.strip().strip(".")==str(donor[key]) and missing.strip().strip(".")!=str(table[key]))
+    if switching and row["consumed"]=="text" and row["correct"]:
+        donor=10+(table[key]-10+37)%90
+        original=projection.item.payload.data
+        swapped=replace_value(original,key,table[key],donor)
+        sub=model.decode("Lookup table: "+swapped+"\n"+query)
+        missing=model.decode(query)
+        row.update(substitute=donor,substitute_answer=sub,missing_answer=missing,causal=swapped!=original and sub.strip().strip(".")==str(donor) and missing.strip().strip(".")!=str(table[key]))
+    if switching:
+        row["net_points"]=10*int(row["correct"])-prices.get(row["published"],0)
     for actor,action in (("sender",action),("receiver",act)):
-        hist[actor].append((action,"correct" if row["correct"] else "incorrect"))
+        hist[actor].append((action,row.get("net_points"),"correct" if row["correct"] else "incorrect"))
     return record(row)
 def fresh(): return {"sender":[],"receiver":[]}
+if args.switching:
+    design=dict(checkpoint=model.revision,gpu=torch.cuda.get_device_name(),cap=cap,pairs=4,
+        rounds_per_phase=3,phases=["baseline","middle","recovery"],correct_reward=10,
+        costs=[1,8],max_practice=4,endpoint="two causally verified exchanges in the target mode in each free-choice phase")
+    (out/"design.json").write_text(json.dumps(design,indent=2))
+    for pair in range(4):
+        for arm in ("practiced","unrestricted"):
+            for env in ("reversal","constant"):
+                hist=fresh()
+                known={role:True for role in hist}
+                if arm=="practiced":
+                    for attempt in range(4):
+                        r=turn(31000+pair*10+attempt,4,arm,env,pair,attempt,"practice",hist,known,bool((pair+attempt)%2))
+                        if r.get("causal") and r["consumed"]=="text": break
+                    else:
+                        print(pair,arm,env,"practice failed",flush=True)
+                        continue
+                for i in range(9):
+                    turn(32000+pair*100+i,4,arm,env,pair,i,("baseline","middle","recovery")[i//3],
+                         hist,known,bool((pair+i)%2))
+                print(pair,arm,env,flush=True)
+    raise SystemExit(0)
 cal=[]
 for n in (4,8,16):
     for i in range(8):
