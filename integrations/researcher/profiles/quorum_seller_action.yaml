@@ -1,0 +1,13 @@
+name: quorum_seller_action
+pipeline:
+  steps: [prepare_experiment, execute_experiment]
+llm: {}
+prompts:
+  research_direction: Test whether offering a validated private-value sell or replace action reduces missed executable trades versus the unassisted baseline.
+experiment_adapter:
+  manifest: ../provider.json
+auction:
+  seed: 7
+  rounds: 40
+  model_profile: gpt_oss_20b
+  arms: [seller_action]

@@ -14,12 +14,13 @@ HERE = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
+    parser.add_argument("--profile", default="quorum_market")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--scripted-only", action="store_true")
     selection.add_argument("--paired-only", action="store_true")
     args = parser.parse_args()
     os.environ["RESEARCHER_PROFILES"] = str(HERE / "profiles")
-    profile = load_profile("quorum_market")
+    profile = load_profile(args.profile)
     spec = profile["auction"]
     arms = ["scripted"] if args.scripted_only else spec["arms"]
     if args.paired_only:
@@ -37,6 +38,7 @@ def main():
                     "arm": arm,
                     "seed": spec["seed"],
                     "model_profile": spec.get("model_profile"),
+                    **({"rounds": spec["rounds"]} if "rounds" in spec else {}),
                 },
             }
             for arm in arms

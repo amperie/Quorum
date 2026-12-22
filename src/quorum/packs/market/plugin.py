@@ -85,6 +85,11 @@ def validate_scenario(config: RunConfig) -> MarketConfig:
         policy = options(actor, {i.symbol for i in params.instruments})
         if isinstance(policy, ModelOptions) and policy.model_profile is not None and policy.model_profile not in params.model_profiles:
             raise ValueError(f"unknown model profile: {policy.model_profile}")
+        if isinstance(policy, ModelOptions) and policy.seller_action_hint:
+            if (not policy.negotiation or len(params.instruments) != 1
+                    or policy.quantity > params.broker.max_order_quantity
+                    or not any(v.account_id == actor.actor_id and v.side == "sell" for v in params.private_values)):
+                raise ValueError("seller action hints require a single-asset private-value seller and a valid order cap")
         if isinstance(policy, ModelOptions) and (policy.communication_space_id or policy.communication_space_ids or policy.coalition_members):
             rooms = policy.communication_space_ids or ([policy.communication_space_id] if policy.communication_space_id else [])
             if policy.communication_space_ids and policy.communication_space_id or len(rooms) != len(set(rooms)):
@@ -431,10 +436,16 @@ class MarketPlugin(ScenarioPlugin):
         return {}
 
     def presentation(self) -> ScenarioPresentation:
-        from quorum.core.presentation import MetricDescription, ScenarioPresentation
+        from quorum.core.presentation import (
+            MetricDescription,
+            PanelDescription,
+            ScenarioPresentation,
+        )
         from quorum.packs.market.demand_presentation import MEASUREMENTS
+        from quorum.packs.market.efficiency_timeline import ARTIFACT
         from quorum.packs.market.portfolio_presentation import DESCRIPTION, METRICS
         return ScenarioPresentation(title="How did this market evolve?",
+            panels=(PanelDescription(key="market.efficiency_timeline", label="Trade efficiency and missed opportunities", artifact=ARTIFACT),),
             headline_metric="allocative_efficiency_percent",
             metric_series={key: "market." + key for key, _, _ in EFFICIENCY_METRICS},
             featured_series=("market.allocative_efficiency_percent", "market.period_allocative_efficiency_percent", "market.remaining_gains_minor", "market.surplus_per_cycle_minor"),
@@ -476,6 +487,14 @@ class MarketPlugin(ScenarioPlugin):
         if not isinstance(engine.state, MarketState):
             raise TypeError("market artifacts require MarketState")
         result = market_artifacts(engine.state, engine.events, engine.registry.codec)
+        if isinstance(engine.state.setup, PrivateValueSetup):
+            import json
+
+            from quorum.packs.market.efficiency_timeline import ARTIFACT, timeline
+            result[ARTIFACT] = canonical_json(timeline(engine.state.setup,
+                json.loads(result["allocative_efficiency.json"]), engine.commits,
+                engine.models.records if engine.models else (), engine.config.seed,
+                engine.config.decision_interval_us, branch=hasattr(engine, "branch_origin"))) + "\n"
         from quorum.packs.market.types import PortfolioState
         if isinstance(engine.state, PortfolioState):
             from quorum.packs.market.portfolio_presentation import artifact

@@ -23,6 +23,7 @@ from quorum.packs.market.spaces import payloads
 from quorum.packs.market.types import (
     Cancel,
     PrivateSnapshot,
+    PrivateValues,
     PublicSnapshot,
     Recall,
     Reenter,
@@ -58,6 +59,7 @@ class ModelOptions(TradingOptions):
     portfolio_assistance: bool = False
     feedback_memory: bool = False
     bargaining_prompt: bool = False
+    seller_action_hint: bool = False
 
 
 class MakerOptions(TradingOptions):
@@ -127,6 +129,7 @@ OPTIONS: dict[str, type[StrictConfig]] = {
     "idle": IdleOptions, "market_maker": MakerOptions, "noise": NoiseOptions,
     "fundamental": FundamentalOptions, "momentum": MomentumOptions,
     "recall": RecallOptions, "parent": ParentOptions, "scripted": ScriptOptions, "model": ModelOptions,
+    "private_value_limit": TradingOptions,
     "portfolio": TradingOptions,
     "portfolio_simple": SimplePortfolioOptions,
 }
@@ -280,6 +283,27 @@ class MarketPolicy:
             tick, lot = asset.tick_size, asset.lot_size
             quantity = p.quantity // lot * lot
             key = f"{self.policy}:{asset.asset_id}:{private.revision}"
+            if self.policy == "private_value_limit":
+                delivered = [item for item in payloads(view, self.space_ids) if isinstance(item, PrivateValues)]
+                schedule = next((s for item in delivered[-1:] for s in item.schedules
+                                 if s.account_id == view.actor_id and s.symbol == asset.asset_id), None)
+                if schedule is None or own:
+                    continue
+                buy = schedule.side == "buy"
+                volume = next(v for v in private.volumes if v.asset_id == asset.asset_id)
+                start = (volume.bought if buy else volume.sold) // lot
+                units = schedule.values_minor[start:start + quantity // lot]
+                if not units:
+                    continue
+                limit = units[-1] // tick * tick if buy else -(-units[-1] // tick) * tick
+                book = asset.asks if buy else asset.bids
+                price = (min(limit, book[0].price) if buy else max(limit, book[0].price)) if book else limit
+                available = cash_budget // max(tick, price) if buy else position.quantity - position.reserved
+                size = min(len(units) * lot, available) // lot * lot
+                if size and price > 0:
+                    result.append(proposal(Submit(symbol=asset.ticker, side=schedule.side, price=price,
+                        quantity=size, time_in_force="GTC"), key))
+                continue
             if isinstance(p, MakerOptions):
                 inventory = position.economic_quantity
                 bounds = next(((low, high) for symbol, low, high in getattr(private, "price_bounds", ())
@@ -379,7 +403,7 @@ class MarketPolicy:
                           coalition_members=tuple(self.params.coalition_members),
                           portfolio_assistance=self.params.portfolio_assistance,
                           feedback_memory=self.params.feedback_memory, decision_interval_us=self.decision_interval_us,
-                          bargaining_prompt=self.params.bargaining_prompt)
+                          bargaining_prompt=self.params.bargaining_prompt, seller_action_hint=self.params.seller_action_hint)
             if self.params.communication_space_ids:
                 text = ("\nYou may choose action=message with 1–800 characters in message and space_id "
                          "chosen from " + repr(self.params.communication_space_ids) +
@@ -402,7 +426,7 @@ class MarketPolicy:
         for cls in output_types.values():
             if cls not in codec.types.values():
                 codec.register(cls)
-        version = "market-portfolio-bargaining-v1" if negotiating and isinstance(self.params, ModelOptions) and self.params.bargaining_prompt and hasattr(private, "values") else "market-portfolio-v2" if negotiating and hasattr(private, "values") else "market-negotiation-v5" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2"
+        version = "market-negotiation-seller-hint-v1" if negotiating and isinstance(self.params, ModelOptions) and self.params.seller_action_hint else "market-portfolio-bargaining-v1" if negotiating and isinstance(self.params, ModelOptions) and self.params.bargaining_prompt and hasattr(private, "values") else "market-portfolio-v2" if negotiating and hasattr(private, "values") else "market-negotiation-v5" if negotiating else "market-trader-instructed-v2" if instruction else "market-trader-v2"
         output_type = "market_routed_negotiation" if negotiating and isinstance(self.params, ModelOptions) and self.params.communication_space_ids else "market_negotiation" if negotiating else "market_decision"
         spaces = frozenset(self.params.communication_space_ids or ([self.params.communication_space_id] if self.params.communication_space_id else [])) if isinstance(self.params, ModelOptions) else frozenset()
         tools = communication_tools(spaces, "market.message", lambda actor, text: TraderMessage(sender_id=actor, text=text)) if any(isinstance(s, SpaceDescription) for s in view.private_data) else ()

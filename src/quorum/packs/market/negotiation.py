@@ -47,7 +47,7 @@ def prompt(view: AgentView, public: PublicSnapshot, private: PrivateSnapshot, *,
            quantity: int, decision_index: int, total_rounds: int, instruction: str,
            communication_space_id: str | None = None, coalition_members: tuple[str, ...] = (),
            portfolio_assistance: bool = False, feedback_memory: bool = False, decision_interval_us: int = 1,
-           bargaining_prompt: bool = False) -> str:
+           bargaining_prompt: bool = False, seller_action_hint: bool = False) -> str:
     values = [v for v in payloads(view, trusted) if isinstance(v, PrivateValues)]
     schedules = []
     for v in values[-1:]:
@@ -96,6 +96,12 @@ def prompt(view: AgentView, public: PublicSnapshot, private: PrivateSnapshot, *,
     role_text = "".join(f"You are a {r['role']} for {r['symbol']}. Your only permitted new-order action for it is {r['permitted_new_order_action']}; you may also hold, cancel or replace an owned order.\n" for r in roles)
     limits = f"For every buy, sell or replace action, quantity must be between 1 and {quantity} shares, on the lot grid. Never submit your entire inventory if it exceeds {quantity}. Cancel/replace must target an order marked open in your orders list.\n"
     instructions = INSTRUCTIONS
+    if seller_action_hint:
+        hints = seller_actions(context)
+        context["visible_seller_actions"] = hints
+        instructions += ("You may use a listed sell or replace action, keep your quote, or choose another action. "
+                         "Each listed action would earn positive surplus at the displayed bid. "
+                         "A bid may change before your action arrives. Give your own brief reason.\n")
     if isinstance(private, PortfolioSnapshot):
         for key in ("roles", "private_schedules"):
             context.pop(key)
@@ -181,3 +187,39 @@ def prompt(view: AgentView, public: PublicSnapshot, private: PrivateSnapshot, *,
                 context[key].sort(key=lambda row: stock_order(view.actor_id, decision_index,
                     row.get("symbol", row.get("asset_id", ""))))
     return "Respond only in JSON!!\n" + instructions + ("Task: " + instruction + "\n" if instruction else "") + role_text + limits + "Context: " + json.dumps(context, separators=(",", ":"))
+
+def seller_actions(context: dict[str, Any]) -> list[dict[str, Any]]:
+    """Optional single-action examples from delivered seller observations."""
+    result = []
+    for schedule in context["private_schedules"]:
+        if schedule["side"] != "sell":
+            continue
+        symbol = schedule["symbol"]
+        asset = next(a for a in context["assets"] if a["asset_id"] == symbol)
+        if asset["phase"] != "continuous" or not asset["bids"]:
+            continue
+        bid = asset["bids"][0]
+        lot = schedule["lot_size"]
+        costs = schedule["next_values_minor"]
+        position = next(p for p in context["account"]["positions"] if p["symbol"] == symbol)
+        active = [o for o in context["orders"] if o["asset_id"] == symbol and
+                  o["status"] in {"pending", "open", "dormant"} and o["side"] == "sell"]
+        resting = max((o for o in active if o["status"] == "open"), key=lambda o: o["remaining"], default=None)
+        if active and not resting:
+            continue
+        released = resting["remaining"] if resting else 0
+        capacity = schedule["remaining_lots"] * lot - sum(o["remaining"] for o in active) + released
+        units = min(context["max_action_quantity"], bid["quantity"], capacity,
+                    position["available_quantity"] + released) // lot
+        profitable = []
+        for cost in costs[:max(0, units)]:
+            if cost >= bid["price"]:
+                break
+            profitable.append(cost)
+        if profitable:
+            result.append({"action": {"action": "replace" if resting else "sell", "symbol": asset["ticker"],
+                           "price": bid["price"], "quantity": len(profitable) * lot,
+                           "order_id": resting["order_id"] if resting else "",
+                           "time_in_force": "GTC" if resting else "IOC"},
+                           "seller_surplus_minor_at_visible_bid": lot * sum(bid["price"]-c for c in profitable)})
+    return result

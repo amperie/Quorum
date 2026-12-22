@@ -7,7 +7,7 @@ import { plannedRounds } from "./decision-axis";
 import { AgentState } from "./agent-state";
 import { MarketDiagnostics } from "./market-diagnostics";
 import { AgentsSpaces } from "./agents-spaces";
-import { TaskPanels } from "./task-panels";
+import { EfficiencyTimeline, TaskPanels } from "./task-panels";
 import { CriticalRun } from "./critical-run";
 import { RunSummary } from "./run-summary";
 import { RunOutcomes } from "./run-outcomes";
@@ -63,6 +63,7 @@ function FullRunView({
     condition = data.presentation?.conditions.find(
       (c: RecordData) => c.key === run.arm,
     );
+  const resultPanels = (data.presentation?.panels || []).filter((p:RecordData)=>p.key !== "market.efficiency_timeline");
   useEffect(() => {
     const epoch = ++q.state.detailEpoch;
     q.state.active = run.id;
@@ -329,7 +330,7 @@ function FullRunView({
           [5, data.presentation?.state_history_label || "Agent state"],
           [3, "Charts"],
           [4, outcomeLabel],
-          ...(data.presentation?.panels?.length ? [[8, "Results & evidence"]] : []),
+          ...(resultPanels.length ? [[8, "Results & evidence"]] : []),
           ...(run.config_json?.scenario_params?.portfolio ? [[6, "Diagnostics"]] : []),
           [2, "Technical evidence"],
         ].map(([index, label]) => (
@@ -348,7 +349,7 @@ function FullRunView({
       {run.recording_pending && <p role="status">Evidence has not been published yet. Local stopped recordings are recovered automatically; recordings on another host must be recovered there before deletion. Refresh to see the latest status.</p>}
       {tab === 6 && <MarketDiagnostics runId={run.id} view={view} axis={decisionAxis} horizon={run.horizon} axisMode={axisMode} />}
       {tab === 7 && <AgentsSpaces key={run.id} run={run} view={view} axis={decisionAxis} />}
-      {tab === 8 && <TaskPanels key={run.id} runId={run.id} view={view} panels={data.presentation?.panels||[]} />}
+      {tab === 8 && <TaskPanels key={run.id} runId={run.id} view={view} panels={resultPanels} />}
       <div ref={filters} className="shared-filters" hidden={tab === 4 || tab === 7 || tab === 8} />
       <p className="scope-note" hidden={tab === 4 || tab === 7 || tab === 8}>
         Time and participant filters apply to activity and participant
@@ -410,6 +411,7 @@ function FullRunView({
       <section id="inspection-mount" hidden={tab !== 1}>
         <button onClick={() => change(5)}>Explore {data.presentation?.state_history_label || "agent state"} over time</button>
         <div ref={activity} className="run-activity" />
+        {tab === 1 && !!run.config_json?.scenario_params?.private_values?.length && <EfficiencyTimeline runId={run.id} view={view}/>}
         <details
           onToggle={(e) => {
             if (e.currentTarget.open)

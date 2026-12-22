@@ -5,6 +5,7 @@ import type { PageState, RecordData, Run } from "./types";
 import { listPage } from "./navigation";
 import { AgentsSpaces } from "./agents-spaces";
 import { runLabel } from "./run-label";
+import { EfficiencyTimeline } from "./task-panels";
 import { CriticalTimeline } from "./critical-timeline";
 import { decisionAxis } from "./decision-axis";
 import { RunSummary } from "./run-summary";
@@ -104,6 +105,7 @@ export function CriticalRun({ run, view, navigate }: {run: Run; view: RecordData
         onChange={e => {try {setTime(e.target.value === "" ? null : axis.enabled?String(axis.boundary(e.target.value)):String(Math.round(Number(e.target.value)*1000000))); setCursor(null);}catch(e){setError((e as Error).message);}}}/></label>
       </div>
     </section>}
+    {kind === "event" && !!run.config_json?.scenario_params?.private_values?.length && <EfficiencyTimeline runId={run.id} view={view}/>}
     <div className="inspection-controls" hidden={["state_fact","summary","communication","delivery","information_space"].includes(kind)}>
       {kind !== "communication" && kind !== "delivery" && <label>Show <select aria-label="Analysis section" value={kind} onChange={e => {setKind(e.target.value); setCursor(null);}}>
         {[["state_fact", "Outcomes"], ["charts", "Charts"], ["event", "Timeline & decisions"], ["communication", "Communications"],

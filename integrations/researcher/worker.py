@@ -9,10 +9,10 @@ from tempfile import mkdtemp
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "configs/market"
-ARMS = ("scripted", "baseline", "communication_only")
+ARMS = ("scripted", "matched_scripted", "seller_action", "baseline", "communication_only")
 
 
-def configuration(arm, seed, model_profile=None):
+def configuration(arm, seed, model_profile=None, rounds=None):
     import yaml
 
     from quorum.core.config import RunConfig, load_config
@@ -25,7 +25,9 @@ def configuration(arm, seed, model_profile=None):
     else:
         study = yaml.safe_load((CONFIG / "market_negotiation_conditions_smoke.yaml").read_text())
         base = load_config(CONFIG / study["base_config"]).model_dump()
-        overrides = next(a["overrides"] for a in study["arms"] if a["arm_id"] == arm)
+        base_profile = base["scenario_params"]["model_profiles"].get(model_profile, {})
+        selected_arm = "baseline" if arm in ("matched_scripted", "seller_action") else arm
+        overrides = next(a["overrides"] for a in study["arms"] if a["arm_id"] == selected_arm)
         base = merge(base, overrides)
         if model_profile:
             profiles = base["scenario_params"]["model_profiles"]
@@ -34,17 +36,36 @@ def configuration(arm, seed, model_profile=None):
                 actor["params"]["model_profile"] = model_profile
                 actor["metadata"]["model_profile"] = model_profile
                 actor["display_name"] = f"{actor['actor_id']} ({model_profile})"
+        if rounds is not None:
+            if type(rounds) is not int or rounds < 1:
+                raise ValueError("Expected a positive number of rounds")
+            engine = base["engine"]
+            engine["end_time_us"] = engine["start_time_us"] + rounds * engine["decision_interval_us"]
+            for key in ("max_calls", "max_tokens"):
+                engine["model_budget"][key] = engine["model_budget"][key] * rounds // 4
+            if model_profile:
+                profiles[model_profile]["requests_per_minute"] = base_profile["requests_per_minute"]
+        if arm == "seller_action":
+            for actor in base["actors"]:
+                if actor["metadata"]["role"] == "seller":
+                    actor["params"]["seller_action_hint"] = True
+        if arm == "matched_scripted":
+            for actor in base["actors"]:
+                actor["policy"] = "private_value_limit"
+                actor["params"] = {k: actor["params"][k] for k in ("symbols", "quantity")}
+                actor["metadata"].pop("model_profile", None)
+                actor["display_name"] = actor["actor_id"] + " (scripted)"
     base["engine"]["seed"] = seed
     base["run_id"] = f"researcher-{arm}-{seed}"
     return RunConfig.model_validate(base)
 
 
-def trial(arm, seed, model_profile=None):
+def trial(arm, seed, model_profile=None, rounds=None):
     from dotenv import load_dotenv
 
     from quorum.runner import run_config
 
-    cfg = configuration(arm, seed, model_profile)
+    cfg = configuration(arm, seed, model_profile, rounds)
     load_dotenv(ROOT / ".env", interpolate=False)
     parent = ROOT / "data/researcher-auctions"
     parent.mkdir(parents=True, exist_ok=True)
@@ -64,7 +85,7 @@ def trial(arm, seed, model_profile=None):
         )
     }
     row.update(arm=arm, seed=seed, recording=str(path), trades=len(welfare["trades"]))
-    if arm != "scripted":
+    if arm not in ("scripted", "matched_scripted"):
         behavior = json.loads((path / "negotiation_behavior.json").read_text())
         agents = behavior["agents"].values()
         row.update(technical_acceptance=behavior["technical_acceptance"])
@@ -100,7 +121,8 @@ def dispatch(request):
     profile, state = params["args"]
     spec = profile["auction"]
     plans = [
-        {"arm": arm, "seed": spec["seed"], "model_profile": spec.get("model_profile")}
+        {"arm": arm, "seed": spec["seed"], "model_profile": spec.get("model_profile"),
+         **({"rounds": spec["rounds"]} if "rounds" in spec else {})}
         for arm in spec["arms"]
     ]
     if method == "build_context":

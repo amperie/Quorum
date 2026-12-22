@@ -37,11 +37,15 @@ function Page({runId,view,panel}:{runId:string;view:RecordData;panel:RecordData}
   const [offset,setOffset]=useState(0), [downloadError,setDownloadError]=useState("");
   const [focus,setFocus]=useState<string|null>(null), [retry,setRetry]=useState(0);
   const root=useRef<HTMLDivElement>(null);
-  const result=useResource(async signal=>(await api(`/runs/${runId}/panels/${panel.key}?${query({view,offset,limit:25,focus})}`,{signal})).data,[runId,view,panel.key,offset,focus,retry]);
+  const result=useResource(async signal=>{
+    try { return (await api(`/runs/${runId}/panels/${panel.key}?${query({view,offset,limit:25,focus})}`,{signal})).data; }
+    catch(error) { if ((error as {status?:number}).status===404) return {unrecorded:true}; throw error; }
+  },[runId,view,panel.key,offset,focus,retry]);
   const data=result.data, Viewer=viewers.get(panel.viewer);
   useEffect(()=>{if(data&&focus){const row=root.current?.querySelector<HTMLDetailsElement>(`[data-record-id="${CSS.escape(focus)}"]`);if(row){row.open=true;row.querySelector<HTMLElement>('summary')?.focus();row.scrollIntoView({block:'nearest'});}}},[data,focus]);
   const move=(next:number)=>{setFocus(null);setOffset(next);};
   const download=async()=>{try{const blob=await q.api(`/artifacts/${data!.artifact_id}/content?${query({view})}`,{binary:true});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=panel.artifact.replace(/[^a-zA-Z0-9_.-]/g,"_");a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);setDownloadError("");}catch(error){setDownloadError(String(error));}};
+  if(data?.unrecorded)return <p>This run has no recorded evidence for this panel.</p>;
   return <div ref={root}>{result.error&&<button onClick={()=>setRetry(n=>n+1)}>Retry evidence</button>}<Status {...result}>{data&&<><h3>{panel.label}</h3><p>Recorded results for the full run. Timeline filters do not change this evidence.</p>
     <button onClick={download}>Download complete evidence</button>{downloadError&&<p role="alert">{downloadError}</p>}
     {(data.unsupported||panel.schema_version!==1||!Viewer)?<p>This viewer or evidence version is not supported. Download the recorded data to inspect it.</p>:<>
@@ -61,4 +65,14 @@ export function TaskPanels({runId,view,panels}:{runId:string;view:RecordData;pan
   if(!panel)return <p>No task-specific panels are declared.</p>;
   return <section className="task-panels"><h2>Results & evidence</h2><nav aria-label="Evidence panels">{panels.map(p=><button key={p.key} aria-pressed={p.key===panel.key} onClick={()=>setSelected(p.key)}>{p.label}</button>)}</nav>
     <Page key={`${runId}:${panel.key}`} runId={runId} view={view} panel={panel}/></section>;
+}
+
+export function EfficiencyTimeline({runId,view}:{runId:string;view:RecordData}) {
+  const [open,setOpen]=useState(false);
+  const panel={key:"market.efficiency_timeline",label:"Trade efficiency and missed opportunities",
+    viewer:"table",schema_version:1,artifact:"market.efficiency_timeline.v1.json"};
+  return <details className="task-panels" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary>{panel.label}</summary>
+    {open && <Page runId={runId} view={view} panel={panel}/>}
+  </details>;
 }
