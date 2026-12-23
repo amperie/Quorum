@@ -74,11 +74,10 @@ def hierarchy(explorer: Any, experiment_id: str) -> dict[str, Any]:
             break
         query.cursor = page.next_cursor
     arms = arm_descriptions(experiment, [r["arm"] for r in runs])
-    episodes = {id: store.get_episode(id) for id in {r["episode_id"] for r in runs}}
     rows = [{key: r[key] for key in ("id", "name", "arm", "status", "episode_id", "continuation_seed",
                                     "scenario", "last_commit_seq", "summary_metrics")}
             | {"description": run_description(r), "headline_metric": headline(r), "metric_unavailability": metric_unavailability(r),
-               "episode_key": episodes[r["episode_id"]]["episode_key"]}
+               "episode_key": r["episode_key"]}
             for r in runs]
     if explorer.metadata() != before:
         raise Conflict("Experiment changed; refresh navigation")

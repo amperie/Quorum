@@ -39,22 +39,16 @@ export function RunScreen({
         (r: Run) => r.id === page.run,
       ) as Run;
       if (!run) throw new Error("Selected run is unavailable.");
-      let navigation: Navigation | undefined;
-      try {
-        navigation = (
-          await api<Navigation>(
-            `/experiments/${run.experiment_id}/navigation`,
-            { signal },
-          )
-        ).data;
-      } catch (e) {
-        if (signal.aborted) throw e;
-      }
-      return { run, view, explanation, navigation };
+      return { run, view, explanation };
     },
     [page.run, revision],
   );
   const data = resource.data;
+  const experimentId = data?.run.experiment_id;
+  const hierarchy = useResource(async signal => experimentId
+    ? (await api<Navigation>(`/experiments/${experimentId}/navigation`, {signal})).data
+    : undefined, [experimentId, revision]);
+  const navigation = hierarchy.data?.experiment.id === experimentId ? hierarchy.data : undefined;
   return (
     <Status loading={resource.loading} error={resource.error}>
       {data && (
@@ -72,7 +66,7 @@ export function RunScreen({
                 })
               }
             >
-              {data.navigation?.experiment.name || "Experiment"}
+              {navigation?.experiment.name || "Experiment"}
             </button>
             <span>/</span>
             <button
@@ -84,7 +78,7 @@ export function RunScreen({
                 })
               }
             >
-              {data.navigation?.arms.find((a) => a.key === data.run.arm)
+              {navigation?.arms.find((a) => a.key === data.run.arm)
                 ?.label || data.run.arm}
             </button>
             <span>/</span>
@@ -107,28 +101,28 @@ export function RunScreen({
                   })
                 }
               >
-                {(data.navigation?.runs || [data.run]).map((r) => (
+                {(navigation?.runs || [data.run]).map((r) => (
                   <option key={r.id} value={r.id}>
-                    {data.navigation?.arms.find((a) => a.key === r.arm)
+                    {navigation?.arms.find((a) => a.key === r.arm)
                       ?.label || r.arm}{" "}
                     · seed {r.continuation_seed} · {r.name} · {r.status}
                   </option>
                 ))}
               </select>
             </label>
-            {!data.navigation && (
+            {hierarchy.error && (
               <small>
                 Full hierarchy is unavailable; use All runs and filters for
                 other runs.
               </small>
             )}
           </div>
-          {data.navigation?.arms.find((a) => a.key === data.run.arm)
+          {navigation?.arms.find((a) => a.key === data.run.arm)
             ?.description !== data.run.config_json?.description &&
             data.run.config_json?.description && (
               <p id="run-hierarchy" className="muted">
                 {
-                  data.navigation?.arms.find((a) => a.key === data.run.arm)
+                  navigation?.arms.find((a) => a.key === data.run.arm)
                     ?.description
                 }
               </p>

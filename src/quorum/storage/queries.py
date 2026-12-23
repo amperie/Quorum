@@ -15,6 +15,7 @@ class DiscoveryQuery(Model):
     descending: bool = False
     limit: int = Field(default=50, ge=1, le=1000)
     cursor: str | None = Field(default=None, max_length=2048)
+    compact: bool = False
     metric_keys: list[str] = Field(default_factory=list, max_length=20)
 
 

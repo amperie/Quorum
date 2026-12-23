@@ -40,7 +40,6 @@ class ExplorerService:
         from quorum.services.navigation import (
             arm_descriptions,
             experiment_description,
-            metric_unavailability,
             run_description,
         )
         before = self.storage.get_public_context()
@@ -51,11 +50,15 @@ class ExplorerService:
         if query.kind == "runs":
             descriptions = {}
             experiments = {}
+            arms = {}
             for row in page.items:
                 if row["experiment_id"] not in experiments:
                     experiments[row["experiment_id"]] = self.storage.get_experiment(row["experiment_id"])
                 experiment = experiments[row["experiment_id"]]
-                arm = next(a for a in arm_descriptions(experiment, [row["arm"]]) if a["key"] == row["arm"])
+                arm_key = (row["experiment_id"], row["arm"])
+                if arm_key not in arms:
+                    arms[arm_key] = next(a for a in arm_descriptions(experiment, [row["arm"]]) if a["key"] == row["arm"])
+                arm = arms[arm_key]
                 row["arm_label"], row["arm_description"] = arm["label"], arm["description"]
                 key = (row["scenario"], row["scenario_version"])
                 if key not in descriptions:
@@ -66,7 +69,10 @@ class ExplorerService:
                 row["condition_description"] = condition.description if condition else ""
                 row["description"] = run_description(row)
                 row["headline_metric"] = next((m.model_dump() for m in outcome_metrics(plugin, description, row["config_json"]) if m.key == description.headline_metric), None) if description else None
-                row["metric_unavailability"] = metric_unavailability(row)
+                row["metric_unavailability"] = plugin.metric_unavailability(row["config_json"]) if plugin else {}
+                if query.compact:
+                    engine = row["config_json"].get("engine") or {}
+                    row["config_json"] = {"engine": {k: engine[k] for k in ("start_time_us", "end_time_us", "decision_interval_us") if k in engine}}
         elif query.kind == "experiments":
             for row in page.items:
                 row["description"] = experiment_description(row)

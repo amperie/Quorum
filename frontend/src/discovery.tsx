@@ -182,6 +182,7 @@ export function Runs({ page, navigate, remove, revision }: Props) {
       api<Run[]>(
         "/runs?" +
           query({
+            compact: true,
             filters: exact,
             search: applied.search,
             sort: applied.sort || "created_at",

@@ -23,13 +23,14 @@ export function CriticalRun({ run, view, navigate }: {run: Run; view: RecordData
   const [time, setTime] = useState<string|null>(null);
   const [routine, setRoutine] = useState(false);
   const [timelineKind,setTimelineKind]=useState("timeline");
-  const [boundaries,setBoundaries]=useState<RecordData|null>(null);
+  const [descriptors,setDescriptors]=useState<RecordData|null>(null);
+  const boundaries=descriptors?.decision_axis;
   const axis=decisionAxis(boundaries,run.horizon);
   const displayRun={...run,decision_axis:boundaries};
   useEffect(()=>{
     const controller=new AbortController();
     void api(`/runs/${run.id}/views?${query({view})}`,{signal:controller.signal})
-      .then(r=>{if(!controller.signal.aborted)setBoundaries(r.data.decision_axis);})
+      .then(r=>{if(!controller.signal.aborted)setDescriptors(r.data);})
       .catch((e:Error)=>{if(!controller.signal.aborted)setError(e.message);});
     return ()=>controller.abort();
   },[run.id,view]);
@@ -92,7 +93,7 @@ export function CriticalRun({ run, view, navigate }: {run: Run; view: RecordData
       {[["summary", "Summary"], ["event", "Timeline & decisions"], ["information_space", "Agents & spaces"], ["charts", "Charts"], ["state_fact", "Outcomes"], ["communication", "Communications"]].filter(([value])=>value!=="summary"||summaryAvailable).map(([value,label]) =>
         <button key={value} aria-pressed={kind === value} className={kind === value ? "active" : ""} onClick={() => {setKind(value); setCursor(null); setTime(null); setActor("");}}>{label}</button>)}
     </nav>
-    {kind === "summary" && <RunSummary run={run} view={view} onUnavailable={()=>{setSummaryAvailable(false);setKind("event");}}/>}
+    {kind === "summary" && <RunSummary run={run} view={view} descriptors={descriptors} onUnavailable={()=>{setSummaryAvailable(false);setKind("event");}}/>}
     {kind === "information_space" && <AgentsSpaces run={displayRun} view={view} axis={boundaries}/>}
     {kind === "state_fact" && <RunOutcomes run={run} view={view}/>}
     {(kind === "communication" || kind === "delivery") && <CriticalSpaceFlow run={displayRun} view={view}/>}

@@ -47,12 +47,18 @@ def test_market_summary_trades_decisions_and_prompts(tmp_path):
                 page.get_by_label("Explorer access token").fill(token)
                 page.get_by_role("button", name="Connect to workspace").click()
                 expect(page.locator("#workspace")).to_be_visible()
+                pending_navigation = []
+                page.route("**/navigation", lambda route: pending_navigation.append(route))
                 page.evaluate("id=>window.quorum.openRun(id)", run["run_id"])
                 expect(page.locator(".critical-run")).to_be_visible()
                 expect(page.get_by_role("heading", name="Trading summary")).to_be_visible()
                 expect(page.get_by_role("region", name="Agent ownership swimlanes")).to_be_visible()
                 expect(page.locator('svg[aria-label="ACME price chart"]')).to_be_visible()
                 expect(page.locator(".summary-metric svg")).to_have_count(3)
+                assert pending_navigation, "Run details must render with navigation still pending"
+                assert sum("/views?" in url for url in requests) == 1
+                pending_navigation.pop().continue_()
+                page.unroute("**/navigation")
                 toggle = page.get_by_role("button", name="Show transfer lines", exact=True)
                 expect(toggle).to_have_attribute("aria-pressed", "false")
                 expect(page.locator(".transfer-edge").first).not_to_be_visible()

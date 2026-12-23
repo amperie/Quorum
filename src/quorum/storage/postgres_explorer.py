@@ -6,11 +6,40 @@ from uuid import UUID
 from .errors import InvalidQuery
 from .explorer import FILTERS, TABLE
 from .models import Page, canonical
-from .queries import EvidenceQuery
+from .queries import DiscoveryQuery, EvidenceQuery
 from .references import unpack_rows
 
 
 class PostgresExplorerReads:
+    def discover(self, query):
+        query = DiscoveryQuery.model_validate(query)
+        if (query.kind != "runs" or not query.compact or query.search
+                or set(query.filters) - {"experiment_id", "arm", "status"}):
+            return super().discover(query)
+        self._researcher()
+        with self._transaction() as state:
+            offset, prefix = self._page_offset(state, query)
+            conn = self._read_table(state, "runs").conn
+            # Filter and page before decoding run configuration or reading metrics.
+            conditions = ["r.status <> 'deleting'"]
+            for field in query.filters:
+                conditions.append(f"r.{field}::text = %s")
+            direction = "DESC" if query.descending else "ASC"
+            statement = ("SELECT r.data, p.data, e.data - 'config_json' FROM runs r "
+                         "JOIN episodes p ON p.id=r.episode_id JOIN experiments e ON e.id=r.experiment_id "
+                         "WHERE " + " AND ".join(conditions) +
+                         f" ORDER BY r.{query.sort} {direction}, r.id {direction} LIMIT %s OFFSET %s")
+            rows = conn.execute(statement, (*query.filters.values(), query.limit + 1, offset)).fetchall()
+            items = [{**experiment, **episode, **run, "experiment_name": experiment["name"], "summary_metrics": []}
+                     for run, episode, experiment in rows[:query.limit]]
+            if items and query.metric_keys:
+                indexed = {r["id"]: r for r in items}
+                for (metric,) in conn.execute("SELECT data FROM metric_results WHERE run_id=ANY(%s::uuid[]) "
+                                               "AND metric_key=ANY(%s)", (list(indexed), query.metric_keys)):
+                    indexed[metric["run_id"]]["summary_metrics"].append(metric)
+            cursor = base64.urlsafe_b64encode(canonical([*prefix, offset + query.limit])).decode() if len(rows) > query.limit else None
+            return Page(items=items, next_cursor=cursor)
+
     def query_evidence(self, query, *, shared_payloads=False, compact=False):
         from psycopg import sql
         from psycopg.types.json import Jsonb
