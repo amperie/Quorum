@@ -1,0 +1,388 @@
+{
+  "$defs": {
+    "EvidenceReference": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "metric",
+            "artifact"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "label"
+      ],
+      "title": "EvidenceReference",
+      "type": "object"
+    },
+    "MetricModel": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "display_divisor": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "title": "Display Divisor",
+          "type": "number"
+        },
+        "display_unit": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Display Unit"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceReference"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "metric_version": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Metric Version",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 8000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "scope": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Scope",
+          "type": "string"
+        },
+        "type": {
+          "const": "metric",
+          "default": "metric",
+          "title": "Type",
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 128,
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "label",
+        "description",
+        "scope",
+        "value",
+        "reason",
+        "unit",
+        "display_unit",
+        "display_divisor",
+        "metric_version",
+        "evidence"
+      ],
+      "title": "MetricModel",
+      "type": "object"
+    },
+    "PanelSlot": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Key",
+          "type": "string"
+        },
+        "placement": {
+          "enum": [
+            "timeline",
+            "results",
+            "hidden"
+          ],
+          "title": "Placement",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "placement"
+      ],
+      "title": "PanelSlot",
+      "type": "object"
+    },
+    "RegisteredView": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "maxLength": 120,
+          "pattern": "^[a-z][a-z0-9_.-]*[.][a-z0-9_.-]+$",
+          "title": "Key",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ],
+      "title": "RegisteredView",
+      "type": "object"
+    },
+    "Section": {
+      "additionalProperties": false,
+      "properties": {
+        "disclosure": {
+          "enum": [
+            "default",
+            "on_demand"
+          ],
+          "title": "Disclosure",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "intent": {
+          "const": "show_metric",
+          "default": "show_metric",
+          "title": "Intent",
+          "type": "string"
+        },
+        "model_ref": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Model Ref",
+          "type": "string"
+        },
+        "priority": {
+          "enum": [
+            "primary",
+            "context",
+            "advanced"
+          ],
+          "title": "Priority",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "intent",
+        "model_ref",
+        "priority",
+        "disclosure"
+      ],
+      "title": "Section",
+      "type": "object"
+    },
+    "UiCapabilities": {
+      "additionalProperties": false,
+      "description": "Slots in the host; only trusted registered components may fill extension slots.",
+      "properties": {
+        "experiment_extension": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RegisteredView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "panel_slots": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PanelSlot"
+          },
+          "maxItems": 40,
+          "title": "Panel Slots",
+          "type": "array"
+        },
+        "run_extension": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RegisteredView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "panel_slots",
+        "run_extension",
+        "experiment_extension"
+      ],
+      "title": "UiCapabilities",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "api": {
+      "const": "quorum.presentation/2",
+      "default": "quorum.presentation/2",
+      "title": "Api",
+      "type": "string"
+    },
+    "limitations": {
+      "default": [],
+      "items": {
+        "maxLength": 8000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Limitations",
+      "type": "array"
+    },
+    "models": {
+      "items": {
+        "$ref": "#/$defs/MetricModel"
+      },
+      "maxItems": 200,
+      "title": "Models",
+      "type": "array"
+    },
+    "question": {
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+    },
+    "recorded_version": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Recorded Version",
+      "type": "string"
+    },
+    "revision": {
+      "maxLength": 40,
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "title": "Revision",
+      "type": "string"
+    },
+    "run_id": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "scenario": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Scenario",
+      "type": "string"
+    },
+    "sections": {
+      "items": {
+        "$ref": "#/$defs/Section"
+      },
+      "maxItems": 200,
+      "title": "Sections",
+      "type": "array"
+    },
+    "ui": {
+      "$ref": "#/$defs/UiCapabilities"
+    },
+    "view": {
+      "const": "overview",
+      "default": "overview",
+      "title": "View",
+      "type": "string"
+    }
+  },
+  "required": [
+    "api",
+    "scenario",
+    "recorded_version",
+    "run_id",
+    "revision",
+    "view",
+    "question",
+    "limitations",
+    "ui",
+    "models",
+    "sections"
+  ],
+  "title": "ResearchView",
+  "type": "object"
+}

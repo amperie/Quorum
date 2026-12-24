@@ -1,0 +1,23 @@
+.research-answer.run-outcomes {display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin-block: 12px 24px; padding:0; min-width:0;}
+.answer-question h2 {margin:0 0 6px; font-size:1.18rem; line-height:1.35; overflow-wrap:anywhere;}
+.answer-question p {margin:4px 0;}
+.research-answer .answer-primary {border:1px solid #b8cfdb; border-left:4px solid #176b7c; background:#f0f7f8; padding:20px 22px; border-radius:8px;}
+.research-answer .answer-primary .answer-value {font-size:clamp(1.8rem,4vw,2.5rem); line-height:1.15;}
+.research-answer .answer-supporting {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); gap:12px; min-width:0;}
+.research-answer .answer-supporting .run-outcome {padding:14px; min-width:0; background:#fff; border:1px solid #dce2eb; border-radius:8px;}
+.research-answer .run-outcome h3 {margin:0 0 8px; font-size:.9rem;}
+.research-answer .answer-value {display:block; font-weight:700; font-size:1.45rem; overflow-wrap:anywhere; font-variant-numeric:tabular-nums;}
+.research-answer details {margin-top:8px;}
+.research-answer summary {cursor:pointer; color:#28508b; font-size:.88rem; font-weight:600;}
+.research-answer details code {overflow-wrap:anywhere;}
+.answer-additional {border-top:1px solid #dce2eb; padding-top:12px;}
+.answer-additional > .answer-supporting {margin-top:10px;}
+@media(max-width:600px) {.research-answer .answer-primary {padding:16px;} .research-answer .answer-supporting {grid-template-columns:1fr;}}
+.answer-source {padding:12px; border:1px solid #dce2eb; border-radius:6px; margin-top:8px; background:#fff;}
+.answer-source dt {color:#546277;font-size:.85rem;}
+.answer-source dd {margin:0 0 8px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums;}
+
+.run-recording-facts {min-width:0; flex:1; align-self:center;}
+.run-recording-facts > summary {font-weight:600; font-size:.88rem;}
+.recording-facts-grid {display:flex; flex-wrap:wrap; gap:12px 24px; padding:8px 0;}
+@media(max-width:600px) {.run-recording-facts {flex-basis:100%;} .run-recording-facts > summary {padding:3px 0;}}

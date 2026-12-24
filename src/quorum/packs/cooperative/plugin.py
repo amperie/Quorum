@@ -13,6 +13,7 @@ from quorum.core.extensions import RunExecutor, ScenarioPlugin
 from quorum.core.metrics import RoundMetric
 from quorum.core.models import ModelCallRecord
 from quorum.core.presentation import EventSummary, ScenarioPresentation, StateFact
+from quorum.core.research_presentation import ViewDefinition
 from quorum.packs.cooperative.agents import Coordinator, Critic, Idle, Worker
 from quorum.packs.cooperative.protocol import Config, Signal, State
 from quorum.packs.cooperative.scenario import register, spaces
@@ -34,6 +35,11 @@ class CooperativePlugin(ScenarioPlugin):
             return super().analyze(name, config, output, execute)
         from quorum.packs.cooperative.baselines import analyze
         return analyze(self.resolve(config), output, execute)
+
+    def research_view(self, config: dict[str, Any]) -> ViewDefinition:
+        return ViewDefinition(question="Did the workers and independent evaluator find a feasible schedule?",
+            primary_metric="successful", context_metrics=("remaining_violations", "makespan", "time_to_solution_us", "evaluations"),
+            limitations=("An unsuccessful search does not prove that no feasible solution exists.",))
 
     def presentation(self) -> ScenarioPresentation:
         from quorum.packs.cooperative.presentation import presentation

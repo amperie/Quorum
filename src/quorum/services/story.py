@@ -8,6 +8,7 @@ from quorum.core.models import parse_json
 from quorum.services.explorer import ExplorerService
 from quorum.services.presentation import outcome_metrics, presentation_for
 from quorum.services.read_session import read_snapshot
+from quorum.services.research_presentation import research_view
 from quorum.storage.errors import InvalidQuery, NotFound
 from quorum.storage.models import Model
 from quorum.storage.queries import EvidenceQuery, LineageQuery, ReadView
@@ -126,6 +127,12 @@ class StoryService:
             data["question"] = presentation.question
             if presentation.metrics:
                 data.setdefault("outcomes", {}).update((run["id"], self.metric_outcomes(run, presentation, request.view, experiment["scenario"], plugin)) for run in runs)
+            data["research_views"] = {}
+            for run in runs:
+                semantic = research_view(plugin, presentation, run, experiment["scenario_version"],
+                    data.get("outcomes", {}).get(run["id"], []), request.view.revision)
+                if semantic is not None:
+                    data["research_views"][run["id"]] = semantic.model_dump(mode="json")
         else:
             data["presentation"] = None
         data["runs"] = runs

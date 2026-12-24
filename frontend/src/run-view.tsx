@@ -5,12 +5,14 @@ import { listPage } from "./navigation";
 import { formatOutcome } from "./format";
 import { plannedRounds } from "./decision-axis";
 import { AgentState } from "./agent-state";
-import { MarketDiagnostics } from "./market-diagnostics";
+import { runRenderers } from "./presentation/registry";
 import { AgentsSpaces } from "./agents-spaces";
-import { EfficiencyTimeline, TaskPanels } from "./task-panels";
+import { TimelinePanels, TaskPanels } from "./task-panels";
 import { CriticalRun } from "./critical-run";
 import { RunSummary } from "./run-summary";
 import { RunOutcomes } from "./run-outcomes";
+import { compileResearchView, panelsIn } from "./presentation/compile";
+import { ResearchAnswer } from "./presentation/research-answer";
 
 export function RunView(props: {run: Run; view: RecordData; explanation: RecordData; navigate: (page: PageState) => void}) {
   return props.run.analysis_coverage && props.run.analysis_coverage.history !== "materialized"
@@ -63,7 +65,12 @@ function FullRunView({
     condition = data.presentation?.conditions.find(
       (c: RecordData) => c.key === run.arm,
     );
-  const resultPanels = (data.presentation?.panels || []).filter((p:RecordData)=>p.key !== "market.efficiency_timeline");
+  const compiled = compileResearchView(data.research_views?.[run.id],run.id,view.revision);
+  const declaredPanels=(data.presentation?.panels||[]) as Array<RecordData & {key:string}>;
+  const resultPanels=panelsIn(declaredPanels,compiled?.ui,"results");
+  const timelinePanels=panelsIn(declaredPanels,compiled?.ui,"timeline");
+  const extension=compiled?.ui.run_extension;
+  const RunExtension=extension?runRenderers.get(extension.key):undefined;
   useEffect(() => {
     const epoch = ++q.state.detailEpoch;
     q.state.active = run.id;
@@ -291,31 +298,21 @@ function FullRunView({
           Back to runs
         </button>
       </div>
-      <p id="run-description">
-        {run.config_json?.description ||
-          run.metadata_json?.description ||
-          condition?.description ||
-          data.presentation?.question ||
-          "Inspect outcomes and the evidence behind them."}
-      </p>
+      {(run.config_json?.description || run.metadata_json?.description || condition?.description || !compiled) && <p id="run-description">
+        {run.config_json?.description || run.metadata_json?.description || condition?.description ||
+          data.presentation?.question || "Inspect outcomes and the evidence behind them."}
+      </p>}
       <div id="run-facts" className="facts">
-        {[
-          ["Status", run.recording_error ? "Recovery required" : run.status],
-          ["Seed", run.continuation_seed],
-          ...(run.analysis_coverage ? [["Analysis", run.analysis_coverage.critical], ["Archive", run.analysis_coverage.archive], ["History", run.analysis_coverage.history]] : []),
-          ["Planned rounds", plannedRounds(run.config_json) ?? "Not recorded"],
-          [
-            "Elapsed run time",
-            run.elapsed_seconds == null
-              ? "Not recorded"
-              : q.formatTimeNumber(run.elapsed_seconds) + " s",
-          ],
-        ].map(([label, value]) => (
-          <div key={label} className="fact">
-            <small>{label}</small>
-            <span>{value}</span>
-          </div>
-        ))}
+        {[["Status", run.recording_error ? "Recovery required" : run.status], ["Seed", run.continuation_seed],
+          ...(run.analysis_coverage?.critical && run.analysis_coverage.critical !== "available" ? [["Analysis", run.analysis_coverage.critical]] : [])]
+          .map(([label,value]) => <div key={label} className="fact"><small>{label}</small><span>{value}</span></div>)}
+        <details className="run-recording-facts"><summary>Run &amp; recording details</summary><div className="recording-facts-grid">
+          {[
+            ...(run.analysis_coverage ? [["Analysis", run.analysis_coverage.critical], ["Archive", run.analysis_coverage.archive], ["History", run.analysis_coverage.history]] : []),
+            ["Planned rounds", plannedRounds(run.config_json) ?? "Not recorded"],
+            ["Elapsed run time", run.elapsed_seconds == null ? "Not recorded" : q.formatTimeNumber(run.elapsed_seconds) + " s"],
+          ].map(([label,value]) => <div key={label} className="fact"><small>{label}</small><span>{value}</span></div>)}
+        </div></details>
       </div>
       <nav
         ref={tabs}
@@ -331,7 +328,7 @@ function FullRunView({
           [3, "Charts"],
           [4, outcomeLabel],
           ...(resultPanels.length ? [[8, "Results & evidence"]] : []),
-          ...(run.config_json?.scenario_params?.portfolio ? [[6, "Diagnostics"]] : []),
+          ...(extension ? [[6, extension.label]] : []),
           [2, "Technical evidence"],
         ].map(([index, label]) => (
           <button
@@ -344,27 +341,8 @@ function FullRunView({
           </button>
         ))}
       </nav>
-      <div ref={branch} />
-      {run.recording_error && <p role="alert">{run.recording_error}</p>}
-      {run.recording_pending && <p role="status">Evidence has not been published yet. Local stopped recordings are recovered automatically; recordings on another host must be recovered there before deletion. Refresh to see the latest status.</p>}
-      {tab === 6 && <MarketDiagnostics runId={run.id} view={view} axis={decisionAxis} horizon={run.horizon} axisMode={axisMode} />}
-      {tab === 7 && <AgentsSpaces key={run.id} run={run} view={view} axis={decisionAxis} />}
-      {tab === 8 && <TaskPanels key={run.id} runId={run.id} view={view} panels={resultPanels} />}
-      <div ref={filters} className="shared-filters" hidden={tab === 4 || tab === 7 || tab === 8} />
-      <p className="scope-note" hidden={tab === 4 || tab === 7 || tab === 8}>
-        Time and participant filters apply to activity and participant
-        summaries. Charts use the time window and their declared series scope.
-        Full-run results and technical evidence remain unchanged.
-      </p>
-
-      {error && (
-        <p role="alert">
-          Could not load this view: {error}{" "}
-          <button onClick={() => setRetry((n) => n + 1)}>Retry view</button>
-        </p>
-      )}
       <section id="run-overview" hidden={tab !== 0}>
-        {tab === 0 && <RunSummary run={run} view={view}/>}
+        {compiled ? <ResearchAnswer view={compiled} run={run} readView={view} onEvidence={()=>change(2)}/> : <>
         <h2>What this run tells us</h2>
         <p>
           {run.status === "completed"
@@ -396,6 +374,29 @@ function FullRunView({
             ),
           )}
         </div>
+        </>}
+      </section>
+      <div ref={branch} />
+      {run.recording_error && <p role="alert">{run.recording_error}</p>}
+      {run.recording_pending && <p role="status">Evidence has not been published yet. Local stopped recordings are recovered automatically; recordings on another host must be recovered there before deletion. Refresh to see the latest status.</p>}
+      {tab === 6 && (RunExtension?<RunExtension runId={run.id} view={view} axis={decisionAxis} horizon={run.horizon} axisMode={axisMode}/>:<p>Registered view unavailable. Use recorded outcomes and technical evidence.</p>)}
+      {tab === 7 && <AgentsSpaces key={run.id} run={run} view={view} axis={decisionAxis} />}
+      {tab === 8 && <TaskPanels key={run.id} runId={run.id} view={view} panels={resultPanels} />}
+      <div ref={filters} className="shared-filters" hidden={tab === 4 || tab === 7 || tab === 8} />
+      <p className="scope-note" hidden={tab === 4 || tab === 7 || tab === 8}>
+        Time and participant filters apply to activity and participant
+        summaries. Charts use the time window and their declared series scope.
+        Full-run results and technical evidence remain unchanged.
+      </p>
+
+      {error && (
+        <p role="alert">
+          Could not load this view: {error}{" "}
+          <button onClick={() => setRetry((n) => n + 1)}>Retry view</button>
+        </p>
+      )}
+      <section id="run-context" hidden={tab !== 0}>
+        {tab === 0 && <RunSummary run={run} view={view}/>}
         <div ref={overview} className="scale-overview" />
         <details
           className="state-changes"
@@ -411,7 +412,7 @@ function FullRunView({
       <section id="inspection-mount" hidden={tab !== 1}>
         <button onClick={() => change(5)}>Explore {data.presentation?.state_history_label || "agent state"} over time</button>
         <div ref={activity} className="run-activity" />
-        {tab === 1 && !!run.config_json?.scenario_params?.private_values?.length && <EfficiencyTimeline runId={run.id} view={view}/>}
+        {tab === 1 && <TimelinePanels runId={run.id} view={view} panels={timelinePanels}/>}
         <details
           onToggle={(e) => {
             if (e.currentTarget.open)

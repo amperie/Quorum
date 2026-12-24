@@ -4,7 +4,8 @@ import { api, panels, post, q, query } from "./runtime";
 import { listPage } from "./navigation";
 import type { Navigation, PageState, RecordData, Run } from "./types";
 import { RunView } from "./run-view";
-import { ExperimentDiagnostics } from "./market-diagnostics";
+import { experimentRenderers } from "./presentation/registry";
+import { compileCapabilities } from "./presentation/compile";
 
 type Navigate = (page: PageState) => void;
 export function RunScreen({
@@ -148,7 +149,10 @@ export function Results({ id }: { id: string }) {
     },
     [id],
   );
-  return <><Panel id="story" className="story" mount={mount} /><ExperimentDiagnostics key={id} id={id}/></>;
+  const capability=useResource(async signal=>compileCapabilities((await api(`/experiments/${id}/presentation-capabilities`,{signal})).data),[id]);
+  const extension=capability.data?.experiment_extension;
+  const Renderer=extension?experimentRenderers.get(extension.key):undefined;
+  return <><Panel id="story" className="story" mount={mount}/>{Renderer&&<Renderer key={id} id={id}/>} {extension&&!Renderer&&<p>Registered experiment view unavailable.</p>}</>;
 }
 
 export function Comparison({

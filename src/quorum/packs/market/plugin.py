@@ -1,6 +1,6 @@
 """Pack-owned construction and optional experiment capabilities."""
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from quorum.bootstrap import core_registry
 from quorum.core.agent_runtime import AgentStep
@@ -10,7 +10,7 @@ from quorum.core.codec import canonical_json
 from quorum.core.config import RunConfig
 from quorum.core.contracts import AgentView, Record
 from quorum.core.engine import Engine
-from quorum.core.extensions import RunExecutor, ScenarioPlugin
+from quorum.core.extensions import DiagnosticsReader, RunExecutor, ScenarioPlugin
 from quorum.core.metrics import RoundMetric
 from quorum.core.models import (
     ModelCallRecord,
@@ -25,6 +25,7 @@ from quorum.core.presentation import (
     StateFact,
 )
 from quorum.core.recording import durable_json
+from quorum.core.research_presentation import UiCapabilities, ViewDefinition
 from quorum.packs.market import scenario as market
 from quorum.packs.market.agents import (
     ExplainedMarketDecision,
@@ -267,6 +268,10 @@ def sensitivity_config(config: RunConfig, output: Path, run_config: RunExecutor)
     return report
 
 
+if TYPE_CHECKING:
+    from quorum.services.explorer import ExplorerService
+
+
 class MarketPlugin(ScenarioPlugin):
     def source_roots(self) -> tuple[Path, ...]:
         return (Path(__file__).parent, )
@@ -434,6 +439,38 @@ class MarketPlugin(ScenarioPlugin):
         if units == "currency minor units" and instruments and all(i.get("currency", "USD") == "USD" for i in instruments):
             return {"display_divisor": 100, "display_units": "USD"}
         return {}
+
+    def recorded_round_metric_label(self, sample: RoundMetric) -> str:
+        if sample.key == "market.allocative_efficiency_percent" and sample.metric_version == "portfolio-v1":
+            return "Allocative efficiency"
+        return sample.label
+
+    def diagnostics_reader(self, explorer: "ExplorerService") -> DiagnosticsReader:
+        from quorum.packs.market.diagnostic_reads import MarketDiagnostics
+        return MarketDiagnostics(explorer)
+
+    def research_view(self, config: dict[str, Any]) -> ViewDefinition:
+        params = config.get("scenario_params", {})
+        if params.get("customer_demand"):
+            return ViewDefinition(question="How much customer demand was fulfilled?",
+                primary_metric="fulfillment_rate_percent", context_metrics=("fulfilled_orders", "customer_orders", "traded_volume", "outstanding_demand"),
+                limitations=("Fulfillment rate uses resolved orders; external endowments and rewards are not allocation gains.",))
+        if params.get("portfolio") or params.get("private_values"):
+            return ViewDefinition(question="How much of the available allocation gains did trading capture?",
+                primary_metric="allocative_efficiency_percent", context_metrics=("realized_surplus_minor", "maximum_surplus_minor", "traded_volume"))
+        return ViewDefinition(question="How much trading occurred during this run?",
+            primary_metric="traded_volume", context_metrics=("sample_count", "no_trade_samples"),
+            limitations=("No allocation benchmark is defined for this configuration.",))
+
+    def ui_capabilities(self, config: dict[str, Any]) -> UiCapabilities:
+        from quorum.core.research_presentation import PanelSlot, RegisteredView
+        # Experiment spec wraps the base config; a run config does not.
+        params = config.get("base_config", config).get("scenario_params", {})
+        portfolio = bool(params.get("portfolio"))
+        return UiCapabilities(panel_slots=(PanelSlot(key="market.efficiency_timeline",
+            placement="timeline" if params.get("private_values") else "hidden"),),
+            run_extension=RegisteredView(key="market.diagnostics", label="Diagnostics") if portfolio else None,
+            experiment_extension=RegisteredView(key="market.diagnostics", label="Experiment diagnostics") if portfolio else None)
 
     def presentation(self) -> ScenarioPresentation:
         from quorum.core.presentation import (

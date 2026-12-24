@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Status, useResource } from "./components";
-import { api, q, query } from "./runtime";
-import type { RecordData } from "./types";
+import { Status, useResource } from "../../components";
+import { api, q, query } from "../../runtime";
+import type { RecordData } from "../../types";
 import "./market-diagnostics.css";
-import { decisionAxis } from "./decision-axis";
-import { formatSimTime } from "./format";
+import { decisionAxis } from "../../decision-axis";
+import { formatSimTime } from "../../format";
 type TimeLabel = (value: string | number) => string;
 
 const number = (v: number | null | undefined) => v == null ? "Not defined" : v.toLocaleString(undefined, { maximumFractionDigits: 6 });

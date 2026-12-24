@@ -5,14 +5,18 @@ import type { PageState, RecordData, Run } from "./types";
 import { listPage } from "./navigation";
 import { AgentsSpaces } from "./agents-spaces";
 import { runLabel } from "./run-label";
-import { EfficiencyTimeline } from "./task-panels";
+import { TimelinePanels } from "./task-panels";
 import { CriticalTimeline } from "./critical-timeline";
 import { decisionAxis } from "./decision-axis";
 import { RunSummary } from "./run-summary";
 import { RunOutcomes } from "./run-outcomes";
 import { CriticalSpaceFlow } from "./critical-space-flow";
+import { compileResearchView, panelsIn } from "./presentation/compile";
+import { ResearchAnswer } from "./presentation/research-answer";
 
-export function CriticalRun({ run, view, navigate }: {run: Run; view: RecordData; navigate: (page: PageState) => void}) {
+export function CriticalRun({ run, view, navigate, explanation }: {run: Run; view: RecordData; navigate: (page: PageState) => void; explanation:RecordData}) {
+  const compiled=compileResearchView(explanation.data.research_views?.[run.id],run.id,view.revision);
+  const timelinePanels=panelsIn((explanation.data.presentation?.panels||[]) as Array<RecordData & {key:string}>,compiled?.ui,"timeline");
   const [kind, setKind] = useState("summary"), [actor, setActor] = useState("");
   const [summaryAvailable,setSummaryAvailable]=useState(true);
   useEffect(()=>{setSummaryAvailable(true);setKind("summary");},[run.id]);
@@ -87,13 +91,13 @@ export function CriticalRun({ run, view, navigate }: {run: Run; view: RecordData
     <p>{job?.status === "succeeded" ? <button onClick={() => window.location.reload()}>Open materialized history</button> : <button
       disabled={job?.status === "queued" || job?.status === "running"}
       onClick={() => void post(`/runs/${run.id}/materialize-archive`, view).then(r => setJob(r.data)).catch((e: Error) => setError(e.message))}>
-      {job?.status === "queued" || job?.status === "running" ? "Preparing full historyâ€¦" : "Materialize full history"}</button>}
+      {job?.status === "queued" || job?.status === "running" ? "Preparing full history…" : "Materialize full history"}</button>}
       {job?.status === "failed" && <span role="alert"> Materialization failed ({job.error}). The archive is retained; retry is available.</span>}</p>
     <nav className="workspace-tabs story-tabs" aria-label="Run detail views">
       {[["summary", "Summary"], ["event", "Timeline & decisions"], ["information_space", "Agents & spaces"], ["charts", "Charts"], ["state_fact", "Outcomes"], ["communication", "Communications"]].filter(([value])=>value!=="summary"||summaryAvailable).map(([value,label]) =>
         <button key={value} aria-pressed={kind === value} className={kind === value ? "active" : ""} onClick={() => {setKind(value); setCursor(null); setTime(null); setActor("");}}>{label}</button>)}
     </nav>
-    {kind === "summary" && <RunSummary run={run} view={view} descriptors={descriptors} onUnavailable={()=>{setSummaryAvailable(false);setKind("event");}}/>}
+    {kind === "summary" && <>{compiled&&<ResearchAnswer view={compiled} run={run} readView={view}/>}<RunSummary run={run} view={view} descriptors={descriptors} onUnavailable={()=>{if(!compiled){setSummaryAvailable(false);setKind("event");}}}/></>}
     {kind === "information_space" && <AgentsSpaces run={displayRun} view={view} axis={boundaries}/>}
     {kind === "state_fact" && <RunOutcomes run={run} view={view}/>}
     {(kind === "communication" || kind === "delivery") && <CriticalSpaceFlow run={displayRun} view={view}/>}
@@ -106,7 +110,7 @@ export function CriticalRun({ run, view, navigate }: {run: Run; view: RecordData
         onChange={e => {try {setTime(e.target.value === "" ? null : axis.enabled?String(axis.boundary(e.target.value)):String(Math.round(Number(e.target.value)*1000000))); setCursor(null);}catch(e){setError((e as Error).message);}}}/></label>
       </div>
     </section>}
-    {kind === "event" && !!run.config_json?.scenario_params?.private_values?.length && <EfficiencyTimeline runId={run.id} view={view}/>}
+    {kind === "event" && <TimelinePanels runId={run.id} view={view} panels={timelinePanels}/>}
     <div className="inspection-controls" hidden={["state_fact","summary","communication","delivery","information_space"].includes(kind)}>
       {kind !== "communication" && kind !== "delivery" && <label>Show <select aria-label="Analysis section" value={kind} onChange={e => {setKind(e.target.value); setCursor(null);}}>
         {[["state_fact", "Outcomes"], ["charts", "Charts"], ["event", "Timeline & decisions"], ["communication", "Communications"],
@@ -116,7 +120,7 @@ export function CriticalRun({ run, view, navigate }: {run: Run; view: RecordData
         {(run.config_json?.actors || []).map((a: RecordData) => <option key={a.actor_id}>{a.actor_id}</option>)}</select></label>}
     </div>
     {time && <p>Selected: {axis.label(time,q.seconds)} <button onClick={() => {setTime(null); setCursor(null);}}>Clear time filter</button></p>}
-    {error && <p role="alert">{error}</p>}{loading && <p role="status">Loading analysisâ€¦</p>}
+    {error && <p role="alert">{error}</p>}{loading && <p role="status">Loading analysis…</p>}
     <div ref={charts} hidden={kind !== "charts"}/>
     {!["summary","charts","state_fact","information_space","communication","delivery"].includes(kind) && !loading && <>
       {!rows.length && <p>{next ? "No matching records on this page. Continue to the next page." : "No records for this selection."}</p>}
@@ -124,7 +128,7 @@ export function CriticalRun({ run, view, navigate }: {run: Run; view: RecordData
         const value = row.payload, space = spaces.find((s: RecordData) => s.space_id === row.space_id);
         return <article key={row.id} className="evidence-card">
           <h3>{value.presentation?.title || value.label || value.type || value.purpose || row.kind}</h3>
-          <p>{row.actor_id || "Run"} Â· {axis.label(row.time_us,q.seconds)} Â· {value.status || value.stage || value.reason_code || ""}</p>
+          <p>{row.actor_id || "Run"} · {axis.label(row.time_us,q.seconds)} · {value.status || value.stage || value.reason_code || ""}</p>
           {value.value != null && <p>{String(value.value)} {value.units || ""}</p>}
           {value.presentation?.fields && <dl>{Object.entries(value.presentation.fields).map(([label,text]) => <div key={label}><dt>{label}</dt><dd>{String(text)}</dd></div>)}</dl>}
           {space && <SpaceDescription space={space}/>}

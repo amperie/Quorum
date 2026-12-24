@@ -363,6 +363,7 @@ class InspectionService:
         """Read persisted pack measurements; never invoke a measurement hook during analysis."""
         result: dict[str, Any] = {}
         fingerprints = {}
+        plugins = {}
         from quorum.services.projections import read_projection
         projection = read_projection(self, run_id, view)
         if projection is not None and len(projection["round_events"]) > self.limits["max_event_range"]:
@@ -372,6 +373,7 @@ class InspectionService:
             if event["run_id"] not in fingerprints:
                 run = self.explorer.run(event["run_id"], view)["data"]
                 fingerprints[event["run_id"]] = run["dependency_versions_json"].get("comparison_hash", run["code_fingerprint"])
+                plugins[event["run_id"]], _ = presentation_for(self.store.get_experiment(run["experiment_id"]), [run])
             payload = fields(fields(event["payload_json"].get("engine_event")).get("payload"))
             try:
                 batch = RoundMetrics(round_index=payload["round_index"], samples=tuple(
@@ -379,9 +381,8 @@ class InspectionService:
             except (ValueError, TypeError, KeyError) as exc:
                 raise IntegrityError("Malformed recorded round metrics") from exc
             for sample in batch.samples:
-                label = sample.label
-                if sample.key == "market.allocative_efficiency_percent" and sample.metric_version == "portfolio-v1":
-                    label = "Allocative efficiency"
+                plugin = plugins[event["run_id"]]
+                label = plugin.recorded_round_metric_label(sample) if plugin else sample.label
                 definition = {"label": label, "units": sample.units, "version": sample.metric_version,
                               "description": sample.description, "participant": sample.participant,
                               "code_hash": fingerprints[event["run_id"]]}

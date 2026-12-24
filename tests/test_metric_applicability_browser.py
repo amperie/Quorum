@@ -31,6 +31,9 @@ def test_real_run_summary_only_shows_applicable_tiles(browser_app, explorer_stor
     assert ("Cumulative buyer surplus" in headings) == (mode == "private")
     assert ("Allocative efficiency" in headings) == (mode != "demand")
     if mode == "demand":
+        # The question-first overview keeps secondary metrics behind progressive disclosure.
+        expect(tiles.get_by_role("heading", name="Mean time to fulfillment", exact=True)).not_to_be_visible()
+        tiles.locator(".answer-additional > summary").click()
         missing = tiles.locator(".run-outcome").filter(has=page.get_by_role("heading", name="Mean time to fulfillment", exact=True))
         expect(missing).to_contain_text("No final measurement was recorded")
     else:

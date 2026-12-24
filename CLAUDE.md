@@ -1,0 +1,3 @@
+# Quorum development instructions
+
+Read and follow [AGENTS.md](AGENTS.md) first. For UI, scenario packs, or extension work, also read the [AI-first proposal](docs/specs/proposals/ai-first-ux-refactor.md), [phased plan](docs/specs/plans/ai-first-ux-implementation-plan.md), and [implemented research-presentation SDK and migration contract](docs/specs/contracts/research-presentation-v2.md). Never extend the generic framework with scenario-specific branches or arbitrary runtime UI code; follow the design approval and independent review gates. Run the documented minimum checkpoint and complete the relevant phase tests. Do not claim approval from unit tests alone, or merge the refactor branch without the owner's explicit approval.

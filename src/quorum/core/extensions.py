@@ -25,6 +25,8 @@ if TYPE_CHECKING:
         ScenarioPresentation,
         StateFact,
     )
+    from quorum.core.research_presentation import UiCapabilities, ViewDefinition
+    from quorum.services.explorer import ExplorerService
 
 
 class RunExecutor(Protocol):
@@ -33,6 +35,15 @@ class RunExecutor(Protocol):
 
 class ArtifactExporter(Protocol):
     def artifacts(self, engine: "Engine") -> dict[str, str]: ...
+
+
+class DiagnosticsReader(Protocol):
+    """Legacy bounded diagnostic reader interface; no arbitrary callable from a payload."""
+
+    @property
+    def read(self) -> Callable[..., dict[str, Any]]: ...
+
+    def experiment(self, experiment_id: str, cursor: str | None = None) -> dict[str, Any]: ...
 
 
 class ScenarioPlugin(ABC):
@@ -100,6 +111,18 @@ class ScenarioPlugin(ABC):
         """Describe recorded data; never construct an engine or call a provider."""
         return None
 
+    def diagnostics_reader(self, explorer: ExplorerService) -> DiagnosticsReader | None:
+        """Optional trusted legacy diagnostics reader, selected by recorded scenario/version."""
+        return None
+
+    def ui_capabilities(self, config: dict[str, Any]) -> UiCapabilities | None:
+        """Optional pack-owned registered views and declared panel placements."""
+        return None
+
+    def research_view(self, config: dict[str, Any]) -> ViewDefinition | None:
+        """Optional v2 question and metric priorities; no I/O or scientific recomputation."""
+        return None
+
     def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
         """Pure optional projection of a recorded event or proposed action; return EventSummary or None."""
         return None
@@ -128,6 +151,10 @@ class ScenarioPlugin(ABC):
                       round_index: int, config: RunConfig) -> tuple[RoundMetric, ...]:
         """Pure measurements before this round's proposed actions execute; no I/O or model calls."""
         return ()
+
+    def recorded_round_metric_label(self, sample: RoundMetric) -> str:
+        """Pack-owned display-only label for a recorded historical metric definition."""
+        return sample.label
 
     def series_points(self, snapshot: dict[str, Any], key: str) -> list[dict[str, Any]] | None:
         """Decode a declared series from recorded state; never rerun the scenario."""

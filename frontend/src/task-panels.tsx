@@ -67,10 +67,11 @@ export function TaskPanels({runId,view,panels}:{runId:string;view:RecordData;pan
     <Page key={`${runId}:${panel.key}`} runId={runId} view={view} panel={panel}/></section>;
 }
 
-export function EfficiencyTimeline({runId,view}:{runId:string;view:RecordData}) {
+export function TimelinePanels({runId,view,panels}:{runId:string;view:RecordData;panels:RecordData[]}) {
+  return <>{panels.map(panel=><TimelinePanel key={`${runId}:${panel.key}`} runId={runId} view={view} panel={panel}/>)}</>;
+}
+function TimelinePanel({runId,view,panel}:{runId:string;view:RecordData;panel:RecordData}) {
   const [open,setOpen]=useState(false);
-  const panel={key:"market.efficiency_timeline",label:"Trade efficiency and missed opportunities",
-    viewer:"table",schema_version:1,artifact:"market.efficiency_timeline.v1.json"};
   return <details className="task-panels" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>{panel.label}</summary>
     {open && <Page runId={runId} view={view} panel={panel}/>}

@@ -17,6 +17,7 @@ from quorum.core.models import (
 )
 from quorum.core.observers import ObserverBinding, ObserverRuntime, Projection
 from quorum.core.presentation import EventSummary, ScenarioPresentation, StateFact
+from quorum.core.research_presentation import ViewDefinition
 from quorum.packs.toy_transfer import scenario as toy
 from quorum.packs.toy_transfer.agents import ModelTransfer, ScriptedTransfer
 
@@ -114,6 +115,11 @@ class ToyPlugin(ScenarioPlugin):
         if domain.get("type") != "quorum.packs.toy_transfer.scenario.ToyState" or domain.get("version") != 1:
             return []
         return [StateFact(key=actor, label="Resource balance", subject=actor, value=str(domain["fields"][actor.lower()])) for actor in ("A", "B")]
+
+    def research_view(self, config: dict[str, Any]) -> ViewDefinition:
+        return ViewDefinition(question="How many resource transfers completed, and where did the resources end up?",
+            primary_metric="successful_transfers", context_metrics=("balance_a", "balance_b", "rejected_transfers"),
+            limitations=("A recorded transfer outcome does not establish what motivated the agent.",))
 
     def presentation(self) -> ScenarioPresentation:
         from quorum.core.presentation import Description, MetricDescription, ScenarioPresentation

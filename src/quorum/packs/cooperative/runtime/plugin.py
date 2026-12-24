@@ -13,6 +13,7 @@ from quorum.core.extensions import ScenarioPlugin
 from quorum.core.metrics import RoundMetric
 from quorum.core.models import ModelCallRecord
 from quorum.core.presentation import EventSummary, PanelDescription, ScenarioPresentation, StateFact
+from quorum.core.research_presentation import ViewDefinition
 from quorum.packs.cooperative.runtime.agents import Policy
 from quorum.packs.cooperative.runtime.records import (
     ACTIONS,
@@ -113,6 +114,11 @@ class CooperativeTaskPlugin(ScenarioPlugin):
             return shared.model_copy(update={"title": domain.title, "fields": {**shared.fields, **domain.fields},
                 "sections": (*shared.sections, *domain.sections), "items": (*shared.items, *domain.items)})
         return domain or shared
+
+    def research_view(self, config: dict[str, Any]) -> ViewDefinition:
+        return ViewDefinition(question="Was the selected result independently verified?",
+            primary_metric="successful", context_metrics=("time_to_solution_us", "evaluations", "submissions", "revisions"),
+            limitations=("Advisory reviews are not independent task evaluation. A failed search does not prove impossibility.",))
 
     def presentation(self) -> ScenarioPresentation:
         from quorum.packs.cooperative.runtime.presentation import presentation

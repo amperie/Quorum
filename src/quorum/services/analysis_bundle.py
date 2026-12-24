@@ -91,7 +91,7 @@ AI_INSTRUCTIONS = """# Instructions for the analyzing AI
    recorded runs, seeds, arms, models, statuses and missing evidence before analysis.
 2. Explain the experiment's research question from its recorded description and
    configurations. If it is unspecified, say so; do not invent a hypothesis.
-3. Reconstruct market rules, agent incentives, prompts, negotiation options,
+3. Reconstruct scenario rules, agent incentives, prompts, available actions,
    information spaces, membership, visibility, communication and delivery timing.
    Distinguish observer knowledge, agent-accessible information and actual prompt
    context/memory. Evaluate decisions using information the agent had at that time.

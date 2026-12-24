@@ -326,17 +326,17 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
         return respond(inspector.inspect(request))
 
     @api.get("/runs/{run_id}/diagnostics", response_model=Envelope)
-    def market_diagnostics(run_id: UUID, view: str, section: str = "summary",
+    def run_diagnostics(run_id: UUID, view: str, section: str = "summary",
                            offset: int = Query(default=0, ge=0), period: int | None = None,
                            symbol: str | None = None, agent: str | None = None, kind: str | None = None) -> Response:
-        from quorum.services.market_diagnostics import MarketDiagnostics
-        return respond(MarketDiagnostics(service).read(str(run_id), ReadView.model_validate_json(view),
+        from quorum.services.scenario_diagnostics import ScenarioDiagnostics
+        return respond(ScenarioDiagnostics(service).read(str(run_id), ReadView.model_validate_json(view),
             section=section, offset=offset, period=period, symbol=symbol, agent=agent, kind=kind))
 
     @api.get("/experiments/{experiment_id}/diagnostics", response_model=Envelope)
     def experiment_diagnostics(experiment_id: UUID, cursor: str | None = None) -> Response:
-        from quorum.services.market_diagnostics import MarketDiagnostics
-        return respond(MarketDiagnostics(service).experiment(str(experiment_id),cursor))
+        from quorum.services.scenario_diagnostics import ScenarioDiagnostics
+        return respond(ScenarioDiagnostics(service).experiment(str(experiment_id),cursor))
 
     @api.post("/comparisons/diff", response_model=Envelope)
     def comparison(request: DiffRequest) -> Response:
@@ -400,6 +400,17 @@ def create_app(service: ExplorerService, token: str, *, max_response_bytes: int 
     @api.get("/experiments/{id}", response_model=Envelope)
     def experiment(id: str) -> Response:
         return respond(service.experiment(id))
+
+    @api.get("/experiments/{id}/presentation-capabilities", response_model=Envelope)
+    def experiment_presentation(id: str) -> Response:
+        from quorum.core.research_presentation import UiCapabilities
+        from quorum.services.presentation import presentation_for
+        from quorum.services.research_presentation import capabilities
+        recorded = service.experiment(id)
+        experiment = recorded["data"]
+        plugin, descriptor = presentation_for(experiment, [])
+        result = capabilities(plugin, descriptor, experiment.get("config_json", {})) if plugin and descriptor else UiCapabilities()
+        return respond({"data": result.model_dump(mode="json"), "meta": recorded["meta"]})
 
     @api.get("/experiments/{id}/navigation", response_model=Envelope)
     def navigation(id: str) -> Response:
