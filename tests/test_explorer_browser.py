@@ -527,8 +527,19 @@ def test_synchronized_inspection_and_comparison(browser_app, request):
     expect(page.get_by_role("heading", name="Compare recorded runs")).to_be_visible()
     expect(page.locator("#comparison .inspection-lane")).to_have_count(2)
     page.locator("#comparison").get_by_text("Technical comparison evidence", exact=True).click()
-    page.locator("#comparison").get_by_text("All recorded metric identities and exact values", exact=True).click()
-    expect(page.locator("#comparison")).to_contain_text("balance_a")
+    exact = page.locator("#comparison").get_by_text("All recorded metric identities and exact values", exact=True)
+    exact.click()
+    # Each technical metric object and scalar identity is lazy by design.
+    collection = exact.locator("..")
+    entries = collection.locator(":scope > .json-tree > details")
+    expect(entries).to_have_count(7)
+    for entry in entries.all():
+        entry.locator(":scope > summary").click()
+        key = entry.get_by_text("metric_key · string", exact=True)
+        if key.count():
+            key.click()
+    expect(collection).to_contain_text("balance_a")
+    expect(page.get_by_role("row", name="Account A balance 3 toy units 3 toy units 0 toy units")).to_be_visible()
     expect(page.locator("#comparison")).to_contain_text("First recorded observation difference")
     expect(page.locator("#comparison .event-list button").first).to_be_visible(timeout=20000)
     page.get_by_role("button", name="Swap baseline", exact=True).click()

@@ -226,3 +226,41 @@ infer a stable speedup or regression from these samples. JS 482701 bytes
 baseline vs ~500KB candidate (uncompressed); rendering/accessibility features
 added. Bounded read/point/page tests and first-fold result are distinct from
 full production latency, memory, high-load and remote storage budgets.
+
+### Frozen asset checkpoint — final tab retest and typing boundary
+
+- [Independent critic B: optional descriptor requests](ai-first-ux-critic-b-optional-summary.md)
+  and [tab cache navigation](ai-first-ux-critic-b-tab-cache.md) confirm that
+  ordinary/uninstalled packs make no unnecessary `/views` call, registered
+  market charts still render, and returning to either already-loaded Overview
+  or Technical evidence makes zero duplicate requests. The initial toy and
+  market Overview loads use 6 and 9 requests respectively; Technical evidence
+  requires four on first use. Stable focus and zero HTTP/page errors verified.
+- Browser matrix after provider fallback: **30 passed, 22 skipped** in
+  275.07s. Separate frozen frontend asset matrix: **24 passed, 16 skipped**
+  in 225.93s. All opted-out remote tests remain unverified. Includes actual
+  activity, inventory, research-question and accessibility journeys, both
+  external pack exercises, market summary and critical browser integration.
+  Final independent tab retest used the exact served JS SHA256
+  `38b76a9402cc121603319b2d04c14984fbe23b294433cddae2e77ef79589f6cc`,
+  CSS `c90d695bd1afaca9aace2f82a8e6e59ba22b36334db9f17b6086d0701fbcf947`.
+- The moved market diagnostic read/backfill modules incurred 30 additional
+  mypy errors when moved into a typed pack. Fixed the boundaries using narrow
+  typed protocols and explicit snapshot/commit verification; no mypy policy
+  changes. Full mypy is back to the baseline **10 errors in 3 existing
+  communication pack files**, with no additional errors. Targeted Ruff passes.
+  Global Ruff remains non-green (pre-existing findings).
+- The first E1 repeat had a real integrity rejection during scripted arm
+  replay: seven recorded arms replayed, then a pack source edit changed the
+  extension implementation fingerprint. This is expected protection, not a
+  failed scientific assertion. We did not disable or bypass the guard. A fresh
+  scripted run was started with source frozen; the previous complete offline
+  E1 suite passed, but do not claim a green final repeat until it finishes.
+
+**Acceptance is scoped, not release approval.** The broad top-level suite was
+attempted during iterative remediation, includes failures, and is not a green
+frozen full-system result. Remote storage, live providers, manual accessibility,
+controlled scale/latency and operational migration/rollback remain unverified.
+The independent UX task passes and authoring integration do not waive those
+mandatory final gates. Leave this branch unmerged until the owner reviews the
+remaining evidence and limitations.

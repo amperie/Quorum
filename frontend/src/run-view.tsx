@@ -33,6 +33,8 @@ function FullRunView({
   const [tab, setTab] = useState<number>(
     [0, 1, 2, 3, 4, 5, 6, 7, 8].includes(q.state.page?.tab) ? q.state.page.tab : 0,
   );
+  const [summaryOpened,setSummaryOpened]=useState(tab===0);
+  useEffect(()=>{if(tab===0)setSummaryOpened(true);},[tab]);
   const [outcomeLabel, setOutcomeLabel] = useState("Outcomes");
   const [decisionAxis, setDecisionAxis] = useState<RecordData|null>(null);
   const [axisMode, setAxisMode] = useState("steps");
@@ -403,7 +405,7 @@ function FullRunView({
         </p>
       )}
       <section id="run-context" hidden={tab !== 0}>
-        {tab === 0 && <RunSummary run={run} view={view}/>}
+        {summaryOpened && <RunSummary run={run} view={view}/>}
         <div ref={overview} className="scale-overview" />
         <details
           className="state-changes"

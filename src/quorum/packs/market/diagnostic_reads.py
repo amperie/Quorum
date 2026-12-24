@@ -3,7 +3,7 @@
 import json
 from collections import defaultdict
 from functools import lru_cache
-from typing import Any
+from typing import Any, Callable, Protocol, cast
 from uuid import UUID, uuid5
 
 from quorum.packs.market.allocation_diagnostics import NAME, VERSION, ratio
@@ -11,21 +11,34 @@ from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import InspectionService
 from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import IntegrityError, InvalidQuery
+from quorum.storage.models import Page
 from quorum.storage.queries import DiscoveryQuery, EvidenceQuery, ReadView, ViewRequest
 
 
+class _DiagnosticStorage(Protocol):
+    """Typed surface of the existing gradually typed storage interface."""
+    def query_evidence(self, query: EvidenceQuery) -> Page: ...
+    def read_view_artifact(self, artifact_id: str, view: ReadView) -> bytes: ...
+    def get_experiment(self, id: str) -> dict[str, Any]: ...
+    def discover(self, query: DiscoveryQuery) -> Page: ...
+
+
 @lru_cache(maxsize=16)
-def decode(content):
+def decode(content: bytes) -> Any:
     # Strictly bounded by read(), immutable bytes make cross-store caching safe.
     return json.loads(content)
 
 
 class MarketDiagnostics:
     def __init__(self, explorer: ExplorerService) -> None:
-        self.explorer, self.store = explorer, explorer.storage
-        self.inspector = InspectionService(explorer)
+        self.explorer = explorer
+        self.store: _DiagnosticStorage = explorer.storage
+        inspector = InspectionService(explorer)
+        # Existing generic read envelope pins the revision; use only this
+        # typed adapter instead of extending the storage contract for a pack.
+        self.envelope = cast(Callable[[dict[str, Any], ReadView], dict[str, Any]], inspector.envelope)
 
-    def artifact(self, run_id, view, name):
+    def artifact(self, run_id: str, view: ReadView, name: str) -> Any:
         page = self.store.query_evidence(
             EvidenceQuery(
                 kind="artifacts", run_id=run_id, view=view, filters={"logical_name": name}, limit=1
@@ -38,7 +51,7 @@ class MarketDiagnostics:
             raise InvalidQuery("Diagnostic artifact exceeds the 2 MiB read budget")
         return decode(self.store.read_view_artifact(item["id"], view))
 
-    def summary(self, run_id, view):
+    def summary(self, run_id: str, view: ReadView) -> dict[str, Any]:
         run = self.explorer.run(run_id, view)["data"]
         saved = self.artifact(run_id, view, NAME)
         if saved is None:
@@ -73,7 +86,7 @@ class MarketDiagnostics:
             raise InvalidQuery("Invalid diagnostic page")
         saved = self.summary(run_id, view)
         if saved["status"] != "ready":
-            return self.inspector.envelope(saved, view)
+            return self.envelope(saved, view)
         if section == "summary":
             cells = sorted(saved["time_cells"], key=lambda c: (c["symbol"], c["period"])) if "time_cells" in saved else saved["cells"]
             data = {k: v for k, v in saved.items() if k not in {"cells", "time_cells", "pages"}}
@@ -110,9 +123,9 @@ class MarketDiagnostics:
             }
             # Page headers prune without opening event bodies. Read at most one 50-row body.
             pages = [p for p in saved["pages"] if all(v in p[k + "s"] for k, v in filters.items())]
-            def in_window(time):
-                return time_cell is None or (time_cell["start_us"] <= time and (
-                    time < time_cell["end_us"] or time == time_cell["end_us"] == saved["end_us"]))
+            def in_window(time: int) -> bool:
+                return bool(time_cell is None or (time_cell["start_us"] <= time and (
+                    time < time_cell["end_us"] or time == time_cell["end_us"] == saved["end_us"])))
             if time_cell:
                 pages = [p for p in pages if p["end_us"] >= time_cell["start_us"]
                          and (p["start_us"] < time_cell["end_us"] or in_window(p["start_us"]))]
@@ -137,7 +150,7 @@ class MarketDiagnostics:
             ]
             data["rows"] = [dict(r,source_event_id=str(uuid5(UUID(run_id),r["event_id"])))
                 if r["kind"] in {"execution","harmful_execution"} else r for r in data["rows"]]
-        return self.inspector.envelope(data, view)
+        return self.envelope(data, view)
 
     @read_snapshot
     def experiment(self, experiment_id: str, cursor: str | None = None) -> dict[str, Any]:
