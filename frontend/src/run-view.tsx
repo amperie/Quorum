@@ -35,7 +35,6 @@ function FullRunView({
   );
   const [summaryOpened,setSummaryOpened]=useState(tab===0);
   useEffect(()=>{if(tab===0)setSummaryOpened(true);},[tab]);
-  const [outcomeLabel, setOutcomeLabel] = useState("Outcomes");
   const [decisionAxis, setDecisionAxis] = useState<RecordData|null>(null);
   const [axisMode, setAxisMode] = useState("steps");
   const [error, setError] = useState("");
@@ -175,9 +174,6 @@ function FullRunView({
           if (!current()) return;
           setDecisionAxis(chosen.decision_axis);
           setAxisMode(chosen.axis_mode);
-          setOutcomeLabel(
-            overview.current!.dataset.analysisLabel || "Outcomes",
-          );
           if (activityControl) await activityControl.filter(chosen);
           if (!current() || selection !== chosen) return;
           charts.current?.dispatchEvent(
@@ -334,7 +330,7 @@ function FullRunView({
           [7, "Agents & spaces"],
           [5, data.presentation?.state_history_label || "Agent state"],
           [3, "Charts"],
-          [4, outcomeLabel],
+          [4, "Outcomes"],
           ...(resultPanels.length ? [[8, "Results & evidence"]] : []),
           ...(extension ? [[6, extension.label]] : []),
           [2, "Technical evidence"],

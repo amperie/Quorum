@@ -335,3 +335,44 @@ there is no replay or compatibility-policy override.
   safety, normal pairing, responsive 320px layout, zero axe violations in
   scanned views. A locally scrollable conditions table requires horizontal
   scrolling to see all arms on narrow screens; no page-level overflow.
+
+### Frozen scripted repeat and final outcome-scope fix
+
+- Fresh frozen-source E1 scripted test **passed** (933.11s): all ten paired
+  arms completed, independently verified outcomes and strict replays. All ten
+  retained manifests share code fingerprint `922ac6ca…47e4a` and execution
+  fingerprint `b4eca373…f575c`. The earlier repeat's fake E1 and subsequent
+  report test passed; only scripted replay had been rejected due to mutable
+  source. Across initial complete suite, repeat, and frozen scripted retest
+  each offline E1 case passed. No mismatched replay bypass was used.
+- Broad browser sweep initially **81 passed, 66 skipped, 5 failed** (722.29s).
+  Duplicate-condition naming repaired and independently verified above.
+  The archive outcomes/communications test passed until materialization renamed
+  the Outcomes tab using the timeline event label even though the view showed
+  full-run results. Fixed stable generic Outcomes label and explicit full-run
+  scope. Three legacy usability cases assumed five tabs, seconds-only timeline,
+  filters on full-run panes, or editing a pending range. Updated those checks
+  to cover actual selectable simulation-time/round axes, hidden inapplicable
+  filtering, full-run report, exact activity detail, chart range retention,
+  invalid range validation, disabled pending inputs and recovery.
+  **All five targeted usability/archive cases passed** (4 remote skips,
+  41.20s), including materialization report parity and communication paging.
+- Rebuilt JS SHA256 `4c031279691f11304496d3714a09eeb07f6cbed658f90ad0407301ed68253f89`,
+  same CSS `c90d695bd1afaca9aace2f82a8e6e59ba22b36334db9f17b6086d0701fbcf947`.
+  Frontend check, 33 Vitest tests, build and browser harness pass. Vite warns
+  about approximately 500KB minified JS; no performance threshold was loosened.
+  Question/cleanroom/browser matrix on preceding duplicate-name candidate:
+  **24 passed, 16 configured-remote skips**, 268.58s. Final broad browser
+  repeat started on rebuilt outcome-scope candidate. Frozen Python and pack
+  sources unchanged.
+- [Independent critic B: final full-run outcome scope](ai-first-ux-critic-b-outcomes-scope.md)
+  PASS on exact rebuilt JS for market and toy full historical fixtures.
+  Market full report unchanged before/after 2–4s browsing range: 65.38%,
+  gains $6.80/$10.40, ACME 4 trades/4 shares. Toy full report explicitly
+  unavailable and unchanged before/after Round 1–2 of 3. Both use stable
+  Outcomes, pinned run-only URLs, hidden inapplicable filtering; return to
+  Overview restores selected range and focus. Both 390px scans have zero axe
+  violations and no page overflow, no post-auth HTTP or page errors. Main
+  archive/materialization test passed; independent critic did not repeat
+  archive conversion. Focused evidence, not a new comprehensive rubric or
+  universal accessibility certification.

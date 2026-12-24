@@ -28,7 +28,7 @@ function FinalState({run,view}: {run:Run;view:RecordData}) {
 export function RunOutcomes({run,view}: {run:Run;view:RecordData}) {
   const [stateOpen,setStateOpen]=useState(false);
   const result=useResource(signal=>api(`/runs/${run.id}/outcomes?${query({view})}`,{signal}),[run.id,view]);
-  return <div className="run-results"><Status {...result}>{result.data&&<>
+  return <div className="run-results"><p className="scope-note">Full-run outcomes. Time and participant filters do not recompute these results.</p><Status {...result}>{result.data&&<>
     <h2>{result.data.data.title}</h2><p>{result.data.data.description}</p>
     {(result.data.data.sections || []).map((s:RecordData,i:number)=><ReadableSection key={i} section={s}/>)}
     {(result.data.data.tables || []).map((t:RecordData,i:number)=><section key={i}><h3>{t.title}</h3><p>{t.description}</p>

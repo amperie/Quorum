@@ -1,0 +1,11 @@
+# Full-run Outcomes stable scope targeted retest — PASS
+HEAD aa6d2e8 candidate, actual served build workspace.js SHA256 4c031279691f11304496d3714a09eeb07f6cbed658f90ad0407301ed68253f89; workspace.css c90d695bd1afaca9aace2f82a8e6e59ba22b36334db9f17b6086d0701fbcf947. Same independent old offline disposable recorded fixture store, local actual Uvicorn/FastAPI and compiled app, Chromium. No tracked edits.
+
+- Stable Outcomes view on both normal full/materialized market and toy. No misleading Executed trades tab; market label now matches meaning of whole report.
+- Market full report: 65.38% allocation efficiency, gains 6.80 USD / available 10.40 USD, ACME 4 trades / 4 shares, explicit unavailable agent measurements not fabricated. Select 2–4 second activity window in Overview, enter Outcomes: visible report text exactly identical to earlier unfiltered full report, explicit Full-run outcomes / time and participant filters do not recompute; shared filters hidden. Two scoped outcomes fetches have identical pinned run-only URLs, source commit 194, no activity window parameters. Return Overview restores exact selected scope and input values 2/4.
+- Toy no outcome report: explicit Results unavailable, pack hasn't supplied report, recorded state remains available below. Scope note same full-run meaning. Select rounds 1–2 (full run ends after round 3), Outcomes unchanged visible text before/after, hidden shared filters. Both URLs same pinned toy only, commit 11, no range. Return Overview selected range intact and input values 1/2.
+- Both actual 390 mobile Outcome views document width 390; real axe zero violations. Tab focus retained, Back to runs H1 focus. Zero HTTP errors, zero page exceptions.
+- Minor residual copy repetition: generic full-run scope note and market pack's own whole-run statement both convey same independence; no contradiction. Report not recomputed based on filter.
+- Archive/materialized parity not independently repeated in this focused check (separate project's archive/materialization test is responsible); checked ordinary full recorded materialized paths only.
+
+Evidence: outcomes_scope_final.py, retest8/outcomes-scope.log, scope-oracle.json (exact before/after text and scoped URLs), desktop/mobile screenshots, accessibility trees and two axe JSON reports. Prior independent rubric pass remains valid; no new blocker observed.
