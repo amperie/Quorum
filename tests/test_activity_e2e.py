@@ -30,6 +30,6 @@ def test_recorded_full_run_activity_in_browser(browser_app, explorer_store):
     root.get_by_role('button', name='Load more event details').click()
     expect(root.locator('svg circle')).to_have_count(100)
     root.locator('svg rect').last.click()
-    expect(root.get_by_label('Timeline start (seconds)', exact=True)).not_to_have_value('0')
+    expect(root.get_by_label('Timeline start (round)', exact=True)).not_to_have_value('0')
     expect(root.locator('svg circle').first).to_be_visible()
     assert not errors

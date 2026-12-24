@@ -67,9 +67,9 @@ def test_experiment_charts_overlay_runs(browser_app):
     page.reload()
     metric = page.get_by_label("Experiment metric", exact=True)
     expect(metric).to_be_enabled(timeout=30000)
-    expect(page.locator('svg[aria-label^="Experiment "]')).to_have_count(1, timeout=30000)
+    expect(page.locator('.experiment-chart-plot svg').first).to_be_visible(timeout=30000)
     expect(page.locator(".run-legend strong")).to_have_text("Runs · 2 of 2 shown")
-    assert page.locator('[data-run-id]').evaluate_all("nodes => new Set(nodes.map(n=>n.dataset.runId)).size") == 2
+    assert page.locator('.experiment-chart-plot [data-run-id]').evaluate_all("nodes => new Set(nodes.map(n=>n.dataset.runId)).size") == 2
     assert not errors
 
 
@@ -83,7 +83,7 @@ def test_experiment_efficiency_chart_shows_full_recorded_timeline(browser_app, e
     metric = page.get_by_label("Experiment metric", exact=True)
     expect(metric).to_be_enabled(timeout=30000)
     metric.select_option("allocative_efficiency_percent")
-    chart = page.locator('svg[aria-label^="Experiment "]')
+    chart = page.locator('.experiment-chart-plot svg')
     expect(chart).to_have_count(1, timeout=30000)
     expect(page.get_by_text("Final summary values shown", exact=False)).to_have_count(0)
     expect(chart.locator("polyline")).to_have_count(2)
@@ -250,20 +250,24 @@ def test_run_details_explain_outcomes_and_defer_expensive_evidence(browser_app, 
     page.on("request", lambda request: requests.append(request.url))
     page.evaluate("id => window.quorum.openRun(id)", runs[0].id)
     expect(page.locator(".detail-heading")).to_contain_text("No rumor")
-    expect(page.locator("#run-facts")).to_contain_text("50.0 seconds")
-    expect(page.locator("#run-overview")).to_contain_text("0.02 USD")
+    page.get_by_text("Run & recording details", exact=True).click()
+    expect(page.locator("#run-facts")).to_contain_text("Elapsed run timeNot recorded")
+    expect(page.locator("#run-overview")).to_contain_text("$0.02")
     expect(page.locator("#run-overview")).to_contain_text("34 samples")
     expect(page.get_by_role("heading", name="Run timeline", exact=True)).to_have_count(0)
-    expect(page.locator(".state-changes")).to_contain_text("Account and world-state changes")
-    assert len(requests) <= 5  # Summary and bounded activity; state details remain lazy.
+    expect(page.locator(".state-changes summary")).to_have_text("Recorded state changes")
+    # The workspace may poll cleanup status and fetch a bounded hierarchy and
+    # optional summary. Those are distinct from heavy inspection/artifact reads.
+    # The actual baseline workspace uses seven requests for this path.
+    assert len(requests) <= 7
     assert not any(any(path in url for path in ("/inspection", "/views?", "/artifacts?")) for url in requests)
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.screenshot(path="data/ui-evidence/run-overview.png", full_page=True)
-    run_tab(page, "Timeline & decisions")
-    expect(page.get_by_text("Follow the recorded sequence", exact=True)).to_be_visible()
-    assert len(requests) <= 7  # Activity and advanced inspection load on demand.
+    page.get_by_role("button", name="Timeline & decisions", exact=True).click()
+    expect(page.get_by_role("heading", name="Run timeline", exact=True)).to_be_visible()
+    assert len(requests) <= 9  # Bounded activity reads; advanced inspection stays closed.
     assert not any("/inspection" in url or "/views?" in url for url in requests)
-    expect(page.locator("#inspection-mount")).to_contain_text("Select an event")
+    expect(page.locator("#inspection-mount")).to_contain_text("Select a card")
     run_tab(page, "Technical evidence")
     expect(page.locator("#artifacts")).to_contain_text("experiment_metrics.json")
     before = len(requests)
@@ -318,8 +322,8 @@ def test_file_pages_are_bounded_and_use_consistent_cursors(browser_app, explorer
     login(page)
     page.evaluate("id => window.quorum.openRun(id)", run_id)
     run_tab(page, "Technical evidence")
+    expect(page.locator("#artifacts .artifact-row")).to_have_count(20)
     first = page.locator("#artifacts").inner_text()
-    assert page.locator("#artifacts .artifact-row").count() == 20
     page.get_by_role("button", name="Next file page", exact=True).click()
     expect(page.get_by_role("button", name="First file page", exact=True)).to_be_enabled()
     assert page.locator("#artifacts .artifact-row").count() <= 20
@@ -363,8 +367,8 @@ def test_experiment_timeline_uses_recorded_branches_and_event_boundaries(browser
     story = page.locator("#story")
     story.get_by_role("button", name="What happened", exact=True).click()
     expect(story.get_by_role("group", name="Recorded experiment event lanes")).to_be_visible()
-    expect(story.locator('path[aria-label="Recorded branch at 0 seconds through parent commit 1"]')).to_have_count(1)
-    inherited = story.get_by_role("button", name="0 seconds · tick · #1 · inherited", exact=True)
+    expect(story.locator('path[aria-label="Recorded branch at 1 µs through parent commit 1"]')).to_have_count(1)
+    inherited = story.get_by_role("button", name="1 µs · tick · #1 · inherited", exact=True)
     panel = story.locator("details").filter(has=page.get_by_text("Timeline child ·", exact=False)).first
     panel.locator(":scope > summary").click()
     expect(inherited).to_be_visible()
@@ -434,7 +438,7 @@ def test_large_recorded_state_is_lazy_and_paged(browser_app):
 def test_real_engine_browser_discovery_details_and_download(browser_app, request):
     page, manifest, errors = browser_app
     login(page)
-    page.locator('#runs button[data-run-name="seed0-control"]').click()
+    page.locator(f'#runs button[data-run-name*="{manifest["runs"][0]["run_id"][:8]}"]').click()
     expect(page.locator("#detail")).to_be_visible()
     run_tab(page, "Technical evidence")
     expect(page.locator("#metrics")).to_contain_text("balance_a")
@@ -453,10 +457,11 @@ def test_real_engine_browser_discovery_details_and_download(browser_app, request
     page.get_by_label("Run name", exact=True).fill("")
     page.get_by_role("button", name="Apply filters").click()
     expect(page.locator("#runs tr")).to_have_count(2)
-    page.evaluate("""() => { const buttons = [...document.querySelectorAll('#runs button')]; buttons.find(b => b.dataset.runName === 'seed0-control').click(); buttons.find(b => b.dataset.runName === 'seed0-held').click(); }""")
-    expect(page.locator("#run-title")).to_have_text("seed0-held")
+    page.evaluate("""ids => { const buttons = [...document.querySelectorAll('#runs button[data-run-name]')]; for(const id of ids)buttons.find(b => b.dataset.runName.includes(id.slice(0,8))).click(); }""",
+                  [run["run_id"] for run in manifest["runs"]])
+    expect(page.locator("#run-identity")).to_have_text(manifest["runs"][1]["run_id"])
     page.get_by_role('button', name='Back to runs', exact=True).click()
-    page.locator('#runs button[data-run-name="seed0-control"]').click()
+    page.locator(f'#runs button[data-run-name*="{manifest["runs"][0]["run_id"][:8]}"]').click()
     expect(page.locator("#detail")).to_be_visible()
     Path("data/ui-evidence").mkdir(parents=True, exist_ok=True)
     page.screenshot(path=f"data/ui-evidence/phase3-{request.node.callspec.id}.png", full_page=True)
@@ -487,10 +492,10 @@ def test_browser_authentication_and_stale_view(browser_app, explorer_store):
     expect(page.locator("#runs tr")).to_have_count(2)
     original = explorer_store.get_run(manifest["runs"][0]["run_id"])
     hostile = '<img src=x onerror="window.injected=true">'
-    explorer_store.create_run(Run(experiment_id=original["experiment_id"], episode_id=original["episode_id"], arm="xss", name=hostile), key="hostile-name")
+    explorer_store.create_run(Run(experiment_id=original["experiment_id"], episode_id=original["episode_id"], arm="default", name=hostile), key="hostile-name")
     page.get_by_role("button", name="Refresh", exact=True).click()
     expect(page.locator("#runs tr")).to_have_count(3)
-    expect(page.get_by_role("button", name=hostile, exact=True)).to_be_visible()
+    expect(page.locator("#runs button[data-run-name]").filter(has_text=hostile)).to_have_count(1)
     assert page.evaluate("window.injected === undefined")
     assert page.locator("#runs img").count() == 0
     page.get_by_role("button", name="Disconnect", exact=True).click()
@@ -501,7 +506,7 @@ def test_browser_authentication_and_stale_view(browser_app, explorer_store):
 def test_synchronized_inspection_and_comparison(browser_app, request):
     page, manifest, errors = browser_app
     login(page)
-    page.locator('#runs button[data-run-name="seed0-control"]').click()
+    page.locator(f'#runs button[data-run-name*="{manifest["runs"][0]["run_id"][:8]}"]').click()
     expect(page.locator("#run-tabs")).to_be_visible()
     run_tab(page, "Timeline & decisions")
     expect(page.get_by_text("Follow the recorded sequence", exact=True)).to_be_visible()
@@ -516,17 +521,18 @@ def test_synchronized_inspection_and_comparison(browser_app, request):
     expect(page.locator(".inspection-lane")).to_contain_text("Recorded agent input")
     expect(page.get_by_text("Recorded state / view at selected commit", exact=True)).to_be_visible()
     page.get_by_role('button', name='Back to runs', exact=True).click()
-    page.get_by_label("Select seed0-control", exact=True).check()
-    page.get_by_label("Select seed0-held", exact=True).check()
+    for run in manifest["runs"]:
+        page.locator(f'#runs input[data-run-id="{run["run_id"]}"]').check()
     page.locator("#compare").click()
     expect(page.get_by_role("heading", name="Compare recorded runs")).to_be_visible()
     expect(page.locator("#comparison .inspection-lane")).to_have_count(2)
     page.locator("#comparison").get_by_text("Technical comparison evidence", exact=True).click()
+    page.locator("#comparison").get_by_text("All recorded metric identities and exact values", exact=True).click()
     expect(page.locator("#comparison")).to_contain_text("balance_a")
     expect(page.locator("#comparison")).to_contain_text("First recorded observation difference")
     expect(page.locator("#comparison .event-list button").first).to_be_visible(timeout=20000)
     page.get_by_role("button", name="Swap baseline", exact=True).click()
-    expect(page.locator("#comparison > p").first).to_contain_text("Baseline: seed0-held", timeout=20000)
+    expect(page.locator("#comparison > p").first).to_contain_text("Baseline: held · seed 0", timeout=20000)
     expect(page.locator("#comparison .event-list button").first).to_be_visible(timeout=20000)
     expect(page.locator("#comparison").get_by_text("Recorded state / view at selected commit", exact=True)).to_have_count(0)
     page.locator("#comparison").get_by_role("button", name="Inspect time", exact=True).click()
@@ -570,7 +576,7 @@ def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_st
         MetricResult(run_id=run.id, definition_id=definition.id, metric_key="value", value_json=values[1],
                      source_commit_seq=1, series_artifact_id=output.id)], key="chart-final")
     page.get_by_role("button", name="Refresh", exact=True).click()
-    page.get_by_role("button", name="Synthetic chart fixture", exact=True).click()
+    page.locator(f'#runs button[data-run-name*="{run.id[:8]}"]').click()
     expect(page.locator("#run-tabs")).to_be_visible()
     run_tab(page, "Charts")
     page.get_by_role("button", name="Show recorded charts", exact=True).click()
@@ -578,9 +584,9 @@ def test_browser_exact_chart_point_and_recorded_payload(browser_app, explorer_st
     expect(page.locator(".chart-box circle")).to_have_count(2)
     page.locator(".chart-box circle").first.focus()
     page.keyboard.press("Enter")
-    expect(page.locator(".chart-box")).to_contain_text(f"recorded 0 seconds: {values[0]} count")
+    expect(page.locator(".chart-box")).to_contain_text(f"recorded 1 µs: {values[0]} count")
     expect(page.locator(".chart-box svg")).to_contain_text("count")
-    expect(page.locator(".chart-box svg")).to_contain_text("0 seconds")
+    expect(page.locator(".chart-box svg")).to_contain_text("1 µs")
     assert page.locator(".chart-box svg text").evaluate_all(
         "nodes => nodes.every(e => {const b=e.getBBox();return b.x>=0 && b.x+b.width<=800;})")
     assert page.locator(".chart-box .time-marker").get_attribute("x1") == page.locator(".chart-box circle").first.get_attribute("cx")

@@ -21,7 +21,7 @@ def test_chart_displays_first_run_before_slow_run_and_keeps_failure_visible(brow
     page.route("**/charts?*", route)
     page.evaluate("id => {location.hash=encodeURIComponent(JSON.stringify({experiment:id,screen:'experiment'}));}", manifest["experiment_id"])
     expect(page.locator(".experiment-chart-toolbar")).to_contain_text("1/2 loaded")
-    expect(page.locator('svg[aria-label^="Experiment "]')).to_have_count(1)
+    expect(page.locator('.experiment-chart-plot svg')).to_have_count(1)
     assert len(held) == 1
     held[0].fulfill(status=503, content_type="application/json", body='{"error":{"message":"Storage unavailable"}}')
     expect(page.locator(".experiment-chart-toolbar")).to_contain_text("Could not load all charts (1/2 loaded)")

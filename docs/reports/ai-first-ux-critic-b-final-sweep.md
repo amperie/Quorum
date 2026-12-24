@@ -1,0 +1,15 @@
+# Focused final independent browser regression sweep — pass
+
+HEAD 333b9b5, authorized working changes, actual served build JS SHA256 93976ff61b8a0a9df755aba9688094d6e2daffc7eb7f3fad1a9f491081969474 / CSS 0d69a0026f72e64b741b7903e16650971c5133d9279d5a32f7159e7dd77b809b. Same disposable offline old fixture store and direct oracle files, actual Uvicorn + Playwright Chromium. No tracked edits.
+
+Observed PASS:
+- Exact market metric keyboard inspection still returns record 65.38461538461539, commit 194 and key allocative_efficiency_percent.
+- Intentional scoped metric HTTP 500 retains answer, reports 'Use the retry control above' (not global Refresh). One local Retry after removing fault recovers exact stored value; activeElement is stable DIV exact measurement inside primary evidence group, not BODY.
+- Market actual Timeline axis change Rounds→Simulation time with held genuine /run-overview request: busy true, all scoped inputs/select/buttons including range, apply, full run, zoom, previous, category, bins, participant disabled. One request. Continue actual response and busy false, inputs and axis enabled with seconds labels.
+- Held genuine 2–4 second range request with same scoped controls disabled; continue actual response, exact range 'Selected window · 2.0 seconds–4.0 seconds · full run ends at 9.0 seconds', inputs retain 2 and 4. Screenshots 06-range-pending and 06-range-complete.
+- Back to runs activeElement H1#workspace-title ('All runs'), correct restoration.
+- Market result remains in first viewport at 320/390/768; document width equals viewport. Toy first fold remains correct at 320 and 390, no overflow. Human run labels still meaningful on list.
+- Real axe zero violations 390 list, market 390/320 and desktop, room deliveries desktop; exact reports in retest3/.
+- Existing old-record B receipt from room focus retains Recipient deliveries after changing focus to room and later B, four room deliveries; redacted content directly shows Sender id A and removed content absent, asserted original text not rendered in B card or raw. Recorded item ID/time/direct oracle unchanged; B actual round 3 observations show room/market.message available at 17 µs; no browser page errors in focused agent run. Mobile receiver view 390 has no overflow.
+
+Evidence: runs/ux-critic-b/retest3/sweep.log, agent-round.log, PNGs, aria snapshots, axe JSON. The first probe ended on ambiguous 'Full run' exact accessible name due separate chart button (scoped locator corrected); second combined probe completed all overview/focus and receipt tasks, then locator expectation assumed round labels despite intentional prior time-axis selection persisting across runs. The standalone agent-round probe explicitly checks/chooses the correct axis and completes independently, same hash. Neither harness issue is claimed as product failure. No unresolved new blocker observed in requested focused sweep; prior independently scored 85 rubric pass remains valid. Scope limited to requested targeted paths (not a new full-suite or actual-human certification).

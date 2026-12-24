@@ -19,9 +19,9 @@ def test_persisted_projection_matches_raw_overview_and_rounds(recorded_rounds, m
 def test_projection_does_not_read_raw_event_payloads(recorded_rounds, monkeypatch):
     inspector, run, view = recorded_rounds
     original = inspector.store.query_evidence
-    def query(request):
+    def query(request, **kwargs):
         assert request.kind != "events"
-        return original(request)
+        return original(request, **kwargs)
     monkeypatch.setattr(inspector.store, "query_evidence", query)
     assert OverviewService(inspector.explorer).run(OverviewRequest(run_id=run["run_id"], view=view))["data"]["total"]
     assert inspector._round_series(run["run_id"], view)
@@ -51,3 +51,17 @@ def test_projection_uses_full_byte_budget_and_stops_when_full(recorded_rounds, m
         builder.append([event], 1)
     assert builder.finish(1, "hash") is None
     assert not builder.rows and not builder.rounds and not builder.publications
+
+
+def test_unavailable_provider_does_not_block_authoritative_rows(recorded_rounds, monkeypatch):
+    inspector, run, view = recorded_rounds
+    identity = run["run_id"]
+    assert read_projection(inspector, identity, view) is not None
+
+    def missing(scenario):
+        raise ValueError(f"unknown scenario {scenario}")
+
+    monkeypatch.setattr("quorum.services.projections.load_plugin", missing)
+    assert read_projection(inspector, identity, view) is None
+    overview = OverviewService(inspector.explorer).run(OverviewRequest(run_id=identity, view=view))
+    assert overview["data"]["total"] > 0

@@ -132,7 +132,8 @@ def test_browser_cleanup_progress_survives_reload(browser_app, explorer_store, m
         expect(page.locator("#navigation")).to_contain_text("No recorded experiments")
     finally:
         release.set()
-    expect(page.locator("#deletion-progress")).to_contain_text("Deletion complete.")
-    page.locator("#deletion-progress").get_by_role("button", name="Dismiss").click()
+    # This banner describes active cleanup only. Confirm the actual durable
+    # operation succeeded before accepting the automatically dismissed banner.
+    page.wait_for_function("async () => (await window.quorum.api('/deletions')).data.every(job => job.state === 'succeeded')")
     expect(page.locator("#deletion-progress")).to_be_hidden()
     assert errors == []

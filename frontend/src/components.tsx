@@ -103,12 +103,14 @@ export function Status({
   loading,
   error,
   children,
+  localRetry = false,
 }: {
   loading: boolean;
   error?: string;
   children: ReactNode;
+  localRetry?: boolean;
 }) {
   if (loading) return <p role="status">Loading recorded data…</p>;
-  if (error) return <p role="alert">{error} Use Refresh to retry.</p>;
+  if (error) return <p role="alert">{error}{localRetry ? " Use the retry control above." : " Use Refresh to retry."}</p>;
   return <>{children}</>;
 }

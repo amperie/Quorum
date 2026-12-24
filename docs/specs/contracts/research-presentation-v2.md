@@ -1,6 +1,6 @@
 # Research presentation v2: implemented authoring contract
 
-**Status: incremental implementation, not final approval.** The complete [AI-first UX proposal](../proposals/ai-first-ux-refactor.md), [phased plan](../plans/ai-first-ux-implementation-plan.md), and [test ledger](../../reports/ai-first-ux-refactor-progress.md) govern all AI-generated extensions. This document describes the subset actually implemented. Do not claim that future semantic families, clean-room installation, accessibility certification or final acceptance have been delivered.
+**Status: implemented additive contract; branch-only acceptance evidence, not release approval.** The complete [AI-first UX proposal](../proposals/ai-first-ux-refactor.md), [phased plan](../plans/ai-first-ux-implementation-plan.md), and [test ledger](../../reports/ai-first-ux-refactor-progress.md) govern all AI-generated extensions. This document describes the subset actually implemented. The two documented independent external pack installations passed their scoped checks. Do not claim that future semantic families, accessibility certification or final release acceptance have been delivered.
 
 ## Non-negotiable ownership rules
 
@@ -87,7 +87,7 @@ No wholesale rewrite is required. The v1 `presentation`, metric definitions, `ex
 ## Executable checks and Playwright review
 
 1. `uv sync --locked --extra web --extra postgres`; `cd frontend && npm ci`; install the Playwright Chromium version with `uv run playwright install chromium` from repo root. Use a disposable store, no live model calls, no production data. If browser or remote backend cannot be installed, label NOT VERIFIED.
-2. `uv run python scripts/check_ux_contract.py` executes schema/architecture/contract checks, frontend type/lint/unit/build and actual file-backed Playwright UX task. This is a **minimum checkpoint**, not final acceptance. Remote test matrix, broader baseline regressions, complete phases and separate final E2E sweep remain mandatory.
+2. `uv run python scripts/check_ux_contract.py` executes schema/architecture/contract checks, frontend type/lint/unit/build actual file-backed Playwright UX tasks and both independent external-pack exercises. This is a **minimum checkpoint**, not final acceptance. Remote test matrix, broader baseline regressions, complete phases and separate final E2E sweep remain mandatory.
 3. In Playwright choose recorded run via real discovery. Read primary answer without technical inspection; verify value and context via independent fixture oracle; use keyboard to reveal other measurements and exact evidence; check no early exact evidence request; check unrelated pack does not acquire market-specific controls; switch run and reload; mobile at 390px with no page overflow; capture actual screenshots. Test hidden vs unavailable explicitly. Record failures with reproduction, severity, fix, retest and regression.
 4. Repeat separate bug sweep A (static ownership, semantic/privacy/state) and B (actual behavior/adversarial). Then full end-to-end across all phases, independent critic reviews and separate end-to-end bug sweep. Do not merge to main without owner approval. Keep test commands/results and unverified cases in the ledger.
 
@@ -133,7 +133,7 @@ Create a private adjacent `.env` using a random ASCII token of at least 32 chara
 without whitespace (e.g. `QUORUM_EXPLORER_TOKEN` from Python's `secrets.token_hex(32)`).
 Never commit that file. Keep the same pack import path for the CLI and server.
 ```sh
-.venv/bin/python -m quorum store experiment --config /path/to/minimal.yaml --seeds 31:32 --storage-config /tmp/pack-test/deployment.yaml
+.venv/bin/python -m quorum store experiment --config /path/to/minimal.yaml --seeds 31:33 --storage-config /tmp/pack-test/deployment.yaml
 .venv/bin/python -m quorum store replay --run RETURNED_RUN_UUID --storage-config /tmp/pack-test/deployment.yaml
 .venv/bin/python -m quorum ui serve --config /tmp/pack-test/deployment.yaml
 ```
@@ -142,11 +142,19 @@ experiment, open Runs, and choose the recorded condition. Assert the visible que
 answer, supporting evidence, exact recorded value and definition, and compare matched
 runs. Use Timeline & decisions to inspect what each actor actually observed; a published
 message does not establish receipt. Use keyboard and mobile widths 320 and 390 CSS px.
+The seed range is end-exclusive (31:33 runs seeds 31 and 32).
 Run axe-core (pinned by the frontend lockfile) against the built app for all reachable
 states including pending, failed, raw disclosure, plots, comparison and narrow viewport.
+In Playwright, evaluate the locally installed axe source with
+`page.evaluate(Path("frontend/node_modules/axe-core/axe.min.js").read_text())`
+before evaluating `axe.run(document, ...)`; inline script injection via
+`add_script_tag` is blocked by the production CSP. Never weaken CSP for tests.
 Keep independent screenshots and exact test reports. The clean-room fixture in
 `tests/fixtures/cleanroom_pack/` and its real-browser test demonstrate this workflow;
 the [exercise report](../../reports/ai-first-ux-cleanroom.md) lists limits and rejected cases.
+A second independent author used the same published contract to implement a
+[worker-queue pack](../../../tests/fixtures/cleanroom_repeat/) with a distinct
+question and private observations; see its [exercise report](../../reports/ai-first-ux-cleanroom-repeat.md).
 
 **Artifact-only experiment explanation:** v1 `explain` must consume only pinned recorded
 artifacts; the pack owns interpretation and eligibility. Supply meaningful evidence notes

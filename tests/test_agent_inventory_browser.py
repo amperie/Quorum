@@ -23,6 +23,7 @@ def test_overall_inventory_charts_overlay_agents(browser_app, explorer_store):
     page.get_by_role("button", name="Charts", exact=True).click()
     charts = page.locator(".run-charts")
     charts.get_by_role("button", name="Show recorded charts").click()
+    charts.get_by_role("button", name="Load agent state charts", exact=True).click()
     series = charts.get_by_label("Chart series", exact=True)
     series.select_option(label="Agent inventories · Available cash · Researcher snapshots")
     expect(charts.locator('polyline[data-agent="seller"]')).to_have_count(1)

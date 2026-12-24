@@ -6,10 +6,11 @@ import { useEffect } from "react";
 
 export function RunSummary({run,view,descriptors,onUnavailable}:{run:Run;view:RecordData;descriptors?:RecordData|null;onUnavailable?:()=>void}) {
   const result=useResource(async signal=>{
-    const [summary,views]=await Promise.all([
-      api(`/runs/${run.id}/run-summary?${query({view})}`,{signal}),
-      descriptors===undefined ? api(`/runs/${run.id}/views?${query({view})}`,{signal}) : null,
-    ]);
+    const summary=await api(`/runs/${run.id}/run-summary?${query({view})}`,{signal});
+    // An absent or unregistered optional summary has no chart descriptors
+    // to display. Avoid reading them until a trusted renderer actually needs them.
+    const views=descriptors===undefined && summaryRenderers.has(summary.data?.renderer)
+      ? await api(`/runs/${run.id}/views?${query({view})}`,{signal}) : null;
     return {summary:summary.data,views:views?.data};
   },[run.id,view]);
   const Renderer=summaryRenderers.get(result.data?.summary?.renderer);

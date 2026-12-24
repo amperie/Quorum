@@ -1,0 +1,13 @@
+scenario: queue_repeat
+run_id: queue-repeat
+episode_id: queue-repeat-episode
+engine:
+  end_time_us: 19
+  decision_interval_us: 10
+scenario_params:
+  initial_jobs: 5
+  capacity: 3
+actors:
+  - actor_id: worker
+    policy: process
+    latency_us: 1

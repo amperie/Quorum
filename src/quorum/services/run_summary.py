@@ -17,7 +17,12 @@ class RunSummary:
     @read_snapshot
     def report(self, run_id: str, view: ReadView) -> dict[str, Any]:
         run = self.explorer.run(run_id, view)["data"]
-        plugin = load_plugin(run["config_json"]["scenario"])
+        try:
+            plugin = load_plugin(run["config_json"]["scenario"])
+        except (ValueError, KeyError):
+            # The optional pack summary cannot be regenerated without its
+            # provider. Recorded evidence remains valid and accessible.
+            return dict(data=None, meta=self.explorer.metadata(view))
         coverage = CriticalAnalysis(self.explorer).coverage(run_id, view)
         if not coverage or coverage["critical"] != "available" or not plugin.summary_record_kinds():
             return dict(data=None, meta=self.explorer.metadata(view))

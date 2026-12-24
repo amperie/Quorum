@@ -43,3 +43,5 @@ dialog{max-width:min(640px,90vw);max-height:85vh;overflow:auto;border:1px solid 
 .run-efficiency{display:inline-block;margin-left:10px;font-size:11px;font-weight:500;padding:4px 7px;background:#edf2fa;color:#334a6c;border-radius:5px}.hierarchy-run .run-efficiency{margin-left:0;justify-self:start}
 
 .experiment-card .header-actions,#navigation>.header-actions{flex-wrap:wrap}#experiment-delete-dialog{max-width:min(650px,calc(100vw - 32px));max-height:85vh;overflow:auto;overflow-wrap:anywhere}#experiment-delete-dialog .header-actions{flex-wrap:wrap}#experiment-delete-dialog p{margin:16px 0}
+/* Selected activity cards use a tinted surface; keep secondary text at AA contrast. */
+.activity-card time,.activity-card .activity-preview p{color:#475569}

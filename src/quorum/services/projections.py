@@ -80,7 +80,14 @@ def read_projection(inspector, run_id, view):
         return None
     run = inspector.explorer.run(run_id, view)["data"]
     boundary = view.runs[run_id]
-    if (saved.get("version") != signature(run["config_json"]["scenario"])
+    # A projection is optional, and its interpretation is not trustworthy
+    # when the recorded scenario's provider is absent. Fall back to bounded
+    # authoritative event records rather than blocking navigation or evidence.
+    try:
+        expected_signature = signature(run["config_json"]["scenario"])
+    except (ValueError, KeyError):
+        return None
+    if (saved.get("version") != expected_signature
             or saved.get("run_id") != run_id
             or saved.get("commit_seq") != boundary.commit_seq
             or saved.get("commit_hash") != boundary.commit_hash

@@ -120,3 +120,109 @@ approved branch/commit against compatible storage, not resetting data. The
 legacy v1 path and bounded fallback remain available for unsupported native
 declarations and uninstalled providers. Full operational rollback and
 production-like remote validation are NOT VERIFIED.
+
+## Final independent bug sweep — 2026-12-23 (local, branch only)
+
+The 62-file remediation checkpoint was published as `333b9b5` (tree matched
+the local commit). The continuation below is a separate fresh holistic sweep
+of the actual built UI, source and recording contract. Findings were reproduced,
+not inferred from screenshots.
+
+### Independent new pack and critic findings
+
+- [Second independent clean-room author](ai-first-ux-cleanroom-repeat.md):
+  a distinct queue scenario implemented as its own wheel, **zero host edits**.
+  Independent arithmetic: capacity 1 completes 2 / waits 3; capacity 3 completes
+  5 / waits 0; both execute 2 batches. Two paired seeds, four strict replays,
+  true zero outcomes, private pre-action observations at 10 µs, exact metric
+  commit and definition; malformed declaration and absent pack fallback.
+- [Critic A final supplemental sweep](ai-first-ux-critic-a-final-sweep.md):
+  independently recalculated all five raw recordings and exercised the second
+  pack. Detected selected-card contrast, missing H2, and a real absence-of-pack
+  failure: stale optional projection attempted to load the missing provider,
+  blocking the overview and in turn exact records. Repeated actual HTTP/UI
+  retests verified fixes, including absence of optional run summary without
+  schema errors. Prior rubric 88.75 remains a scoped pass.
+- [Critic B focused sweep](ai-first-ux-critic-b-final-sweep.md) and
+  [provider-failure retest](ai-first-ux-critic-b-provider-fallback.md):
+  actual held axis and range requests, scoped local retry, Back to runs focus,
+  redacted recipient evidence, 320/390 reflow, mobile axe, synthetic 503 with
+  exact metrics and byte-for-byte downloaded artifact still available. Prior
+  rubric 85 remains a scoped pass. Not a human participant or screen-reader
+  certification.
+- Evidence: [worker queue comparison](ux-evidence/worker-queue-comparison.png),
+  [320px overview](ux-evidence/worker-queue-mobile.png), and
+  [selected mobile timeline](ux-evidence/worker-queue-selected-mobile.png).
+  Review reports identify served assets and fixture-only records.
+
+### Bugs and independent rechecks
+
+1. Timeline axis/range race: disabled pending scoped controls and announced
+   busy state rather than accept edits with stale round/seconds units. Tested
+   held real server requests and exact applied ranges. Preserve earlier entries
+   on failed reads; retry once.
+2. Back navigation and metric Retry now retain focus on a meaningful heading
+   or stable evidence group rather than BODY. Scoped retry messaging directs
+   the researcher to the actual action.
+3. Selected activity card contrast met AA after generic color correction.
+   H1→H2 timeline→H3 detail hierarchy fixed. All-rule axe scan on queue
+   selected mobile expanded observations returned zero violations; incomplete
+   axe checks and actual screen reader use still require manual validation.
+4. Uninstalled provider: discard incompatible cached presentation projections,
+   stream bounded authoritative records; optional run summary returns no
+   semantic content rather than faulting. Display an explicit unavailable
+   presentation note. Independently loaded raw timeline, metric table and
+   recorded files. Technical evidence requests are independent of failed
+   optional overview; do not reconstruct historical content or weaken replay.
+5. Optional summary descriptors are loaded only for an available registered
+   renderer; routine or uninstalled scenarios need no unused descriptor read.
+   Author checkpoint now runs both external pack integration suites.
+6. Older browser regressions used stale raw-run-name/ARIA selectors, a
+   wall-time value incorrectly inferred from simulation horizon, microsecond
+   timestamps rounded to seconds, auto-expanded advanced inspection, and
+   omitted lazy-chart activation. Updated selectors/expectations only to
+   verify the same recorded scientific evidence with current units and controls.
+   No remote test marked passed.
+
+### Actual repeated tests and performance
+
+- E1 full offline CLI E2E: **3 passed in 1227.83 seconds** before the two
+  read-only fallback fixes (execution fingerprint and scenario behavior
+  unchanged); repeated final E1 run started.
+- File-store framework/market/spaces/local communication CLI E2E:
+  **48 passed, 2 skipped**, repeated after projection fallback change
+  (84.68 seconds). Earlier same suite passed twice. No remote store configured.
+- Browser activity/detail/inventory/research-question/axe matrix: **15 passed**
+  (113.69s) after range/focus fixes; archive/materialization and critical
+  integration pass on iterative targeted suite. After the independent contrast,
+  heading and unavailable-provider findings, the two external clean rooms,
+  research question/accessibility/projection tests: **14 passed, 3 skipped**
+  (87.58s). First repeat integration originally failed on indentation-dependent
+  ARIA snapshot; corrected to check exact semantic term and value independent
+  of nesting, and added real mobile selected-state and absent-pack technical
+  evidence assertions. Both authoring exercises now pass together.
+- Latest focused Python schema/architecture/series/semantic communication and
+  projection tests: **19 passed**; schema generation checked; frontend type,
+  lint, build, 33 Vitest and browser harness pass. Scoped Ruff checked.
+- Artifact chunked/unchunked replay/export/import/HTTP: **1 passed, 1 skipped**
+  on isolated rerun; full older suite attempted as well. Chart performance
+  browser retest passed; critical/source budgets and file/workflow performance
+  checks initially 14 passed, 4 skipped, one missing Playwright browser error,
+  separately retested with the same local Chromium override. Opt-in measured
+  workflow audit and remote performance are not certified.
+
+**Small, representative measurement, not controlled performance certification.**
+Baseline exact source archived from `a5fe9ee` and candidate tested using same
+locked environment, separate disposable file stores, same market seed 7,
+390×844 Chromium. Three contexts per build; other regression jobs were running.
+First Playwright polling measurement median 225ms baseline vs 815ms candidate,
+influenced by polling and load. A separate in-browser MutationObserver
+measurement gave 104/363/398ms baseline vs 109/131/628ms candidate (median
+363 vs 131ms); primary answer y=2047px baseline vs 593px candidate, zero
+document overflow on both; exact value 65.38%. Requests up to 500ms after
+answer 7/9/9 vs 9/9/9; measured run API bytes 51.8/62.5/69.8 KB vs
+57.5/57.5/74.0 KB; response completion and concurrent load differ, so do not
+infer a stable speedup or regression from these samples. JS 482701 bytes
+baseline vs ~500KB candidate (uncompressed); rendering/accessibility features
+added. Bounded read/point/page tests and first-fold result are distinct from
+full production latency, memory, high-load and remote storage budgets.

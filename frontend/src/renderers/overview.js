@@ -68,6 +68,14 @@ export default function register(q, panels) {
       const start=range?BigInt(range[0]):read(from),end=range?BigInt(range[1]):read(to,true);if(end<start)throw new Error("Overview end must follow start.");
       const request=++generation;
       const chosen={participant:agent.value||(!data?saved.participant:"")||"",cohort:cohort.value||(!data?saved.cohort:"")||"",symbol:symbol.value||(!data?saved.symbol:"")||"",category,space:space.value||(!data?saved.space:"")||"",routine:routine.checked};
+      // Keep pending query controls stable until the applied range and axis agree.
+      // In particular, do not allow an edit under a stale unit label while an axis
+      // change is still replacing the range inputs.
+      const setPending=pending=>{
+        filterRoot.setAttribute("aria-busy",String(pending));
+        for(const control of filterRoot.querySelectorAll("input,select,button"))control.disabled=pending;
+      };
+      setPending(true);
       filterRoot.dispatchEvent(new CustomEvent("quorum:filtering",{detail:true}));
       try{
       status.textContent="Summarizing recorded evidence…";
@@ -101,7 +109,7 @@ export default function register(q, panels) {
       const savedSelection={...selection};delete savedSelection.decision_axis;
       q.savePage({overview:{run:run.id,...savedSelection},axis_mode:axisMode.value});
       await onSelection(selection);
-      }finally{if(current()&&request===generation)filterRoot.dispatchEvent(new CustomEvent("quorum:filtering",{detail:false}));}
+      }finally{if(current()&&request===generation){setPending(false);filterRoot.dispatchEvent(new CustomEvent("quorum:filtering",{detail:false}));}}
     }
     search.oninput=()=>{page=0;if(data)drawAgents();};
     axisMode.onchange=()=>{load(false,[applied?.start_us||0,applied?.end_us||run.horizon]).catch(failure);};

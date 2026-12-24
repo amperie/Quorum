@@ -37,13 +37,20 @@ def test_question_first_answers_and_evidence(browser_app, explorer_store):
     primary.locator("summary").press("Enter")
     expect(primary.get_by_text("Accepted transfers during this run.")).to_be_visible()
     assert not any("/metrics?" in url for url in requests)
+    page.route("**/metrics?**", lambda route: route.fulfill(status=500,
+        content_type="application/json", body='{"error":{"message":"Temporary failure"}}'))
     primary.get_by_role("button", name="Inspect recorded metric").click()
+    expect(primary.get_by_role("alert")).to_contain_text("Use the retry control above.")
+    page.unroute("**/metrics?**")
+    primary.get_by_role("button", name="Retry recorded metric").press("Enter")
     expect(primary.get_by_role("heading", name="Exact recorded measurement")).to_be_visible()
+    expect(primary.get_by_role("group", name="Recorded metric evidence")).to_be_focused()
     expect(primary.locator(".answer-source")).to_contain_text("successful_transfers")
     expect(primary.locator(".answer-source dd").first).to_have_text("1")
     page.screenshot(path=str(output / "verified-toy-evidence.png"), full_page=True)
     # Switch via real discovery and verify persistence across reload.
-    page.get_by_role("button", name="Back to runs").click()
+    page.get_by_role("button", name="Back to runs").press("Enter")
+    expect(page.get_by_role("heading", name="All runs")).to_be_focused()
     page.reload()
     page.locator(f'#runs button[data-run-name*="{market_id[:8]}"]').click(timeout=25000)
     expect(page.get_by_role("heading", name="How much of the available allocation gains did trading capture?")).to_be_visible()
@@ -63,4 +70,19 @@ def test_question_first_answers_and_evidence(browser_app, explorer_store):
     assert primary.locator(".answer-value").bounding_box()["y"] < 844
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     page.screenshot(path=str(output / "verified-market-mobile.png"), full_page=True)
+    assert not errors
+
+
+def test_optional_overview_failure_keeps_recorded_evidence_available(browser_app):
+    page, toy, errors = browser_app
+    login(page)
+    page.route("**/run-overview", lambda route: route.fulfill(status=503,
+        content_type="application/json", body='{"error":{"message":"Overview service unavailable"}}'))
+    run_id = toy["runs"][0]["run_id"]
+    page.locator(f'#runs button[data-run-name*="{run_id[:8]}"]').click()
+    expect(page.get_by_role("alert")).to_contain_text("Overview service unavailable")
+    expect(page.locator(".answer-primary")).to_contain_text("Completed transfers")
+    page.get_by_role("button", name="Technical evidence", exact=True).click()
+    expect(page.locator("#metrics")).to_contain_text("successful_transfers")
+    expect(page.locator("#artifacts .artifact-row").first).to_be_visible()
     assert not errors

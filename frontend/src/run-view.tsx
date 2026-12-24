@@ -162,7 +162,7 @@ function FullRunView({
         q.renderLineage(lineage);
         q.updateMore();
       });
-    const loadOverview = once("overview", async () => {
+    const loadOverview = () => once("overview", async () => {
       overviewControl = await panels.mountOverview(
         overview.current,
         { ...run, presentation: data.presentation },
@@ -177,7 +177,6 @@ function FullRunView({
             overview.current!.dataset.analysisLabel || "Outcomes",
           );
           if (activityControl) await activityControl.filter(chosen);
-          if (!current() || selection !== chosen) return;
           if (!current() || selection !== chosen) return;
           charts.current?.dispatchEvent(
             new CustomEvent("quorum:range", { detail: chosen }),
@@ -214,10 +213,15 @@ function FullRunView({
         if (current()) await activityControl?.choose(response.data);
       },
       load: async (index: number) => {
-        await loadOverview;
+        // Technical records are independent of optional semantic projections.
+        // A missing provider or failed overview must never block exact evidence.
+        if (index === 2) {
+          await loadTechnical();
+          return;
+        }
+        await loadOverview();
         if (!current()) return;
         if (index === 1) await loadActivity();
-        else if (index === 2) await loadTechnical();
         else if (index === 3) await loadCharts();
       },
       advanced: () =>
@@ -242,7 +246,7 @@ function FullRunView({
     const saved = q.state.page?.event;
     if (saved && tab !== 2)
       void (async () => {
-        await loadOverview;
+        await loadOverview();
         await loadActivity();
         const event = (
           await api(
@@ -346,6 +350,7 @@ function FullRunView({
       <section id="run-overview" hidden={tab !== 0}>
         {compiled ? <ResearchAnswer view={compiled} run={run} readView={view} onEvidence={()=>change(2)}/> : <>
         <h2>What this run tells us</h2>
+        {!data.presentation && <p>Scenario presentation is unavailable for this recording. Use the timeline and technical evidence to inspect the original records.</p>}
         <p>
           {run.status === "completed"
             ? "This run completed. Results describe this execution; use experiment Results for supported comparisons."
@@ -384,8 +389,8 @@ function FullRunView({
       {tab === 6 && (RunExtension?<RunExtension runId={run.id} view={view} axis={decisionAxis} horizon={run.horizon} axisMode={axisMode}/>:<p>Registered view unavailable. Use recorded outcomes and technical evidence.</p>)}
       {tab === 7 && <AgentsSpaces key={run.id} run={run} view={view} axis={decisionAxis} />}
       {tab === 8 && <TaskPanels key={run.id} runId={run.id} view={view} panels={resultPanels} />}
-      <div ref={filters} className="shared-filters" hidden={tab === 4 || tab === 6 || tab === 7 || tab === 8} />
-      <p className="scope-note" hidden={tab === 4 || tab === 6 || tab === 7 || tab === 8}>
+      <div ref={filters} className="shared-filters" hidden={tab === 2 || tab === 4 || tab === 6 || tab === 7 || tab === 8} />
+      <p className="scope-note" hidden={tab === 2 || tab === 4 || tab === 6 || tab === 7 || tab === 8}>
         Time and participant filters apply to activity and participant
         summaries. Charts use the time window and their declared series scope.
         Full-run results and technical evidence remain unchanged.

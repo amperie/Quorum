@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, initialize, post, q, panels } from "./runtime";
 import { parsePage, screenOf } from "./navigation";
@@ -56,7 +56,7 @@ function ExperimentScreen({
       <div className="page-heading">
         <div>
           <span className="eyebrow">EXPERIMENT</span>
-          <h1 id="workspace-title">
+          <h1 id="workspace-title" tabIndex={-1}>
             {data?.experiment.name || "Experiment workspace"}
           </h1>
           <p id="scope-label">
@@ -248,6 +248,15 @@ function App() {
     };
   }, []);
   const screen = screenOf(page);
+  const previousScreen = useRef(screen);
+  useEffect(() => {
+    const prior = previousScreen.current;
+    previousScreen.current = screen;
+    if ((prior === "run" || prior === "comparison") &&
+        (screen === "runs" || screen === "experiment" || screen === "experiments")) {
+      document.getElementById("workspace-title")?.focus({preventScroll:true});
+    }
+  },[screen]);
   const props = { page, navigate, remove: setDeletion, revision };
   if (starting)
     return (
@@ -365,7 +374,7 @@ function App() {
           <div className="page-heading">
             <div>
               <span className="eyebrow">EXPERIMENT WORKSPACE</span>
-              <h1 id="workspace-title">
+              <h1 id="workspace-title" tabIndex={-1}>
                 {screen === "experiments" ? "Experiments" : "All runs"}
               </h1>
               <p id="scope-label">
