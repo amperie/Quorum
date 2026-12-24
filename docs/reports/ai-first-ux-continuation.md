@@ -428,3 +428,27 @@ release acceptance checklist.
   No recovery semantics changed. Actual cluster-start and existing-cluster
   tests were attempted but did not complete during the available test window;
   they were stopped, not counted as passes. No live provider calls.
+
+### Final frozen browser acceptance — PASS (scoped)
+
+Actual local Chromium, locked environment, served JS
+`4c031279691f11304496d3714a09eeb07f6cbed658f90ad0407301ed68253f89`:
+`python runs/ux-baseline/browser_pytest.py -vv --tb=short tests/test_*browser.py tests/test_activity_e2e.py`
+**86 passed, 66 skipped, 0 failures**, 578.77s. All reported skips require
+remote configuration. This is a fresh entire top-level browser matrix on the
+final asset after all five prior failures were remediated, including exact
+research answers, focus and scope, keyboard, responsive layout, archived
+materialization, comparisons and chart/agent interactions. Additional nested
+cooperative/task browser suite at the same asset: **5 passed** (28.80s).
+Both independent critic scores (88.75 and 85) meet the 85 threshold, all
+rubric dimensions >=3; targeted later independent duplicate/scope retests
+passed on actual rebuilt assets. Final author/contract suite 25 passed.
+
+This is a local browser/UX gate pass, not a statement that the full repository
+regression and release gates are green. Baseline reset, historical recovery
+fingerprint and failed Ray recovery tests remain separate from this UX work.
+Remote store, real cluster start, opt-in production-scale/operations, manual
+screen-reader/human usability certification and controlled performance tests
+remain explicitly unverified. The additional larger multi-asset E2E was
+started and is not counted until it finishes; prior ten-agent efficiency test
+passed. No main merge or production action.
