@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -44,8 +45,19 @@ def test_experiment_and_run_metrics_are_recorded_and_mapped(tmp_path, trading_mo
 def test_browser_graphs_efficiency_per_run_and_across_experiment(browser_app, explorer_store, trading_models):
     page, _, errors = browser_app
     login(page)
-    result = EngineExperiments(explorer_store).execute(config(), [0, 1], arms=[ArmSpec(arm_id="portfolio")])
+    # The synchronous browser fixture owns an asyncio loop. Run the actual
+    # offline simulation on a separate thread, as the web worker does, rather
+    # than silently inducing model runtime errors inside Playwright's loop.
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        result = executor.submit(EngineExperiments(explorer_store).execute, config(), [0, 1],
+                                 arms=[ArmSpec(arm_id="portfolio")]).result()
     assert result["status"] == "completed"
+    inspector = InspectionService(ExplorerService(explorer_store))
+    for recorded in result["runs"]:
+        run_id = recorded["run_id"]
+        view = inspector.explorer.capture(ViewRequest(run_ids=[run_id]))
+        assert next(m for m in inspector.rows("metrics", run_id, view)
+                    if m["metric_key"] == "allocative_efficiency_percent")["value_json"] == 81.25
     page.evaluate("id => window.quorum.openRun(id)", result["runs"][0]["run_id"])
     page.get_by_role("button", name="Charts", exact=True).click()
     charts = page.locator(".run-charts")
@@ -64,12 +76,13 @@ def test_browser_graphs_efficiency_per_run_and_across_experiment(browser_app, ex
     choice = page.get_by_label("Experiment metric", exact=True)
     expect(choice).to_be_enabled()
     choice.select_option("allocative_efficiency_percent")
-    expect(page.locator('svg[aria-label^="Experiment "]')).to_have_count(1)
+    expect(page.locator(".experiment-chart-plot svg")).to_have_count(1)
     expect(page.locator(".run-legend strong")).to_have_text("Runs · 2 of 2 shown")
+    assert page.locator(".experiment-chart-plot [data-run-id]").evaluate_all("nodes => new Set(nodes.map(n=>n.dataset.runId)).size") == 2
     expect(page.get_by_text('Loading experiment explanation…',exact=True)).to_have_count(0)
     page.screenshot(path=str(screenshots/'experiment.png'),full_page=True)
     choice.select_option("market.remaining_gains_minor")
-    expect(page.locator('svg[aria-label^="Experiment "]')).to_have_count(1)
+    expect(page.locator(".experiment-chart-plot svg")).to_have_count(1)
     page.set_viewport_size({"width":390,"height":844})
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert errors == []

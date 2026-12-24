@@ -376,3 +376,55 @@ there is no replay or compatibility-policy override.
   archive/materialization test passed; independent critic did not repeat
   archive conversion. Focused evidence, not a new comprehensive rubric or
   universal accessibility certification.
+
+## Consolidated phase and release-gate status
+
+The earlier [execution ledger](ai-first-ux-refactor-progress.md) records the
+initial phase sweeps; this report records their continuation and additional
+integrated sweep. The applicable design direction was selected from three IA
+options. The owner authorized branch implementation; there was no separate
+human usability participant or production release approval.
+
+| Phase | Implementation and two-sweep evidence | Acceptance boundary |
+|---|---|---|
+| 0 Inventory/design | Existing/domain inventory, baseline build/browser, task-first IA alternatives, scoped source and actual fixture audit | Controlled production baseline and human design approval not certified |
+| 1 Semantic contracts | Versioned schemas, generated types, metric identity/source/scope, explicit null/zero and v1 fallback; invalid/mixed declarations and comparison checks | Verified representative/native and legacy paths; no claim every historical provider or schema is compatible |
+| 2 Compiler/registry | Deterministic compiler, registry, scoped rendering and no arbitrary remote module paths; schema, architecture, actual browser and adverse capability checks | External ordinary extensions use existing semantic primitives; specialized frontend modules are trusted/reviewed and require app rebuild |
+| 3 Shell/IA | Question-first, navigation, responsive/keyboard disclosure, evidence, context preservation, bounded/lazy requests; actual task reviews, failure/race retries, duplicate and scope fixes | Two independent passing rubrics; local rollback read rehearsal passes. Production toggle/deployment rollback, controlled performance and manual accessibility remain unverified |
+| 4 Pack ownership | Domain-specific market diagnostics/backfill, presentation, visualizations moved into pack; compatibility-only forwarding modules; strict import checks, matched/scoped market results, replay and other scenario tests | No new scenario-specific branching in generic hosts; legacy bounded reader compatibility surfaces remain, narrower future SDK documented |
+| 5 Pack migration | All installed pack types inventoried and exercised; native toy, market, task and communication semantics, E1 versioned artifact adapter; separate deterministic E2E/replay and actor-visible evidence checks | No wholesale rebuild or invented metric; remote store, unsupported historical strict replay require separate evidence |
+| 6 AI authoring | AGENTS/CLAUDE contract, templates, generated schemas, executable gate, independent critics; two fresh standalone pack exercises verify install/run/replay/display/invalid/uninstalled cases and no ordinary core changes | Both authoring exercises verified, not permission for unreviewed custom runtime code |
+| 7 Integrated candidate | Broad integrated and additional adverse regression passes, local rollback rehearsal, responsive/axe and two independent critics; final additional cross-layer sweep and fixes recorded above | Full phase/release gate OPEN: pre-existing baseline failures, unavailable remote configuration and opt-in scale/operations validation, older collection structure |
+
+Final Gate A: Offline/file-store and actual browser acceptance exercised as
+reported, including separate frozen-source/E1 reruns. No combined green claim
+for omitted or failing regression cases. Final Gate B: separate holistic
+E2E bug sweep reproduced and repaired actual failures across scope, range
+races, contrast, headings, missing providers, precise actor evidence, tab
+caching, duplicate attempts and archive/full outcome parity; targeted retests
+and independent critic follow-ups documented. Final Gate C: branch-only
+publication; no merge, deployment or release approval. Mandatory unverified
+and failed baseline gates remain visible. This is not a completed production
+release acceptance checklist.
+
+### Additional frozen acceptance evidence
+
+- Final independent author/contract batch on exact rebuilt candidate:
+  **25 passed** in 59.77s (two clean-room integrations, research presentation,
+  semantic communication, architecture, series metadata, and projections).
+- Ten-agent, 100-round efficiency CLI/API acceptance passed. Additional
+  portfolio browser oracle initially failed due to a stale SVG-label selector
+  and synchronous Playwright's active asyncio loop triggering fixture model
+  runtime errors. Run the offline fake simulation in a separate thread; check
+  exact recorded 81.25% for both runs and both chart run identities, actual
+  overlays, second series and mobile overflow. Browser-specific retest
+  **1 passed, 1 remote skip**, 14.07s; separate exact portfolio recording and
+  round-series reference test also passed. Only the test harness changed,
+  never the simulation, the scientific oracle or the rendered app.
+- Ray non-cluster unit/recovery/CLI partition: **55 passed, 1 skipped,
+  1 failed, 6 deselected**, 10.66s. The failure is an original baseline
+  recovery test: absent `recovery-summary.json` prevents the expected
+  simulated export-error retry; identical failure reproduced at `a5fe9ee`.
+  No recovery semantics changed. Actual cluster-start and existing-cluster
+  tests were attempted but did not complete during the available test window;
+  they were stopped, not counted as passes. No live provider calls.
