@@ -1,6 +1,7 @@
 from playwright.sync_api import expect
 
 from tests.test_ui_time_display import page as page
+from tests.test_ui_time_display import renderer_bundle as renderer_bundle
 
 
 def test_three_series_fork_marker_and_visibility(page):

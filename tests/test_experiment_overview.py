@@ -17,7 +17,10 @@ def test_experiment_summary_counts_seeds_and_arms(tmp_path):
         assert result["runs"] == 4 and result["seeds"] == 2
         assert {a["arm"] for a in result["arms"]} == {"control", "held"}
         assert all(a["statuses"] == {"completed": 2} and a["missing_seeds"] == 0 for a in result["arms"])
-        assert result["default_metric"] == result["metrics"][0]["key"]
+        # Prioritize the owning pack’s research answer, not storage/insertion order.
+    headline = next(m for m in result["metrics"] if m["key"] == result["default_metric"])
+    assert headline["metric_key"] == "successful_transfers"
+    assert all(arm["metrics"][headline["key"]]["n"] == 2 for arm in result["arms"])
 
 
 def test_experiment_statistics_and_duplicate_seeds(tmp_path, monkeypatch):

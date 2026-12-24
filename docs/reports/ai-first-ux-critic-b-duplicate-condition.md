@@ -1,0 +1,11 @@
+# Final focused duplicate-run condition UX retest — PASS
+
+Actual served build from authorized updated branch candidate, JS SHA256 43828cb4591caad64ad65ed19bdfc89a20aedec1b3b5c75b93cb97c357ba9191 / CSS SHA256 c90d695bd1afaca9aace2f82a8e6e59ba22b36334db9f17b6086d0701fbcf947. New independent disposable local store in retest7, actual offline EngineRuns and EngineExperiments through real storage, actual Uvicorn and compiled interface, Playwright Chromium. Two completed actual recordings in episode seed 7 arm a, distinct display names and run IDs, arm b declared but no record; separate actual paired regular study seed 42, both arms completed. See study-oracle.json; no tracked edits.
+
+- Condition matrix duplicate cell distinctly presents Attempt 0 · reference run before retry · f6e61a95 and Attempt 1 · revised parameters after retry · 5b19929c, both completed. Other cell explicitly 'No recorded run'. Compare matching runs disabled; pairing instructions specify missing or duplicate cells cannot be paired automatically.
+- Hostile literal experiment description <img src=x onerror=alert(1)> exactly shown without image DOM or dialog. No page errors.
+- Desktop matrix and 320x900 actual screenshot/axe checked: both zero axe violations, document width exactly 320. Both descriptive attempt buttons visible/reflow in first arm cell and keyboard focus visible. Remaining condition/compare columns require intentional local horizontal table scroll at narrow viewport; no document overflow or clipped attempt name. Tab from first attempt focuses second, Enter selects correct attempt and focuses H1; native result evidence 1 transfer. No extra requests on previously loaded Overview→Technical evidence switch/revisit.
+- Regular complete two-arm condition matrix retains baseline/treatment · seed 42 · ID labels, no missing row, Compare matching runs enabled, 320 no document overflow and zero axe violations.
+- Only HTTP 401 initial unauthenticated /context bootstrap before login, no later errors or hostile dialogs. No evidence of regression in the exercised workflow. Script exit zero.
+
+Evidence: runs/ux-critic-b/duplicate_condition.py; retest7/duplicate-condition.log, study-oracle.json, before/after screenshots and full accessibility trees, three axe JSON scans. Prior independent rubric pass remains valid; focused condition view retest only.

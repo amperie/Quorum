@@ -137,7 +137,10 @@ def test_authorization_and_integrity(backend):
             reader.get_run(run.id)
     with FileStorageBackend(backend.config, AccessContext(role="agent", subject_id="alice")) as reader:
         assert reader.read_artifact(private.id) == b"hello"
-    path = next((backend.root / "blobs").glob("*/*"))
+    # Resolve the actual private artifact’s indexed object, not a retired blob layout.
+    blob_id = backend.get_artifact(private.id).blob_id
+    with backend._transaction() as state:
+        path = backend._blob_path(state["blobs"][blob_id])
     path.write_bytes(b"bad")
     with pytest.raises(IntegrityError):
         backend.read_artifact(private.id)

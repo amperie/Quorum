@@ -92,9 +92,9 @@ def test_overview_and_activity_reuse_compact_pinned_index(recorded, monkeypatch)
     overview = OverviewService(timeline.explorer)
     overview.run(OverviewRequest(run_id=run, view=view))
     original = timeline.store.query_evidence
-    def no_event_rescan(query):
+    def no_event_rescan(query, **kwargs):
         assert query.kind != "events", "Filtering rescanned the recording"
-        return original(query)
+        return original(query, **kwargs)
     monkeypatch.setattr(timeline.store, "query_evidence", no_event_rescan)
     assert overview.run(OverviewRequest(run_id=run, view=view, symbol="ACME"))["data"]["total"] > 0
     page = timeline.activity(EvidenceQuery(kind="events", run_id=run, view=view, filters={"category": "Trade"}))

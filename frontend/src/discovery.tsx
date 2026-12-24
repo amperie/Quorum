@@ -608,7 +608,9 @@ export function Conditions({
                                     })
                                   }
                                 >
-                                  {runLabel(run)}
+                                  {runs.filter((candidate) => candidate.arm === arm.key).length > 1 && run.name
+                                    ? `${run.name} · ${run.id.slice(0, 8)}`
+                                    : runLabel(run)}
                                 </button>
                                 <span className={"badge " + run.status}>
                                   {run.recording_error ? "Recovery required" : run.status}

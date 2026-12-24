@@ -264,3 +264,74 @@ controlled scale/latency and operational migration/rollback remain unverified.
 The independent UX task passes and authoring integration do not waive those
 mandatory final gates. Leave this branch unmerged until the owner reviews the
 remaining evidence and limitations.
+
+### Expanded regression sweep and local rollback rehearsal
+
+Frozen Python source identity at candidate `465f0ec` (and unchanged in the
+following browser-only/fixture edits): code fingerprint
+`922ac6ca5511aa6b622a17979e0e7995d65234c309750b33f0cec3ac5df47e4a`;
+execution fingerprint `b4eca37365a1ffc76fe244c907bf17f6ec05c908422b6d879876c4a6ef3f575c`.
+The earlier 3-case E1 repeat finished 2 passed, 1 failed (the source-changing
+scripted replay described above). The second fresh scripted run is frozen;
+there is no replay or compatibility-policy override.
+
+- Market partition plus direct diagnostic and critical E2E: **414 passed**,
+  432.44s (`pytest -q tests/market tests/test_market_diagnostics.py
+  tests/test_critical_end_to_end.py`). Includes explicitly requested offline
+  diagnostic backfill, bounded API reads, original market tests and strict
+  critical-history replay. Frozen non-E1 CLI E2E: **48 passed, 2 skipped**,
+  102.25s. Exact output retained in disposable `runs/ux-final/`.
+- The larger affected service/contract/UI partition initially returned **328
+  passed, 75 skipped, 2 failed, 17 errors**. One stale assertion assumed raw
+  metric insertion order was primary; now asserts the toy research metric
+  `successful_transfers` with both paired seeds. The compact overview fixture
+  failed even on base `a5fe9ee` because its spy lacked the `compact` keyword;
+  forwarding valid query options preserves the assertion against rescanning.
+  Retest of both modules: **15 passed**. All embedded browser errors were
+  separately exercised with actual local Chromium; the branch-chart fixture
+  also needed its missing shared renderer fixture import. Embedded UI
+  retest: **13 passed, 2 skipped**. Four real agent/branch/chart browser cases
+  separately passed (4 configured-remote skips). No browser error is described
+  as a pass without a separate retest.
+- Storage-related regression partition: **279 passed, 85 skipped, 2 failed**,
+  plus 20 passing subtests. The file-storage authorization/integrity test
+  selected a retired blob path; reproduced on base `a5fe9ee`, then corrected
+  to corrupt the actual indexed private artifact in its disposable test store.
+  The same access and integrity assertions now pass. Prior recording lifecycle
+  recovery bridge failure also reproduces on base `a5fe9ee` (empty historical
+  permitted fingerprint set); left unchanged, as inventing a new compatibility
+  whitelist without reviewed historical source would undermine replay safety.
+  Deployment/reset test partition: **12 passed, 1 skipped, 1 failed**; reset
+  refuses an unexpected `commit_boundaries` table on base and candidate.
+  Do not use destructive reset as a workaround; no deployment/reset source
+  changed. This is an unrelated pre-existing blocker to full green acceptance.
+- Local rollback read rehearsal: candidate produced a disposable market
+  recording, then actual old application from archived baseline `a5fe9ee`
+  viewed the same store, followed by candidate restoration. All three
+  localhost HTTP/Chromium sessions displayed the exact 65.38% result, zero
+  post-authentication HTTP errors/page exceptions. This is a local read
+  compatibility rehearsal only (not production rollout, old-source strict
+  execution replay, or operational remote rollback). No data reset or
+  production mutation. Baseline JS SHA256
+  `fa07e661f7f0230ef0e3f7e2c8d2739a12a03f1e6269962bc2e51cd4a20115ee`.
+- Broader real browser suite exposed a duplicate/repetition usability issue:
+  condition cells hid explicit names behind arm/seed/opaque IDs. Fixed in
+  the generic Conditions view to distinguish duplicate attempts by their
+  recorded names plus a short unique handle (single attempts unchanged).
+  Matching-run comparison remains disabled for duplicate or missing cells;
+  exact hostile-description rendering, no injected image/markup, no 320px
+  page overflow, and navigation verified by existing actual browser test
+  (**1 passed, 1 configured-remote skip**). Rebuilt frontend type/lint, 33
+  Vitest tests, bundle and harness passed; new served JS SHA256
+  `43828cb4591caad64ad65ed19bdfc89a20aedec1b3b5c75b93cb97c357ba9191`.
+  This is a frontend-only change: frozen Python/pack/strict replay inputs
+  remain identical. An independent focused critic and a final usability
+  matrix were requested against this rebuilt asset.
+- [Independent critic B: duplicate-condition final retest](ai-first-ux-critic-b-duplicate-condition.md):
+  PASS on exact rebuilt JS and CSS, with TWO actual completed run attempts in
+  the same episode/arm/seed, missing second condition, and separate normal
+  paired study. Names/IDs, keyboard selection and H1 focus, zero duplicate
+  Overview/Technical requests, disabled ambiguous matching, hostile text
+  safety, normal pairing, responsive 320px layout, zero axe violations in
+  scanned views. A locally scrollable conditions table requires horizontal
+  scrolling to see all arms on narrow screens; no page-level overflow.
