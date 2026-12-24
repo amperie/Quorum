@@ -140,6 +140,11 @@ class EngineRuns:
                 if is_dataclass(engine.metrics_result):
                     values.update({f.name: getattr(engine.metrics_result, f.name) for f in fields(engine.metrics_result)
                                    if type(getattr(engine.metrics_result, f.name)) in {int, float}})
+                    # Explicit boolean metrics publish the same recorded flag as 0/1.
+                    presentation = load_plugin(config.scenario).presentation()
+                    boolean_keys = {d.key for d in presentation.metrics if d.units == "boolean"} if presentation else set()
+                    values.update({f.name: int(getattr(engine.metrics_result, f.name)) for f in fields(engine.metrics_result)
+                                   if f.name in boolean_keys and type(getattr(engine.metrics_result, f.name)) is bool})
                 metrics = [MetricResult(run_id=run.id, definition_id=self._definition(config.scenario, name, comparison_hash),
                                         metric_key=name, source_commit_seq=recorder.sequence, value_json=value,
                                         missing_reason="engine did not produce metrics" if value is None else None)

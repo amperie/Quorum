@@ -82,6 +82,7 @@ def test_actual_application_task_evidence(tmp_path, task, label):
                 expect(page.get_by_text("Task round 1", exact=True).first).to_be_visible()
                 page.get_by_role("button", name="Agents & spaces", exact=True).click()
                 expect(page.locator(".agents-spaces svg")).to_be_visible()
+                page.get_by_role("button", name="Trace recorded event paths").click()
                 page.locator(".message-dot").first.click()
                 expect(page.get_by_role("heading", name="Event details", exact=True)).to_be_visible()
                 assert not errors, errors

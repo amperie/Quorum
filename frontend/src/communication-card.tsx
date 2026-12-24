@@ -1,17 +1,18 @@
 import { useState } from "react";
-import { api, query } from "./runtime";
+import { api, q, query } from "./runtime";
 import { Status, useResource } from "./components";
+import { communicationScope, updateCommunicationScope } from "./communication-scope";
 import { SpaceDescription } from "./space-description-card";
 import { ReadableSection } from "./run-outcomes";
 import type { RecordData, Run } from "./types";
 
 function RawMessage({row,run,view}: {row:RecordData;run:Run;view:RecordData}) {
   const result=useResource(async signal=>row.payload.content_key?(await api(`/runs/${run.id}/critical-content/${row.payload.content_key}?${query({view})}`,{signal})).data:null,[row,run.id,view]);
-  return <Status {...result}><pre>{JSON.stringify({metadata:row,content:result.data},null,2)}</pre></Status>;
+  return <Status {...result}><pre role="region" tabIndex={0} aria-label="Exact recorded communication data">{JSON.stringify({metadata:row,content:result.data},null,2)}</pre></Status>;
 }
 
 export function CommunicationCard({row,run,view,time}: {row:RecordData;run:Run;view:RecordData;time:string}) {
-  const [raw,setRaw]=useState(false), p=row.payload;
+  const [raw,setRaw]=useState(communicationScope(q.state.page,run.id).record===row.id), p=row.payload;
   const space=(run.config_json?.engine?.information_spaces?.spaces||[]).find((s:RecordData)=>s.space_id===row.space_id);
   const route=(run.config_json?.engine?.information_spaces?.routes||[]).find((r:RecordData)=>r.route_id===p.route_id&&(r.version||1)===(p.route_version||1));
   const destinations=(run.config_json?.engine?.information_spaces?.routes||[]).filter((r:RecordData)=>r.source===row.space_id).map((r:RecordData)=>r.destination);
@@ -32,6 +33,6 @@ export function CommunicationCard({row,run,view,time}: {row:RecordData;run:Run;v
     </>}
     {!p.presentation&&<p>No readable content summary is supplied by this scenario pack. The original content is available below.</p>}
     {row.space_id&&<details><summary>Space description &amp; advertised capabilities</summary><SpaceDescription space={space||{space_id:row.space_id}}/></details>}
-    <details onToggle={e=>setRaw(e.currentTarget.open)}><summary>Raw communication record</summary>{raw&&<RawMessage row={row} run={run} view={view}/>}</details>
+    <details open={raw} onToggle={e=>{const open=e.currentTarget.open;setRaw(open);const scope=communicationScope(q.state.page,run.id);if(open||scope.record===row.id)q.savePage(updateCommunicationScope(q.state.page,run.id,{record:open?row.id:null}));}}><summary>Raw communication record</summary>{raw&&<RawMessage row={row} run={run} view={view}/>}</details>
   </article>;
 }

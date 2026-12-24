@@ -36,7 +36,7 @@ def test_cycle_series_boundaries_empty_cycles_losses_and_partial_tail():
     assert points == [{'time_us': 10, 'value': 50}, {'time_us': 20, 'value': -140},
                       {'time_us': 21, 'value': 0}]
     assert sum(p['value'] for p in points) == measure(state)['realized_surplus_minor']
-    definition = MarketPlugin().series(cfg.model_dump())[0]
+    definition = next(d for d in MarketPlugin().series(cfg.model_dump()) if d.key == "market.surplus_per_cycle_minor")
     assert definition.parameters_json == {'trading_cycle_us': 10}
     assert definition.key in MarketPlugin().presentation().featured_series
     samples = MarketPlugin().round_metrics(state, (), 20, 2, cfg)

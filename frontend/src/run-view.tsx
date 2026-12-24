@@ -39,6 +39,8 @@ function FullRunView({
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const tabs = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(()=>heading.current?.focus(),[run.id]);
   useEffect(() => {
     const element = tabs.current!;
     const update = () =>
@@ -284,7 +286,7 @@ function FullRunView({
           <div className="eyebrow">
             INDIVIDUAL RUN · {condition?.label || run.arm}
           </div>
-          <h1 id="run-title">
+          <h1 id="run-title" ref={heading} tabIndex={-1}>
             {run.config_json?.display_name || run.name || "Recorded run"}
           </h1>
           <code id="run-identity" hidden>
@@ -405,7 +407,7 @@ function FullRunView({
               controller.current.states().catch(q.failure);
           }}
         >
-          <summary>Account and world-state changes</summary>
+          <summary>Recorded state changes</summary>
           <div ref={states} />
         </details>
       </section>

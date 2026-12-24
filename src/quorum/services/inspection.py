@@ -310,9 +310,13 @@ class InspectionService:
             page = self.store.query_analysis(run_id, kind="metric_definition", limit=1000)
             if page["next_cursor"]:
                 raise InvalidQuery("Too many metric definitions")
-            plugin, _ = self.pack_series(run_id, view)
+            from quorum.services.analysis_projection import declared_series_metadata
+            plugin, declared = self.pack_series(run_id, view)
+            declarations = {d.key: d for d in declared}
+            indexed_series = [r["payload"] for r in page["items"]]
+            indexed_series = [declared_series_metadata(row, declarations[row["key"]]) if row["key"] in declarations else row for row in indexed_series]
             presentation = plugin.presentation() if plugin else None
-            return self.envelope(dict(series=[r["payload"] for r in page["items"]],
+            return self.envelope(dict(series=indexed_series,
                 decision_axis=self.decision_axis(run_id, view), featured_series=presentation.featured_series if presentation else (),
                 state_history_label=presentation.state_history_label if presentation else "Agent state",
                 state_kinds=[], restore=False, restore_reason="History materialization is separate from checkpoint restore",
@@ -460,6 +464,14 @@ class InspectionService:
             if a_state[1] != b_state[1]:
                 first_state = {"sim_time_us": key[0], "phase": key[1], "baseline": a_state[0], "treatment": b_state[0]}
                 break
+        from quorum.services.story import StoryService
+        story = StoryService(self.explorer)
+        displayed = []
+        for run in runs:
+            experiment = self.store.get_experiment(run["experiment_id"])
+            plugin, presentation = presentation_for(experiment, [run])
+            descriptions = story.metric_outcomes(run, presentation, request.view, experiment["scenario"], plugin) if presentation else []
+            displayed.append({outcome["metric_id"]: outcome for outcome in descriptions if outcome["metric_id"]})
         paired = []
         series = [self.round_series(r["id"], request.view) if history_available else {} for r in runs]
         metric_differences = []
@@ -484,7 +496,9 @@ class InspectionService:
             if isinstance(delta, float) and not math.isfinite(delta):
                 delta = None
             paired.append({"metric_key": key, "baseline": a, "treatment": b, "compatible": compatible,
-                           "difference": delta})
+                           "difference": delta,
+                           "baseline_display": displayed[0].get(a["id"]) if a else None,
+                           "treatment_display": displayed[1].get(b["id"]) if b else None})
         return self.envelope({"baseline": runs[0], "treatment": runs[1], "warnings": warnings, "metrics": paired,
                               "history_comparison": {"available": history_available, "reason": None if history_available else "Full-history differences require materialized history for both runs. Indexed metrics and analysis remain available."},
                               "shared_checkpoint": ancestry[0][0]["checkpoint_id"] if siblings else None,

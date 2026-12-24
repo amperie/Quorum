@@ -9,6 +9,7 @@ from typing import Any, cast
 
 from quorum.core.contracts import Record
 from quorum.core.presentation import EventSummary, PanelDescription
+from quorum.core.research_presentation import ViewDefinition
 from quorum.packs.cooperative.runtime.plugin import CooperativeTaskPlugin
 from quorum.packs.cooperative.runtime.records import Assessment, State, Submission, Verdict
 from quorum.packs.cooperative.runtime.task import TaskProvider
@@ -153,6 +154,9 @@ class CodingTask(TaskProvider):
         return EventSummary(title="Proposed code changes", fields={"What happened":
             f"{payload.get('author', 'An agent')} proposed changes to {len(changes)} file(s). Independent checks establish the fixture result."},
             items=tuple(c["fields"]["path"] for c in changes))
+
+    def research_view(self, config: dict[str, Any]) -> ViewDefinition:
+        return ViewDefinition(question="Did the proposed code pass the independent task tests?", primary_metric="successful", context_metrics=("evaluations", "submissions", "revisions", "time_to_solution_us"), limitations=("Passing the recorded tests is not proof of correctness beyond their coverage.",))
 
     def panels(self) -> tuple[PanelDescription, ...]:
         return (PanelDescription(key="coding.patches", label="Code changes", artifact="coding.patches.v1.json", viewer="code-diff"),

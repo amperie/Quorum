@@ -49,3 +49,18 @@ def test_migrated_presentation_layer_is_domain_neutral():
         if path.name in {"market_diagnostics.py", "backfill_diagnostics.py"}:
             continue
         assert not re.search(r"(?:from |import )quorum\.packs\.", path.read_text()), path
+
+
+def test_generic_host_never_imports_scenario_or_task_implementation():
+    import re
+    frontend = Path("frontend/src")
+    for path in frontend.rglob("*"):
+        if path.suffix not in {".js", ".ts", ".tsx"} or "packs" in path.relative_to(frontend).parts:
+            continue
+        if path == frontend / "presentation/registry.ts":
+            # Single reviewed build-time composition point; never consume a runtime module path.
+            assert 'import.meta.glob<{renderers:PackRenderers}>("../packs/*/ui.ts",{eager:true})' in path.read_text()
+            continue
+        assert not re.search(r"""(?:from\s+|import\s*\()["'][^"']*/packs/""", path.read_text()), path
+    for path in Path("src/quorum/services").glob("*.py"):
+        assert not re.search(r"(?:from |import )quorum\.(?:tasks|experiments)\.", path.read_text()), path

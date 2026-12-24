@@ -7,6 +7,24 @@ from quorum.services.read_session import read_snapshot
 from quorum.storage.errors import Conflict, NotFound
 
 
+def redacted_content_summary(content):
+    """Render the framework's own redaction record, not the original/source message."""
+    from quorum.core.presentation import EventSummary
+
+    if not isinstance(content, dict) or content.get("type") != "quorum.core.spaces.RedactedPayload" or content.get("version") != 1:
+        return None
+    fields = content["fields"]["fields"]["tuple"]
+    retained = {}
+    for field in fields[:50]:
+        if field.get("type") != "quorum.core.spaces.VisibleField" or field.get("version") != 1:
+            return None
+        record = field["fields"]
+        value = record["value"]
+        retained[str(record["name"]).replace("_", " ").capitalize()] = (
+            str(value)[:500] if type(value) in (str, int, float, bool) or value is None else "Structured value — inspect recorded evidence")
+    return EventSummary(title="Redacted message", fields=retained,
+        items=("Only the fields retained in this recorded payload are shown. The removed content is not present.",))
+
 class CriticalAnalysis:
     def __init__(self, explorer: ExplorerService) -> None:
         self.explorer, self.store = explorer, explorer.storage
@@ -82,7 +100,7 @@ class CriticalAnalysis:
                 if key and key not in summaries:
                     content = contents[key]
                     try:
-                        summary = plugin.communication_summary(content, config) if plugin else None
+                        summary = redacted_content_summary(content) or (plugin.communication_summary(content, config) if plugin else None)
                     except (ValueError, TypeError, KeyError, AttributeError):
                         summary = None  # Interpretation must not block the recorded evidence.
                     summaries[key] = summary.model_dump() if summary else None

@@ -11,6 +11,7 @@ from quorum.core.experiments import ArmSpec
 from quorum.core.extensions import RunExecutor
 from quorum.core.metrics import RoundMetric
 from quorum.core.presentation import EventSummary, MetricDescription, PanelDescription
+from quorum.core.research_presentation import ViewDefinition
 from quorum.packs.cooperative.runtime.plugin import CooperativeTaskPlugin
 from quorum.packs.cooperative.runtime.records import Assessment, Metrics, State, Submission, Verdict
 from quorum.packs.cooperative.runtime.task import TaskProvider
@@ -130,6 +131,9 @@ class SchedulingTask(TaskProvider):
         return (PanelDescription(key="scheduling.schedules", label="Schedules & constraints",
             artifact="scheduling.panels.v1.json", viewer="schedule"),
             PanelDescription(key="scheduling.task", label="Task requirements", artifact="scheduling.task.v1.json"))
+
+    def research_view(self, config: dict[str, Any]) -> ViewDefinition:
+        return ViewDefinition(question="Did the agents produce a feasible schedule, and when would the work finish?", primary_metric="successful", context_metrics=("remaining_violations", "makespan", "evaluations", "revisions"), limitations=("The latest evaluated schedule may be infeasible; feasibility is not proof of optimality.",))
 
     def metrics(self) -> tuple[MetricDescription, ...]:
         return (MetricDescription(key="makespan", label="Evaluated schedule completion time", units="task-time units",

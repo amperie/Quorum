@@ -354,7 +354,7 @@ footer {
   gap: 16px;
   margin: 32px 0 0;
   padding: 16px 0;
-  color: #79869a;
+  color: #59677a;
   font-size: 12px;
 }
 .danger {
@@ -511,7 +511,7 @@ dialog::backdrop {
   font-weight: 650;
 }
 #story .story-heading {
-  display: none;
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;
 }
 #story svg[aria-label^="Experiment "] {
   width: 100%;
@@ -684,3 +684,21 @@ dialog::backdrop {
 .critical-timeline-controls input[type=checkbox] { width: auto; margin: 0; }
 .critical-timeline .activity-panel { top: 90px; }
 @media (max-width: 900px) { .critical-timeline .activity-panel > button:first-child { position: static; } }
+
+.mobile-run-study {display:none}
+@media(max-width:700px){.mobile-run-study{display:block;font-weight:600}#runs button[data-run-name]{white-space:normal;max-width:240px;text-align:left}}
+
+@media(max-width:600px){
+  #breadcrumbs{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;max-width:100%;margin:0 0 6px}
+  .run-switcher{margin:0 0 4px}
+  .run-switcher label{display:flex;gap:3px}
+  .run-switcher select{margin-top:0;padding:6px}
+  .run-workspace #run-tabs{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;margin-bottom:8px;padding-bottom:4px}
+  .run-workspace #run-tabs button{flex-shrink:0;padding:8px}
+  .run-workspace .facts{padding:6px 0;margin-bottom:4px}
+  .run-workspace .detail-heading h1{font-size:1.35rem;overflow-wrap:anywhere}
+}
+
+/* Data-table and small chart controls must remain usable with touch or keyboard. */
+td button, .scale-overview th button {min-width:28px;min-height:28px;padding:4px 6px}
+@media (max-width:700px){.overview-bins{grid-template-columns:repeat(auto-fit,minmax(30px,1fr))}}

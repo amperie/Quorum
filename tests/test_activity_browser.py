@@ -146,6 +146,7 @@ def test_vertical_timeline_paging_and_time_filter(browser_app, explorer_store):
     initial = first.text_content()
     more = page.get_by_role("button", name="Next activity page")
     # Unapplied edits must not invalidate the cursor for the displayed range.
+    page.get_by_label("Timeline axis", exact=True).select_option("time")
     page.get_by_label("Overview from · seconds", exact=True).fill("99")
     more.click()
     expect(first).not_to_have_text(initial)
@@ -218,6 +219,7 @@ def test_failed_range_and_agent_reads_can_retry(browser_app, explorer_store):
     initial = first.text_content()
     page.route("**/activity?**", lambda route: route.fulfill(status=500,
         content_type="application/json", body='{"error":{"message":"Temporary failure"}}'))
+    page.get_by_label("Timeline axis", exact=True).select_option("time")
     page.get_by_label("Overview from · seconds", exact=True).fill("3")
     page.get_by_role("button", name="Apply overview range").click()
     expect(page.locator(".run-activity")).to_contain_text("Could not load activity")
@@ -242,6 +244,7 @@ def test_expanded_detail_layout_and_long_pack_text(browser_app, explorer_store):
     run = learning_run(explorer_store)
     page.evaluate("id => window.quorum.openRun(id)", run["run_id"])
     page.get_by_role("button", name="Timeline & decisions", exact=True).click()
+    page.get_by_label("Timeline axis", exact=True).select_option("time")
     page.get_by_label("Overview from · seconds", exact=True).fill("3")
     page.get_by_role("button", name="Apply overview range").click()
     expect(page.locator(".activity-feed time").first).to_have_text("3.0 seconds")

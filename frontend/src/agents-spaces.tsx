@@ -6,11 +6,19 @@ import { SpaceMessages } from "./space-messages";
 import { CriticalSpaceFlow } from "./critical-space-flow";
 import { SpacePolicyEditor } from "./space-policy-editor";
 import { SpaceDescription } from './space-description-card';
+import { q } from "./runtime";
+import { communicationScope, updateCommunicationScope } from "./communication-scope";
 import { spaceDescriptionLines } from './space-description.js';
 
 export function AgentsSpaces({run,view,axis,showMessages=true}: {run:Run;view:RecordData;axis:RecordData|null;showMessages?:boolean}) {
   const topology=useMemo(()=>spaceTopology(run.config_json||{}),[run.config_json]);
-  const [selected,setSelected]=useState(""),[search,setSearch]=useState("");
+  const saved=communicationScope(q.state.page,run.id);
+  const [selected,setSelected]=useState<string>(()=> {
+    const focus=saved.focus||"";
+    return topology.agents.some(a=>`agent:${a.id}`===focus)||topology.spaces.some(s=>`space:${s.space_id}`===focus)?focus:"";
+  }),[search,setSearch]=useState("");
+  const [trace,setTrace]=useState(saved.trace===true);
+  const critical=run.analysis_coverage?.critical==="available", materialized=!run.analysis_coverage||run.analysis_coverage.history==="materialized";
   const [eventSelection,setEventSelection]=useState<RecordData|null>(null);
   const suppressedEvent=useRef('');
   const showEvent=useCallback((value:RecordData|null)=>{
@@ -20,7 +28,7 @@ export function AgentsSpaces({run,view,axis,showMessages=true}: {run:Run;view:Re
   const clearEvent=()=>{suppressedEvent.current=eventSelection?.event.id||'';setEventSelection(null);};
   const focus=eventSelection?informationFocus(eventSelection.event,eventSelection.detail):null;
   const eventAgents=new Set(focus?.agents),eventSpaces=new Set(focus?.spaces);
-  const select=(value:string)=>{clearEvent();setSelected(value);};
+  const select=(value:string)=>{clearEvent();setSelected(value);q.savePage(updateCommunicationScope(q.state.page,run.id,{focus:value,record:null}));};
   const arrow=useId().replaceAll(":","");
   const {agents,spaces,edges,routes}=topology;
   const space=spaces.find(s=>`space:${s.space_id}`===selected),agent=agents.find(a=>`agent:${a.id}`===selected);
@@ -54,7 +62,7 @@ export function AgentsSpaces({run,view,axis,showMessages=true}: {run:Run;view:Re
     <p>Inspect recorded messages and updates. Filter by author or recipient, or by the space where activity was recorded. Configured access is separate from actual communication.</p>
     <div className="topology-and-flow"><div>
     <div className="activity-controls">
-      <label>Filter activity by agent or space<select aria-label="Focus connection" value={selected} onChange={e=>select(e.target.value)}><option value="">All agents and spaces</option>
+      <label>Filter activity by agent or space<select aria-label="Filter activity by agent or space (Focus connection)" value={selected} onChange={e=>select(e.target.value)}><option value="">All agents and spaces</option>
         <optgroup label="Agents">{agents.map(a=><option key={a.id} value={`agent:${a.id}`}>{a.label} ({a.id})</option>)}</optgroup>
         <optgroup label="Spaces">{spaces.map(s=><option key={s.space_id} value={`space:${s.space_id}`}>{s.space_id}</option>)}</optgroup>
       </select></label><button onClick={()=>{select("");setSearch("");}}>Clear activity filter</button>
@@ -65,7 +73,7 @@ export function AgentsSpaces({run,view,axis,showMessages=true}: {run:Run;view:Re
     {focus&&<div className="event-graph-focus" role="status"><strong>Selected event: {focus.label}</strong><p>{focus.note}</p><button onClick={clearEvent}>Clear event highlight</button></div>}
     {!spaces.length?<p>No named information spaces were recorded. This run may use legacy delivery channels; their topology is not inferred.</p>:<>
       <details><summary>How to read this graph</summary><p>{focus?'Green arrows show delivery, blue arrows show publication, and purple arrows show movement between spaces. A dashed link to System shows the action that triggered publication.':'Blue: can read from this space. Orange: can write to it. Purple: both. These connections show access; select an event to see an actual exchange.'}</p><p>System means the simulation published the message. It is not another agent. The graph shows at most 40 nodes per column and 200 connections; search or select a node to narrow a large graph.</p></details>
-      <div className="topology-scroll" tabIndex={0} aria-label="Access graph; scroll to explore">
+      <div className="topology-scroll" role="region" tabIndex={0} aria-label="Access graph; scroll to explore">
         <svg viewBox={`0 0 850 ${height}`} width={850} height={height} aria-label={focus?'Selected information event':'Configured information access'} role="group">
           <defs><marker id={arrow} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
           <text x={20} y={20}>Agents</text><text x={570} y={20}>Information spaces</text>
@@ -93,8 +101,14 @@ export function AgentsSpaces({run,view,axis,showMessages=true}: {run:Run;view:Re
     </section>
     {routes.length>0&&<details><summary>Configured space-to-space routes ({routes.length})</summary><p>Routes may transform or delay information. They do not grant membership or establish receipt.</p>
       {routes.filter((r:RecordData)=>!selected||relatedSpaces.has(r.source)||relatedSpaces.has(r.destination)).slice(0,100).map((r:RecordData)=><div key={r.route_id}><p><strong>{r.source} → {r.destination}</strong> · {r.route_id} · kinds: {r.kinds?.join(', ')||'all'} · {(r.transforms||[]).map((t:RecordData)=>t.kind==='delay'?`${t.delay_us} µs delay`:t.kind==='redact'?`Removed fields: ${(t.fields||[]).join(', ')||'none'}`:'Unchanged contents').join('; ')||'No transforms'}</p>{[r.source,r.destination].map(id=><SpaceDescription key={id} space={spaces.find(s=>s.space_id===id)||{space_id:id}}/>)}</div>)}<small>Up to 100 routes for the current focus.</small></details>}
-    </div>{showMessages&&(run.analysis_coverage?.critical === "available"
-      ? <CriticalSpaceFlow key={selected} run={{...run,decision_axis:axis}} view={view} space={space?.space_id} participant={agent?.id}/>
-      : <SpaceMessages run={run} view={view} axis={axis} space={space?.space_id} participant={agent?.id} onEvent={showEvent}/>)}</div>
+    </div>{showMessages&&<div>
+      {critical&&materialized&&<button aria-pressed={trace} onClick={()=>{clearEvent();setTrace(!trace);q.savePage(updateCommunicationScope(q.state.page,run.id,{trace:!trace}));}}>
+        {trace?"Back to messages & deliveries":"Trace recorded event paths"}
+      </button>}
+      {critical&&(!trace||!materialized)
+        ? <CriticalSpaceFlow key={run.id} run={{...run,decision_axis:axis}} view={view} space={space?.space_id} participant={agent?.id}/>
+        : materialized?<SpaceMessages run={run} view={view} axis={axis} space={space?.space_id} participant={agent?.id} onEvent={showEvent}/>
+        : <p>Recorded event paths require materialized history.</p>}
+    </div>}</div>
   </section>;
 }

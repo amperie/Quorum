@@ -25,7 +25,7 @@ def presentation(title: str) -> ScenarioPresentation:
     )
     return ScenarioPresentation(title=title, question="What did the agents produce, and what evidence supports the outcome?",
         analysis_label="Submissions & evaluations", state_history_label="Cooperative workflow",
-        headline_metric="time_to_solution_us", show_routine_by_default=False,
+        headline_metric="successful", show_routine_by_default=False,
         metrics=tuple(MetricDescription(key=k, label=label, units=u, description=d, scope="Full run") for k, label, u, d in descriptions),
         featured_series=("cooperation.submissions", "cooperation.evaluations"))
 

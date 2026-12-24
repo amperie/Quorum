@@ -409,7 +409,7 @@ export function Runs({ page, navigate, remove, revision }: Props) {
                     <input
                       type="checkbox"
                       data-run-id={run.id}
-                      aria-label={"Select " + runLabel(run)}
+                      aria-label={"Select " + (page.experiment || runLabel(run).startsWith(run.experiment_name || "Recorded study") ? "" : (run.experiment_name || "Recorded study") + " · ") + runLabel(run)}
                       checked={selected.includes(run.id)}
                       onChange={(e) =>
                         setSelected((old) =>
@@ -423,9 +423,10 @@ export function Runs({ page, navigate, remove, revision }: Props) {
                   <td>
                     <button
                       data-run-name={runLabel(run)}
+                      aria-label={(page.experiment || runLabel(run).startsWith(run.experiment_name || "Recorded study") ? "" : (run.experiment_name || "Recorded study") + " · ") + runLabel(run)}
                       onClick={() => q.openRun(run.id)}
                     >
-                      {runLabel(run)}
+                      {!page.experiment&&!runLabel(run).startsWith(run.experiment_name || "Recorded study")&&<span className="mobile-run-study">{run.experiment_name || "Recorded study"} · </span>}{runLabel(run)}
                     </button>
                     <span
                       ref={(el) => {

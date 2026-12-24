@@ -12,7 +12,14 @@ from quorum.core.engine import Engine
 from quorum.core.extensions import ScenarioPlugin
 from quorum.core.metrics import RoundMetric
 from quorum.core.models import ModelCallRecord
-from quorum.core.presentation import EventSummary, PanelDescription, ScenarioPresentation, StateFact
+from quorum.core.presentation import (
+    EventSection,
+    EventSummary,
+    OutcomeReport,
+    PanelDescription,
+    ScenarioPresentation,
+    StateFact,
+)
 from quorum.core.research_presentation import ViewDefinition
 from quorum.packs.cooperative.runtime.agents import Policy
 from quorum.packs.cooperative.runtime.records import (
@@ -115,7 +122,63 @@ class CooperativeTaskPlugin(ScenarioPlugin):
                 "sections": (*shared.sections, *domain.sections), "items": (*shared.items, *domain.items)})
         return domain or shared
 
+    def communication_summary(self, content: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
+        """Describe the encoded message itself, never infer that an agent consumed it."""
+        if content.get("version") != 1:
+            return None
+        kind = content.get("type")
+        fields = content.get("fields", {})
+        prefix = "quorum.packs.cooperative.runtime.records."
+        if kind == prefix + "Assignment":
+            return EventSummary(title="Task assignment", fields={"Task round": str(fields["round"])})
+        if kind == prefix + "Evaluation":
+            encoded = fields["verdict"]
+            if encoded.get("type") != prefix + "Verdict" or encoded.get("version") != 1:
+                return None
+            verdict = encoded["fields"]
+            accepted = verdict.get("accepted")
+            return EventSummary(title="Task checks passed" if accepted is True else
+                "Task checks failed" if accepted is False else "Task verdict unavailable",
+                fields={"Selected version": str(fields["submission_id"]),
+                    "Evaluator": str(verdict["evaluator"])},
+                items=tuple(str(finding) for finding in verdict["findings"]["tuple"]))
+        if kind == prefix + "Submission":
+            return EventSummary(title="Submitted result", fields={"Author": str(fields["author"]),
+                "Task round": str(fields["round"]), "Version": str(fields["id"])},
+                items=(str(fields["explanation"]),))
+        return None
+
+    def outcome_artifacts(self, config: dict[str, Any]) -> tuple[str, ...]:
+        return ("cooperation.json",)
+
+    def outcomes(self, config: dict[str, Any], artifacts: dict[str, Any]) -> OutcomeReport:
+        state = artifacts.get("cooperation.json")
+        if not isinstance(state, dict):
+            return OutcomeReport(title="Submissions & evaluations", sections=(EventSection(title="Unavailable",
+                items=("No recorded cooperation report is available.",)),))
+        evaluations = []
+        for row in state.get("evaluations", []):
+            verdict = row.get("verdict", {})
+            accepted = verdict.get("accepted")
+            evaluations.append(EventSection(title="Task checks passed" if accepted is True else
+                "Task checks failed" if accepted is False else "Verdict unavailable",
+                fields={"Selected version": str(row.get("submission_id", "Not recorded")),
+                    "Selection rationale": str(row.get("reason", ""))},
+                items=tuple(str(finding) for finding in verdict.get("findings", []))))
+        return OutcomeReport(title="Submissions & evaluations",
+            description="Independent task checks of submitted versions. See Results & evidence for the task-specific details and version lineage.",
+            sections=(EventSection(title="Recorded workflow outcome",
+                fields={"Outcome": str(state.get("outcome", "Not recorded")),
+                    "Submitted versions": str(len(state.get("submissions", []))),
+                    "Task evaluations": str(len(evaluations))},
+                items=("Advisory reviews do not establish task correctness.",)),
+                *evaluations[:100], *((EventSection(title="Additional evaluations",
+                    items=("More evaluations were recorded. Open the Results & evidence panels for supporting details.",)),) if len(evaluations)>100 else ())))
+
     def research_view(self, config: dict[str, Any]) -> ViewDefinition:
+        domain = self.task.research_view(config)
+        if domain is not None:
+            return domain
         return ViewDefinition(question="Was the selected result independently verified?",
             primary_metric="successful", context_metrics=("time_to_solution_us", "evaluations", "submissions", "revisions"),
             limitations=("Advisory reviews are not independent task evaluation. A failed search does not prove impossibility.",))

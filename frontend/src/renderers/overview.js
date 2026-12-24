@@ -1,4 +1,5 @@
 "use strict";
+import { formatOutcome, formatSimTime } from "../format";
 import { decisionAxis } from "../decision-axis";
 export default function register(q, panels) {
   const {node, post, query, api, state, failure, seconds} = q;
@@ -24,7 +25,7 @@ export default function register(q, panels) {
     for(const control of [from,to])control.oninput=()=>{delete control.dataset.display;};
     const bubbles=node("div",undefined,"category-bubbles");
     const scope=node("strong", "Full run", "range-scope"), controls=node("div",undefined,"activity-controls"),status=node("p","Loading overview…","muted"),histogram=node("div",undefined,"overview-bins"),groups=node("div",undefined,"run-outcomes"),agents=node("div"),signals=node("details"),note=node("p",undefined,"muted");
-    histogram.setAttribute("aria-label","Aggregated event timeline");
+    histogram.setAttribute("role","group");histogram.setAttribute("aria-label","Aggregated event timeline");
     controls.append(field("Timeline axis",axisMode),field("Overview from · seconds",from),field("Overview through · seconds",to),button("Apply overview range",()=>load()),button("Full run",()=>load(true,[0,run.horizon])));
     const roundGroups=node("div",undefined,"task-round-groups");
     const filters=node("div",undefined,"activity-controls");filters.append(field("Group agents",group),field("Agent cohort",cohort),field("Selected agent",agent),field("Subject",symbol),field("Information space",space));
@@ -112,30 +113,46 @@ export default function register(q, panels) {
     root.replaceChildren(node("p","Summarizing arms across recorded seeds…","muted"));
     const data=(await api(`/experiments/${id}/overview`)).data;if(!current())return;
     const metric=select("Choose a metric"),body=node("div"),chart=node("div");
-    for(const m of data.metrics)metric.append(new Option(`${m.label} · ${m.units} · ${m.scope}`,m.key));
-    const fold=node("details"),heading=node("summary");
+    for(const [i,m] of data.metrics.entries()){
+      const related=data.metrics.filter(x=>(x.metric_key||x.key)===(m.metric_key||m.key));
+      const context=related.length>1?` · ${m.horizon_us?formatSimTime(m.horizon_us):m.scope} · ${(m.arms||[]).join(", ")} · group ${i+1}`:"";
+      metric.append(new Option(`${m.label} · ${m.display_units||m.units}${context}`,m.key));
+    }
+    const fold=node("section"),heading=node("div");
     heading.append(node("h3","Across all recorded repetitions"),node("span",`${data.runs} runs · ${data.seeds} seeds · ${data.arms.length} arms`));
-    fold.append(heading,field("Compare outcome",metric),chart,body,node("p",data.note,"muted"));root.replaceChildren(fold);
+    const methodology=node("details");methodology.append(node("summary","How these summaries are calculated"),node("p",data.note,"muted"));
+    fold.append(heading,...(data.question?[node("p",data.question)]:[]),field("Compare outcome",metric),chart,body,methodology);root.replaceChildren(fold);
     const fmt=v=>v==null?"Unavailable":Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
     function draw(){
       const m=data.metrics.find(m=>m.key===metric.value),table=node("table"),head=node("tr");
       for(const label of ["Arm","Runs / statuses","Missing seeds","Usable / excluded","Mean","SD","Min–max","Inspect"])head.append(node("th",label));table.append(head);body.replaceChildren(table);body.className="table-wrap";chart.replaceChildren();
       const selected=data.arms.map(a=>({arm:a.arm,...a.metrics[metric.value]})).filter(v=>v.n);
-      if(selected.length){
+      const related=data.metrics.filter(x=>(x.metric_key||x.key)===(m?.metric_key||m?.key));
+      const display=v=>v==null?"Unavailable":formatOutcome({value:v,units:m?.units,display_units:m?.display_units,display_divisor:m?.display_divisor});
+      if(m?.description)chart.append(node("p",m.description));
+      if(related.length>1){
+        chart.append(node("p","Different recorded horizons, definitions or provenance. Results are separate; a numeric difference is not supported.","missing"));
+        for(const group of related){
+          const values=data.arms.filter(a=>a.metrics[group.key]).map(a=>{const v=a.metrics[group.key];return `${a.arm}: ${v.n?(group.units==="boolean"?`${fmt(v.mean*v.n)} of ${v.n}`:formatOutcome({value:v.mean,units:group.units,display_units:group.display_units,display_divisor:group.display_divisor})):"Unavailable"} (${v.n} usable, ${v.missing_or_duplicate} excluded)`;});
+          chart.append(node("p",`${group.horizon_us?formatSimTime(group.horizon_us):group.scope} · ${values.join(" · ")}`));
+        }
+      }
+      if(selected.length&&related.length===1&&m?.units!=="boolean"){
         const tooltip=q.chartTooltip(chart);
         const min=Math.min(...selected.map(v=>v.min)),max=Math.max(...selected.map(v=>v.max)),svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox",`0 0 800 ${selected.length*45+35}`);svg.setAttribute("role","group");svg.setAttribute("aria-label","Outcome ranges by arm; line shows minimum to maximum, dot shows mean. Not a confidence interval.");
         const mark=(tag,attrs,text)=>{const e=document.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(text)e.textContent=text;svg.append(e);return e;};
         const x=v=>220+(v-min)/(max-min||1)*520;
-        selected.forEach((v,i)=>{const y=25+i*45;mark("text",{x:5,y:y+4,fill:"#465469"},v.arm);mark("line",{x1:x(v.min),x2:x(v.max),y1:y,y2:y,stroke:"#254edb","stroke-width":4});const dot=mark("circle",{cx:x(v.mean),cy:y,r:5,fill:"#254edb",tabindex:0});
-          dot.setAttribute("aria-label",`${v.arm}: ${fmt(v.mean)} ${m?.units||""}`);
-          tooltip(dot,[`Series: ${m?.label||"Outcome"}`,`Y · Arm: ${v.arm}`,`X · Mean: ${fmt(v.mean)} ${m?.units||""}`,`Observed range: ${fmt(v.min)} – ${fmt(v.max)}`,`SD: ${fmt(v.sd)} · Usable runs: ${v.n}`,"Observed variation, not a confidence interval."]);});
-        mark("text",{x:220,y:selected.length*45+20},`${fmt(min)}–${fmt(max)} ${m?.units||""}`);chart.append(svg,node("p","Line: observed minimum–maximum. Dot: mean. This is variation across runs, not a confidence interval.","muted"));
+        selected.forEach((v,i)=>{const y=25+i*45;mark("text",{x:5,y:y+4,fill:"#465469"},v.arm);mark("line",{x1:x(v.min),x2:x(v.max),y1:y,y2:y,stroke:"#254edb","stroke-width":4});const dot=mark("circle",{cx:x(v.mean),cy:y,r:5,fill:"#254edb",tabindex:0,role:"img"});
+          dot.setAttribute("aria-label",`${v.arm}: ${display(v.mean)}`);
+          tooltip(dot,[`Series: ${m?.label||"Outcome"}`,`Y · Arm: ${v.arm}`,`X · Mean: ${display(v.mean)}`,`Observed range: ${display(v.min)} – ${display(v.max)}`,`SD: ${fmt(v.sd)} · Usable runs: ${v.n}`,"Observed variation, not a confidence interval."]);});
+        mark("text",{x:220,y:selected.length*45+20},`${display(min)}–${display(max)}`);chart.append(svg,node("p","Line: observed minimum–maximum. Dot: mean. This is variation across runs, not a confidence interval.","muted"));
       }
       for(const a of data.arms){const v=a.metrics[metric.value],row=node("tr"),links=node("td");
         for(const [title,run] of v?[["Representative",v.representative],["Lowest",v.lowest],["Highest",v.highest]]:a.examples.map(e=>[e.status,e.id]))if(run)links.append(button(title,()=>q.openRun(run)));
-        row.append(node("td",a.arm||"Default"),node("td",`${a.runs} · ${Object.entries(a.statuses).map(([k,v])=>`${v} ${k}`).join(", ")}`),node("td",a.missing_seeds),node("td",v?`${v.n} / ${v.missing_or_duplicate}`:"Unavailable"),node("td",fmt(v?.mean)),node("td",fmt(v?.sd)),node("td",v?`${fmt(v.min)}–${fmt(v.max)}`:"Unavailable"),links);table.append(row);
+        row.append(node("td",a.arm||"Default"),node("td",`${a.runs} · ${Object.entries(a.statuses).map(([k,v])=>`${v} ${k}`).join(", ")}`),node("td",a.missing_seeds),node("td",v?`${v.n} / ${v.missing_or_duplicate}`:`0 / ${a.runs} (no compatible result)`),node("td",m?.units==="boolean"&&v?.n?`${fmt(v.mean*v.n)} of ${v.n}`:display(v?.mean)),node("td",m?.units==="boolean"?"—":display(v?.sd)),node("td",m?.units==="boolean"?"—":v?`${display(v.min)}–${display(v.max)}`:"Unavailable"),links);table.append(row);
       }
     }
-    metric.onchange=draw;if(data.metrics.length)metric.value=data.metrics.find(m=>m.key===data.default_metric)?.key||data.metrics[0].key;draw();
+    metric.onchange=draw;metric.disabled=!data.metrics.length;if(data.metrics.length)metric.value=data.metrics.find(m=>m.key===data.default_metric)?.key||data.metrics[0].key;draw();
+    return data;
   };
 }

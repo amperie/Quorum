@@ -203,7 +203,7 @@ export default function register(q, panels) {
         content.append(node("p",space.available?`${space.count} recorded projections. Showing up to 20 latest. Publication or scheduled availability does not prove delivery to an agent.`:"No information-space state was recorded in this snapshot; only configured access is shown."));
         for(const message of space.messages)content.append(q.eventSummary({type:"Projected information",sim_time_us:message.available_at,presentation:message.presentation},horizon));
       }));
-      if(!row.spaces?.length)target.append(node("p","This run has no named information spaces configured. Agent views show the recorded public and private delivery channels."));
+      if(!row.spaces?.length)target.append(node("p","This run has no named information spaces configured. Agent views show recorded public and private inputs, including direct observations where applicable."));
       target.append(links,content,q.evidenceDetails("Full recorded world snapshot",row.state));
     }
     actor.onchange=category.onchange=space.onchange=routine.onchange=()=>load(false).catch(failure);

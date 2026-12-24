@@ -51,6 +51,7 @@ def inspect(store, run_id, output, *, verify=False):
                 page.get_by_role("button", name="Agents & spaces", exact=True).click()
                 expect(page.locator(".agents-spaces svg")).to_be_visible()
                 timings["topology_seconds"] = time.perf_counter() - started
+                page.get_by_role("button", name="Trace recorded event paths").click()
                 expect(page.locator('.message-dot').first).to_be_visible()
                 timings['information_first_page_seconds'] = time.perf_counter() - started
                 page.get_by_role('button', name='Agent shortest', exact=True).click()
@@ -59,7 +60,7 @@ def inspect(store, run_id, output, *, verify=False):
                 expect(page.get_by_role('button', name='Agent coordinator', exact=True)).to_have_class('topology-node dim')
                 page.get_by_role('button', name='Space task', exact=True).click()
                 expect(page.locator('.access-edge')).to_have_count(5)
-                page.get_by_role('button', name='Reset graph', exact=True).click()
+                page.get_by_role('button', name='Clear activity filter', exact=True).click()
                 expect(page.locator('.access-edge')).to_have_count(15)
                 page.get_by_role("button", name="Space worker_earliest", exact=True).click()
                 expect(page.locator('.access-edge')).to_have_count(2)

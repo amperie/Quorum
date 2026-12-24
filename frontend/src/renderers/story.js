@@ -24,9 +24,9 @@ export default function register(q, panels) {
     const resultTabs=node("nav",undefined,"workspace-tabs"),aggregate=node("div"),episode=node("div");
     resultTabs.setAttribute("aria-label","Result scope");
     aggregate.append(overview,charts);episode.append(label,more,content);
-    let episodesLoaded=false;
+    let episodesLoaded=false,scopeChosen=state.page?.resultScope===1||state.page?.resultScope===0;
     for(const [index,title] of ["Across runs","One repetition"].entries())resultTabs.append(action(title,async()=>{
-      aggregate.hidden=index!==0;episode.hidden=index!==1;
+      scopeChosen=true;aggregate.hidden=index!==0;episode.hidden=index!==1;
       [...resultTabs.children].forEach((button,i)=>button.setAttribute("aria-pressed",String(i===index)));
       q.savePage({resultScope:index});
       if(index===1&&!episodesLoaded){episodesLoaded=true;try{await episodes();}catch(error){episodesLoaded=false;throw error;}}
@@ -34,7 +34,7 @@ export default function register(q, panels) {
     episode.hidden=true;resultTabs.firstChild.setAttribute("aria-pressed","true");
     root.replaceChildren(heading,resultTabs,aggregate,episode);
     panels.mountExperimentCharts(charts,experimentId,current).catch(error=>{if(current())charts.append(node("p",`Could not load experiment charts: ${error.message}`));});
-    panels.mountExperimentOverview(overview,experimentId,current).catch(error=>{if(current()){overview.replaceChildren(node("p",`Could not summarize this experiment: ${error.message}`));failure(error);}});
+    panels.mountExperimentOverview(overview,experimentId,current).then(data=>{if(current()&&!scopeChosen&&data?.artifact_story&&!data.metrics.length)resultTabs.children[1].click();}).catch(error=>{if(current()){overview.replaceChildren(node("p",`Could not summarize this experiment: ${error.message}`));failure(error);}});
     async function episodes(append = false) {
       more.disabled = true;
       try {
@@ -135,7 +135,7 @@ export default function register(q, panels) {
       const tableBox = card("What changed in each condition?", "Conditions describe experimental differences. Parent/child branches are shown separately in the recorded timeline."), wrap = node("div", undefined, "table-wrap"), table = node("table"), head = node("tr"), body = node("tbody");
       for (const text of ["Condition", "What changes", "Evidence", "Inspect"]) head.append(node("th", text)); table.append(head, body);
       for (const condition of data.conditions) {
-        const row = node("tr"), evidenceCell = node("td", condition.measurement_note || condition.reason), controls = node("td");
+        const row = node("tr"), evidenceCell = node("td", condition.measurement_note || condition.reason || "Recorded outcome"), controls = node("td");
         if (condition.run_id) controls.append(action("Open recorded run", () => q.openRun(condition.run_id, view)));
         row.append(node("td", condition.label), node("td", condition.description), evidenceCell, controls); body.append(row);
       }

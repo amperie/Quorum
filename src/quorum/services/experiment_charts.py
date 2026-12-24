@@ -3,6 +3,7 @@ import json
 import math
 from typing import Any
 
+from quorum.core.research_presentation import ViewDefinition
 from quorum.services.explorer import ExplorerService
 from quorum.services.inspection import InspectionService
 from quorum.services.read_session import read_snapshot
@@ -36,7 +37,7 @@ class ExperimentCharts:
                 break
             query.cursor = page.next_cursor
         inspector = InspectionService(self.explorer)
-        catalog, series = {}, []
+        catalog, series, preferred = {}, [], []
         run_ids = [r["id"] for r in runs]
         if run_id is not None:
             if run_id not in run_ids or metric_key is None:
@@ -49,14 +50,26 @@ class ExperimentCharts:
             presentation = plugin.presentation() if plugin else None
             aliases = presentation.metric_series if presentation else {}
             if metric_key is None:
+                primary = presentation.headline_metric if presentation else None
+                try:
+                    native = getattr(plugin, "research_view", lambda _: None)(run["config_json"]) if plugin else None
+                    if native:
+                        candidate = ViewDefinition.model_validate(native)
+                        if presentation and candidate.primary_metric in {m.key for m in presentation.metrics}:
+                            primary = candidate.primary_metric
+                except (ValueError, TypeError, KeyError, AttributeError):
+                    pass
+                if primary and primary not in preferred:
+                    preferred.append(primary)
+                labels = {m.key: m.label for m in presentation.metrics} if presentation else {}
                 summary_keys = {series: summary for summary, series in aliases.items()}
                 for item in inspector.descriptors(run["id"], view)["data"]["series"]:
                     key = summary_keys.get(item["key"], item["key"])
-                    catalog[key] = {"key": key, "label": item.get("label", key), "summary": False}
+                    catalog[key] = {"key": key, "label": labels.get(key, item.get("label", key)), "summary": False}
                 for metric in metrics:
                     if type(metric["value_json"]) in (int, float) or metric["missing_reason"]:
                         key = metric["metric_key"]
-                        catalog.setdefault(key, {"key": key, "label": key, "summary": key not in aliases})
+                        catalog.setdefault(key, {"key": key, "label": labels.get(key, key), "summary": key not in aliases})
                 continue
             series_key = aliases.get(metric_key, metric_key)
             use_summary = summary and metric_key not in aliases
@@ -99,7 +112,7 @@ class ExperimentCharts:
                 execution = {"status": manifest["status"], "runs": manifest["runs"]}
         if self.store.get_public_context()["revision"] != revision:
             raise Conflict("Experiment changed while loading charts; refresh")
-        return {"data": {"metrics": sorted(catalog.values(), key=lambda m: m["key"]),
+        return {"data": {"metrics": sorted(catalog.values(), key=lambda m: (preferred.index(m["key"]) if m["key"] in preferred else len(preferred), m["key"])),
                          "series": series, "run_count": len(run_ids), "run_ids": run_ids, "revision": revision, "execution": execution,
                          "pending_runs": pending_runs},
                 "meta": self.explorer.metadata()}

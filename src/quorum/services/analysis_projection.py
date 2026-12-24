@@ -5,8 +5,16 @@ from quorum.core.agent_runtime import AgentTurnRecord
 from quorum.core.analysis import AnalysisContent, AnalysisDocument, AnalysisRecord, MetricSample
 from quorum.core.extensions import load_plugin
 from quorum.core.metrics import RoundMetric, RoundMetrics
+from quorum.core.presentation import MetricDescription
 from quorum.core.tools import ToolCallRecord
 from quorum.storage.models import digest
+
+
+def declared_series_metadata(recorded: dict, declared: MetricDescription) -> dict:
+    """Only match the same recorded key, version, units and participant."""
+    if any(recorded.get(key) != getattr(declared, key) for key in ("key", "metric_version", "units", "participant")):
+        return recorded
+    return {**declared.model_dump(), **recorded}
 
 
 class AnalysisBuilder:
@@ -111,6 +119,7 @@ class AnalysisBuilder:
         sources = {}
         for description in self.plugin.series(self.run["config_json"]):
             if description.key in self.definitions:
+                self.definitions[description.key] = declared_series_metadata(self.definitions[description.key], description)
                 continue
             name = description.artifact or "final_state.json"
             if name not in artifacts:

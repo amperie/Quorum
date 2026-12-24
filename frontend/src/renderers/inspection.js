@@ -1,5 +1,5 @@
 "use strict";
-import { formatNumber } from "../format";
+import { formatNumber, formatOutcome } from "../format";
 import { decisionAxis } from "../decision-axis";
 import { stateChartChoices, drawStateChart } from "./state-charts";
 import { runLabel } from "../run-label";
@@ -506,9 +506,16 @@ export default function register(q, panels) {
     box.replaceChildren(node("h2", "Compare recorded runs"), node("p", `Baseline: ${runLabel(data.baseline)} → Treatment: ${runLabel(data.treatment)}`), button("Swap baseline", () => q.compareRuns([...ids].reverse())), button("Close comparison", () => q.closeComparison()));
     if (data.warnings.length) box.append(node("p", data.warnings.join(" · ") + ". Numeric differences are suppressed.", "missing"));
     const header = node("tr"); for (const title of ["Full-run metric", "Baseline", "Treatment", "Treatment − baseline"]) header.append(node("th", title)); table.append(header, body);
-    const value = m => !m || m.missing_reason ? "Unavailable" : typeof m.value_json === "object" ? "Structured result" : m.value_json;
-    for (const m of data.metrics) {const row = node("tr"); row.append(node("td", m.metric_key), node("td", value(m.baseline)), node("td", value(m.treatment)), node("td", m.difference ?? (m.compatible ? "Unavailable" : "Incompatible / missing"))); body.append(row);}
-    const wrap = node("div", undefined, "table-wrap"); wrap.append(table);box.append(node("h3","Recorded final outcomes"),wrap); const audit = node("details"); audit.append(node("summary", "Technical comparison evidence"), details("Configuration comparison", {equal: data.config_equal, baseline: data.baseline.config_json, treatment: data.treatment.config_json}));
+    const value = display => !display||display.value==null?"Unavailable":display.units==="boolean"?(display.value===1?"Yes":"No"):formatOutcome(display);
+    const unknown=[];
+    for (const m of data.metrics) {
+      const display=m.baseline_display||m.treatment_display;
+      if(!display){unknown.push(m);continue;}
+      const row=node("tr"),label=node("th",display.label);label.scope="row";
+      row.append(label,node("td",value(m.baseline_display)),node("td",value(m.treatment_display)),
+        node("td",m.difference==null?(m.compatible&&!data.warnings.length?"Unavailable":"Not comparable"):display.units==="boolean"?"See results":formatOutcome({...display,value:m.difference})));body.append(row);
+    }
+    const wrap = node("div", undefined, "table-wrap"); wrap.append(table);box.append(node("h3","Recorded final outcomes"),wrap);if(unknown.length)box.append(node("p",`${unknown.length} metrics have no compatible presentation declaration; their exact values are in technical evidence.`)); const audit = node("details"); audit.append(node("summary", "Technical comparison evidence"),details("All recorded metric identities and exact values",data.metrics), details("Configuration comparison", {equal: data.config_equal, baseline: data.baseline.config_json, treatment: data.treatment.config_json}));
     for (const [key, title] of [["first_divergence", "First recorded event difference"], ["first_observation_difference", "First recorded observation difference"], ["first_action_difference", "First recorded proposed-action difference"], ["first_state_difference", "First differing recorded snapshot"]]) audit.append(details(title, data[key] || (historyAvailable?"No difference found in available evidence":data.history_comparison.reason)));
     audit.append(node("p", data.interpretation, "muted"), node("p", data.state_divergence, "muted"), details(`${data.differences.length} differing event groups · unmatched events retained`, data.differences));
     const descriptor=(await api(`/runs/${data.baseline.id}/views?${query({view})}`)).data;

@@ -71,10 +71,10 @@ No wholesale rewrite is required. The v1 `presentation`, metric definitions, `ex
 | market | Native market/private-value, portfolio and demand question policies; legacy summary/diagnostics and timeline panel registration. Validate each config and arm, not just one market fixture. |
 | toy_transfer | Native transfer count, balances and rejected attempts; verified deterministic browser task. |
 | cooperative | Native success/constraint/schedule/time/evaluation priority. Actual pack matrix acceptance still pending. |
-| cooperative_scheduling and cooperative_coding | Shared task runtime native success/evaluation priority, existing task-specific panel providers. Task-specific native questions and browser tests still need review. |
+| cooperative_scheduling and cooperative_coding | Task providers now supply their own research questions and priorities; the shared runtime owns workflow evaluation and communication presentation. Scheduling uses recorded constraint failures and completion time; coding uses recorded test verification. |
 | e1 | Existing artifact-only paired narrative stays v1; do not replace with an invented numeric summary. Native comparison contract pending. |
-| communication | Existing generic recorded event and message views; lacks a native research view. Define meaningful information transfer/evaluation outcome from recorded artifacts before migration. |
-| unknown/uninstalled | Existing compatibility and bounded fallback; no scenario inference. External clean-room exercise and remote verification outstanding. |
+| communication | Native correct-answer and submitted-answer boolean outcomes for new recordings. Historical files lacking scalar results remain explicitly unavailable; inspect the recorded evidence without inferring receipt or causation. |
+| unknown/uninstalled | Existing compatibility and bounded fallback; no scenario inference. First external clean-room installation, recording, replay, browser and uninstalled fallback verified. Remote verification outstanding. |
 
 ## AI coding and critique instructions
 
@@ -90,3 +90,69 @@ No wholesale rewrite is required. The v1 `presentation`, metric definitions, `ex
 2. `uv run python scripts/check_ux_contract.py` executes schema/architecture/contract checks, frontend type/lint/unit/build and actual file-backed Playwright UX task. This is a **minimum checkpoint**, not final acceptance. Remote test matrix, broader baseline regressions, complete phases and separate final E2E sweep remain mandatory.
 3. In Playwright choose recorded run via real discovery. Read primary answer without technical inspection; verify value and context via independent fixture oracle; use keyboard to reveal other measurements and exact evidence; check no early exact evidence request; check unrelated pack does not acquire market-specific controls; switch run and reload; mobile at 390px with no page overflow; capture actual screenshots. Test hidden vs unavailable explicitly. Record failures with reproduction, severity, fix, retest and regression.
 4. Repeat separate bug sweep A (static ownership, semantic/privacy/state) and B (actual behavior/adversarial). Then full end-to-end across all phases, independent critic reviews and separate end-to-end bug sweep. Do not merge to main without owner approval. Keep test commands/results and unverified cases in the ledger.
+
+
+## Standalone author acceptance recipe
+
+The ordinary extension path requires **no framework or frontend edits**. Use the registered
+counter-pack example and the public Python interfaces in [creating a pack](creating-a-pack.md).
+Before implementation write the independent expected values, research question, primary
+and context metrics, actor-visible facts, compatibility criteria, and missing-result policy.
+A numeric primary needs a scalar recorded at the final boundary. For new boolean scalar
+fields use the declared `boolean` unit; the recorder publishes explicit zero/one. Never
+add a raw JSON map to get around the metric model.
+
+Create a standard Python distribution with a `quorum.scenarios` entry point, install it
+into an isolated environment with Quorum, and validate before recording. In the locked
+development environment an offline local distribution can be installed without altering
+the shared environment:
+
+```sh
+uv pip install --offline --no-deps --python .venv/bin/python --target /tmp/quorum-pack-site /path/to/pack
+export PYTHONPATH="/tmp/quorum-pack-site${PYTHONPATH:+:$PYTHONPATH}"
+.venv/bin/python -m quorum validate --config /path/to/minimal.yaml --output /tmp/pack-recording
+.venv/bin/python -m quorum run --config /path/to/minimal.yaml --output /tmp/pack-recording
+.venv/bin/python -m quorum replay --run /tmp/pack-recording
+```
+
+For actual HTTP/UI review, use a *new* disposable directory, with no production credentials.
+Save the following as `deployment.yaml` (paths are relative to the configuration file;
+choose an unused loopback port):
+```yaml
+web:
+  host: 127.0.0.1
+  port: 8765
+  log_file: ui.log
+storage:
+  backend: file
+  secrets_file: .env
+  file:
+    root: disposable-store
+```
+Create a private adjacent `.env` using a random ASCII token of at least 32 characters
+without whitespace (e.g. `QUORUM_EXPLORER_TOKEN` from Python's `secrets.token_hex(32)`).
+Never commit that file. Keep the same pack import path for the CLI and server.
+```sh
+.venv/bin/python -m quorum store experiment --config /path/to/minimal.yaml --seeds 31:32 --storage-config /tmp/pack-test/deployment.yaml
+.venv/bin/python -m quorum store replay --run RETURNED_RUN_UUID --storage-config /tmp/pack-test/deployment.yaml
+.venv/bin/python -m quorum ui serve --config /tmp/pack-test/deployment.yaml
+```
+Sign in locally using **Explorer access token** and **Connect to workspace**. Choose the
+experiment, open Runs, and choose the recorded condition. Assert the visible question,
+answer, supporting evidence, exact recorded value and definition, and compare matched
+runs. Use Timeline & decisions to inspect what each actor actually observed; a published
+message does not establish receipt. Use keyboard and mobile widths 320 and 390 CSS px.
+Run axe-core (pinned by the frontend lockfile) against the built app for all reachable
+states including pending, failed, raw disclosure, plots, comparison and narrow viewport.
+Keep independent screenshots and exact test reports. The clean-room fixture in
+`tests/fixtures/cleanroom_pack/` and its real-browser test demonstrate this workflow;
+the [exercise report](../../reports/ai-first-ux-cleanroom.md) lists limits and rejected cases.
+
+**Artifact-only experiment explanation:** v1 `explain` must consume only pinned recorded
+artifacts; the pack owns interpretation and eligibility. Supply meaningful evidence notes
+for every condition, a plain-language explanation of scope, missingness, measured outcome,
+matching constraints and the comparison direction. Never compare mismatched seeds/windows,
+incompatible definition versions, models or provenance. For a full example see the
+independent fixture; do not add special-case host routes or controls. If no existing
+declaration can express the question, file a generic capability proposal rather than
+injecting pack HTML/JS or adding a magic field. Approval is separate from authoring.

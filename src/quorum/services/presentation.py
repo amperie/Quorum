@@ -55,10 +55,10 @@ def agent_summary(payload: dict[str, Any], config: dict[str, Any]) -> dict[str, 
             sections.append(EventSection(title=space["space_id"], items=(f"Showing 10 of {len(received)} messages; full contents are in recorded observations.",)))
     if not accessible:
         sections.append(EventSection(title="Information access", fields={
-            "Public messages in this view": str(len(payload.get("public_data", {}).get("tuple", []))),
-            "Private messages in this view": str(len(payload.get("private_data", {}).get("tuple", []))),
+            "Public inputs in this view": str(len(payload.get("public_data", {}).get("tuple", []))),
+            "Private inputs in this view": str(len(payload.get("private_data", {}).get("tuple", []))),
         }, items=(
-            "No named information spaces are configured for this agent. Public and private messages below come from the recorded delivery channels.",)))
+            "No named information spaces are configured for this agent. Recorded public and private inputs are shown below; these may include direct observations rather than delivered messages.",)))
     receipts = [m["fields"] for m in messages if m.get("type") == "quorum.core.agents.CommandReceipt"]
     if receipts:
         items = []

@@ -66,6 +66,8 @@ class StoryService:
                 reason = "The recorded metric scope, parameters or horizon differ from this summary's definition."
             elif metric["missing_reason"]:
                 reason = metric["missing_reason"]
+            elif type(value) is bool and description.units == "boolean":
+                value = int(value)
             elif type(value) not in (int, float):
                 reason = "The recorded metric has no numeric value."
             else:

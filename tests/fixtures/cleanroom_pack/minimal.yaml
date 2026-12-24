@@ -1,0 +1,19 @@
+scenario: seed_triage
+run_id: seed-triage-fixture
+episode_id: seed-triage-episode
+engine:
+  seed: 31
+  start_time_us: 0
+  end_time_us: 3000000
+  decision_interval_us: 1000000
+scenario_params:
+  threshold: 2
+actors:
+  - actor_id: north
+    display_name: North conservator
+    policy: assay_threshold
+    latency_us: 1
+  - actor_id: south
+    display_name: South conservator
+    policy: assay_threshold
+    latency_us: 1

@@ -77,8 +77,6 @@ def test_experiment_outcome_tooltip_names_both_axes_and_sample_size(page):
       const root=document.createElement('div');document.body.append(root);
       await window.mountExperimentOverview(root,'study',()=>true);
     }''')
-    expect(page.get_by_label('Compare outcome', exact=True)).to_be_hidden()
-    page.get_by_role('heading', name='Across all recorded repetitions').click()
     expect(page.get_by_label('Compare outcome', exact=True)).to_have_value('efficiency')
     expect(page.get_by_text('other minus baseline', exact=False)).to_have_count(0)
     point = page.locator('svg circle')

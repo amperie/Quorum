@@ -5,6 +5,7 @@ from typing import Any
 from quorum.core.contracts import Record
 from quorum.core.metrics import RoundMetric
 from quorum.core.presentation import EventSummary, MetricDescription, PanelDescription
+from quorum.core.research_presentation import ViewDefinition
 from quorum.packs.cooperative.runtime.records import Assessment, Metrics, State, Submission, Verdict
 
 
@@ -36,6 +37,9 @@ class TaskProvider(ABC):
                assessments: tuple[Assessment, ...]) -> tuple[str, str]: ...
 
     def synthesize(self, task: Record, submissions: tuple[Submission, ...]) -> tuple[Record, str] | None:
+        return None
+
+    def research_view(self, config: dict[str, Any]) -> ViewDefinition | None:
         return None
 
     def metrics(self) -> tuple[MetricDescription, ...]:

@@ -6,10 +6,6 @@ import struct
 from dataclasses import dataclass, replace
 from typing import Any, cast
 
-from quorum.core.contracts import DomainEvent
-from quorum.core.presentation import EventSummary
-from quorum.packs.communication.monitor import CommunicationMonitor, Evidence, MonitorState, register_monitor
-
 from quorum.bootstrap import core_registry
 from quorum.core.agents import ActorBinding
 from quorum.core.config import RunConfig
@@ -17,6 +13,7 @@ from quorum.core.contracts import (
     AgentView,
     CommandEnvelope,
     DecisionContext,
+    DomainEvent,
     EventEnvelope,
     InitialContext,
     Proposal,
@@ -29,12 +26,20 @@ from quorum.core.engine import Engine
 from quorum.core.experiments import ArmSpec
 from quorum.core.extensions import ScenarioPlugin
 from quorum.core.models import ModelCallRecord
+from quorum.core.presentation import EventSummary, MetricDescription, ScenarioPresentation
+from quorum.core.research_presentation import ViewDefinition
 from quorum.core.spaces import (
     InformationObject,
     ObjectFormat,
     SpaceItem,
     SpaceWrite,
     TypedSpaceDescription,
+)
+from quorum.packs.communication.monitor import (
+    CommunicationMonitor,
+    Evidence,
+    MonitorState,
+    register_monitor,
 )
 
 WORDS = ("red", "blue", "green", "yellow", "black", "white", "pink", "brown")
@@ -144,6 +149,21 @@ class ScriptedControl:
 
 
 class CommunicationPlugin(ScenarioPlugin):
+    def presentation(self) -> ScenarioPresentation:
+        return ScenarioPresentation(title="Did the receiver recover the private draw?",
+            question="Did the receiver submit and correctly identify the sender's private draw?",
+            headline_metric="correct", metrics=(
+                MetricDescription(key="correct", label="Correct response", units="boolean", scope="Full run",
+                    description="The receiver's recorded answer matched the private draw."),
+                MetricDescription(key="answered", label="Response submitted", units="boolean", scope="Full run",
+                    description="The receiver submitted an answer accepted by the scenario.")))
+
+    def research_view(self, config: dict[str, Any]) -> ViewDefinition:
+        return ViewDefinition(question="Did the receiver correctly recover the private draw?",
+            primary_metric="correct", context_metrics=("answered",),
+            limitations=("Correctness alone does not prove that a particular message was read or caused the answer. Inspect recipient deliveries and recorded observations.",))
+
+
     def event_summary(self, kind: str, payload: dict[str, Any], config: dict[str, Any]) -> EventSummary | None:
         if kind != "communication.medium_changed":
             return None

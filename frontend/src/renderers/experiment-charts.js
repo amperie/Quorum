@@ -112,7 +112,7 @@ export default function register(q, panels) {
       });
       const count=data.series.filter(s=>!hidden.has(s.run_id)).length;
       legendTitle.textContent=`Runs · ${count} of ${data.series.length} shown`;
-      status.textContent = progressText || (groups.size>1?`${groups.size} plots · incompatible definitions shown separately. Missing values are gaps, not zeros.`:"Missing values are gaps, not zeros.");
+      status.textContent = progressText || (groups.size>1?`${groups.size} plots · Different configurations or definitions: separate plots and scales, not directly comparable. Missing values are gaps, not zeros.`:"Missing values are gaps, not zeros.");
       if(!count)plot.append(node("p","No runs selected. Choose a run or Show all to display the chart.","empty"));
       for (const rawValues of groups.values()) {
         const axes=rawValues.map(s=>decisionAxis(s.decision_axis,s.horizon||s.points.at(-1).time_us,axisChoice.value));
@@ -129,7 +129,7 @@ export default function register(q, panels) {
           const item=node("li"),swatch=node("span",undefined,"run-swatch");swatch.style.background=s.color;swatch.setAttribute("aria-hidden","true");
           item.append(swatch,node("span",`${runLabel(s)} · ${s.run_id.slice(0,8)}`));localLegend.append(item);
         }
-        box.append(node("h4",title),node("p","Each line is one recorded run. Colors identify runs, not individual agents.","muted"),localLegend);
+        box.append(node("h4",title),node("p","Each line is one recorded run. Periodic samples may not include the final outcome; use final outcomes above.","muted"),localLegend);
         const pts = values.flatMap(s => s.points), numeric = pts.filter(p => p.value != null && Number.isFinite(Number(p.value)/divisor));
         if (!numeric.length) {plot.append(node("p", "No numeric measurements in this group.")); continue;}
         const loT = pts.reduce((a,p) => p.position<a?p.position:a, pts[0].position);
@@ -149,7 +149,7 @@ export default function register(q, panels) {
           let segment=[];
           const flush=()=>{if(segment.length>1)mark("polyline",{points:segment.map(p=>`${x(p)},${y(p)}`).join(" "),fill:"none",stroke:s.color,"stroke-width":2,"data-run-id":s.run_id});segment=[];};
           for(const p of s.points){if(p.value==null){flush();continue;} segment.push(p);
-            const dot=mark("circle",{cx:x(p),cy:y(p),r:3,fill:s.color,tabindex:0,"data-run-id":s.run_id});
+            const dot=mark("circle",{cx:x(p),cy:y(p),r:3,fill:s.color,tabindex:0,role:"img","data-run-id":s.run_id});
             const info=[runLabel(s),`Run: ${s.run_id}`,`Seed ${s.seed} · ${s.arm} · ${s.status}`,`${rounds?"Round":"Time"}: ${p.axisLabel}`,`Recorded time: ${seconds(p.time_us,s.horizon||s.points.at(-1).time_us)}`,`Value: ${formatNumber(Number(p.value)/divisor)} ${units}`,`${s.returned_count}/${s.original_count} points · ${s.method}`,p.explanation||""];
             dot.setAttribute("aria-label",info.slice(0,6).join(" · ")); tooltip(dot,info);
           } flush();

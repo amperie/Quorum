@@ -10,7 +10,7 @@ export function SummaryChart({title,units,points,x,cursor,setCursor,choose,label
   const segments:string[]=[];let segment="";
   for(const point of points){if(point.value==null){if(segment)segments.push(segment);segment="";}else segment+=`${segment?" L":"M"}${x(point.time_us)},${y(Number(point.value))}`;}
   if(segment)segments.push(segment);
-  return <section className="summary-metric" aria-label={title}><h3>{title} <small>{units}</small></h3>
+  return <section className="summary-metric" aria-label={`${title} over recorded time`}><h3>{title} <small>{units}</small></h3>
     {!valid.length?<p>No recorded measurements for this selection.</p>:<svg viewBox="0 0 1100 140" aria-label={`${title} chart`} onMouseMove={e=>{const box=e.currentTarget.getBoundingClientRect();setCursor(Math.max(180,Math.min(1060,(e.clientX-box.left)/box.width*1100)));}}>
       {[...new Set([min,max])].map((v,i)=><g key={i}><text x="165" y={y(v)+4} textAnchor="end">{v.toLocaleString(undefined,{maximumFractionDigits:2})}</text><line x1="180" x2="1060" y1={y(v)} y2={y(v)} stroke="#dce3ee"/></g>)}
       {!bars&&segments.map((path,i)=><path key={i} d={path} fill="none" stroke="#2459a6" strokeWidth="2"/>)}
