@@ -1,7 +1,7 @@
 # Quorum workspace instructions
 
 - Always work in `E:/Programming/agent_swarm`; the canonical Git repository is `E:/Programming/agent_swarm/Quorum`.
-- Always work on `main`. Do not create or switch to feature branches, worktrees, or another checkout unless the user explicitly changes this instruction.
+- Always work on `main` for unrelated work. The owner explicitly authorized `refactor/ai-first-ux` as the only branch for the AI-first UX and scenario-pack boundary refactor. On that branch follow [the phased execution plan](docs/specs/plans/ai-first-ux-implementation-plan.md) and the linked proposal. Do not merge into or push refactor changes to `main` without explicit owner approval following the final tests and end-to-end bug sweep. Do not create or switch to other feature branches, worktrees, or another checkout unless the user explicitly changes this instruction.
 - Before editing, verify the repository location and branch. Never use `C:/Users/pablo/Documents/Programming/Quorum` as an independent checkout.
 - Consult current code, progress documents, and related project chats before reporting overall status. Historical docs or an old checkout are not the current implementation.
 - Preserve concurrent/uncommitted work. Keep code concise and give candid, evidence-backed assessments.

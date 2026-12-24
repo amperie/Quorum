@@ -42,6 +42,7 @@ unimplemented proposals; consult the current contracts and usage guides.
 
 | Plan | Scope |
 |---|---|
+| [AI-first UX refactor phased execution](plans/ai-first-ux-implementation-plan.md) | Planned: dedicated branch, eight phases, two sweeps per phase, full end-to-end validation and additional final end-to-end bug sweep |
 | [Implementation plan](plans/implementation-plan.md) | Original v0.2 milestones and dated acceptance/research addenda |
 | [Next steps](plans/next-steps-plan.md) | Dated follow-on acceptance and research plan |
 | [Roadmap](plans/roadmap.md) | Deferred capabilities and research directions |
