@@ -17,6 +17,8 @@ for the current implementation checks and remaining work.
 
 UI: [current usage](ui-usage.md), [run branching](run-branching.md), [pack presentation contract](specs/contracts/scenario-presentation.md), [design iterations and latest validation](ui-design-review.md), and [target design specification](specs/design/ui.md). Outcome cards and summaries are pack-owned; inspection and comparisons read recorded evidence, while explicit branch launches create independent continuations. The design API catalog includes proposals, not only implemented routes.
 
+Deferred work: [AI-first declarative UX and scenario-pack boundary refactor](specs/proposals/ai-first-ux-refactor.md) is the self-contained Quorum to-do for the future refactor. The existing pack and presentation contracts remain in force until that work is commissioned and verified.
+
 Current performance work and measured limits: [run workflow implementation](performance-implementation.md).
 
 ## Agent runtime and information spaces

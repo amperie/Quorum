@@ -9,6 +9,7 @@ For commands, usage guides, and reports, use the [documentation index](../README
 | Spec | Status and scope |
 |---|---|
 | [Agent memory](proposals/agent-memory.md) | Deferred proposal: factual information-space artifacts, private notebooks, bounded context, isolation, replay, and evaluation |
+| [AI-first declarative UX and scenario-pack boundary refactor](proposals/ai-first-ux-refactor.md) | Deferred TODO: independent Quorum UI engine, semantic pack contracts, migration, AI authoring governance, automated UX review and phased acceptance gates |
 
 ## Implementation contracts
 
