@@ -204,8 +204,22 @@ def test_market_summary_trades_decisions_and_prompts(tmp_path):
                     route.fulfill(json={"data": None})
                 page.route(summary_url, unavailable_summary)
                 page.reload()
+                # The optional summary is missing, but the recorded v2 answer remains valid.
+                expect(page.get_by_role("heading", name="How much trading occurred during this run?")).to_be_visible()
+                expect(page.get_by_role("heading", name="Trading summary")).to_have_count(0)
+                page.get_by_role("button", name="Timeline & decisions", exact=True).click()
+                expect(page.get_by_role("heading", name="Timeline & decisions", exact=True)).to_be_visible()
+                # A legacy-only response with no answer still uses the original timeline fallback.
+                def legacy_story(route):
+                    response = route.fetch()
+                    body = response.json()
+                    body["data"].pop("research_views", None)
+                    route.fulfill(response=response, json=body)
+                page.route("**/experiment-summary", legacy_story)
+                page.reload()
                 expect(page.get_by_role("heading", name="Timeline & decisions", exact=True)).to_be_visible()
                 expect(page.get_by_role("button", name="Summary", exact=True)).to_have_count(0)
+                page.unroute("**/experiment-summary", legacy_story)
                 page.unroute(summary_url, unavailable_summary)
                 page.reload()
                 expect(page.get_by_role("heading", name="Trading summary")).to_be_visible()

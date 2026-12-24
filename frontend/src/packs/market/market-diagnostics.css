@@ -1,7 +1,6 @@
 .market-diagnostics { padding: 1rem; min-width: 0; }
 .diagnostic-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:.7rem; }
 .diagnostic-facts>div { display:flex; flex-direction:column; gap:.35rem; padding:.6rem; background:#f1f4fa; border-radius:.4rem; }
-.run-workspace[data-tab="6"]>.shared-filters, .run-workspace[data-tab="6"]>.scope-note { display:none; }
 .market-diagnostics section { margin-top: 1.5rem; }
 .market-diagnostics small { display: block; overflow-wrap: anywhere; }
 .market-diagnostics button { white-space: normal; }

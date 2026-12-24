@@ -382,8 +382,8 @@ function FullRunView({
       {tab === 6 && (RunExtension?<RunExtension runId={run.id} view={view} axis={decisionAxis} horizon={run.horizon} axisMode={axisMode}/>:<p>Registered view unavailable. Use recorded outcomes and technical evidence.</p>)}
       {tab === 7 && <AgentsSpaces key={run.id} run={run} view={view} axis={decisionAxis} />}
       {tab === 8 && <TaskPanels key={run.id} runId={run.id} view={view} panels={resultPanels} />}
-      <div ref={filters} className="shared-filters" hidden={tab === 4 || tab === 7 || tab === 8} />
-      <p className="scope-note" hidden={tab === 4 || tab === 7 || tab === 8}>
+      <div ref={filters} className="shared-filters" hidden={tab === 4 || tab === 6 || tab === 7 || tab === 8} />
+      <p className="scope-note" hidden={tab === 4 || tab === 6 || tab === 7 || tab === 8}>
         Time and participant filters apply to activity and participant
         summaries. Charts use the time window and their declared series scope.
         Full-run results and technical evidence remain unchanged.

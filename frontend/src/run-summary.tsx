@@ -15,5 +15,5 @@ export function RunSummary({run,view,descriptors,onUnavailable}:{run:Run;view:Re
   const Renderer=summaryRenderers.get(result.data?.summary?.renderer);
   useEffect(()=>{if(result.data&&!Renderer)onUnavailable?.();},[result.data,Renderer,onUnavailable]);
   const displayViews=descriptors||result.data?.views;
-  return <Status {...result}>{Renderer&&result.data&&displayViews?<Renderer run={run} view={view} data={result.data.summary} descriptors={displayViews}/>:null}</Status>;
+  return <Status {...result}>{Renderer&&result.data&&displayViews?<Renderer run={run} view={view} data={result.data.summary} descriptors={displayViews}/>:result.data?.summary?.renderer&&!Renderer?<p role="status">This registered summary is unavailable. Use the recorded evidence and timeline.</p>:null}</Status>;
 }
