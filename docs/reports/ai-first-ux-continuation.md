@@ -452,3 +452,19 @@ screen-reader/human usability certification and controlled performance tests
 remain explicitly unverified. The additional larger multi-asset E2E was
 started and is not counted until it finishes; prior ten-agent efficiency test
 passed. No main merge or production action.
+
+### Remaining scale and cluster acceptance
+
+The separate large 10-agent/100-round multi-asset CLI/browser/replay case
+reported a failure on the final candidate, after creating a completed file
+recording. The old case still assumes the raw run-name selector, Explore this
+run heading and seconds-only timeline. It is not counted as passed; the
+full fresh simulation/browser/replay case requires another dedicated run.
+The separate ten-agent allocative-efficiency CLI/API scope passed. Actual Ray
+cluster startup cases were stopped at the bounded task window; noncluster
+worker/recovery/CLI coverage is documented above. Remaining full regression
+and production release acceptance must be performed before a main merge.
+The recorded-fixture browser-only exploration did not complete before the task
+window ended. No speculative test change was committed and neither the failed
+full run nor incomplete recheck is represented as a pass. The larger scenario
+recording itself showed completed status, but end-to-end acceptance remains open.
